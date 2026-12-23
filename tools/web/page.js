@@ -1,0 +1,272 @@
+// The page around the game: starts love.js, keeps the save folder in the browser, chooses, drops and downloads files.
+// How the game asks for things is described in src/web.lua. love.js itself is changed in two places by build.py: it hands out its file
+// system (Module.webReady) and leaves storing to this page.
+'use strict';
+(() => {
+  const SAVES = '/home/web_user/love', FILES = '/web/files', OUT = '/web/out', EVENTS = '/web/events';
+  const $ = id => document.getElementById(id);
+  const canvas = $('canvas');
+  const german = (navigator.language || '').toLowerCase().startsWith('de');
+  const say = (en, de) => german ? de : en;
+  const TEXT = {
+    loading: say('Loading ...', 'Lädt ...'),
+    other: say('The game is open in another tab or window. It starts here as soon as that one is closed.',
+      'Das Spiel ist in einem anderen Tab oder Fenster offen. Sobald das geschlossen ist, startet es hier.'),
+    failed: say('The game could not be started.', 'Das Spiel konnte nicht gestartet werden.'),
+    again: say('Try again', 'Noch einmal'),
+    stopped: say('The browser has stopped the graphics of the game. Your saves are kept.', 'Der Browser hat die Grafik des Spiels beendet. Deine Spielstände bleiben erhalten.'),
+    noStore: say('This browser does not allow storing anything here (a private window?). ROMs and saves are gone when you close the page.',
+      'Dieser Browser erlaubt hier kein Speichern (privates Fenster?). ROMs und Spielstände sind weg, wenn du die Seite schließt.'),
+    full: say('The browser could not store the last change. Is its storage full? Export your save to be safe.',
+      'Der Browser konnte die letzte Änderung nicht speichern. Ist sein Speicher voll? Exportiere zur Sicherheit deinen Spielstand.'),
+  };
+
+  function cover(text, button) {
+    $('cover').hidden = false;
+    $('text').textContent = text;
+    $('bar').hidden = !!button || text !== TEXT.loading;
+    $('again').hidden = !button;
+    $('again').textContent = TEXT.again;
+  }
+  $('again').onclick = () => location.reload();
+  function note(text) { $('note').textContent = text; $('note').hidden = false; }
+  $('note').onclick = () => { $('note').hidden = true; };
+  let failed = false;
+  function fail(why) {
+    if (failed) return;
+    failed = true;
+    console.error(why);
+    cover(TEXT.failed + '\n' + (why && why.message || why), true);
+  }
+
+  // What needs a click or a key of the player: at once if there was one just now, else with the next.
+  const waiting = new Map();
+  function onGesture(name, act) {
+    if (navigator.userActivation && navigator.userActivation.isActive) act();
+    else waiting.set(name, act);
+  }
+  const sounds = new Set();
+  function gesture() {
+    for (const s of sounds) if (s.state === 'suspended' || s.state === 'interrupted') s.resume().catch(() => {});
+    const all = [...waiting.values()];
+    waiting.clear();
+    for (const act of all) act();
+  }
+  for (const e of ['pointerup', 'keydown', 'touchend']) window.addEventListener(e, gesture, true);
+  for (const name of ['AudioContext', 'webkitAudioContext']) {
+    const Real = window[name];
+    if (Real) window[name] = class extends Real { constructor(...a) { super(...a); sounds.add(this); } };
+  }
+
+  // LÖVE only draws into canvases with 8 bits a colour when this extension is there, else with 4. WebGL can always do it but has no such name.
+  if (window.WebGLRenderingContext) {
+    const known = WebGLRenderingContext.prototype.getSupportedExtensions;
+    WebGLRenderingContext.prototype.getSupportedExtensions = function () {
+      const list = known.call(this);
+      return list && [...list, 'OES_rgb8_rgba8'];
+    };
+  }
+
+  // Controllers. love.js (its SDL) looks at one only when its time stamp has changed, and stays deaf where a browser does not move it on: it gets
+  // copies with a time of their own. The address ending in ?--pad shows what the browser knows of controllers, for when one does not work.
+  if (navigator.getGamepads) {
+    const real = navigator.getGamepads.bind(navigator);
+    let refused = '';
+    navigator.getGamepads = () => {
+      let pads = [];
+      try { pads = [...real()]; } catch (e) { refused = String(e.message || e); }          // a header of the web server can forbid it
+      return pads.map(p => p && { id: p.id, index: p.index, connected: p.connected, mapping: p.mapping, timestamp: performance.now(),
+        axes: [...p.axes], buttons: [...p.buttons].map(b => ({ pressed: b.pressed, touched: b.touched, value: b.value })) });
+    };
+    if (location.search.includes('--pad')) setInterval(() => {
+      const pads = navigator.getGamepads().filter(p => p);
+      note(refused || pads.map(p => `${p.index}: ${p.id}, ${p.mapping || say('no mapping', 'keine Zuordnung')}, ${p.buttons.length}/${p.axes.length}, ` +
+        `[${p.buttons.map((b, i) => b.pressed ? i : -1).filter(i => i >= 0)}] [${p.axes.map(a => a.toFixed(1))}]`).join(' | ') ||
+        say('The browser reports no controller. Press a button on it.', 'Der Browser meldet keinen Controller. Drück eine Taste darauf.'));
+    }, 100);
+  }
+
+  // Storing: the save folder lies in memory, and what has changed goes to IndexedDB shortly after.
+  let FS, store = false, timer, busy = null, dirty = false;
+  function changed() {
+    if (!store) return;
+    dirty = true;
+    clearTimeout(timer);
+    timer = setTimeout(flush, 300);
+  }
+  function flush() {
+    clearTimeout(timer);
+    if (busy || !dirty) return;
+    dirty = false;
+    busy = new Promise(done => FS.syncfs(false, done)).then(err => {
+      busy = null;
+      if (err) { console.error('storing failed', err); note(TEXT.full); } else $('note').hidden = true;
+      if (dirty) changed();
+    });
+  }
+  function watch() {
+    const write = FS.write;
+    FS.write = function (stream, ...rest) {
+      const n = write.call(this, stream, ...rest);
+      if (stream.node && stream.node.mount.mountpoint === SAVES) changed();
+      return n;
+    };
+    for (const name of ['unlink', 'rename', 'mkdir', 'rmdir', 'truncate', 'ftruncate']) {
+      const real = FS[name];
+      FS[name] = function (...a) { const r = real.apply(this, a); changed(); return r; };
+    }
+    document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+    window.addEventListener('pagehide', flush);
+  }
+
+  // On a phone the game fills the screen from the first tap on: then sliding over an edge does not leave it at once. Whoever turns that off in the
+  // game keeps it off. "Back" goes to the game instead of closing it: there is always one more step in the history of the page.
+  const touch = matchMedia('(pointer: coarse)').matches;
+  function phone() {
+    if (!touch) return;
+    if (!localStorage.getItem('window')) onGesture('full', () => fullscreen(true));
+    const step = () => { if (!history.state) history.pushState('game', ''); };
+    step();
+    window.addEventListener('pointerup', step, true);         // Chrome only counts steps made after a touch
+    window.addEventListener('popstate', () => { if (FS) tell('back', ''); step(); });
+  }
+  function fullscreen(on) {
+    const now = !!document.fullscreenElement, root = document.documentElement;
+    if (on === now) return;
+    const done = now ? document.exitFullscreen() : root.requestFullscreen && root.requestFullscreen({ navigationUI: 'hide' });
+    if (done) done.catch(() => tell('full', document.fullscreenElement ? '1' : '0')); else tell('full', '0');
+  }
+
+  // Files from the player to the game
+  let count = 0;
+  function tell(word, what) {
+    const f = FS.open(EVENTS, 'a');
+    const line = new TextEncoder().encode(word + '\t' + what + '\n');
+    FS.write(f, line, 0, line.length);
+    FS.close(f);
+  }
+  function clearFiles() {
+    for (const dir of FS.readdir(FILES)) {
+      if (dir[0] === '.') continue;
+      for (const f of FS.readdir(FILES + '/' + dir)) if (f[0] !== '.' || f.length > 2) FS.unlink(FILES + '/' + dir + '/' + f);
+      FS.rmdir(FILES + '/' + dir);
+    }
+  }
+  async function give(word, file) {
+    let bytes;
+    try { bytes = new Uint8Array(await file.arrayBuffer()); } catch (e) { return note(String(e.message || e)); }
+    clearFiles();
+    const dir = FILES + '/' + ++count;
+    FS.mkdir(dir);
+    const path = dir + '/' + (file.name.replace(/[\/\\\t\r\n]/g, '_') || 'file');
+    FS.writeFile(path, bytes, { canOwn: true });
+    tell(word, path);
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  }
+  $('file').onchange = () => { const f = $('file').files[0]; if (f) give('picked', f); };
+  window.addEventListener('dragover', e => e.preventDefault());
+  window.addEventListener('drop', e => {
+    e.preventDefault();
+    if (FS && e.dataTransfer.files[0]) give('dropped', e.dataTransfer.files[0]);
+  });
+
+  // What the game asks for
+  const asked = {
+    ready() { phone(); $('cover').hidden = true; canvas.style.visibility = 'visible'; canvas.focus(); },
+    open(accept) {
+      onGesture('open', () => {
+        const input = $('file');
+        input.value = '';
+        // phones do not know these endings and would show them as files that can't be chosen
+        if (matchMedia('(pointer: coarse)').matches) input.removeAttribute('accept'); else input.accept = accept;
+        input.click();
+      });
+    },
+    save(path) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([FS.readFile(path)], { type: 'application/octet-stream' }));
+      a.download = path.split('/').pop();
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      FS.unlink(path);
+    },
+    full(on) {
+      if (on === '1') localStorage.removeItem('window'); else localStorage.setItem('window', '1');
+      onGesture('full', () => fullscreen(on === '1'));
+    },
+  };
+  document.addEventListener('fullscreenchange', () => { if (FS) tell('full', document.fullscreenElement ? '1' : '0'); });
+
+  function print(line) {
+    if (!line.startsWith('@web\t')) return console.log(line);
+    const [, word, ...rest] = line.split('\t');
+    if (asked[word]) asked[word](...rest);
+  }
+
+  async function load(url) {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(url + ': ' + r.status);
+    return new Uint8Array(await r.arrayBuffer());
+  }
+
+  // Two pages at once would overwrite each other's saves: the second waits until the first is closed.
+  function alone() {
+    if (!navigator.locks) return Promise.resolve();
+    return new Promise(go => {
+      const late = setTimeout(() => cover(TEXT.other), 1500);
+      navigator.locks.request('digital-world' + new URL('.', location.href).pathname, () => {
+        clearTimeout(late);
+        go();
+        return new Promise(() => {});
+      });
+    });
+  }
+
+  async function start() {
+    cover(TEXT.loading);
+    await alone();
+    cover(TEXT.loading);
+    const [game, wasm] = await Promise.all([load('game.love'), load('love.wasm')]);
+    // ?--demo&--fight=1,2 : the switches for tests, see README.md
+    const args = location.search.slice(1).split('&').map(decodeURIComponent).filter(a => a.startsWith('--'));
+    if (touch) args.push('--touch');
+    let most = 0;
+    const Module = {
+      canvas, arguments: ['./game.love', ...args], wasmBinary: wasm.buffer, INITIAL_MEMORY: 134217728,
+      print, printErr: line => console.warn(line),
+      onAbort: why => fail(why || 'abort'),
+      setStatus() {},
+      monitorRunDependencies(left) {
+        most = Math.max(most, left);
+        $('bar').firstChild.style.width = 100 * (1 - left / most) + '%';
+      },
+      preRun: [() => {
+        Module.FS_createPath('/', 'web/files', true, true);
+        Module.FS_createPath('/', 'web/out', true, true);
+        Module.FS_createDataFile('/', 'game.love', game, true, true, true);
+      }],
+      // from love.js, when the stored save folder has been read
+      webReady(fs, err) {
+        FS = fs;
+        store = !err;
+        if (err) { console.error(err); note(TEXT.noStore); }
+        watch();
+      },
+    };
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); cover(TEXT.stopped, true); });
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+    window.addEventListener('error', e => { if (e.error) fail(e.error); });
+    window.addEventListener('unhandledrejection', e => { if (e.reason instanceof WebAssembly.RuntimeError) fail(e.reason); });
+    await new Promise((ok, no) => {
+      const s = document.createElement('script');
+      s.src = 'love.js'; s.onload = ok; s.onerror = () => no(new Error('love.js'));
+      document.head.append(s);
+    });
+    window.Love(Module);
+  }
+
+  // update(): look for a new version at every start, not only when the browser thinks of it
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(r => { if (navigator.onLine) r.update().catch(() => {}); },
+    e => console.warn('offline start not possible:', e.message));
+  start().catch(fail);
+})();

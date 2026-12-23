@@ -1,0 +1,86 @@
+# Wörter, die die Engine zu Digimon World Dawn mitbringt. Der Text des Spiels steht in anderen Dateien, siehe README.md im Ordner darüber
+farm/gate = ein DigiFarm-PC
+race/0 = Heilig
+race/1 = Dunkel
+race/2 = Drache
+race/3 = Bestie
+race/4 = Vogel
+race/5 = Maschine
+race/6 = Aqua
+race/7 = Pflanze
+element/0 = Keines
+element/1 = Licht
+element/2 = Dunkel
+element/3 = Feuer
+element/4 = Erde
+element/5 = Wind
+element/6 = Stahl
+element/7 = Wasser
+element/8 = Donner
+condition/2 = Drachen-EP >= %s
+condition/3 = Bestien-EP >= %s
+condition/4 = Wasser-EP >= %s
+condition/5 = Vogel-EP >= %s
+condition/6 = Insekt/Pflanzen-EP >= %s
+condition/7 = Maschinen-EP >= %s
+condition/8 = Dunkel-EP >= %s
+condition/9 = Heilig-EP >= %s
+condition/10 = EP gesamt >= %s
+condition/11 = Angriff >= %s
+condition/12 = Verteidigung >= %s
+condition/13 = Tempo >= %s
+condition/14 = Geist >= %s
+condition/15 = Eignung >= %s
+condition/18 = Freundschaft >= %s%%
+condition/19 = Freundschaft <= %s%%
+condition/20 = hat das Item %s
+condition/21 = %s ist dabei
+condition/22 = %s ist ein Freund
+condition/24 = Spielzeit >= %s h
+eggcondition/2 = Drachen-EP >= %s
+eggcondition/3 = Bestien-EP >= %s
+eggcondition/4 = Wasser-EP >= %s
+eggcondition/5 = Vogel-EP >= %s
+eggcondition/6 = Insekt/Pflanzen-EP >= %s
+eggcondition/7 = Maschinen-EP >= %s
+eggcondition/8 = Dunkel-EP >= %s
+eggcondition/9 = Heilig-EP >= %s
+eggcondition/10 = EP gesamt >= %s
+eggcondition/11 = HP >= %s
+eggcondition/12 = MP >= %s
+eggcondition/13 = Angriff >= %s
+eggcondition/14 = Verteidigung >= %s
+eggcondition/15 = Geist >= %s
+eggcondition/16 = Tempo >= %s
+eggcondition/17 = Eignung >= %s
+eggcondition/20 = Freundschaft >= %s%%
+eggcondition/21 = Freundschaft <= %s%%
+shop/0 = Farm-Laden
+shop/1 = Farm-Laden
+shop/2 = Farmwaren-Laden
+shop/3 = Farmwaren-Laden
+shop/4 = Farmwaren-Laden
+shop/5 = Farmwaren-Laden
+shop/6 = Farmwaren-Laden
+shop/7 = Farmwaren-Laden
+shop/8 = Farmwaren-Laden
+shop/9 = Farmwaren-Laden
+shop/10 = Items
+shop/11 = Items
+shop/12 = Items
+shop/13 = Items
+shop/14 = Items
+shop/15 = Items
+shop/16 = Items
+shop/17 = Items
+shop/18 = Ausrüstung
+shop/19 = Ausrüstung
+shop/20 = Ausrüstung
+shop/21 = Ausrüstung
+shop/22 = Ausrüstung
+shop/23 = Ausrüstung
+shop/24 = Ausrüstung
+shop/25 = Ausrüstung
+gate/back = Hier bleiben
+gate/new =  (neu)
+lift/back = Hier bleiben

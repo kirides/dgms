@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Digital World</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b1420">
+<meta name="description" content="Digimon World DS, Dawn and Dusk on one screen. Needs your own ROM, which stays on this device.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1420; color: #cfe3f5; font: 16px/1.4 system-ui, sans-serif;
+    overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #game { position: fixed; top: env(safe-area-inset-top); right: env(safe-area-inset-right); bottom: env(safe-area-inset-bottom); left: env(safe-area-inset-left); }
+  #canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; visibility: hidden; }
+  #cover { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; text-align: center; background: #0b1420; }
+  #cover img { width: 96px; height: 96px; }
+  #bar { width: min(260px, 70vw); height: 6px; border-radius: 3px; background: #1d3247; overflow: hidden; }
+  #bar i { display: block; width: 0; height: 100%; background: #ff9a2e; }
+  #text { max-width: 32em; white-space: pre-line; }
+  #note { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: 90vw; padding: 10px 16px; border-radius: 8px; background: #7a2230; color: #fff; cursor: pointer; }
+  button { font: inherit; padding: 8px 20px; border: 1px solid #4b8fd0; border-radius: 8px; background: #17406b; color: #fff; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="game"><canvas id="canvas" tabindex="-1"></canvas></div>
+<div id="cover"><img src="icons/icon-192.png" alt=""><div id="bar"><i></i></div><div id="text" role="status"></div><button id="again" hidden></button></div>
+<div id="note" role="alert" hidden></div>
+<input id="file" type="file" hidden>
+<script src="page.js"></script>
+</body>
+</html>

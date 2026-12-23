@@ -1,0 +1,481 @@
+-- The farm: a picture with the Digimon and goods on their places, and next to it what can be done there. One does not
+-- walk around on it. The rules are in src/farm.lua, src/evolve.lua and src/quests.lua.
+local T = require("src.lang").text
+local View = require("src.core.view")
+local Input = require("src.core.input")
+local Sound = require("src.sound")
+local Scenes = require("src.core.scenes")
+local G = require("src.gfx")
+local Skin = require("src.ui.skin")
+local Picture = require("src.ui.farmpicture")
+local App = require("src.app")
+local St = require("src.state")
+local Farm = require("src.farm")
+local Evolve = require("src.evolve")
+local Quests = require("src.quests")
+local Chat = require("src.chat")
+local Sprites = require("src.rom.fieldsprites")
+local List = require("src.ui.list")
+local Icons = require("src.ui.icons")
+local Dialog = require("src.ui.dialog")
+local Text = require("src.ui.farmtext")
+local Training = require("src.ui.training")
+local U = require("data.ui.farm")
+local Rules = require("data.rules")
+
+local F = {}
+F.__index = F
+local rng = love.math.random
+
+-- done: called when the player leaves
+function F.new(index, done)
+  local self = setmetatable({ i = index or 1, t = 0, stack = {}, done = done }, F)
+  self:open(self.main)
+  return self
+end
+
+-- An island has a tune of its own
+function F:tune()
+  local f, boards = App.state.farms[self.i], App.content.farm.music
+  local tune = f and boards and boards[f.music or 0].tune
+  if tune then Sound.music(tune) else Sound.scene("farm") end
+end
+
+function F:enter() Input.padVisible = false; self:tune() end
+function F:resume() Input.padVisible = false; self:tune(); self:refresh() end
+
+-- Pages: the panel shows the last one of the stack. build(self) returns title and rows; a row has act(), and optionally
+-- m, good or place = number of a place for goods (lit up on the picture, which moves there), try = a good shown there as it would look, and lines (text below the list).
+function F:open(build)
+  self.stack[#self.stack + 1] = { build = build, list = List.new() }
+  self.note = nil
+  self:refresh()
+end
+function F:back()
+  if #self.stack > 1 then self.stack[#self.stack] = nil; self:refresh()
+  else Scenes.pop(); if self.done then self.done() end end
+end
+function F:home() for k = #self.stack, 2, -1 do self.stack[k] = nil end; self:refresh() end
+function F:page() return self.stack[#self.stack] end
+function F:refresh()
+  local p = self:page()
+  local title, rows = p.build(self)
+  p.title = title
+  p.list:set(rows)
+end
+
+function F:farm() return App.state.farms[self.i] end
+function F:switch(by)
+  local n = #App.state.farms
+  Sound.answer("turn")
+  self.i = (self.i - 1 + by) % n + 1
+  Farm.show(App.state, App.content, self.i)
+  self:tune()
+  self.stack = {}
+  self:open(self.main)
+end
+
+-- The pages --------------------------------------------------------------------------------------------------------------
+function F:main()
+  local st, content, rows = App.state, App.content, {}
+  local room, space = Farm.room(st, content, self.i)
+  local all, goods = Farm.digimon(st, self.i), Farm.goods(st, self.i)
+  rows[1] = { title = T("farm.digimon", #all, #all + math.max(0, room)) }
+  for _, m in ipairs(all) do
+    rows[#rows + 1] = { label = m.name, right = self:wants(m) and "!  " .. T("lv", m.level) or T("lv", m.level), m = m, act = function() self:open(function() return self:one(m) end) end }
+  end
+  if room > 0 then rows[#rows + 1] = { label = T("farm.bring"), dim = true, act = function() self:open(self.bring) end } end
+  -- Each place for goods has its row, the empty ones too, with the number it has on the picture
+  local places, at = math.max(Farm.places(st, content, self.i), #goods), {}
+  for _, g in ipairs(goods) do at[g.place], places = g, math.max(places, g.place) end
+  local taken, most = Farm.memory(st, content, self.i)
+  rows[#rows + 1] = { title = T("farm.goods", #goods, places), right = most and T("farm.memoryof", taken, most) or nil }
+  for k = 1, places do
+    local g = at[k]
+    if g then rows[#rows + 1] = { label = k .. ". " .. content.farm.goods[g.kind].name, place = k, icon = Icons.good(g.kind, g.level), right = not content.farm.music and T("lv", g.level) or nil, good = g, lines = Text.goods(g.kind, g.level, g.left),
+      act = function() self:open(function() return self:oneGood(g) end) end }
+    else rows[#rows + 1] = { label = k .. ". " .. T("farm.empty"), icon = false, dim = true, place = k, lines = { T(space > 0 and "farm.emptyplace" or "farm.nomemory") },
+      act = function() if space > 0 then self:open(function() return self:putUp(k) end) else self:say(T("farm.nomemory")) end end } end
+  end
+  rows[#rows + 1] = { title = T("farm.title") }
+  if content.game.evolve and content.evolve then rows[#rows + 1] = { label = T("farm.create"), right = tostring(#Evolve.convertible(st, content)), act = function() self:open(self.create) end } end
+  rows[#rows + 1] = { label = T("farm.rename"), act = function()
+    self:rename(T("farm.newname"), Rules.names.farm, Farm.name(st, content, self.i), function(name) self:farm().name = name end)
+  end }
+  if App.farmReport then rows[#rows + 1] = { label = T("farm.last"), act = function() Scenes.push(require("src.scenes.report").new(App.farmReport, function() self:refresh() end, self.i)) end } end
+  rows[#rows + 1] = { label = T("farm.leave"), act = function() self:back() end }
+  return nil, rows
+end
+
+function F:rename(title, max, text, set)
+  Scenes.push(require("src.scenes.naming").new({ title = title, max = max, text = #text <= max and text or "", back = true,
+    done = function(name) if name then set(name) end; self:refresh() end }))
+end
+
+-- Does it have something to say about a favour?
+function F:wants(m)
+  local st, content = App.state, App.content
+  if not content.quests then return false end
+  local q = Quests.active(st, content)
+  if m.favor then return q ~= nil and Quests.ready(st, q) end
+  return Quests.offer(st, content, m) ~= nil
+end
+
+function F:one(m)
+  local st, content, rows = App.state, App.content, {}
+  local function add(label, act, dim, right) rows[#rows + 1] = { label = label, act = act, m = m, dim = dim, right = right } end
+  local island = content.farm.music ~= nil            -- there is no stress there
+  add(T("farm.talk"), function() self:talk(m) end, false, self:wants(m) and "!" or nil)
+  local trainings = Farm.trainings(st, content, self.i)
+  add(T("farm.train"), function() self:open(function() return self:training(m) end) end, #trainings == 0, tostring(#trainings))
+  if content.game.evolve and content.evolve then add(m.egg and T("farm.hatch") or T("farm.change"), function() Scenes.push(require("src.scenes.evolve").new(m)) end) end
+  add(T("farm.along"), function() self:open(function() return self:along(m) end) end, m.favor)
+  add(T("farm.renameone"), function()
+    self:rename(T("farm.nameone", content.species[m.id].name), Rules.names.digimon, m.name, function(name) St.rename(content, m, name) end)
+  end)
+  if #st.farms > 1 then add(T("farm.moveone"), function() self:open(function() return self:move(m) end) end) end
+  for _, r in ipairs(rows) do
+    r.lines = { T("farm.level", m.level, m.aptitude or 99, m.stats.hp, m.stats.sp),
+      T("farm.values", m.stats.atk, m.stats.def, m.stats.spirit or 0, m.stats.spd),
+      island and T("farm.friendtrain", m.loyalty or Rules.loyalty, m.trained or 0, content.game.farm.trainings_a_day)
+        or T("farm.stressfriend", m.stress or 0, m.loyalty or 33),
+      m.favor and T("farm.favor") or nil }
+  end
+  return m.name, rows
+end
+
+function F:training(m)
+  local st, content, rows = App.state, App.content, {}
+  local most = content.game.farm.trainings_a_day
+  for _, t in ipairs(Farm.trainings(st, content, self.i)) do
+    rows[#rows + 1] = { label = t.name, right = t.stress and T("farm.stressby", t.stress), m = m,
+      dim = most and (m.trained or 0) >= most or t.stress and (m.stress or 0) + t.stress > content.game.farm.maxStress,
+      lines = { Text.flow(t.text or ""), { text = Text.effect(t.effect), color = { 0.6, 1, 0.7 } }, most and T("farm.today", m.trained or 0, most) or T("farm.stressnow", m.stress or 0) },
+      act = function()
+        local ok, got, levels, outcome = Farm.train(st, content, m, t.id, rng)
+        self.scene = ok and outcome and Training.new(m, t, outcome) or nil
+        if not ok then self:say(got == "stress" and T("farm.tired", m.name) or T("farm.nothere"))
+        elseif not got then self:say(T("farm.tried", m.name))
+        elseif outcome == 1 then self:say(m.name .. ": " .. T("effect.wrong") .. " " .. Text.change(got))
+        else self:say(T(levels > 0 and "farm.trainedlevel" or "farm.trained", m.name, Text.change(got), m.level)) end
+        self:refresh()
+      end }
+  end
+  if #rows == 0 then rows[1] = { label = T("farm.nothingtrain"), dim = true, m = m, lines = { T("farm.goodstrain") } } end
+  return T("farm.training"), rows
+end
+
+local function travellers()
+  local out = {}
+  for _, l in ipairs({ "party", "reserve" }) do for _, m in ipairs(App.state[l]) do out[#out + 1] = m end end
+  return out
+end
+
+function F:along(m)
+  local st, content, rows = App.state, App.content, {}
+  for _, l in ipairs({ { "party", "front", T("farm.joinfight") }, { "reserve", "reserve", T("farm.joinreserve") } }) do
+    if #st[l[1]] < Rules.partySize[l[2]] then
+      rows[#rows + 1] = { label = l[3], m = m, act = function()
+        if St.swap(st, m, nil, l[1], content) then self:say(T("farm.comes", m.name)); self:home() else self:say(T("notpossible")) end
+      end }
+    end
+  end
+  rows[#rows + 1] = { title = T("farm.ortrade") }
+  for _, o in ipairs(travellers()) do
+    rows[#rows + 1] = { label = o.name, right = T("lv", o.level), m = m, act = function()
+      if St.swap(st, m, o, nil, content) then self:say(T("farm.trades", m.name, o.name)); self:home()
+      else self:say(T("notpossible")) end
+    end }
+  end
+  return T("farm.take", m.name), rows
+end
+
+function F:move(m)
+  local st, content, rows = App.state, App.content, {}
+  for k, f in ipairs(st.farms) do
+    if k ~= self.i then
+      local room = Farm.room(st, content, k)
+      rows[#rows + 1] = { label = Farm.name(st, content, k), right = T("farm.free", room), dim = room < 1, m = m, lines = Text.farm(f.type, f), act = function()
+        if Farm.place(st, content, m, k) then self:say(T("farm.moved", m.name)); self:home() else self:say(T("farm.full")) end
+      end }
+    end
+  end
+  return T("farm.where"), rows
+end
+
+function F:bring()
+  local st, content, rows = App.state, App.content, {}
+  for _, m in ipairs(travellers()) do
+    rows[#rows + 1] = { label = m.name, right = T("lv", m.level), act = function()
+      if St.swap(st, m, nil, "farm", content) then
+        Farm.place(st, content, m, self.i)
+        self:home()
+        self:say(T("farm.stays", m.name))
+      else self:say(#st.party == 1 and T("farm.fighter") or T("notpossible")) end
+    end }
+  end
+  local others = {}
+  for _, m in ipairs(st.farm) do if m.farm ~= self.i then others[#others + 1] = m end end
+  if #others > 0 then rows[#rows + 1] = { title = T("farm.elsewhere") } end
+  for _, m in ipairs(others) do
+    rows[#rows + 1] = { label = m.name, right = m.farm and T("farm.number", m.farm) or T("farm.waiting"), act = function()
+      if Farm.place(st, content, m, self.i) then self:home() else self:say(T("farm.full")) end
+    end }
+  end
+  return T("farm.whocomes"), rows
+end
+
+function F:oneGood(g)
+  local content = App.content
+  return content.farm.goods[g.kind].name, { { label = T("farm.store"), good = g, place = g.place, lines = Text.goods(g.kind, g.level, g.left), act = function()
+    Farm.take(g)
+    self:home()
+  end } }
+end
+
+-- What to put up at place k
+function F:putUp(k)
+  local st, content, rows = App.state, App.content, {}
+  local taken, most = Farm.memory(st, content, self.i)
+  for _, g in ipairs(Farm.goods(st)) do
+    local size = content.farm.goods[g.kind].size
+    local big = most and size > most - taken and T("farm.toobig", size, most - taken)
+    rows[#rows + 1] = { dim = big and true or nil, label = content.farm.goods[g.kind].name, icon = Icons.good(g.kind, g.level), right = content.farm.music and T("farm.memory", content.farm.goods[g.kind].size) or T("lv", g.level), lines = big and { big } or Text.goods(g.kind, g.level, g.left), place = k, try = g, act = function()
+      if big then return self:say(big) end
+      if Farm.put(st, content, g, self.i, k) then self:home() else self:say(T("farm.full")) end
+    end }
+  end
+  if #rows == 0 then rows[1] = { label = T("farm.storeempty"), dim = true, place = k, lines = { T("farm.sold") } } end
+  return T("farm.what", k), rows
+end
+
+function F:create()
+  local st, content, rows = App.state, App.content, {}
+  for _, c in ipairs(Evolve.convertible(st, content)) do
+    local sp = content.species[c.id]
+    rows[#rows + 1] = { label = sp.name, right = c.scan .. "%", id = c.id,
+      lines = { T("farm.uses") }, act = function()
+        self:open(function() return T("farm.createone", sp.name), {
+          { label = T("yes"), id = c.id, act = function()
+            local m, why = Evolve.convert(st, content, c.id, self.i)
+            self:home()
+            if m then return require("src.scenes.naming").digimon(m, function() self:say(T("farm.born", m.name)); self:home() end) end
+            self:say(why == "full" and T("farm.noroomhere") or T("farm.nodata"))
+          end }, { label = T("no"), id = c.id, act = function() self:back() end } } end)
+      end }
+  end
+  if #rows == 0 then rows[1] = { label = T("farm.nonecomplete"), dim = true, lines = { T("farm.defeat") } } end
+  return T("farm.creating"), rows
+end
+
+-- Talking ------------------------------------------------------------------------------------------------------------------
+function F:say(text, name) self.dialog = Dialog.say(text, name); self.script = nil end
+
+function F:talk(m)
+  local st, content = App.state, App.content
+  self.talker, self.spoke = m, false
+  self.script = Quests.talk(st, content, m, {})
+  if self.script then return self:go() end
+  self:chat()
+end
+
+-- It has no favour to ask.
+function F:chat()
+  local st, content, m = App.state, App.content, self.talker
+  self.spoke = true
+  if content.quests then self.script = Quests.chat(st, content, m)
+  elseif content.chatText then self.script = Chat.talk(st, content, m, function(file, id, slots) return content.chatText(file, id, slots, st.name) end) end
+  if self.script then return self:go() end
+  local first = Farm.greet(st, content, m)
+  self:say(first and T("farm.happy", m.name) or T("farm.nonews", m.name), m.name)
+end
+
+function F:go(answer)
+  local q = self.script:resume(answer)
+  self.ticks = nil
+  self.spoke = self.spoke or q.type == "say" or q.type == "choice"
+  if q.type == "say" then self.dialog = Dialog.say(q.text, q.name or self.talker.name)
+  elseif q.type == "choice" then self.dialog = Dialog.choice(q.options, self.dialog)
+  elseif q.type == "wait" then self.ticks = q.ticks
+  else
+    local got = self.script.got
+    self.script, self.dialog = nil, nil
+    if not self.spoke then return self:chat() end
+    local what, reward
+    if App.content.quests then what, reward = Quests.finish(App.state, App.content, self.talker) end
+    if what == "done" and reward then
+      local out = {}
+      if reward.points > 0 then out[#out + 1] = T("points", reward.points) end
+      if reward.money > 0 then out[#out + 1] = T("bit", reward.money) end
+      if reward.item then out[#out + 1] = App.content.itemName(reward.item) end
+      self:say(T("farm.got", table.concat(out, ", ")))
+    elseif got then self:say(T("farm.got", App.content.itemName(got))) end
+    self:refresh()
+  end
+end
+
+function F:answer(a)
+  if a == nil then return end
+  if self.script then self:go(a) else self.dialog = nil end
+end
+
+-- Input --------------------------------------------------------------------------------------------------------------------
+function F:pressed(a, isRepeat)
+  if self.scene then return end                          -- the words stay until it is over
+  if self.dialog then if not isRepeat or self.dialog.options then self:answer(self.dialog:pressed(a)) end; return end
+  if self.script then return end
+  local list = self:page().list
+  if a == "up" or a == "down" then list:move(a == "up" and -1 or 1)
+  elseif isRepeat then return
+  elseif a == "primary" then local r = list:current(); if r and r.act then r.act() else Sound.answer("no") end
+  elseif a == "secondary" or a == "menu" then self:back()
+  elseif #App.state.farms > 1 and #self.stack == 1 then self:switch((a == "left" or a == "tab_prev") and -1 or 1) end
+end
+
+function F:pointer(x, y)
+  if self.scene then return end
+  if self.dialog then return self:answer(self.dialog:pointer(x, y)) end
+  if self.script then return end
+  for _, r in ipairs(self.rects or {}) do
+    if x >= r[1] and x <= r[1] + r[3] and y >= r[2] and y <= r[2] + r[4] then return r.act() end
+  end
+  local again = self:page().list:click(x, y)
+  if again then return self:pressed("primary") end
+  if again == nil and #self.stack == 1 then          -- someone on the picture
+    for _, s in ipairs(self.spots or {}) do
+      if math.abs(x - s.x) < 20 and y > s.y - 44 and y < s.y + 8 then
+        for k, r in ipairs(self:page().list.rows) do
+          if s.m and r.m == s.m or s.good and r.good == s.good or s.place and r.place == s.place then self:page().list.sel = k; return r.act() end
+        end
+      end
+    end
+  end
+end
+
+function F:update(dt)
+  self.t = self.t + dt
+  self.late = (self.late or 0) + dt * 60
+  while self.late >= 1 do
+    self.late = self.late - 1
+    if self.scene and self.scene:step() then self.scene = nil end
+    if self.dialog then self.dialog:tick() end
+    if self.ticks then self.ticks = self.ticks - 1; if self.ticks <= 0 then self:go() end end
+  end
+end
+
+-- Drawing ------------------------------------------------------------------------------------------------------------------
+function F:picture()
+  local n = Picture.number(self.i)
+  if self.shown ~= n then self.shown = n; self.map, self.places = Picture.load(n) end
+  return self.map, self.places
+end
+
+function F:draw()
+  local lg, st, content = love.graphics, App.state, App.content
+  local W, H, panel = View.w, View.h, math.min(U.panel, math.floor(View.w * 0.46))
+  local free, row = W - panel - 12, self:page().list:current()
+  lg.setColor(U.ground); lg.rectangle("fill", 0, 0, W, H)
+  local map, places = self:picture()
+  self.spots = {}
+  if map and places then
+    -- A picture lower than the view gets larger, as long as enough of its width is seen (the camera goes where one chooses).
+    local zoom = View.mapZoom(U.view.w, U.view.h, free, H)
+    if zoom * map.h < H then
+      zoom = math.max(zoom, math.min(math.ceil(H * View.density() / map.h) / View.density(), View.mapZoom(U.view.least, 1, free, H)))
+    end
+    local fine = zoom * View.density()
+    local spots = Picture.spots(self.i, places)
+    if self.camFor ~= self.i then             -- at first the middle of what is there; later the last one chosen
+      local x, y, n = 0, 0, 0
+      for _, s in ipairs(spots) do if s.at then x, y, n = x + s.at[1], y + s.at[2], n + 1 end end
+      self.look, self.cam = n > 0 and { x / n, y / n } or { map.w / 2, map.h / 2 }, nil
+    end
+    if #self.stack == 1 or row and row.place then           -- the empty places for goods; there the chosen one is tried
+      local taken = {}
+      for _, s in ipairs(spots) do if s.good then taken[s.good.place] = true end end
+      for k = 1, Farm.places(st, content, self.i) do
+        if not taken[k] then
+          local try = row and row.place == k and row.try
+          spots[#spots + 1] = { at = places.goods[k], place = k, good = try or nil, alpha = 0.65, draw = not try and function() end or nil }
+        end
+      end
+    end
+    for _, s in ipairs(spots) do
+      if row and s.at and (s.m and row.m == s.m or s.good and row.good == s.good or s.place and row.place == s.place) then self.look, s.lit = s.at, true end
+    end
+    local function axis(p, view, size) if view >= size then return (size - view) / 2 end; return math.max(0, math.min(size - view, p - view / 2)) end
+    local cx, cy = axis(self.look[1], free / zoom, map.w), axis(self.look[2], H / zoom, map.h)
+    if map.h < H / zoom then cy = math.max(cy - U.header / zoom / 2, map.h - H / zoom) end        -- in the middle of what the header leaves
+    if not self.cam then self.cam, self.camFor = { cx, cy }, self.i end
+    self.cam[1], self.cam[2] = self.cam[1] + (cx - self.cam[1]) * 0.12, self.cam[2] + (cy - self.cam[2]) * 0.12
+    cx, cy = math.floor(self.cam[1] * fine) / fine, math.floor(self.cam[2] * fine) / fine
+    lg.push(); lg.scale(zoom)
+    Picture.draw(map, spots, cx, cy, self.t * 60, function(s, x, y)
+      self.spots[#self.spots + 1] = { x = x * zoom, y = y * zoom, m = s.m, good = s.good, place = s.place, lit = s.lit }
+      local r = s.m and U.ring or U.foot                   -- goods stand behind their point, which is the front corner of their foot
+      local ry = y - r.up
+      if s.place then local c = U.empty; lg.setColor(c[1], c[2], c[3], s.lit and 0.45 or 0.3); lg.ellipse("fill", x, ry, r.w, r.h); lg.setColor(c[1], c[2], c[3], 0.85); lg.ellipse("line", x, ry, r.w, r.h) end
+      if s.lit then lg.setColor(1, 0.85, 0.3, 0.6 + 0.3 * math.sin(self.t * 5)); lg.ellipse("line", x, ry, r.w, r.h) end
+    end, function(s, x, y)
+      if self.scene and s.m == self.scene.m then return self.scene:draw(x, y) end
+      if s.m and self:wants(s.m) then lg.setFont(App.fonts.normal); lg.setColor(1, 0.85, 0.2); lg.printf("!", x - 10, y - U.character - 14, 20, "center") end
+    end)
+    lg.pop()
+    for _, s in ipairs(self.spots) do                       -- the numbers of the empty places, as in the list
+      if s.place and not s.good then
+        local font = App.fonts.small
+        lg.setFont(font)
+        local tx, ty = s.x - font:getWidth(s.place) / 2, Skin.middle(s.y - U.foot.up * zoom - 8, 16, font)
+        lg.setColor(0, 0, 0, 0.7); lg.print(s.place, tx + 1, ty + 1)
+        lg.setColor(1, 1, 1); lg.print(s.place, tx, ty)
+      end
+    end
+  end
+
+  -- header
+  local f = self:farm()
+  local food, short = Text.food(st, content)
+  local text = T("farm.nextday", food, math.ceil(math.max(0, content.game.farm.day - (st.dayTime or 0)) / 3600))
+  local under = #st.farms > 1 and 16 + App.fonts.small:getWidth(text) > free - 64      -- the arrows stand in the way: below them
+  Skin.card("green", 8, 8, free - 12, under and 44 or 38)
+  G.text(("%d. %s"):format(self.i, Farm.name(st, content, self.i)), 16, 13, { 1, 0.9, 0.5 }, App.fonts.normal)
+  local state, font = Skin.fit(text, free - 28, App.fonts.small, App.fonts.tiny)
+  G.text(state, 16, under and 35 or 29, short and { 1, 0.7, 0.6 } or nil, font)
+  self.rects = {}
+  if #st.farms > 1 then
+    for k, by in ipairs({ -1, 1 }) do
+      local wide = Input.touchMode and 34 or 24
+      local r = { free - 4 - (3 - k) * (wide + 4), 12, wide, 20, act = function() if #self.stack == 1 then self:switch(by) end end }
+      self.rects[#self.rects + 1] = r
+      Skin.button(k == 1 and "<" or ">", r[1], r[2], r[3], false)
+    end
+  end
+
+  -- panel
+  local page, px = self:page(), W - panel - 8
+  Skin.card("list", px, 8, panel, H - 16)
+  local y = 16
+  if page.title then G.text(page.title, px + 10, y, nil, App.fonts.normal); y = y + 22 end
+  local note = row and (row.lines or row.id)
+  local touch = Input.touchMode
+  local below = note and 122 or touch and 4 or 24
+  if touch then y = 48; Skin.cross() end                  -- the large cross stands beside the title
+  local r = { px + panel - 28, 12, 20, 18, act = function() self:back() end }
+  if not touch then self.rects[#self.rects + 1] = r end
+  page.list:draw(px + 8, y, panel - ((page.title or touch) and 20 or 44), H - 16 - y - below, not self.dialog)
+  if not touch then
+    lg.setColor(Skin.colours.cross); lg.rectangle("fill", r[1], r[2], r[3], r[4], 4, 4)
+    lg.setFont(App.fonts.normal); lg.setColor(1, 1, 1); lg.printf("X", r[1], r[2] + 2, r[3], "center")
+  end
+  if note then
+    local ly = H - 16 - below + 8
+    local c = Skin.colours.keyLine; lg.setColor(c[1], c[2], c[3], 0.4); lg.line(px + 8, ly - 4, px + panel - 8, ly - 4)
+    local lw = panel - 20
+    if row.id then lw = lw - 70; G.digimon(content, row.id, px + panel - 42, ly + 72, 64) end
+    Text.lines(row.lines or {}, px + 10, ly, lw)
+  end
+  if not touch then G.text(Skin.keys("primary", "choose", "secondary", "back"), px + 10, H - 26, { 0.7, 0.8, 0.9 }, App.fonts.small) end
+  if self.dialog then self.dialog:draw() end
+end
+
+return F

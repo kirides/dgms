@@ -1,0 +1,600 @@
+-- Walks the maps of content.maps: draws the picture layers, checks the collision mask, follows exits and
+-- starts wild battles. Wild groups come from the zone the player stands in.
+local T = require("src.lang").text
+local View = require("src.core.view")
+local Input = require("src.core.input")
+local Scenes = require("src.core.scenes")
+local G = require("src.gfx")
+local Water = require("src.ui.water")
+local Layers = require("src.ui.layers")
+local Hud = require("src.ui.hud")
+local FarmView = require("src.ui.farmview")
+local Settings = require("src.settings")
+local Theme = require("src.ui.theme")
+local Walk = require("src.walk")
+local App = require("src.app")
+local Rules = require("data.rules")
+local St = require("src.state")
+local Items = require("src.items")
+local U = require("data.ui.field")
+local Sprites = require("src.rom.fieldsprites")
+local Events = require("src.events")
+local Farm = require("src.farm")
+local Evolve = require("src.evolve")
+local Sound = require("src.sound")
+
+local Field = {}
+Field.__index = Field
+local BLACK = { 0, 0, 0 }
+local TICKS = 60                          -- sprite animations count sixtieths of a second
+
+-- Direction 0..7 of a movement or of a { up, left, down, right } table, for the field sprites.
+local function direction(x, y)
+  local name = (y < 0 and "up" or y > 0 and "down" or "") .. (x < 0 and "left" or x > 0 and "right" or "")
+  return Sprites.DIRS[name]
+end
+
+-- The direction someone looks who goes by (dx, dy); in a straight line, one axis counts from 0.4 of the other on.
+function Field.direction(dx, dy, straight)
+  local ax, ay = math.abs(dx), math.abs(dy)
+  if straight then dx, dy = ax > 0.4 * ay and dx or 0, ay > 0.4 * ax and dy or 0 end
+  return direction(dx, dy)
+end
+
+local function fieldSprite(id)
+  return id and App.content.fieldSprite and App.content.fieldSprite(id)
+end
+
+local VEC = { up = { 0, -1 }, down = { 0, 1 }, left = { -1, 0 }, right = { 1, 0 } }
+
+-- Continues where App.state says, or at the game's start map.
+function Field.new()
+  local self = setmetatable({ t = 0, face = "down", dir = 7, right = false, farm = FarmView.new() }, Field)
+  local st, start = App.state, App.content.maps.start or App.content.game.maps.start
+  local at = App.opts and App.opts.map      -- --map=place:entrance, for tests
+  if at then
+    App.opts.map = nil
+    self:arrive(at[1], at[2])
+  elseif st.begin then
+    local b = st.begin
+    st.begin = nil
+    self:arrive(b.map, b.trigger)
+  elseif st.map and st.pos and App.content.maps.info(st.map) then
+    local behind = st.behind
+    self:load(st.map, st.pos[1], st.pos[2], -1)
+    self:regroup(behind)
+    self.events:go()
+  else
+    self:arrive(start.map, start.trigger)
+  end
+  return self
+end
+
+-- Another picture with people on it but without the player, for scenes that play elsewhere
+function Field:scene(map, events)
+  return setmetatable({ t = 0, face = "down", dir = 7, map = Layers.prepare(map), p = { x = map.w / 2, y = map.h / 2, hidden = true }, triggers = {}, groups = {},
+    objects = {}, slots = {}, events = events }, Field)
+end
+
+-- trigger: the rectangle the player arrives in, -1 when a saved game continues
+function Field:load(index, x, y, trigger)
+  local map, water = App.content.maps.load(index), App.content.maps.water or App.content.game.maps and App.content.game.maps.water
+  Layers.prepare(Water.prepare(map, water and water[map.info.picture or index]))
+  self.map, self.index = map, index
+  local maps = App.content.maps
+  self.triggers = {}
+  for k, t in pairs(map.info.triggers) do self.triggers[k] = t end
+  self.groups = maps.script and {} or maps.groups(index, App.state.flags)
+  self.p = { x = x, y = y }
+  self.look, self.trail, self.back = nil, nil, maps.info(index).back
+  self.objects, self.slots = {}, {}
+  -- A script places people itself; without one, take what the map lists.
+  for _, o in ipairs(maps.objects and maps.objects(index, not maps.script and App.state.flags or nil) or {}) do self:put(o.slot, o) end
+  self.target = nil
+  self.counter, self.ticks, self.late = 0, 0, 0
+  self.inside = Walk.trigger(self.triggers, x, y)   -- the rectangle we arrive in must be left before it fires
+  self:remember()
+  App.state.vars[4] = trigger            -- the script asks where the player came from
+  self.events = Events.new(self, index, self.events)
+end
+
+-- Objects and people of the map. slot: the number scripts know it by, nil for fixed ones. o = nil removes it.
+-- Those with a body or an outline block the way.
+function Field:put(slot, o)
+  if slot and self.slots[slot] then
+    for i, x in ipairs(self.objects) do if x == self.slots[slot] then table.remove(self.objects, i); break end end
+    self.slots[slot] = nil
+  end
+  local sp = o and fieldSprite(o.sprite)
+  local f = sp and Sprites.at(sp, o.dir or 7, 0)
+  if not f then return end
+  local e = { x = o.x, y = o.y, dir = o.dir or 7, sprite = sp, over = o.over, depth = o.depth or 0, slot = slot, w = math.floor(f.bw / 2), h = f.bh }
+  e.block = sp.outline and function(x, y) return sp.outline(x - math.floor(e.x) + f.ax, y - math.floor(e.y) + f.ay) end
+    or e.h > 0 and function(x, y) return x >= e.x - e.w and x < e.x + e.w and y >= e.y - e.h and y < e.y end or nil
+  self.objects[#self.objects + 1] = e
+  if slot then self.slots[slot] = e end
+end
+
+-- The fighting Digimon walk behind the player, in slots 1 to 3 (script opcode 0x2B).
+function Field:followers()
+  self.trail = {}
+  for i = 1, 3 do
+    local m = App.state.party[i]
+    self:put(i, m and { sprite = App.content.species[m.id].walker, x = self.p.x, y = self.p.y - 1, dir = self.dir })
+    if self.slots[i] then self.slots[i].behind, self.slots[i].block = i * U.follow, nil end
+  end
+end
+
+-- A saved game continues: the scripts leave the team alone then, because it stands where it stood, as in the original.
+-- places: { { x, y }, ... } behind the player; {} when nobody followed; nil in a save that does not say so.
+function Field:regroup(places)
+  if places and #places == 0 then return end
+  local p, wall, last = self.p, self.map.blocked, U.follow * U.speed
+  if not places then
+    for _, d in ipairs({ { 0, -1 }, { -1, 0 }, { 1, 0 }, { 0, 1 } }) do                -- where there is room
+      local free = true
+      for i = 1, 3 * last do free = free and not wall(p.x + d[1] * i, p.y + d[2] * i) end
+      if free then places = {}; for i = 1, 3 do places[i] = { p.x + d[1] * i * last, p.y + d[2] * i * last } end; break end
+    end
+    places = places or { { p.x, p.y - 1 } }
+  end
+  self:followers()
+  -- the way they came, from the last one to the player
+  local x, y = p.x, p.y
+  local back = { { x, y, self.dir } }
+  for i = 1, 3 do
+    local to = places[i] or { x, y }
+    local dx, dy = x - to[1], y - to[2]
+    local dir = (dx ~= 0 or dy ~= 0) and Field.direction(dx, dy, true) or back[#back][3]
+    for k = 1, U.follow do back[#back + 1] = { x - dx * k / U.follow, y - dy * k / U.follow, dir } end
+    x, y = to[1], to[2]
+    local o = self.slots[i]
+    if o then o.x, o.y, o.dir = x, (x == p.x and y == p.y) and y - 1 or y, dir end       -- never in front of the player on one spot
+  end
+  for i = #back, 1, -1 do self.trail[#self.trail + 1] = back[i] end
+end
+
+function Field:follow()
+  local trail, p = self.trail, self.p
+  if not trail then return end
+  local last = trail[#trail]
+  local moved = not last or last[1] ~= p.x or last[2] ~= p.y
+  if moved then
+    trail[#trail + 1] = { p.x, p.y, self.dir }
+    if #trail > 3 * U.follow + 1 then table.remove(trail, 1) end
+  end
+  for i = 1, 3 do
+    local o = self.slots[i]
+    if o and o.behind then
+      local at = trail[#trail - o.behind]
+      o.walking = moved and at ~= nil
+      if at then o.x, o.y, o.dir = at[1], at[2], at[3] end
+    end
+  end
+end
+
+-- What stops the player now. Someone standing where the player already is does not.
+function Field:walls()
+  local wall, solid = self.map.blocked, {}
+  for _, o in ipairs(self.objects) do
+    if o.block and not o.hidden and math.abs(o.x - self.p.x) < 80 and math.abs(o.y - self.p.y) < 80
+      and Walk.corners(o.block, math.floor(self.p.x), math.floor(self.p.y), U.body) == 0 then solid[#solid + 1] = o.block end
+  end
+  return function(x, y)
+    if wall(x, y) then return true end
+    for i = 1, #solid do if solid[i](x, y) then return true end end
+    return false
+  end
+end
+
+-- Slot of the person the player looks at, or nil: the first one whose box with U.reach around it holds the player, and who is not behind
+-- (DS 0x020C5120, Dawn 0x02063DC0).
+function Field:facing()
+  local v = VEC[self.face]
+  for s = 4, 47 do
+    local o = self.slots[s]
+    if o and not o.hidden then
+      local dx, dy = o.x - self.p.x, o.y - self.p.y
+      if math.abs(dx) <= 2 * o.w + U.reach.x and math.abs(dy) <= o.h + U.reach.y and dx * v[1] + dy * v[2] > 0 then return s end
+    end
+  end
+end
+
+function Field:arrive(index, trigger)
+  if App.content.maps.instead then index, trigger = App.content.maps.instead(index, trigger, App.state.flags) end
+  if not App.content.maps.arrival(index, trigger) then    -- unknown entrance: take the first one there is
+    local list = {}
+    for k in pairs(App.content.maps.info(index).triggers) do list[#list + 1] = k end
+    table.sort(list)
+    trigger = list[1]
+  end
+  local x, y = App.content.maps.arrival(index, trigger, App.state.flags)
+  if not x then x, y = App.content.maps.arrival(index, trigger) end
+  self:load(index, x, y, trigger)
+  self.face, self.dir = "down", 7        -- everybody arrives facing the viewer, in all three games (0x021EEC76, 0x02176A8A)
+  self.events:go()
+end
+
+function Field:remember()
+  App.state.place = self.map.info.name
+  App.state.map, App.state.pos = self.map.info.index or self.index, { math.floor(self.p.x), math.floor(self.p.y) }
+  local behind = {}
+  for i = 1, 3 do
+    local o = self.slots[i]
+    if o and o.behind then behind[#behind + 1] = { math.floor(o.x), math.floor(o.y) } end
+  end
+  App.state.behind = behind
+end
+
+function Field:enter()
+  Input.padVisible = true
+  Farm.visit(App.state, App.content)
+  local fight = App.opts and App.opts.fight            -- --fight=0,335,333,334,0@68, for tests
+  if fight then
+    App.opts.fight = nil
+    local ids, picture = fight:match("^([%d,]+)@?(%d*)$")
+    local f, i = { members = {}, places = {}, background = tonumber(picture) }, 0
+    for id in (ids or ""):gmatch("%d+") do
+      i = i + 1
+      if id ~= "0" then f.members[#f.members + 1], f.places[#f.places + 1] = tonumber(id), i end
+    end
+    return self.events:battle(f)
+  end
+  if App.opts and App.opts.battle then App.opts.battle = nil; self:battle(true) end
+end
+function Field:resume()
+  Input.padVisible = true; Sound.music(self.tune)
+  Farm.visit(App.state, App.content)                     -- the Digivice may show another farm now
+  if Evolve.undecided(App.state) then Scenes.push(require("src.scenes.learn").new()) end
+end
+-- Walking about makes no sound, talk does; a direction only where there is something to choose
+function Field:quiet(a)
+  local d = self.events.dialog
+  return not d or not d.options and a ~= "primary" and a ~= "secondary"
+end
+
+function Field:group()
+  local z = self.map.zone(self.p.x, self.p.y)
+  local id = z and self.groups[z]
+  return id and App.content.groups[id]
+end
+
+-- Where a lost battle leads: { map, trigger or nil, flag that is set }
+local function defeatRule()
+  local game = App.content.game
+  return game.defeat or game.progress and game.progress.defeat
+end
+
+-- force: for --battle, use any group of the map when the start spot has none
+function Field:battle(force)
+  local g = self:group()
+  if not g and force then local _, id = next(self.groups); g = id and App.content.groups[id] end
+  if not g or #(g.pick or g.slots) == 0 or #App.state.party == 0 then return end
+  self.counter, self.target = 0, nil
+  self.walking = false
+  for _, o in pairs(self.slots) do if o.behind then o.walking = false end end
+  self:remember()
+  self:fought()
+  Scenes.push(require("src.scenes.battle").new(g, defeatRule() and App.content.maps.script and function(won) if not won then self:defeat() end end,
+    self.map.info and self.map.info.music, self:battlefield()))
+end
+
+-- The number of the picture behind battles here: of the place, or of the wild ones that live here.
+function Field:battlefield()
+  local info, g = self.map.info, self:group()
+  return info and info.background or g and g.background
+end
+
+-- Every battle takes a part of a farm day; the day itself ends back in the field.
+function Field:fought()
+  local f = App.content.game.farm
+  if f then self.farm:notify(select(2, Farm.pass(App.state, App.content, f.battle))) end
+end
+
+-- Does a Gate Disk work here? In the towns of Dawn and Dusk it does not. World DS has one without any use, which nobody gives or sells.
+function Field:canGate()
+  local g, info = App.content.game.gate, self.map.info
+  return g ~= nil and not self.events.busy and self.events.script ~= nil and (info and info.picture or 0) >= g.towns
+end
+
+-- Uses one up and goes back to the terminal of the city. Returns false when it does not work here.
+function Field:gate(id)
+  if not self:canGate() or (App.state.items[id] or 0) < 1 then return false end
+  Items.remove(App.state, id)
+  return self.events:jump(App.content.game.gate.at)
+end
+
+-- After a lost battle. Returns false when the game has no rule for it.
+function Field:defeat()
+  local d = defeatRule()
+  if not (d and App.content.maps.script and App.content.maps.info(d.map)) then return false end
+  App.state.flags[d.flag] = true
+  self.events = nil                      -- its script is over
+  self:arrive(d.map, d.trigger or -1)
+  return true
+end
+
+-- A day has passed on the farms. App.farmReport is what happened, for a screen to show; see Farm.day.
+function Field:day()
+  if not App.content.farm then return end
+  local r = Farm.day(App.state, App.content, love.math.random)
+  App.farmReport, r.unread = r, true
+  local levels, wide = 0, r.hungry and T("field.hungry") or T("field.day")
+  for _, d in ipairs(r.digimon) do
+    levels = levels + d.levels
+    if d.levels > 0 then self.farm:notify({ m = d.m, outcome = 4, lines = { d.m.name, T("field.nowlevel", d.m.level) } }) end
+  end
+  if levels > 0 then wide = wide .. " " .. T("field.levels", levels) end
+  self.toast = { text = wide, t = 5 }
+  self.called = App.content.game.farm and App.content.game.farm.call
+  if Evolve.undecided(App.state) then Scenes.push(require("src.scenes.learn").new()) end
+end
+
+-- The report of the last day is there: asks whether to read it, once no scene plays.
+function Field:call()
+  local words = self.called
+  self.called = nil
+  self.events:ask(T(words), { T("report.view"), T("report.later") }, function(i)
+    if i == 0 then Scenes.push(require("src.scenes.report").new(App.farmReport)) end
+  end)
+end
+
+-- Direction of travel in map pixels per step: input first, then the point that was clicked or tapped.
+function Field:heading()
+  local dx, dy = Input.move()
+  if dx == 0 and dy == 0 and self.nudge then dx, dy = VEC[self.nudge][1], VEC[self.nudge][2] end
+  if dx ~= 0 or dy ~= 0 then
+    self.target = nil
+    return Walk.velocity(dx, dy, U.speed * math.min(1, math.sqrt(dx * dx + dy * dy)))   -- a stick pushed halfway walks slower
+  end
+  if self.target then
+    dx, dy = self.target.x - self.p.x, self.target.y - self.p.y
+    local far = math.max(math.abs(dx), math.abs(dy))
+    if far > U.speed then return dx * U.speed / far, dy * U.speed / far end
+    self.target = nil
+  end
+  return 0, 0
+end
+
+-- One step of the original's field loop. Returns true when the map or the scene changed.
+function Field:step()
+  if self.toast then self.toast.t = self.toast.t - U.tick; if self.toast.t <= 0 then self.toast = nil end end
+  self.events:tick()
+  self:follow()
+  self.farm:step(self.events.busy)
+  if self.events.busy then self.walking = false; return false end
+  if self.called and App.farmReport then self:call(); self.walking = false; return false end
+  local over, deed = Farm.pass(App.state, App.content, 1)
+  self.farm:notify(deed)
+  if over then self:day() end
+  local vx, vy = self:heading()
+  if vx == 0 and vy == 0 then self.walking = false; return false end
+  if math.abs(vx) > math.abs(vy) then self.face = vx < 0 and "left" or "right" else self.face = vy < 0 and "up" or "down" end
+  if vx ~= 0 then self.right = vx > 0 end
+  self.dir = Field.direction(vx, vy, true)
+  local ox, oy = self.p.x, self.p.y
+  self.walking = Walk.step(self:walls(), self.p, vx, vy, U.body)
+  local k
+  k, self.inside = Walk.fire(self.triggers, self.p.x, self.p.y, vx, vy, self.inside)
+  if k and self.events:fire(k) then self.target = nil; return true end
+  local exit = k and self.map.info.exits[k]
+  if exit then self:arrive(exit.map, exit.trigger); return true end
+  if not self.walking then
+    if self.p.x == ox and self.p.y == oy then self.target = nil end
+    return false
+  end
+  return self:encounter()
+end
+
+-- The counter grows by a number that is rolled again every encounterRoll steps (0x02201594; Dawn 0x022049C4).
+function Field:encounter()
+  local g = self:group()
+  if not (g and g.step) then return false end
+  local game = App.content.game
+  for _ = 1, game.encounterSteps or 1 do                  -- Dawn and Dusk count each pixel, two in a field step
+    if self.ticks == 0 then self.roll = g.step[1] + love.math.random(0, math.max(0, g.step[2] - g.step[1] - 1)) end
+    self.ticks = (self.ticks + 1) % (game.encounterRoll or Rules.encounterRoll)
+    if self.counter >= Rules.encounterLimit then self:battle(); return true end
+    self.counter = self.counter + (self.roll or 0)
+  end
+  return false
+end
+
+function Field:update(dt)
+  self.t = self.t + dt
+  if self.nudge then self.nudgeT = self.nudgeT - dt; if self.nudgeT <= 0 then self.nudge = nil end end
+  self.late = self.late + dt
+  while self.late >= U.tick do
+    self.late = self.late - U.tick
+    if self:step() then self.late = 0; return end
+  end
+end
+
+-- Size of what it is drawn on, and px there for one of the map. pane: a window of { w, h } px of the map, for scenes on the upper screen
+function Field:frame()
+  if self.pane then return self.pane.w, self.pane.h, 1, 1 end
+  local zoom = View.fillZoom(U.view.w, U.view.h, self.map.w)
+  return View.w, View.h, zoom, zoom * View.density()
+end
+
+-- How large someone is on the map: width, height
+function Field:size(o)
+  local hero = St.hero(App.state, App.content)
+  local sp = o == self.p and hero and fieldSprite(hero) or o ~= self.p and o.sprite
+  local f = type(sp) == "table" and Sprites.at(sp, (o == self.p and self.dir or o.dir or 0) % 8, 0)
+  return f and f.bw or 16, f and f.bh or 24
+end
+
+-- Top left corner of the view in map pixels, and px of the view for one of the map; small maps are centred.
+function Field:camera()
+  local w, h, zoom, fine = self:frame()
+  local vw, vh = w / zoom, h / zoom
+  local function axis(p, view, size)
+    if size <= view then return (size - view) / 2 end
+    return math.max(0, math.min(size - view, p - view / 2))
+  end
+  local function snap(v) return math.floor(v * fine + 0.5) / fine end
+  local c = self.look or self.p
+  return snap(axis(c.x, vw, self.map.w)), snap(axis(c.y - U.lift, vh, self.map.h)), zoom
+end
+
+-- An arrow at the outer corner of every exit one can walk through, for maps without arrows of their own.
+function Field:drawExits(cx, cy)
+  if App.content.maps.hasArrows or self.t % 1 > 0.7 then return end
+  for k in pairs(self.map.info.exits) do
+    local t = self.triggers[k]
+    local dx = t and (t.dirs.right and 1 or 0) - (t.dirs.left and 1 or 0)
+    local dy = t and (t.dirs.down and 1 or 0) - (t.dirs.up and 1 or 0)
+    if t and (t.x2 > t.x1 or t.y2 > t.y1) and (dx ~= 0 or dy ~= 0) then
+      local x = (dx > 0 and t.x2 or dx < 0 and t.x1 or (t.x1 + t.x2) / 2) * 8 + 4 - cx
+      local y = (dy > 0 and t.y2 or dy < 0 and t.y1 or (t.y1 + t.y2) / 2) * 8 + 4 - cy
+      local lg = love.graphics
+      lg.push(); lg.translate(x, y); lg.scale(1, 0.6); lg.rotate(math.atan2(dy, dx))
+      local shape = { -11, -4, 1, -4, 1, -10, 12, 0, 1, 10, 1, 4, -11, 4 }
+      lg.setColor(0.25, 0.85, 0.95)
+      for _, tri in ipairs(love.math.triangulate(shape)) do lg.polygon("fill", tri) end
+      lg.setColor(0.05, 0.35, 0.5); lg.polygon("line", shape)
+      lg.pop()
+    end
+  end
+end
+
+-- The player and the team in the water
+function Field:reflect(cx, cy, hero, walking)
+  if not self.map.water then return end
+  local list, sp = {}, fieldSprite(hero)
+  local function add(o, s, pose)
+    if s and not o.hidden and not o.ghost then list[#list + 1] = { x = o.x, y = o.y, w = s.w, draw = function(alpha) G.fieldSprite(s, pose, self.t * TICKS, 0, 0, alpha, nil, true) end } end
+  end
+  for i = 3, 1, -1 do
+    local o = self.slots[i]
+    if o and o.behind then add(o, o.sprite, o.dir + (o.walking and o.dir < 8 and 8 or 0)) end
+  end
+  add(self.p, sp, self.dir + (walking and 8 or 0))
+  Water.draw(self.map, list, cx, cy, self.t)
+end
+
+function Field:draw()
+  local lg = love.graphics
+  local cx, cy, zoom = self:camera()
+  local W, H = self:frame()
+  local function characters()
+    local x, y = self.p.x - cx, self.p.y - cy
+    if self.target then
+      lg.setColor(1, 1, 1, 0.6); lg.ellipse("line", self.target.x - cx, self.target.y - cy, 6, 3)
+    end
+    self:drawExits(cx, cy)
+    local lead, hero = App.state.party[1], St.hero(App.state, App.content)
+    local walking = self.walking or self.p.walking
+    self:reflect(cx, cy, hero, walking)
+    local all = { { y = self.p.y, depth = self.p.depth or 0, draw = function()
+      if self.p.hidden then return end
+      local sp = fieldSprite(hero or lead and App.content.species[lead.id].walker)
+      if sp then return G.fieldSprite(sp, self.dir + (walking and 8 or 0), self.t * TICKS, x, y, self.p.ghost and self.events.alpha) end
+      if not lead then return end
+      lg.setColor(0, 0, 0, 0.3); lg.ellipse("fill", x, y, 9, 4)
+      local bob = self.walking and math.abs(math.sin(self.t * 10)) * 2 or 0
+      G.digimon(App.content, lead.id, x, y - bob, U.character, self.right)
+    end } }
+    for _, o in ipairs(self.objects) do if not o.over and not o.hidden then
+      all[#all + 1] = { y = o.y, depth = o.depth, draw = function()
+        if o.glow then G.lifted(o.glow) end
+        G.fieldSprite(o.sprite, o.dir + (o.walking and not o.fixed and o.dir < 8 and 8 or 0), self.t * TICKS, o.x - cx, o.y - cy, o.ghost and self.events.alpha)
+        if o.glow then G.lifted() end
+      end }
+    end end
+    for i, c in ipairs(all) do c.nr = i end          -- on one spot, as behind a door: the player in front, then the first Digimon
+    table.sort(all, function(a, b)
+      if a.depth ~= b.depth then return a.depth < b.depth end
+      if a.y ~= b.y then return a.y < b.y end
+      return a.nr > b.nr
+    end)
+    for _, c in ipairs(all) do c.draw() end
+    local bubbles = App.content.emotes
+    for o, e in pairs(bubbles and self.events.emotes or {}) do
+      local list = bubbles.anims[e.n]
+      local f = o == self.p and hero and Sprites.at(fieldSprite(hero), self.dir, 0)
+      local w, h = math.floor((o.w or f and math.floor(f.bw / 2) or 9) * (App.content.game.maps.bubbleSide or 1)), o.h or f and f.bh or 24
+      if list and not o.hidden then G.fieldSprite(bubbles, e.n, math.min(e.ticks, list.length - 1), o.x + w - cx, o.y - h - cy) end
+    end
+    local mx, my = math.floor(W / zoom / 2) - 128, math.floor(H / zoom / 2) - 96         -- the DS screen in the middle of ours
+    for _, p in ipairs(self.events.effects or {}) do
+      G.fieldSprite(p.sprite, p.anim, self.events.effectTick(p), math.floor(p.x) + (p.map and -cx or mx), math.floor(p.y) + (p.map and -cy or my), p.ghost and self.events.alpha)
+    end
+  end
+  if self.back then lg.setColor(self.back); lg.rectangle("fill", 0, 0, W, H) end
+  lg.push()
+  lg.scale(zoom)
+  Layers.turn(self.map, self.t * TICKS)
+  local drawn = false
+  for _, l in ipairs(self.map.layers) do
+    if not drawn and not Layers.below(self.map, l) then characters(); drawn = true end
+    Layers.draw(l, -cx, -cy)
+  end
+  if not drawn then characters() end
+  for _, o in ipairs(self.objects) do                 -- signs and the like, in front of every layer
+    if o.over then G.fieldSprite(o.sprite, o.dir, self.t * TICKS, o.x - cx, o.y - cy) end
+  end
+  lg.pop()
+  if self.events.dark > 0 then local c = self.events.shade or BLACK; lg.setColor(c[1], c[2], c[3], self.events.dark); lg.rectangle("fill", 0, 0, W, H) end
+  if self.pane or self.backdrop then return end              -- backdrop: it is the picture behind a menu
+  self.events.window:draw(self.t)
+  if self.events.busy then                              -- a scene plays: only the talk box
+    if self.events.dialog then self.events.dialog:draw() end
+    return
+  end
+
+  if self.toast then Hud.toast(self.toast.text, math.min(1, self.toast.t)) end
+  if Settings.partyCards then Hud.party((self.farm:shown() or self.farm.alpha > 0) and select(3, FarmView.rect()) + 20 or U.minimap * Settings.mapScale + 20) end
+  Hud.minimap(self.map.info.name or "", Layers.picture(self.map, self.back), self.map.w, self.map.h, self.p.x, self.p.y, U.minimap, 1 - self.farm.alpha)
+  local look = Theme.look()
+  if look and look.placeName and not Settings.partyCards then       -- the cards stand at the same place
+    local name, now, S = self.map.info.name or "", self.t, Theme.get().placeName
+    if name ~= self.named then self.named, self.namedAt = name, now end
+    local k = math.min(1, (now - self.namedAt) / S.fade, (S.stay + S.fade - now + self.namedAt) / S.fade)
+    if k > 0 and name ~= "" then
+      lg.push(); lg.translate(0, Input.touchMode and 46 or 0)                  -- there the menu button is above it
+      look.placeName(name, k)
+      lg.pop()
+    end
+  end
+  self.farm:draw(Scenes.top() ~= self)
+  Hud.menuButton()
+  local note = App.content.demo and T("field.demo")
+  if note then
+    G.text(note, 8, View.h - 18, { 1, 0.85, 0.4 }, App.fonts.small)
+  end
+  Input.drawPad()
+end
+
+function Field:toggleFarm()
+  if not self.farm:toggle() then self.toast = { text = T("field.nofarm"), t = 3 } end
+end
+
+function Field:menu() self:remember(); Scenes.push(require("src.scenes.menu").new(self.map.info.name, self)) end
+
+function Field:pressed(a, isRepeat)
+  if self.events.busy then return self.events:pressed(a) end
+  if isRepeat then return end
+  if a == "menu" then self:menu()
+  elseif a == "farm" then self:toggleFarm()
+  elseif VEC[a] then self.nudge, self.nudgeT = a, 0.12   -- so a short tap (or a scripted press) still moves
+  elseif a == "primary" then
+    local exits = self.map.info.exits
+    local k = Walk.trigger(self.triggers, self.p.x, self.p.y)
+    local someone = self:facing()
+    if someone and self.events:fire(self.events.talk + someone) then return end
+    if k and self.triggers[k].button and self.events:fire(k) then return end
+    if k and exits[k] and self.triggers[k].button then self:arrive(exits[k].map, exits[k].trigger) end
+  end
+end
+
+function Field:pointer(x, y)
+  if self.events.busy then return self.events:pointer(x, y) end
+  if Hud.onMenu(x, y) then return self:menu() end
+  if self.farm:shown() and FarmView.onto(x, y) or not self.farm:shown() and Hud.onMap(x, y) then return self:toggleFarm() end
+  local cx, cy, zoom = self:camera()
+  self.target = { x = x / zoom + cx, y = y / zoom + cy }
+end
+
+return Field

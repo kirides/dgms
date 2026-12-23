@@ -1,0 +1,142 @@
+-- Menu page: save, tamer card, settings and controls; same form as the pages in src/ui/bag.lua.
+local T = require("src.lang").text
+local Input = require("src.core.input")
+local Skin = require("src.ui.skin")
+local App = require("src.app")
+local G = require("src.gfx")
+local St = require("src.state")
+local Settings = require("src.settings")
+local Fixes = require("src.fixes")
+local Saves = require("src.saves")
+local Quests = require("src.quests")
+local List = require("src.ui.list")
+
+local P = {}
+P.__index = P
+local ACTIONS = { { "up", "action.up" }, { "down", "action.down" }, { "left", "action.left" }, { "right", "action.right" }, { "primary", "action.primary" },
+  { "secondary", "action.secondary" }, { "menu", "action.menu" }, { "tab_prev", "action.tab_prev" }, { "tab_next", "action.tab_next" }, { "farm", "action.farm" }, { "fullscreen", "action.fullscreen" },
+  { "fast", "action.fast" }, { "faster", "action.faster" }, { "slower", "action.slower" } }
+
+function P.new() return setmetatable({ list = List.new(nil, true) }, P) end
+
+local function labels(action)
+  local out = {}
+  for _, b in ipairs(Input.bindings[action]) do out[#out + 1] = b:match("^key") and Input.label(b) or T("system.controller", Input.label(b))  end
+  return #out > 0 and table.concat(out, ", ") or T("system.nothing")
+end
+
+function P:refresh()
+  local rows = { { label = T("system.save"), act = function() self.note = Saves.write(App.state, App.content) and T("saved") or T("notsaved") end }, { title = T("system.settings") } }
+  if not App.content.demo then table.insert(rows, 2, { label = T("system.newslot"), act = function()
+    local before = App.content.slot
+    App.content.slot = Saves.free(App.content.game.id)
+    if St.save(App.state, App.content) then self.note = T("system.inslot", App.content.slot)
+    else App.content.slot, self.note = before, T("notsaved") end
+  end }) end
+  for _, item in ipairs(Settings.list) do
+    rows[#rows + 1] = { label = T(item.label), right = Settings.label(item), act = function() Settings.cycle(item) end }
+  end
+  local game = App.content.game
+  if #(game.fixes or {}) > 0 then rows[#rows + 1] = { title = T("system.fixes", game.title) } end
+  for _, f in ipairs(game.fixes or {}) do
+    local on = Fixes.on(game, f.id)
+    rows[#rows + 1] = { label = Fixes.title(f), right = T(on and "choice.on" or "choice.off"), fix = f, act = function()
+      Settings.fix(game, f.id, not on)
+      for _, list in ipairs({ App.state.party, App.state.reserve, App.state.farm }) do for _, m in ipairs(list) do St.refresh(App.content, m) end end
+    end }
+  end
+  rows[#rows + 1] = { title = T("system.controls") }
+  for _, a in ipairs(ACTIONS) do
+    local first = Input.bindings[a[1]][1]
+    rows[#rows + 1] = { label = T(a[2]), right = first and Input.label(first) or "-", action = a[1], act = function() self:rebind(a[1], T(a[2])) end }
+  end
+  rows[#rows + 1] = { label = T("system.list"), act = function()
+    if not self.leave then self.leave, self.note = true, T("system.lost"); return end
+    require("src.core.scenes").switch(require("src.scenes.title").new())
+  end }
+  rows[#rows + 1] = { label = T("system.reset"), act = function() Input.reset(); Input.save(); self.note = T("system.isreset") end }
+  self.list:set(rows)
+end
+
+-- The next key, button or stick direction replaces those of its kind for this action. If another action used it, that one gets the
+-- old one in exchange, so that no action is left without.
+function P:rebind(action, label)
+  self.note = T("system.press", label)
+  Input.captureNext(function(new)
+    local kind = new:match("^%a+")
+    local function same(b) return b:match("^%a+") == kind end
+    local old, list = nil, {}
+    for _, b in ipairs(Input.bindings[action]) do
+      if same(b) then old = old or b elseif b ~= new then list[#list + 1] = b end
+    end
+    table.insert(list, 1, new)
+    local other
+    for name, l in pairs(Input.bindings) do if name ~= action then for _, b in ipairs(l) do if b == new then other = name end end end end
+    Input.bind(action, list)
+    if other and old and old ~= new then
+      local left = false
+      for _, b in ipairs(Input.bindings[other]) do left = left or same(b) end
+      if not left then table.insert(Input.bindings[other], 1, old); Input.bind(other, Input.bindings[other]) end
+    end
+    Input.save()
+    self.note = T("system.isnow", label, Input.label(new))
+    self:refresh()
+  end)
+end
+
+function P:pressed(a)
+  if a == "up" or a == "down" then self.list:move(a == "up" and -1 or 1); self.note, self.leave = nil, nil; return true end
+  if a == "primary" then
+    local row = self.list:current()
+    if row then self.note = nil; row.act(); self:refresh() end
+    return true
+  end
+  return false
+end
+function P:pointer(x, y)
+  if self.list:click(x, y) ~= nil then self:pressed("primary") end
+end
+
+function P:hint() return T("menu.hint.system") .. "\n" .. Skin.keys("primary", "change") end
+
+function P:draw(x, y, w, h)
+  local st, content, small = App.state, App.content, App.fonts.small
+  local lw = math.min(290, math.floor(w * 0.5))
+  self.list:draw(x, y, lw, h)
+  local row, dx = self.list:current(), x + lw + 16
+  local dw, yy = x + w - dx, y + 2
+  if row and row.fix then
+    local top = Skin.card("green", dx, yy, dw - 6, h - 4, Fixes.title(row.fix))
+    love.graphics.setFont(small); love.graphics.setColor(1, 1, 1)
+    love.graphics.printf(Fixes.describe(content, row.fix), dx + 7, top + 2, dw - 20)
+    return
+  end
+  Skin.fancy(T("system.info"), dx, yy, Skin.colours.gold, App.fonts.big); yy = yy + 28
+  if not require("src.ui.parts").draw("name", dx, yy, dw) then love.graphics.setColor(Skin.colours.nameplate); love.graphics.polygon("fill", dx, yy, dx + dw - 10, yy, dx + dw, yy + 10, dx + dw, yy + 22, dx + 10, yy + 22, dx, yy + 12) end
+  Skin.fancy(T("system.name"), dx + 20, Skin.middle(yy, 22, small), { { 1, 1, 1 }, { 1, 1, 1 }, Skin.colours.nameEdge }, small)
+  G.text(st.name or content.game.playerName or T("tamer"), dx + math.floor(dw * 0.4), Skin.middle(yy, 22, App.fonts.normal), nil, App.fonts.normal); yy = yy + 30
+  local function line(label, value)
+    G.text(label, dx + 4, yy, nil, small)
+    G.text(tostring(value), dx + dw - 10 - small:getWidth(tostring(value)), yy, { 0.85, 1, 0.92 }, small)
+    love.graphics.setColor(Skin.colours.rule); love.graphics.rectangle("fill", dx, yy + 14, dw - 6, 1)
+    yy = yy + 18
+  end
+  local progress = content.game.progress
+  if progress then
+    line(T("system.rank"), progress.ranks[st.rank or 0] or st.rank)
+    line(T("system.points"), st.points or 0)
+    local goal = progress.tiers[St.count(st, content, "tier") + 1]
+    if goal then line(T("system.next"), goal) end
+  end
+  local t = math.floor(st.time or 0)
+  line(T("system.time"), ("%d:%02d"):format(math.floor(t / 3600), math.floor(t / 60) % 60))
+  line(T("system.digimon"), #st.party + #st.reserve + #st.farm)
+  if content.quests then line(T("system.quests"), content.union and (require("src.union").count(st, content)) or Quests.count(st, content)) end
+  if row and row.action then
+    yy = yy + 6
+    local top = Skin.card("green", dx, yy, dw - 6, y + h - yy, T("system.used"))
+    love.graphics.setFont(small); love.graphics.setColor(1, 1, 1); love.graphics.printf(labels(row.action), dx + 7, top, dw - 20)
+  end
+end
+
+return P

@@ -1,0 +1,81 @@
+-- Where everybody stands in the modern battle screen and how large: luajit tests/test_battlelook.lua
+package.path = "./?.lua;" .. package.path
+love = love or { graphics = {}, keyboard = {}, system = { getOS = function() return "Windows" end }, timer = {} }
+local M, L, View = require("src.ui.battle.modern"), require("data.ui.battle"), require("src.core.view")
+local App, G, Cast = require("src.app"), require("src.gfx"), require("src.ui.cast")
+
+-- size: small ones twice, others pixel by pixel, smaller only for want of room
+assert(M.box(40, 48, 96, 140, 130) == 96 and M.box(60, 70, 96, 140, 130) == 70, "whole pixels")
+assert(M.box(120, 128, 96, 140, 130) == 128, "larger than the usual box, but there is room")
+assert(M.box(280, 200, 96, 140, 200) == 140 and M.box(100, 260, 96, 140, 130) == 130, "made smaller")
+
+-- the visible height of a walking sprite: a 2 x 4 picture with its feet at 4, empty above row 2
+local Sprites = require("src.rom.fieldsprites")
+local clear, dot = "\1\1\1\0", "\1\1\1\255"
+local sp = { w = 2, h = 4, rgba = dot:rep(8) .. clear:rep(5) .. dot .. dot:rep(2) }
+assert(Sprites.height(sp, { frame = 1, ay = 4 }) == 2 and Sprites.height(sp, { frame = 0, ay = 4 }) == 4)
+assert(Sprites.height({ w = 1, h = 2, rgba = clear:rep(2) }, { frame = 0, ay = 2 }) == 2, "nothing to see")
+
+-- a picture for several targets follows the line they stand on; on level ground nothing changes
+assert(Cast.slope({ { 100, 50 }, { 200, 70 }, { 300, 90 } }, 50) == 10 and Cast.slope({ { 100, 50 }, { 300, 90 } }, -400) == -20)
+assert(Cast.slope({ { 100, 50 }, { 300, 50 } }, 80) == 0 and Cast.slope({ { 100, 50 } }, 80) == 0)
+
+-- everybody stays on the screen, the team left of and below the enemies, a large one in the middle of its places
+local size = { [1] = { 60, 80 }, [2] = { 286, 214 } }
+G.image = function(_, id) return { getWidth = function() return size[id][1] end, getHeight = function() return size[id][2] end, getDimensions = function() return size[id][1], size[id][2] end } end
+App.content = { species = { [1] = {}, [2] = {} } }
+for _, w in ipairs({ 480, 640, 840 }) do
+  View.w, View.h = w, 360
+  local b = { party = {}, enemies = {} }
+  for i = 1, 5 do b.party[i], b.enemies[i] = { id = 1, place = i }, { id = 1, place = i, enemy = true } end
+  M.layoutUnits(b)
+  for i = 1, 5 do
+    local p, e = b.party[i].pos, b.enemies[i].pos
+    assert(p[1] < e[1] and p[2] > e[2] and e[1] < w - 44 and e[2] - 80 > 0 and p[2] < 316, "place " .. i .. " at " .. w)
+  end
+  assert(b.ahead[1] > 0 and b.ahead[2] < 0, "forward is up to the right")
+  local boss = { id = 2, place = 2, enemy = true, parts = { [3] = {}, [4] = {} } }
+  M.layoutUnits({ party = {}, enemies = { boss } })
+  local scale = boss.box / 286
+  assert(boss.pos[2] - 214 * scale >= 43.9 and boss.pos[2] <= 360 * L.lowest and scale > 0.7, "a boss below its bar at " .. w)
+  assert(boss.pos[1] + 143 * scale <= w - 43, "and beside the turn order")
+end
+-- enemies with a walking sprite show it if the player likes, and never one made of parts
+local Settings = require("src.settings")
+App.content.species[1].walker = 7
+App.content.fieldSprite = function(id) return id == 7 and { w = 2, h = 4, rgba = dot:rep(8), anims = { [6] = { { frame = 0, ay = 4, ticks = 1 } } } } or nil end
+for _, on in ipairs({ true, false }) do
+  Settings.smallEnemies = on
+  local a, giant, plain = { id = 1, place = 1, enemy = true }, { id = 1, place = 2, enemy = true, parts = { [3] = {} } }, { id = 2, place = 5, enemy = true }
+  M.layoutUnits({ party = {}, enemies = { a, giant, plain } })
+  assert((a.box == nil) == on and giant.box and plain.box, "battle sprites")
+  if on then assert(M.height(a) == 4 * L.walkerZoom, "the visible height") end
+end
+-- what a skill will reach is shown with the empty places, and only while a target is chosen
+do
+  local a, b = { id = 1, place = 1, hp = 5, enemy = true }, { id = 1, place = 3, hp = 5, enemy = true }
+  local s = { phase = "target", targets = { a, b }, cursor = 1, enemies = { a, b }, party = {}, skill = { targets = 14, effects = {} } }
+  local function list(t) local o = {}; for i = 1, 5 do o[i] = t[i] and i or "-" end; return table.concat(o) end
+  local places, who = M.aimed(s)
+  assert(list(places) == "12---" and who[a] and not who[b], list(places))
+  s.cursor = 2; places, who = M.aimed(s)
+  assert(list(places) == "-234-" and who[b] and not who[a])
+  s.skill = { targets = 31, all = true, effects = {} }; places, who = M.aimed(s)
+  assert(list(places) == "12345" and who[a] and who[b])
+  s.protecting = true; places, who = M.aimed(s)
+  assert(list(places) == "--3--" and not who[a])
+  s.protecting = nil
+  b.parts = { [2] = { main = b, place = 2, enemy = true, hp = -1 } }; s.skill, s.cursor = { targets = 8, effects = {} }, 2
+  places, who = M.aimed(s)
+  assert(list(places) == "-2---" and who[b], "a boss glows when only a part of it is hit")
+  -- aimed at a part: only its place, all of the boss glows, the mark stands over that place, and a touch means the nearest part
+  local part = b.parts[2]
+  s.targets, s.cursor = { a, part, b }, 2; s.skill = { targets = 4, effects = {} }; places, who = M.aimed(s)
+  assert(list(places) == "-2---" and who[b] and not who[part])
+  M.layoutUnits(s)
+  local px, py = M.stand(s, part); local bx = M.stand(s, b); assert(px < b.pos[1] and bx > b.pos[1] and M.stand(s, a) == a.pos[1])
+  local pressed; s.pressed = function() pressed = s.cursor end
+  s.cursor = 1; M.pointer(s, px, py - 20); assert(pressed == 2); M.pointer(s, bx, py - 20); assert(pressed == 3)
+  s.phase = "command"; assert(M.aimed(s) == nil)
+end
+print("battle look tests passed")

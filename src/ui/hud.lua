@@ -1,0 +1,116 @@
+-- HUD pieces shown over the field.
+local T = require("src.lang").text
+local View = require("src.core.view")
+local G = require("src.gfx")
+local App = require("src.app")
+local Fonts = require("src.fonts")
+local Settings = require("src.settings")
+local Input = require("src.core.input")
+local H = {}
+local CARD, LEAST, ROW = 118, 84, 40                     -- a party card at its usual size, the narrowest one, and from one row to the next
+
+-- Where n party cards go in a space `room` px wide and `height` high: scale, cards side by side, width of a card. Those that do not fit
+-- side by side go below each other; where even that is too large, the scale gets smaller.
+function H.cards(n, scale, room, height)
+  n = math.max(1, n)
+  scale = math.min(scale, room / (LEAST + 6))
+  local across = math.max(1, math.min(n, math.floor(room / scale / (LEAST + 6) + 0.001)))
+  local tall = math.ceil(n / across) * ROW * scale
+  if tall > height then return H.cards(n, scale * height / tall * 0.999, room, height) end
+  return scale, across, math.min(CARD, math.floor(room / scale / across) - 6)
+end
+
+-- right: how much of the width something else takes at the top right
+function H.party(right)
+  local left = 8
+  if Input.touchMode then local x, _, mw = H.menuRect(); left = x + mw + 10 end
+  local scale, across, w = H.cards(#App.state.party, Settings.uiScale, View.w - right - left, View.h - 60)
+  love.graphics.push(); love.graphics.translate(left, 8)
+  Fonts.scaled(scale, function() H.partyCards(across, w) end)
+  love.graphics.pop()
+end
+
+function H.partyCards(across, w)
+  local small, tiny = App.fonts.small, App.fonts.tiny
+  for i, m in ipairs(App.state.party) do
+    local x, y = (i - 1) % across * (w + 6), math.floor((i - 1) / across) * ROW
+    G.panel(x, y, w, 34)
+    G.digimon(App.content, m.id, x + 16, y + 30, 26)
+    local name, f = require("src.ui.skin").fit(m.name, w - 36, small, tiny)
+    G.text(name, x + 32, y + (f == small and 3 or 4), nil, f)
+    G.text(T("lv", m.level), x + 32, y + 15, { 0.8, 0.9, 1 }, App.fonts.small)
+    G.bar(x + 66, y + 19, w - 72, 5, m.hp / m.stats.hp)
+  end
+end
+
+-- Name plus a small copy of the map. px, py: player position in map pixels.
+local mapRect
+function H.minimap(name, image, w, h, px, py, size, alpha)
+  if alpha <= 0 then return end
+  local scale, s = Settings.mapScale, size / math.max(w, h)
+  local look = require("src.ui.theme").look()
+  if look and look.minimap then
+    Fonts.scaled(scale, function()
+      local r = look.minimap(name, image, w, h, px, py, size, alpha, View.w / scale)
+      mapRect = { r[1] * scale, r[2] * scale, r[3] * scale, r[4] * scale }
+    end)
+    return
+  end
+  local mw, mh = w * s, h * s
+  local x, y = View.w / scale - mw - 4 - 8 / scale, 8 / scale
+  mapRect = { (x - 4) * scale, y * scale, (mw + 8) * scale, (mh + 20) * scale }
+  Fonts.scaled(scale, function() H.map(name, image, x, y, mw, mh, s, px, py, alpha) end)
+end
+
+function H.map(name, image, x, y, mw, mh, s, px, py, alpha)
+  G.panel(x - 4, y, mw + 8, mh + 20, 0.88 * alpha)
+  G.text(name, x, y + 2, { 1, 1, 1, alpha }, App.fonts.small)
+  love.graphics.setColor(1, 1, 1, alpha)
+  love.graphics.draw(image, x, y + 16, 0, s, s)
+  love.graphics.setColor(1, 0.3, 0.3, alpha)
+  love.graphics.rectangle("fill", x + px * s - 2, y + 16 + py * s - 2, 4, 4)
+end
+
+function H.onMap(px, py)
+  local r = mapRect
+  return r and px >= r[1] and px <= r[1] + r[3] and py >= r[2] and py <= r[2] + r[4]
+end
+
+-- A short message at the bottom that needs no answer.
+function H.toast(text, alpha)
+  local f = App.fonts.small
+  local w = f:getWidth(text) + 20
+  local scale = math.min(Settings.uiScale, (View.w - 16) / w)
+  Fonts.scaled(scale, function()
+    local x, y = (View.w / scale - w) / 2, (View.h - 40) / scale - 20
+    local look = require("src.ui.theme").look()
+    if look then look.panel(x, y, w, 20, 0.9 * alpha)
+    else love.graphics.setColor(0.07, 0.09, 0.16, 0.9 * alpha); love.graphics.rectangle("fill", x, y, w, 20, 6, 6) end
+    G.text(text, x + 10, y + 3, { 1, 0.9, 0.5, alpha }, App.fonts.small)
+  end)
+end
+
+-- For a finger it is larger and stands at the top left, away from the buttons and the edges.
+function H.menuRect()
+  if Input.touchMode then
+    local scale = math.max(1.35, Settings.uiScale)
+    return 30, 12, 66 * scale, 22 * scale, scale
+  end
+  local scale = Settings.uiScale
+  return View.w - 8 - 66 * scale, View.h - 8 - 22 * scale, 66 * scale, 22 * scale, scale
+end
+function H.menuButton()
+  local x, y, _, _, scale = H.menuRect()
+  love.graphics.push(); love.graphics.translate(x, y)
+  Fonts.scaled(scale, function()
+    G.panel(0, 0, 66, 22)
+    love.graphics.setFont(App.fonts.normal)
+    love.graphics.setColor(1, 1, 1); love.graphics.printf(T("field.menu"), 0, 4, 66, "center")
+  end)
+  love.graphics.pop()
+end
+function H.onMenu(px, py)
+  local x, y, w, h = H.menuRect()
+  return px >= x and px <= x + w and py >= y and py <= y + h
+end
+return H

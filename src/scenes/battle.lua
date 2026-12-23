@@ -1,0 +1,628 @@
+-- A battle: its course and what the player can choose. What happens in a fight is in src/combat.lua, numbers and formulas in data/rules.lua,
+-- how it looks and where a click goes in src/ui/battle/ (the player chooses one in the settings).
+local T = require("src.lang").text
+local Input = require("src.core.input")
+local Scenes = require("src.core.scenes")
+local G = require("src.gfx")
+local App = require("src.app")
+local St = require("src.state")
+local Rules = require("data.rules")
+local Encounter = require("src.encounter")
+local Quests = require("src.quests")
+local Combat = require("src.combat")
+local Items = require("src.items")
+local Evolve = require("src.evolve")
+local Farm = require("src.farm")
+local Settings = require("src.settings")
+local Fixes = require("src.fixes")
+local List = require("src.ui.list")
+local Sound = require("src.sound")
+local Cast = require("src.ui.cast")
+local ItemText = require("src.ui.itemtext")
+local Opening = require("src.ui.battle.opening")
+local View = require("src.core.view")
+local Layout = require("data.ui.battle")
+
+local Battle = {}
+Battle.__index = Battle
+local rng = love.math.random
+local CHOICE = { command = true, skills = true, bag = true, target = true, move = true }       -- phases in which the player chooses
+local lg = love.graphics
+
+local function pickWeighted(slots)
+  local total = 0
+  for _, s in ipairs(slots) do total = total + s.rate end
+  local r = rng() * total
+  for _, s in ipairs(slots) do r = r - s.rate; if r <= 0 then return s end end
+  return slots[#slots]
+end
+
+local function alive(list) local out = {}; for _, m in ipairs(list) do if m.hp > 0 then out[#out + 1] = m end end; return out end
+
+-- Both sides stand in five places, left to right. The party is arranged in the menu (St.arrange).
+-- wild: one encounter group, { slots = { { rate, members } } }. fixed = true: a battle of the story, no running.
+-- locked: commands it refuses (opcode 0x158 in src/rom/dwscript.lua), { move = true, ... }
+-- noItems, noReserve (those who wait earn nothing), noReward: rules of the arena, see opcode 0xE6 in src/rom/mapscript.lua.
+-- done: called with true (won) or false when it is over; then losing does not send the player back.
+-- tune, background: what plays and the number of the picture behind, unless `wild` names others
+function Battle.new(wild, done, tune, background)
+  local self = setmetatable({ tune = wild.music or tune, background = wild.background or background, fixed = wild.fixed, done = done, rules = wild }, Battle)
+  self.enemies = {}
+  -- A slot from the ROM is a whole formation (members); data without members picks one species per enemy.
+  if wild.pick then wild = setmetatable({ slots = { Encounter.formation(wild, App.content.quest and App.content.quest(App.state) or App.content.game.noQuest, App.state.flags, rng) } }, { __index = wild }) end
+  local formation = #wild.slots > 0 and pickWeighted(wild.slots) or nil
+  local ids = {}
+  if formation and formation.members then
+    for _, id in ipairs(formation.members) do ids[#ids + 1] = id end
+  else
+    for i = 1, rng(Rules.wildPartySize[1], Rules.wildPartySize[2]) do
+      ids[i] = #wild.slots > 0 and pickWeighted(wild.slots).species or 0
+    end
+  end
+  local large = {}                    -- species with the HP -> its other parts by place, fighters of their own (src/combat.lua)
+  for i, id in ipairs(ids) do
+    local place, main = formation and formation.places and formation.places[i] or St.centred(i, #ids), App.content.species[id].partOf
+    if main then
+      large[main] = large[main] or {}
+      large[main][place] = St.newWild(App.content, id, Rules.wildLevels, rng)
+    else
+      local m = St.newWild(App.content, id, Rules.wildLevels, rng)
+      m.enemy, m.place, m.loot = true, place, formation and formation.loot and formation.loot[i]
+      self.enemies[#self.enemies + 1] = m
+    end
+  end
+  for _, m in ipairs(self.enemies) do
+    m.parts = large[m.id]
+    Quests.meet(App.state, App.content, m.id)
+    for place, part in pairs(m.parts or {}) do part.main, part.enemy, part.place = m, true, place end
+  end
+  self.party = App.state.party
+  St.arrange(self.party)
+  self.units = {}
+  for _, m in ipairs(self.party) do self.units[#self.units + 1] = m end
+  for _, m in ipairs(self.enemies) do
+    self.units[#self.units + 1] = m
+    for place = 1, 5 do self.units[#self.units + 1] = m.parts and m.parts[place] end
+  end
+  Combat.clear(self.units)
+  for _, m in ipairs(self.units) do m.lends, m.statusStays = Combat.lends(App.content, m), App.content.game.statusStays end
+  Combat.steps(self.units)
+  for _, m in ipairs(self.units) do m.sp = m.sp or m.stats.sp end
+  self.phase = "intro"
+  self.opening = Opening.new(self.enemies, function(m) return self:scan(m) end, self:look().screens and self:look().screens() == 2, wild.fixed,
+    self:look().landings and self:look().landings())
+  self.t, self.fx = 0, {}
+  self.choice = nil
+  return self
+end
+
+-- Scan data of enemy m. The original adds it when the number stands, not after the victory, so running away keeps it; battles of the story and
+-- of the arena give none (0x0224D1EC and 0x02243828, seen in melonDS).
+function Battle:scan(m)
+  local state, content, more = App.state, App.content, 0
+  if self.fixed or self.rules.noReward or content.species[m.id].boss then return nil end
+  for _, l in ipairs({ self.party, state.reserve or {} }) do for _, p in ipairs(l) do more = math.max(more, p.gear and p.gear.scan or 0) end end
+  return Evolve.addScan(state, content, m.id, Evolve.scanGain(state, content, m.id, more))
+end
+
+-- The tune of the battle; it begins behind the white, as in the original. The field plays its own again when it is back.
+function Battle:enter() Input.padVisible = false end
+function Battle:music()
+  local old = self.opening and self.opening:hush()
+  if old then return Sound.fade(old) end
+  self.plays = true
+  if self.tune then Sound.music(self.tune) else Sound.scene("battle") end
+end
+
+-- What wild ones do when none of their skills will do: the first that costs nothing, or the rules' stand-in.
+local function basicSkill(m)
+  for _, s in ipairs(m.skills or {}) do if s.sp == 0 and s.kind == 0 then return s end end
+  Rules.basicSkill.name = T("battle.attack")
+  return Rules.basicSkill
+end
+
+-- How it is shown; the original screens need their parts from the ROM.
+function Battle:look()
+  if Settings.battle ~= "modern" and App.content.battleParts then return require("src.ui.battle.classic") end
+  return require("src.ui.battle.modern")
+end
+-- What a figure does now { name, ticks since it began }, see G.pose
+function Battle:pose(m)
+  for _, f in ipairs(self.fx) do if f.hit and Combat.body(f.who) == m and f.t < 0.65 then return { "hurt", f.t * 60 } end end
+  if self.strike and self.strike.who == m then return { "attack", self.strike.t * 60 } end
+  return { "stand", self.t * 60 + 3 * (m.place or 0) }
+end
+
+-- How long ago m was hit, while that is still shown
+function Battle:struck(m) for _, f in ipairs(self.fx) do if f.hit and Combat.body(f.who) == m then return f.t end end end
+
+-- A message, and what the classic look shows of it: there the original writes only the name of what an enemy uses.
+function Battle:say(message, short) self.message, self.short = message, { of = message, text = short } end
+
+function Battle:view() if self.opening and self.opening:onMap() then return nil end; local v = self:look().view; if v then return v(self) end end
+-- The scene this one lies on: the place where one walked
+local function below(self)
+  for i, s in ipairs(Scenes.stack) do if s == self then return Scenes.stack[i - 1] end end
+end
+
+function Battle:draw()
+  local o = self.opening
+  local place = o and o:onMap() and below(self)
+  if place then place:draw() else self:look().draw(self) end
+  if o then o:flash() else self:drawThumb() end
+end
+
+-- For a finger: one button A in one place for command, skill and target, so that A, A, A attacks. The look may say where (thumb).
+function Battle:drawThumb()
+  if Input.device ~= "touch" then return end
+  local at = Layout.thumb
+  local x, y, r, shown = View.w - at.right, View.h - at.bottom, at.r, true
+  if self:look().thumb then x, y, r, shown = self:look().thumb(self) end
+  Input.spot = { x = x, y = y, r = r, action = "primary" }
+  if shown and CHOICE[self.phase] then Input.drawButton({ x = x, y = y, r = at.shown, label = "A", tint = { 0.45, 1, 0.6 }, action = "primary" }) end
+end
+-- A finger that moves goes through the skills and the bag, never through the commands.
+local down = 0
+function Battle:dragged(kind, _, _, dy)
+  if self.phase ~= "skills" and self.phase ~= "bag" then return end
+  down = kind == "move" and down + dy or 0
+  while math.abs(down) >= 24 do Input.emit(down < 0 and "down" or "up", true); down = down + (down < 0 and 24 or -24) end
+end
+function Battle:pointer(x, y) if self.opening then self.opening:skip() else self:look().pointer(self, x, y) end end
+
+-- What "Skill" shows. As in the originals there is no other way to attack: without MP a Digimon can only move, use things or try to flee.
+function Battle:skillList()
+  local list = self.actor.skills
+  return App.content.demo and #list == 0 and { basicSkill(self.actor) } or list
+end
+
+function Battle:turnOrder(n) return Combat.preview(self.units, n) end
+
+local CANNOT = { asleep = "battle.asleep", confused = "battle.confused", paralysed = "battle.paralysed", disobeys = "battle.disobeys" }
+
+function Battle:advance()
+  if #alive(self.enemies) == 0 then return self:win() end
+  if #alive(self.party) == 0 then return self:lose() end
+  local a = Combat.next(self.units)
+  self.acting, self.actor = a, Combat.body(a)          -- which part of a large boss acts, and the one that is shown for it
+  if self:look().turn then self:look().turn(self) end
+  local why = Combat.beginTurn(a, rng, not a.enemy and Evolve.tooStrong(App.state, App.content, a))
+  Combat.guards(self.units)
+  if why then self.last = nil; self.message = T(CANNOT[why], a.name); return self:wait(0.7) end
+  if a.enemy then
+    self.phase, self.actT = "enemy", 0
+  else
+    self.phase, self.choice = "command", nil
+    self.message = T("battle.what", a.name)
+  end
+end
+
+function Battle:usable(s) local m = self.actor; return m.sp < 0 or m.sp >= Combat.cost(m, s) end
+
+local STATUS = { [Combat.POISON] = "poison", [Combat.CONFUSION] = "confusion", [Combat.PARALYSIS] = "paralysis", [Combat.SLEEP] = "sleep" }
+local MOD = { atk = "stat.atk", def = "stat.def", spirit = "stat.spirit", spd = "stat.spd", resist = "battle.resist", counter = "battle.counter" }
+
+-- One floating text per result; the hits on one Digimon are added up.
+function Battle:show(results)
+  local sums, down, crit, word = {}, nil, false, nil
+  local first, healed = #self.fx + 1, {}
+  for _, r in ipairs(results) do if r.heal then healed[r.who] = true end end
+  local function add(m, f) f.who, f.t = m, 0; self.fx[#self.fx + 1] = f; return f end
+  for _, r in ipairs(results) do
+    local m, f = r.who, sums[r.who]
+    if r.damage then
+      if not f then f = add(m, { n = 0, hit = true }); sums[m] = f end
+      f.n, f.crit = f.n + r.damage, f.crit or r.crit
+      f.text, crit = tostring(f.n), crit or r.crit
+    elseif r.heal then add(m, { text = "+" .. r.heal, heal = true })
+    elseif r.sp then add(m, { text = T("battle.mp", r.sp), heal = true })
+    elseif r.status and r.status ~= "ko" then add(m, { text = T(Rules.statusNames[r.status]), t = 0, kind = STATUS[r.status] }); word = "status"
+    elseif r.mod then add(m, { text = T(r.up and "battle.up" or "battle.down", T(MOD[r.mod])), heal = r.up, kind = r.mod, up = r.up }); word = r.up and "up" or "down"
+    elseif r.revived and healed[m] then                               -- the number says it
+    elseif r.cured or r.revived then add(m, { text = r.revived and T("battle.revived") or T("battle.cured"), heal = true })
+    elseif r.miss and not f then add(m, { text = T("battle.miss") }); word = word or "miss" end
+    if r.down then down = m end
+  end
+  -- a look with `turns` shows one thing after the other over somebody: { until a number of damage is gone, a number, a word } in seconds
+  local turns, taken = self:look().turns, {}
+  self.late = 0
+  if turns then
+    for _, f in pairs(sums) do taken[f.who] = turns[1] end
+    for i = first, #self.fx do
+      local f = self.fx[i]
+      if not f.hit then
+        f.t = -(taken[f.who] or 0)
+        self.late = math.max(self.late, -f.t)
+        taken[f.who] = (taken[f.who] or 0) + (f.text:match("^%+?%d+$") and turns[2] or turns[3])
+      end
+    end
+  end
+  word = down and "falls" or crit and "critical" or word
+  if word then Sound.word(word) end
+  return down, crit
+end
+
+-- Shows the skill first, then what it does.
+function Battle:use(a, skill, target)
+  self.last = { who = a, skill = skill, target = target, place = target and target.place }   -- see Combat.again
+  if not a.enemy and target and target.enemy then self.focus = target.over or target end
+  local onParty = (a.enemy or false) ~= (skill.own or false)
+  self.cast = Cast.new(skill, onParty)
+  if not self.cast then return self:hit(a, skill, target) end
+  local reach = Combat.reach(onParty and self.party or self.enemies, skill, target)
+  self.castOn = #reach > 0 and Combat.whole(reach) or { target }
+  -- one place of a large boss is hit: the picture plays there, not in the middle of the whole
+  self.castPlace = reach.one and reach[1] and (reach[1].main or next(reach[1].parts or {})) and reach[1] or nil
+  self.castDone = function() self:hit(a, skill, target) end
+  self.lunge, self.strike, self.phase = { who = Combat.body(a), t = 0 }, { who = Combat.body(a), t = 0 }, "cast"
+  self:say(a.name .. ": " .. skill.name, a.enemy and skill.name or "")
+end
+
+function Battle:hit(a, skill, target)
+  local side = ((a.enemy or false) == (skill.own or false)) and self.enemies or self.party
+  local down, crit = self:show(Combat.use(a, skill, Combat.reach(side, skill, target), rng, side))
+  if not self.cast then self.lunge, self.strike = { who = Combat.body(a), t = 0 }, { who = Combat.body(a), t = 0 } end
+  self.cast = nil
+  self:say(a.name .. ": " .. skill.name .. (crit and " (critical!)" or ""), "")
+  if down then self:say(T(down.enemy and "battle.defeated" or "battle.knocked", down.name), "") end
+  self:wait((self:look().pause or 0.75) + self.late)
+end
+
+function Battle:enemyTurn(a)
+  local game = App.content.game
+  if Combat.change(a, game.changes, self, rng) then                 -- a large boss: the words, then it lights up (0x0223D804)
+    self.message, self.changing = T("battle.change"), { who = Combat.body(a), t = -1.25 }
+    return self:wait(1.75)
+  end
+  local skill, target = Combat.choose(a, self.enemies, self.party, basicSkill(a), rng, Fixes.on(game, "heal"))
+  if skill then return self:use(a, skill, target) end
+  local who
+  who, skill, target = Combat.again(self.last, self.units)
+  if who then return self:use(who, skill, target) end
+  self.message = a.name .. " ..."
+  self:wait(0.7)
+end
+
+-- How white a boss is that is changing, 0 to 1
+function Battle:whiteOf(m)
+  local c = self.changing
+  return c and c.who == m and c.t >= 0 and math.max(0, 1 - c.t / 0.5) or 0
+end
+
+-- For a finger, which only presses A: the enemy that was the last target, or the next one if it is down. targets, at: see Combat.places
+function Battle:again(targets, at, skill)
+  local m = self.focus
+  if Input.device ~= "touch" or not m or skill.own then return at end
+  if Combat.body(m).hp <= 0 then
+    local after, first
+    for _, e in ipairs(Combat.aims(self.enemies)) do
+      first = first or e
+      if e.place > m.place then after = after or e end
+    end
+    m = after or first
+    if not m then return at end
+  end
+  if targets[at] and Combat.covers(skill, targets[at])[m.place] then return at end        -- it is hit already, together with the most others
+  return Combat.aimOn(targets, skill, m) or at
+end
+
+-- The skill the cursor begins on: the first. For a finger the first that can be used now, so that A does not get stuck.
+function Battle:firstSkill()
+  if Input.device ~= "touch" then return 1 end
+  for i, s in ipairs(self:skillList()) do
+    if self:usable(s) and not (Combat.effect(s, 0x12) and #alive(self.party) == #self.party) then return i end
+  end
+  return 1
+end
+
+function Battle:aim(skill)
+  self.skill, self.item = skill, nil
+  local at = 1
+  self.targets, at = Combat.places(alive(skill.own and self.party or self.enemies), skill)
+  if Combat.effect(skill, 0x12) then
+    self.targets = {}
+    for _, m in ipairs(self.party) do if m.hp <= 0 then self.targets[#self.targets + 1] = m end end
+    if #self.targets == 0 then self.message = T("battle.nobody"); return end
+    at = 1
+  end
+  if #self.targets == 0 then self.message = T("battle.useless"); return end
+  self.phase, self.cursor, self.message = "target", self:again(self.targets, at, skill), skill.name
+end
+
+-- Items: pick one, then who gets it. Using one takes the turn.
+function Battle:openBag()
+  local st, content = App.state, App.content
+  local rows = ItemText.bag(st, content, { use = true }, nil, function(_, it)
+    if it.effect == "digivolve" then return not content.game.disk end
+    for _, m in ipairs(self.party) do if Items.helps(it, m) then return false end end
+    return true
+  end)
+  if #rows == 0 then self.message = T("battle.bagempty"); return end
+  if self:look().plain then table.remove(rows, 1) end                 -- without the title of the only group
+  self.bag, self.first = List.new(rows), nil
+  self.phase, self.message = "bag", T("battle.whichitem")
+end
+
+function Battle:pickItem()
+  local row = self.bag:current()
+  if row.dim then self.message = T("battle.useless"); return end
+  local it = App.content.items[row.id]
+  if it.effect == "digivolve" then                                   -- a Digivolve Disk: at once, on all five places
+    local a, content = self.actor, App.content
+    local base = content.species[a.id].base
+    local skill = Combat.diskSkill(content, base.race, Evolve.stage(content, a.id))
+    Items.remove(App.state, row.id)
+    return self:use(a, skill, alive(skill.own and self.party or self.enemies)[1])
+  end
+  self.targets, self.item = {}, it
+  for _, m in ipairs(self.party) do
+    if it.effect == "revive" and m.hp <= 0 or it.effect ~= "revive" and m.hp > 0 then self.targets[#self.targets + 1] = m end
+  end
+  self.phase, self.cursor, self.message = "target", 1, it.name
+end
+
+function Battle:useItem(target)
+  self.last = nil
+  local reach, was = Combat.reach(self.party, self.item, target), {}
+  for i, m in ipairs(reach) do was[i] = { m.hp, m.sp } end
+  local results = Items.use(App.state, App.content, self.item.id, reach)
+  if not results then self.message = T("battle.useless"); return end
+  self:say(T("battle.uses", self.actor.name, self.item.name), "")
+  local function done()
+    self.cast = nil
+    self:show(results)
+    self:wait((self:look().pause or 0.75) + self.late)
+  end
+  self.cast = Cast.new({ id = self.item.picture }, true)
+  if not self.cast then return done() end
+  for i, m in ipairs(reach) do                              -- what it gave is seen after its picture, a fallen one stays down until then
+    was[i], m.hp, m.sp = { m.hp, m.sp }, was[i][1], was[i][2]
+  end
+  local function given()
+    for i, m in ipairs(reach) do m.hp, m.sp = was[i][1], was[i][2] end
+    done()
+  end
+  self.castOn, self.castPlace, self.castDone, self.phase = reach, nil, given, "cast"
+end
+
+-- Ends the turn: poison, then a pause before the next one.
+function Battle:wait(s)
+  self.phase, self.waitT = "wait", s
+  local n = Combat.endTurn(self.acting)
+  if n then self:show({ { who = self.actor, damage = n } }) end
+end
+
+function Battle:protect(m)
+  self.last = nil
+  local a = self.actor
+  self.protecting = nil
+  Combat.protect(self.units, a, m.place)
+  self:say(m == a and T("battle.guards", a.name) or T("battle.protects", a.name, m.name), T("battle.hunker"))
+  self:wait(self:look().pause or 0.5)
+end
+
+-- Moving takes no time: the menu is there again afterwards.
+function Battle:move(place)
+  self.cursor = place
+  if Combat.move(self.units, self.actor, place) then St.arrange(self.party); Sound.word("up") end
+end
+
+-- Does this fight refuse the command? Ours: Guard is let through for one who has no MP left for any skill, else nobody could end the turn.
+function Battle:refuses(id)
+  local locked = self.rules.locked
+  if not (locked and locked[id]) then return false end
+  if id ~= "guard" then return true end
+  for _, s in ipairs(self:skillList()) do if self:usable(s) then return true end end
+  return false
+end
+
+function Battle:command(id)
+  local a = self.actor
+  if self:refuses(id) then self.message = T("battle.locked"); Sound.answer("no"); return end
+  if id == "skill" and #self:skillList() > 0 then
+    self.phase, self.cursor, self.message = "skills", self:firstSkill(), T("battle.whichskill")
+  elseif id == "guard" and App.content.game.protect then
+    self.targets, self.skill, self.item, self.protecting = alive(self.party), nil, nil, true
+    self.phase, self.cursor, self.message = "target", 1, T("battle.protect")
+    for i, m in ipairs(self.targets) do if m == a then self.cursor = i end end
+  elseif id == "move" then
+    self.phase, self.cursor, self.message = "move", a.place, T("battle.where")
+  elseif id == "run" and self.fixed then
+    self.message = T("battle.norun"); self:wait(0.6)                 -- trying costs the turn, as when it fails elsewhere (0x0224D8D4)
+  elseif id == "run" then
+    if Combat.canRun(a, self.enemies, rng) then self.message = T("battle.away"); self.phase, self.leaveT = "leave", 0
+    else self.message = T("battle.stuck"); self:wait(0.6) end
+  elseif id == "item" and self.rules.noItems then
+    self.message = T("battle.noitems")
+  elseif id == "item" then self:openBag() end
+end
+
+function Battle:win()
+  Sound.scene(self.fixed and "win" or "winWild")        -- of a battle of the story and of one with wild Digimon (0x0222E578)
+  if self.rules.noReward then
+    self.message, self.results, self.phase, self.leaveT = T("battle.won"), {}, "leave", 0
+    return
+  end
+  local state, content, lines = App.state, App.content, {}
+  local all = {}                         -- those who wait earn as much as those who fight
+  for _, l in ipairs({ self.party, not self.rules.noReserve and state.reserve or {} }) do for _, m in ipairs(l) do all[#all + 1] = m end end
+  local function best(key)
+    local n = 0
+    for _, m in ipairs(all) do n = math.max(n, m.gear and m.gear[key] or 0) end
+    return n
+  end
+  local function shown(m)
+    local s = {}
+    for k, v in pairs(m.stats) do s[k] = v end
+    return { level = m.level, hp = m.hp, sp = m.sp, stats = s, aptitude = m.aptitude }
+  end
+  local gain = { items = {}, team = {}, food = 0 }           -- for the pages of the classic look, see src/ui/battle/results.lua
+  local races, exp, moreExp = {}, 0, best("exp")
+  for _, e in ipairs(self.enemies) do
+    local wild = content.species[e.id].wild
+    for r, n in pairs(wild and wild.exp or { [0] = Rules.expReward(e) }) do
+      n = math.floor(n * (100 + moreExp) / 100)
+      races[r], exp = (races[r] or 0) + n, exp + n
+    end
+  end
+  for _, m in ipairs(all) do
+    local sp = content.species[m.id]
+    local function leaves(level) return level < math.min(99, m.aptitude or 99) and Rules.expPerLevel(level, sp, content.growth) or 0 end
+    local one = { m = m, level = m.level, need = math.max(0, leaves(m.level) - (m.exp or 0)), levels = {}, down = m.hp <= 0, before = shown(m) }
+    gain.team[#gain.team + 1] = one
+    if m.hp > 0 then
+      m.loyalty = math.min(100, (m.loyalty or Rules.loyalty) + 1)
+      local knew = m.moves and #m.moves
+      if Farm.grow(state, content, m, races) > 0 then lines[#lines + 1] = T("battle.reached", m.name, m.level) end
+      for i = (knew or 0) + 1, knew and #m.moves or 0 do
+        one.learned = T("battle.learned", m.name, content.skills[m.moves[i]].name)
+        lines[#lines + 1] = one.learned
+      end
+      for level = one.level + 1, m.level do one.levels[#one.levels + 1] = leaves(level) end
+      one.after = shown(m)
+    end
+  end
+  -- Money, food and things they carried (each with its own chance, 0x0222D8F8).
+  local money, more, luck, found = 0, best("money"), best("drop") / 1000, 0
+  for _, e in ipairs(self.enemies) do
+    local w = App.content.species[e.id].wild
+    if w then
+      money = money + math.floor(w.money * (100 + more) / 100)
+      local food = math.max(0, w.food)
+      for _, part in pairs(e.parts or {}) do food = food + math.max(0, App.content.species[part.id].wild.food) end
+      state.food = math.min(Rules.maxMoney, (state.food or 0) + food)
+      gain.food = gain.food + food
+      -- One thing each, the second it can carry wins; three in all (0x0224D3A0).
+      local item
+      for _, d in ipairs(w.drops) do if love.math.random() < d.rate + luck then item = d.item end end
+      if e.loot then                     -- Dawn and Dusk: it depends on the place
+        local bits
+        item, bits = Encounter.loot(content.loot[e.loot.list], e.loot.rare, rng)
+        money = money + math.floor((bits or 0) * (100 + more) / 100)
+      end
+      if item and content.items and found < 3 and Items.add(state, content, item) > 0 then
+        found = found + 1
+        gain.items[found] = item
+        lines[#lines + 1] = T("battle.got", content.itemName(item))
+        lines.items = lines.items or {}
+        lines.items[#lines] = item
+      end
+    end
+  end
+  Items.pay(state, money)
+  if money > 0 then                                      -- the pictures of the items move down with their lines
+    local items = lines.items
+    if items then lines.items = {}; for i, item in pairs(items) do lines.items[i + 1] = item end end
+    table.insert(lines, 1, T("battle.money", money))
+  end
+  self.message = T("battle.victory", exp)
+  self.results = lines
+  self.phase, self.leaveT = "leave", -0.8
+  gain.exp, gain.total, gain.money = races, exp, money
+  local pages = self:look().results
+  if pages then self.pages, self.phase = pages(gain), "results" end
+end
+
+function Battle:lose()
+  self.message = T("battle.lost")
+  St.rest(self.party)
+  if not self.done then App.state.map, App.state.pos = nil, nil end
+  self.lost = true
+  self.phase, self.leaveT = "leave", 0
+end
+
+function Battle:update(dt)
+  self.t = self.t + dt
+  local place = self.opening and self.opening:onMap() and below(self)
+  if place and place.t then place.t = place.t + dt end          -- everyone there goes on breathing while it turns white
+  local c = self.changing
+  if c then
+    if c.t < 0 and c.t + dt >= 0 then Sound.effect(App.content.game.sounds.change) end
+    c.t = c.t + dt
+    if c.t > 0.5 then self.changing = nil end
+  end
+  for i = #self.fx, 1, -1 do self.fx[i].t = self.fx[i].t + dt; if self.fx[i].t > (self:look().life or 0.9) then table.remove(self.fx, i) end end
+  if self.lunge then self.lunge.t = self.lunge.t + dt; if self.lunge.t > 0.3 then self.lunge = nil end end
+  if self.strike then self.strike.t = self.strike.t + dt; if self.strike.t > 1 then self.strike = nil end end
+  if self:look().update then self:look().update(self, dt) end
+  if self.phase == "intro" then
+    local over = self.opening:update(dt, Sound.opening)
+    if not self.plays then self:music() end
+    if over then self.opening = nil; self:advance() end
+  elseif self.phase == "cast" then
+    if self.cast:update(dt) then self.castDone() end
+  elseif self.phase == "enemy" then
+    self.actT = self.actT + dt
+    if self.actT > (self:look().ready or 0.45) then self:enemyTurn(self.acting) end
+  elseif self.phase == "wait" then
+    self.waitT = self.waitT - dt
+    if self.waitT <= 0 then self:advance() end
+  elseif self.phase == "results" then
+    local ran = self.pages:runs() and self.pages.left > 0
+    if self.pages:update(dt) then Sound.word("levelUp") end
+    local runs = self.pages:runs() and self.pages.left > 0
+    if runs and not ran then Sound.word("count") elseif ran and not runs then Sound.hush("count") end
+  elseif self.phase == "leave" then
+    self.leaveT = self.leaveT + dt
+    if self.leaveT > 1.2 then
+      Combat.clear(self.party)
+      St.save(App.state, App.content)
+      Scenes.pop()
+      if self.done then return self.done(not self.lost) end
+      if self.lost then Scenes.switch(require("src.scenes.field").new()) end
+    end
+  end
+end
+
+-- Back to the commands.
+function Battle:menu()
+  self.phase, self.choice, self.message, self.protecting = "command", nil, T("battle.what", self.actor.name), nil
+end
+
+-- Only a choice answers with a sound: keys that do nothing, as while the battle begins or others act, are silent.
+function Battle:quiet(_, isRepeat) return self.opening ~= nil or not CHOICE[self.phase] or isRepeat and self.phase ~= "bag" end
+
+function Battle:pressed(a, isRepeat)
+  if isRepeat and self.phase ~= "bag" then return end   -- holding a direction must not confirm the command it picked
+  if self.opening then
+    if a == "primary" or a == "secondary" then self.opening:skip() end
+  elseif self.phase == "command" then
+    self:look().pressed(self, a)
+  elseif self.phase == "skills" then
+    local list = self:skillList()
+    if a == "up" then self.cursor = (self.cursor - 2) % #list + 1
+    elseif a == "down" then self.cursor = self.cursor % #list + 1
+    elseif a == "primary" then
+      if self:usable(list[self.cursor]) then self:aim(list[self.cursor]) else self.message = T("battle.nomp") end
+    elseif a == "secondary" then self.phase = "command" end
+  elseif self.phase == "bag" then
+    if a == "up" or a == "down" then self.bag:move(a == "up" and -1 or 1)
+    elseif a == "primary" then self:pickItem()
+    elseif a == "secondary" then self.phase = "command" end
+  elseif self.phase == "target" then
+    local n, look = #self.targets, self:look()
+    if (a == "up" or a == "down") and look.tilts and look.tilts(self) then return end     -- they move the view, see M.update there
+    if a == "up" or a == "left" then self.cursor = math.max(1, self.cursor - 1)          -- it stops at the ends (0x02234658)
+    elseif a == "down" or a == "right" then self.cursor = math.min(n, self.cursor + 1)
+    elseif a == "primary" then
+      if self.protecting then self:protect(self.targets[self.cursor])
+      elseif self.item then self:useItem(self.targets[self.cursor]) else self:use(self.actor, self.skill, self.targets[self.cursor]) end
+    elseif a == "secondary" then self.phase, self.protecting = self.item and "bag" or "command", nil end
+  elseif self.phase == "move" then
+    if a == "left" then self.cursor = math.max(1, self.cursor - 1)
+    elseif a == "right" then self.cursor = math.min(5, self.cursor + 1)
+    elseif a == "primary" and self.cursor ~= self.actor.place then self:move(self.cursor)
+    elseif a == "primary" or a == "secondary" or a == "menu" then self:menu() end
+  elseif self.phase == "cast" and a == "primary" then
+    self.castDone()
+  elseif self.phase == "results" and (a == "primary" or a == "secondary") then
+    local how, up = self.pages:next()
+    if how == "count" then Sound.hush("count"); if up then Sound.word("levelUp") end
+    elseif how == "page" then Sound.word("page")
+    elseif how == "over" then self.phase, self.leaveT = "leave", 1.2 end
+  elseif self.phase == "leave" and a == "primary" then
+    self.leaveT = math.max(self.leaveT, 1.2)
+  end
+end
+
+return Battle

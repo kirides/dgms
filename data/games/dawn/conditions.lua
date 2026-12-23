@@ -1,0 +1,27 @@
+-- Digivolution condition types of Dawn and Dusk: the jump table at 0x020326E4. Same form as data/games/dwds/conditions.lua, but
+-- EXP is unscaled, races are numbered differently, and speed has a type of its own.
+return {
+  [2] = { what = "exp", race = 2, text = "Dragon EXP >= %s" },
+  [3] = { what = "exp", race = 3, text = "Beast EXP >= %s" },
+  [4] = { what = "exp", race = 6, text = "Aquan EXP >= %s" },
+  [5] = { what = "exp", race = 4, text = "Bird EXP >= %s" },
+  [6] = { what = "exp", race = 7, text = "InsectPlant EXP >= %s" },
+  [7] = { what = "exp", race = 5, text = "Machine EXP >= %s" },
+  [8] = { what = "exp", race = 1, text = "Dark EXP >= %s" },
+  [9] = { what = "exp", race = 0, text = "Holy EXP >= %s" },
+  [10] = { what = "exp", text = "Total EXP >= %s" },
+  [11] = { what = "atk", text = "Attack >= %s" },
+  [12] = { what = "def", text = "Defense >= %s" },
+  [13] = { what = "spd", text = "Speed >= %s" },
+  [14] = { what = "spirit", text = "Spirit >= %s" },
+  [15] = { what = "aptitude", text = "Aptitude >= %s" },
+  [16] = { what = "always" },
+  [17] = { what = "always" },
+  [18] = { what = "loyalty", text = "Friendship >= %s%%" },
+  [19] = { what = "loyalty", most = true, text = "Friendship <= %s%%" },
+  [20] = { what = "item", text = "has item %s", ref = "item" },
+  [21] = { what = "owned", text = "has a %s", ref = "species" },
+  [22] = { what = "known", text = "has befriended %s", ref = "species" },
+  [23] = { what = "always" },
+  [24] = { what = "time", text = "Play time >= %s h" },
+}

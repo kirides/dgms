@@ -1,0 +1,370 @@
+# Open questions
+
+Points that analysis has not settled, each with what the engine assumes until the owner decides or checks.
+Add new ones at the top of their section. Move settled ones to the end with the answer.
+
+Count in round 15: 8 entries are open. 4 are for the owner. The 4 others cannot be settled from the ROMs, the code or melonDS: music by ear (all games,
+two entries), how the start of a battle was changed on purpose and how hard late fights are (World DS).
+
+## For the owner to decide or try
+
+- **Battle screen "classic"** shows both screens of the original above each other at whole scales, so a window 720 or 800 pixels high
+  shows them at their real size (1x), 1080 at 2x with room around. *Assumed:* sharp pixels matter more than filling the window.
+- **Battle screen "classic, wide"** is our own arrangement of the original parts. *Assumed:* the order of turns on the left as high as
+  the window, the whole battle picture beside it, INFORMATION below, no small view of the battlefield (the large one shows it all).
+- **Comparing with the originals.** A round of comparisons in melonDS is done, see "Compared with the running originals" under Settled.
+  Most scenes and Dusk's battles on the screen were not part of it. Sound: after the fix for lost notes the owner said it is ok; that was about the music in general,
+  no tune or effect was checked by itself.
+- **View size.** The owner found the game zoomed in too far. Since then maps show at least 288 x 216 map pixels and there is a size setting from 50 to 200 %.
+  He has not said yet whether that is right now.
+
+- **Items without effect in a battle.** World DS lets one use an item that does nothing (a revival on somebody who stands): it shows MISS
+  and the turn is gone (seen in melonDS). Ours dims such items and refuses them, so no turn is lost. *Assumed:* that is the kinder way and stays;
+  Dawn and Dusk were not tried.
+
+## Not found in the ROM yet
+
+- **Music and sounds.** The sound archive is Nintendo's usual format; tunes and effects are synthesized from the ROM's own notes, instruments
+  and samples (`src/synth.lua`). All 35 tunes and 158 effects run without an unknown command, but nobody has listened to them next to
+  the original yet. `lovec tools sound_report <ROM>` lists per tune which instrument tracks sound and what gets lost. Changed on purpose:
+  effects do not take channels from the music, and very loud places are pressed together instead of cut off. Read from the code: the tune of each place, 16 for wild battles, 34 after a battle of the story and 30 after a wild one (0x0222E578),
+  25 in the main menu (seen in melonDS, too), 21 on the farm; shops have none. The tune of the place then starts from its beginning. Tune 29 is that of the credits. The new game screens play tune 28 (seen
+  in melonDS; ours played 21 until then). Effect 1 goes with the A button, 3 with B and 0 with the directional pad all over the menus' code. A change of form plays tune 27 (32 when it goes
+  back or joins another, 31 in Dawn and Dusk) and effect 9, read from the code.
+- **Start of a battle.** Order and times come from two recordings of the first game (`opening` in `data/ui/battle.lua`): flash, words, one scan
+  after the other. *Changed on purpose:* on one screen the scan waits for the words, several enemies are scanned faster, and it can be skipped.
+  The scan frame is drawn by the engine. Heard in melonDS (World DS, one wild enemy): effects 35 flash, 39 frame open, 41 while the number rolls,
+  42 it stands; the old tune fades out from 0.3 s, that of the battle begins when the white is gone. In the code Dawn and Dusk use the same numbers
+  at the same steps. Scan data are added when the number stands, not after the victory; seen in World DS (+25 at that moment, kept after running
+  away, nothing more on winning). Battles that are not wild give none (code). Seen in melonDS (Dawn): a wild battle, and one of the story with two
+  enemies: "WARNING!", then each is scanned by itself for 2.3 s, the frame ends at "???" and NG, as ours does. The same in World DS with two enemies
+  (the fight of place 80, started in melonDS with the game's own script commands).
+- **How hard fights are (DS).** A team of Lv 51 to 59 that digivolved at the first chance loses some wild fights from place 88 on. With 8
+  levels more in each form it lost none of 48 there and kept 99 % of its HP, so the numbers look right and the way of raising decides.
+  *Not checked:* one of these fights in the original; the save at hand is from an earlier part of the story.
+- **Sound in Dawn and Dusk:** the same archive format as in the first game; all 46 tunes and 183 effects can be played. The tunes of places,
+  battles, victory and farm islands and the sounds of the words in battle and of the menus are read from the ROM. The title tune (29) and
+  the one of the main menu (28) were seen in melonDS (Dawn); shops play 28, too (read from the code). A tune number with a minus means silence (0x0204BECC: the old one fades out,
+  the new one does not exist). A falling Digimon
+  sounds like in the first game (39, 0x0223F480). Shops have no sounds of their own; menus have 4 for what is
+  not possible and 13 for another page (World DS also 10 for paying), read from the code. Tune 35 is the map of the gate, 30 the credits.
+  Nobody has compared it by ear with the originals.
+- **Only over wireless, or without any source.** Worked out from the data (wild groups that places use, scans and Digimon from scripts, digivolving
+  both ways, DNA, armor, World DS also with the passwords and the points reward), not played. The engine changes nothing here yet.
+  - *World DS, Digimon:* Chibomon, Veemon, ExVeemon, Paildramon, the three other Imperialdramon forms and Imperialdramon Paladin Mode, SnowAgumon, Magnamon,
+    Flamedramon, Numemon, Digitamamon, Omnimon, Gallantmon Crimson Mode, ChaosGallantmon. Omnimon and ChaosGallantmon ask to have befriended themselves.
+    Groups 197 to 328 of `dat/ec` hold some of them as rare wild ones, but no script names these groups and the program takes none by itself
+    (0x021FBCFC, 0x02201594): as far as we see nobody meets them in the original either.
+  - *Dawn:* the line of Moonmon up to Dianamon, Tsuchidarumon, Pandamon, Piedmon, MaloMyotismon, Bantyo Leomon, Apocalymon, Beelzemon Blast Mode, DotFalcomon,
+    DotMirageGaogamon. *Dusk:* the line of Sunmon up to Apollomon, MaloMyotismon, DotAgumon, DotShineGreymon. Eggs of two of one's own (our replacement for Digimon
+    Matching) give all of these but DotFalcomon and DotMirageGaogamon, or DotAgumon and DotShineGreymon.
+  - *Armor digivolution:* seven of the eight DigiEggs (Dawn and Dusk items 290 to 296; Courage, Kindness and Friendship in World DS) are in no shop, loot,
+    reward or script we know, so their forms stay closed: World DS also Prairiemon and Kenkimon, Dawn and Dusk among others Flamedramon, Shadramon and Seahomon. Whether wireless gave them is a guess.
+  - *Quest:* "The Legendary Tamer" (Dawn and Dusk 11 and 23) wants wireless used once; counts as met here, see below.
+- **Leviamon's second shadow (World DS).** Its figure names a second, small shadow in its own file (picture 2, middle 24, -80), and we draw it. Not seen
+  in the original yet; every other figure has none, one or two in the same way.
+- **Words of a status.** Those for poison, confusion, paralysis and a raised attack are taken by their number, not seen in the originals. The dark card
+  of a beaten enemy is seen in World DS and assumed for Dawn and Dusk.
+
+## Settled
+
+- **Saves of the originals** (`src/sav.lua`, layouts in `data/games/<id>/save.lua`): checksum, both copies and all fields come from the programs.
+  DS was compared with a real save on the original's screens: names, levels, HP, MP, stats with and without gear, money, food, items, quests
+  and place agree. Dawn and Dusk: nobody has a real late save, so one was made up (story over, four islands with 28 Digimon and 4 eggs, 50 goods, full
+  bag). Both originals loaded it, showed it on their screens and saved it themselves, and all that was made up was still in that file. Levels, stats,
+  islands, goods, memory, food needed, growth and EXP by race agree with ours; the place was compared with a save made on Login Mountain. That
+  showed four mistakes, now right: eggs eat nothing (0x020CE040); a friend's Digimon that lives here after a link is not one's own (bit 1 at
+  +0x120, overlay 12, 0x022A68E4), it stays out and one's own is back; names of islands end with a letter for "island" (0x5E); and the
+  favours that ask for a number of species (World DS, 24 and 35) count those met or owned, which never gets less, not those with scan data.
+  Which island was on the Digivice is not kept, it is drawn anew.
+- **Farm islands in Dawn and Dusk:** tables, prices, food, growth, EXP, the outcome of goods and trainings (five a day) and the turns of the
+  Digimon (every 7680 field steps one of the island on the Digivice, a battle counts as 3840) follow the program (addresses in
+  `src/islands.lua` and `src/rom/dwfarm.lua`); a day and the goods looked at agree in melonDS (see Settled). The island on the Digivice is drawn anew whenever
+  the upper screen comes back, among all Digimon living on islands (0x02287334); World DS draws among the farms. The clock goes up by one a frame while the upper screen shows the island
+  (0x02287498), a battle adds 3840, and what is left over behind the next eighth of the day is lost. The tables of chances have a row for each tamer rank
+  0 to 5 (0x021391F0). *Ours:* the clock runs all the time in the field. Every island can have eight goods if its memory is enough
+  (0x020CD894); the number of its ground only says how many the picture shows (0x0228E484), two on the first one.
+  Read since: a discontent Digimon complains once a day (mark 0x1000), three days without talk or training raise the friendship by 2 (0x020CE5BC).
+  The scene of a training (bubble, picture, points that hop) and the talk with a Digimon (topics by chance, lines of its personality, gifts,
+  quizzes, +4 friendship once a day) follow the program and were compared in melonDS. The topic is drawn when the talk
+  starts (0x02283DE0), so nothing shows beforehand. *Left out:* friends' Digimon, wireless training.
+- **Skill pictures and sounds.** Every skill has a script for each side (`dat/wz`) that names its pictures (`dat/bgeff`), their places,
+  times and sounds; all 870 of the first game and 1034 of Dawn and Dusk (the same in both, same interpreter) are read without an unknown
+  opcode (`src/rom/skillfx.lua`). Compared with the first game running in melonDS: "Straight Punch" looks the same on the enemies' side. Read from the code too: the sounds of "miss", "critical",
+  of values that rise or fall and of a Digimon that falls. The dark behind the pictures comes at once (12) or by one of 16
+  levels a tick (13; 0x021FFAF8, the same in World DS). *Ours:* the pictures are drawn 1.5 times as large (`fxZoom`). One tick is 1/60 s: in a battle
+  of Dawn in melonDS the counters of the main loop go up by 60 a second, none by 30; World DS was not measured. *Changed on purpose:* a picture that comes once per place goes to one target each, since our Digimon do
+  not stand on five fixed places; the party has no boxes at the lower edge to put them on. Opcodes 21 to 26 scroll the layer of the pictures, a tick for each step; only
+  Omni Blade, Positron Laser, Mega Tornado, Electro Blaster and Trinity Arm use them, none in Dawn and Dusk. They can be turned off in the settings, and a press skips one.
+- **Pictures behind battles.** Read from the ROM (`src/rom/battlemap.lua`) with the tiles that change and the things in front of the enemies,
+  which go by about three times as fast as the ground (seen like that in Digimon World DS in melonDS, picture 1). One tick of
+  the changing tiles is 1/60 s, see "Skill pictures and sounds". *Our choice:* the modern battle screen leaves the things in front out, because they would cover the party.
+  The first five
+  points of the file `<n>a0n` are where the enemies stand, for every picture (0x021F9EA8; seen in melonDS for the third one).
+- **Dawn and Dusk stats, skills and wild battles** come from the program's code and tables (addresses in `src/rom/dwpak.lua` and
+  `src/encounter.lua`), and agree for the Digimon of one save (see Settled); of the enemies one was compared in melonDS (Kokuwamon,
+  species 542, Lv 35): HP, all stats, resistances and skills are the same. Traits of wild Digimon (643 of 778 have some)
+  count like those of one's own, except that none changes HP or MP (0x0222A16C to 0x0222A410); wild ones of Digimon World DS have none. Skill texts are read
+  (`content.skillText`) and shown on the classic battle screens.
+- **Farms.** All numbers and rules were read from the code and played for 300 days in the engine; one day was compared in melonDS (see
+  Settled). The day counter goes up by one a frame while the player can walk (0x021DB7F4, stopped by flags 0x5E, 0x62, 0x66 and 0x409), so a day takes 12.8 minutes
+  or about 16 battles (the steps of a battle stop at the next eighth of the day); every wild battle counts, also a lost one; a Digimon without room on any farm waits outside and is not
+  affected by days (the original has 40 places in all, 8 along and 4 x 8 on farms, and the days go through the farms only); training with a friend's Digimon is left out. Selling a farm is refused when
+  its Digimon do not fit on the others.
+- **Scenes.** Side scripts, routes of people, camera moves and the bubbles over heads ("!", "...", a drop) are read from the code; all 170
+  places ran through with them; in melonDS only the first scene of Dawn and the one after a lost battle in World DS were compared. Everybody who walks looks where they go: the
+  program takes the direction from the movement (Dawn 0x02062BB4) unless mark 0x4000 is set (0x5F and 0x60 there, 0x68 and 0x69 in World DS). The colour behind a map and who stands in front of whom are read as well. Skipped: the effects of the
+  presentation before a new game (script 0). What looked like a picture for a new tamer rank (0x13C in place 7) is the player naming the new farm.
+  Places have no other flashes or tints.
+- **Story flags.** Most stand for a step of the story nobody has named; 0x71 is set at the end of the beginning, 0xA2 later (0x98F2, 0xAB0C). *Ours:* a start without a story, for
+  tests (`--quick`), sets 0x71 and 0xA2 as for an early Data Forest (`data/games/dwds/game.lua`); a real game gets them from the scripts.
+- **Dawn and Dusk scripts.** Every command of the 501 scripts has a known length, and all rectangles and people of all places were run in
+  both games without an error; compared were the first scene, twelve doors and the people of some places (see Settled). Effect pictures (0xA8 to 0xB0), the fade to a
+  colour (0x125, earlier taken for place titles) and people who fade away (0xFB to 0xFE, 0x15C, earlier taken for an earthquake) are read from
+  the handlers and shown. A picture on the map stays where it is on the screen when the
+  camera moves, unless 0x16F with -1 ties it to the map (0x020463F4); ours always moves with the map. No script moves the camera by a command while
+  one is shown, and none uses -1. *Skipped:* see "What scripts still skip".
+- **DigiLab in Dawn and Dusk:** all 1119 DNA recipes and 16 armor forms are read from the ROM; conditions, the values of the new one and the
+  chances of a DNA digivolution without a new form follow the program (overlay 8, addresses in `src/lab.lua`), and every recipe was made once.
+  A DigiEgg is not used up. The screens are ours: the original shows the steps on two screens with moving pictures. When the partner leaves
+  a team that then has fewer than three, the first of the reserve moves up (0x020309B4). *Ours:* the partner may not be the last one in team and reserve: the
+  program lists all Digimon without such a check. One that waits for a favour cannot be used (mark 0x100).
+- **DigiEggs in Dawn and Dusk:** which egg two Digimon lay (0x02034AF8), its size (0x02035818), what it takes to hatch, what comes out and
+  what it gets from the egg (0x02034D00, 0x02034E2C) follow the program; all 64 kinds were hatched once. *Our decision:* the original pairs
+  one's own Digimon only with that of a friend over link play ("Digimon Matching"). There is no link play here, so the DigiLab lets two of
+  one's own make an egg; both stay as they are. *Ours:* a new egg goes to a farm with room, else into the reserve
+  (0x02035970 only makes it, in one of the 40 places); it gets EXP on the farm like any other, never fights, and hatches only on a farm. An egg inherits no skills: 0x020341F4 keeps its
+  parents and grandparents with the names of their tamers, for a page. Ours keeps the species and shows them, and the list of the
+  biggest eggs (0x02035970) in the DigiLab; tamers are left out, they are always the player. Four conditions of kinship and tamer
+  (38 to 41 at 0x0203514C) are used by no egg in either game.
+  A new egg gets the "Digiegg Born!!" screen (0x020347BC): words, numbers and places of the digits are the original's, its size counts tenths
+  of a centimetre. *Ours:* the two parents coming together before it, the background (the film of the first stage) and all on one screen.
+  *Not compared* with the original running, which needs a second player for it. Sprite 545, a frame "Hatching Conditions", is not used yet.
+- **What scripts still skip.** World DS: small effects. Dawn and Dusk: 23 commands without a handler are used by the scripts that can be reached; all
+  were looked at in the program. Most do what only the two screens need: the frame of the Digivice (0x17A, 0x17B), the farm view (0xC7, 0xC8), closing a
+  box (0x9C), collisions that are switched off (0x73 to 0x76; ours never stop people in a scene). 0x14A saves by itself ("Saved!") and 0x142 restarts the
+  console, both used once, at home after the end of the main story (flag 0xC3C from place 264; "Continue" clears it, 0x0202EB48).
+  *Ours:* two seconds of black, then the game goes on, nothing is saved.
+  0xE5 starts the moving colours of a place, which
+  ours always move. 0x160 makes a person see-through (sprite mode, +0x80), so that 0x15C can fade them; built in.
+- **Talks on the farm (World DS)** follow the program (0x02285050, 0x022853EC, 0x0228478C), see `src/chat.lua`: news once, else one of eleven topics by chance; presents and
+  quizzes only until the first talk of a day, which alone brings friendship and less stress. After a present, a question or a wish (marks 0x80 to 0x200) the next talk is small talk. Some texts
+  are left over: the groups 0x2C to 0x37 are introductions of twelve species, for which the overlay even has a table (fourth pointer of 0x0229513C), but
+  the program never reads it (Dawn and Dusk do); 0x2B, 0x48 and 0x49 are asked for by neither of the two functions that choose a topic. *Ours:* a new farm, goods or neighbour from before a save was imported are no news.
+- **Shops.** The rare shops (1 and 3) have no
+  condition of their own: they are opened only by people in place 10, which one has to reach. The stock is drawn anew when flag 0x3F0 is off, and drawing
+  sets it (0x020D5F14).
+- **Digivolving, degenerating, scan data.** Read from the code; every digivolution of the ROM was tried in the engine; those compared in
+  melonDS had the same values (see Settled). Five digivolved Digimon of a real save (Lv 17 to 29) have about the stats our engine gives when each form was
+  raised a few levels longer than needed.
+  Traits that protect from an element: the code looks one element further than the help says ("Halo", for Holy, protects from Dark, and
+  "Shadow Walk", for Dark, from nothing). We follow the code; `Reader.trait` in src/rom/evolve.lua is the place to change that. The traits
+  Digivolve Soul and Mutation (kind 0x2F) are read nowhere in the program, so they do nothing in the original either.
+- **Favours (quests).** Read from the code and played through by a simulation; one was compared in melonDS (see Settled), and two were played on the screen
+  with a real save from the talk on the farm to the reward: 29 (training) and 30 (the ghost, three scenes in the Chrome Mine one after the other). Quest 54 says
+  it needs 200 gallery entries, but the code reads that byte as -56, so it is always met; we do the same. "Highest level"
+  and "most Digimon" are the best so far, as in the original; a save from before counts from what is there now. Tamer points (`state.points`)
+  come from levels gained, training, favours and scripts (all read from the code). A Digimon in an old save gets a random personality when it is loaded.
+- **Travel gate.** The list of areas and their conditions are read from the code. The screen of World DS with
+  the picture of each area, its sounds and the mark on those not visited is the original's (0x0208A948, compared in melonDS). Ours: the dots that
+  show how many areas there are.
+- **Quests in Dawn and Dusk** follow the program (addresses in `src/union.lua`): conditions, flags, changes of the places, reward. Every
+  counter has the quests of its own union or group. The byte with which the client is compared is its
+  personality (+0x1D, 0x021FC20C). *Ours:* a Digimon that asks has to live on a farm island, the program goes through all 40 (0x021FBE2C);
+  at the counter, "Not offered yet" lists only what the story has reached.
+- **How far the stories play through** (test players with a very strong team, so this says nothing about how hard the fights are). World DS: a new game
+  on foot goes from the first scene through the fight against Chronomon Destroy Mode into free play and wins the next fight in the Core Field; what
+  is left are the 7 Demon Lords, whose favour asks for 15 allies of the Mega stage. Dusk: to the end with credits, and through "The Legendary Tamer"
+  after them. Dawn: through "The Final Battle", credits and the quests after them. The players of Dawn and Dusk jumped to the place where the next
+  flag is set; on foot from a new game Dawn is under way, Dusk not tried yet. Every flag of the main story of World DS has a script that sets it
+  (5F, 62, 66, 286, 288 and 3F1 are only asked for or set by the program).
+- **Modern battle screen.** The things in front of the enemies (plants, posts) stay out there: tried between enemies and team in the
+  pictures of DS and Dawn, they stood under the feet of the team or behind the wheel. 35 species of DS have no walking sprite (named ones: Tortomon,
+  Datamon, Devitamamon, Ebemon, ShineGreymon, MirageGaogamon, ClavisAngemon, Healing Plant); in the team they show their battle sprite.
+- **Digivolving in Dawn and Dusk** follows the program: conditions (0x020326C0), one step back at a time and only on conditions of its own
+  (overlay 7, 0x0228D45C), four learned skills that stay in every form besides the one of the species. A skill is learned when its level is
+  reached; with four known, the player chooses. A Digimon that joins knows only the first
+  skill of its species, whatever its level (0x02030C64 clears the other three; ours gave it all up to its level until then).
+  The Digimon that may not
+  change (number at 0x02139848) is the client of the quest that is on (0x021FA9A8). Flag 0xE6B is a switch of the developers: digivolving
+  without conditions; no script sets it.
+- **Coliseum in Dawn and Dusk:** the four exams for the tamer ranks are part of the scripts and were played, won and lost, with a boosted team.
+  The scripts ask with flag 0xC3E which of the two games it is; the program answers it (0x0202EB1C), a save cannot change it. Link play and the
+  DigiColiseum over the net are left out.
+- **Gate to the areas in Dawn and Dusk:** places, flags and names are the original's; it shows a list, the original a map with symbols.
+  The entrance of the active quest is taken as soon as its area is chosen, and the second entrance in the table is never used (both 0x02046530).
+- **World map of Dawn and Dusk (the gate, 0x020CA154), new:** map, points, signs, pictures, species and tune 35 are the original's; this replaces the list
+  in the entry above. *Different on purpose:* the cursor jumps from area to area (there it moves freely and snaps to a point within 10 px), choosing
+  asks no "Move to ...?", and going back stays where one is (there the cursor goes to the city and one leaves by choosing it). Sprite 447 is a bar of
+  lines that wanders over the picture, sprite 442 a glowing swirl on areas 5 and 20 once they are open (0x020CA918).
+- **Reflections in water (ours, World DS):** 63 places have them. How high the ground lies above the water is measured in the picture (16 px in most
+  places, steps of 16 px); high bridges are written down by hand from their shadow on the water. Guessed, as no shadow shows: the bridges at
+  the top right of picture 150 (96 px) and of picture 199 (80 px). The small pools of Digi-Central on picture 37, the sea floor and the lava
+  have no reflections.
+- **Calumon's report (ours, World DS):** two screens are one here: list left, details right. Food, days and marks match the original's pages for the same save. The player's own face stands in the balloon of the call, as seen in the original. The number of the day is the running one in all three games (World DS 0x204 of the save, Dawn and Dusk 0x258), and an imported save goes on from there; there is no call in Dawn and Dusk.
+- **The Egg Shell** of Dawn and Dusk has no use, it is only for sale. Chocolate and Sundae lower stress (+0x72, confirmed by the digivolving conditions and the tutorial).
+- **Following Digimon** walk 10 steps (20 pixels) behind each other, measured in melonDS. A loaded game puts them where the save says.
+- **Films.** The five films, the same in all three games, are the backgrounds of a Digimon that changes its form, one per stage of the new form; there are no story
+  films. Which one, how fast and when everything turns white is read from the code (DS 0x02047384, 0x020474E4). *Assumed:* in DS tune 32 belongs to going
+  back and joining, an egg that hatches shows the film of its stage. Compared with Dawn in melonDS (Coronamon to Firamon, picture by picture): film alone, old form,
+  words, white, new form, stage and name come at the same times. *Ours:* a press skips to the white, all is on one screen with the changed stats, new traits are
+  named, and very tall Digimon stand lower, so that the head is seen.
+- **Tamer rank** rises only by story script 0x10B, five times, all in map script 7. In saves from before this was kept, it is
+  restored from the story flags set at the same moment. The order is that of the
+  developers' lists in script 0 (0x92, 0x97, 0xDE, 0xEC, 0x109).
+- **Growth.** Each stat gain at level-up is rolled as in the original (DS 0x0207FB70, Dawn 0x020558E8): the average is recalculated from the level, what the
+  rolls gave more or less is kept beside it (`m.extra`). Digimon from before that have the average.
+- **Dawn and Dusk beginning:** boy or girl, name, team, then the story from the scripts. The ones that turn back into rookies are made new
+  (0x0202E7AC, 0x02030D44): level of the species in `dat/dm`, no gear, the name stays. Nothing is
+  shown between the nicknames and the story (a new game of Dawn played in melonDS: it fades straight to the first place). Rank limits are those of Digimon World DS.
+- **Number of wild ones in Dawn and Dusk** depends on the quest that is on (overlay 0, 0x0220798C). Without one it is always a single one.
+- **Compared with the running originals** (melonDS, the same save in both; December 2026). The same in both unless noted:
+  - *Dawn:* a loaded Digimon's level, HP, MP, stats, traits and techniques; two digivolutions; Digimon from scan data (three species at 200 %); buying and selling;
+    walking, sliding along walls, twelve doors, where people stand; the first scene; the travel map and where one arrives; a day on an island (food, growth
+    and EXP of eight races on four terrains); price and size of the goods looked at. What was seen in Dawn counts for Dusk, which is the same program.
+  - *World DS:* digivolving and two steps back; a farm day (food, EXP, levels of six Digimon); waking up after a lost battle (place, words, healed, money
+    kept); one favour, word for word up to accepting it; the pages of the farm.
+  - *Put right by it:* a new form gets a name at once and, in Dawn and Dusk, a new personality; the clerks for equipment and items there were swapped; who
+    stands where behind a door; the fight above the first scene of Dawn; what a quest wants next; 46 points of the scan data are lost by the countdown;
+    the "Quest" sign over areas not open yet; islands of an imported save had no picture; the bonfire helps every dragon of a farm and a level
+    there fills HP and MP; talks on the farm; asking a favour brings no friendship.
+  - *Not in ours:* +40 growth from a Digimon that visits over wireless. *Ours:* a "!" marks a Digimon with a favour in its menu already before the talk; the
+    original shows a "Quest" sign over it once the favour is accepted.
+- **Controller.** The owner tried a real pad: it works, and the button labels are right.
+- **Dawn and Dusk are one program.** Compared word by word (addresses aside): 22 places of the main program differ, 2 of overlay 0 and 7 of overlay 17;
+  overlays 1, 2, 6 to 16 are the same, so battles, menus, islands, shops and the DigiLab of Dusk are those of Dawn. Ours for Dusk had three mistakes, now
+  put right: the player has looks of its own (4 and 5, in scenes 8 and 9; 0x020307B4), 48 of the 74 groups of wild Digimon have other conditions
+  (8 bytes further in the record), and which menu pictures Dusk swaps for the next number is a list in the program (0x02119440).
+- **Fleeing from a battle of the story** costs the turn in all three games (DS 0x0224D8D4, Dawn 0x02248DDC, the same in Dusk).
+- **Gate Disk** next to the original in melonDS: in a town "Use" does nothing; in Dusk's Login Mountain one disk is gone, flag 0xBC1 is set
+  for a moment and the player stands in the Dark Terminal, at the same spot as ours.
+- **Whose save it is.** Dusk sets flag 0x46 at the start and takes only saves with it, Dawn only those without (0x0203F480). Both loaded a save made that
+  way, and the import no longer asks.
+- **Pictures in scenes of Dawn and Dusk.** They can start at a person (0x152) and stay with him (0x16F), a script waits until one has played (0x154, 114 times),
+  and they go when their script ends (0x0203E7D4). Seen running: the dark signs over seven people on map 171, the black sun on map 231. The colours of people on the upper
+  screen go up and down (0xCF, 0xCD), as those on the farm of World DS. Scenes on the upper screen and the credits were seen running in Dusk.
+- **Opcode 0x14A of Dawn** asks at the end of a chapter whether to save (0x020D3680). Left out: our menu saves at any time.
+- **Attacks that knock out at once (World DS)** give the status 2, the same that a fighter gets whose HP run out (0x0224C92C), so it falls, as in ours.
+- **Selling** gives half the price for every kind of thing in Dawn and Dusk (0x0228D910).
+- **Large bosses.** Every part is a fighter of its own (DS 0x0224A6AC; the tables of parts are the same in Dawn and Dusk): own turns, speed, skills,
+  defence and resistances. A skill that covers several parts hits each of them, and all of it goes to the one with the HP, who also has the status; changed stats count for all parts, on
+  the turns of the main one. Parts give no EXP, but food. So bosses act two to four times as often as before.
+  The player aims at each part, as in the original; a skill for one place shows its picture there. *Assumed:* the choice begins at the part with the HP.
+- **Chance to hit.** The program puts the level of the attacker on both sides of the formula (DS 0x0224E040, Dawn 0x02248DDC), so the level of the
+  target does not matter. The measurements of damage did not show it, as misses were too rare.
+- **What wild Digimon do** (0x02250E28, 0x02250718, 0x0224F82C): skills by their weights without asking for MP, those of fixed places only while somebody
+  stands there. Skills other than attacks go where they reach the most, else: help for attack, defence, spirit or speed to the one who has the least, what weakens attack,
+  spirit or speed to the one who has the most, less defence or poison to the highest level or the fewest HP by chance, the rest to the highest level. The records have a field for
+  running away at half the HP, but no species uses it.
+- **Status in battle.** Poison hurts after what its owner did, a tenth of the full HP, and can knock it out; every status ends with the battle. In Dawn
+  and Dusk confusion, paralysis and sleep of an attack do not replace another status (0x02248DDC). Skill byte 0x17 is the chance of stagger, only without another status.
+- **Digivolve Disk** (World DS): used in battle it is gone and sets free skill 230 + 2 x race, + 1 above the first stage, on all five places and without
+  MP (0x0224CFF8); for one race it heals the own side. The traits Friend Power and Finishing Power add 10 and 20 percent (0x0224CCA0).
+- **How far away someone can be spoken to** (DS 0x020C5120, Dawn 0x02063DC0): 8 px beside the box of the person and 5 above or below, so 20 and 15 px from
+  the feet, and not with the back to them. Checked in all places of DS and Dawn: whoever cannot be reached like that, behind a counter for example, has rectangles in front.
+- **Who earns EXP.** All six, those who fight and those who wait, earn the full EXP while they stand.
+- **Things on reserve and farm.** The menus reach those who fight and those who wait (0x0204C818). Who moves to a farm of World DS takes everything off (overlay 5,
+  0x022942F8); the engine does the same. *Not looked up:* the islands of Dawn and Dusk.
+- **Names.** In the original a Digimon keeps the name it has when it changes form, even if that is the name of its old species (the late save has a Garurumon
+  called Tsunomon). *Changed on purpose:* ours shows the new species unless it has a nickname.
+- **Renamon and PawnChessmon in the late save** are stronger because of their farm: a Scale of level 3 gives 10 HP a day up to 400, a Sandbag attack. The
+  growth tables are right.
+- **Resistances.** The same numbers everywhere in the program, no reordering; the engine is right even where it looks odd (Greymon and fire).
+- **Colours behind the places of Dawn and Dusk** come from the third number in dat/ec/enctbl.bin, one of ten in overlay 0 (0x02207978); earlier taken for
+  colours of the battle pictures. The places were black there.
+- **Small events on the farm** in the first game, read from the code (0x02287070, 0x022871BC): at every eighth of a day one Digimon of the
+  farm on view does something. Friendship below 10 or 20 comes first (once a day each), then food that will not last (once a day per farm),
+  then by the number of goods 0, 30, 60, 80 or 91 % that it uses one of them at once, and 3 % each for friendship, less stress and money.
+  Which farm is on view is drawn whenever the upper screen comes back: seen in melonDS after the menu, never after going to another place (Dawn 22 times,
+  World DS 4 times). After a battle the scripts of
+  Dawn open the view again (0xC7), and after a shop its upper screen is built anew (seen in melonDS, on a farm without Digimon, so no change of farm was
+  seen). *Assumed:* also after other screens of ours that cover the field. *Guess:* growth from a deed counts at the end of the day only for a Digimon of
+  the right race. A growth not yet counted is saved, the list of deeds for the report is not.
+- **Upper screen with the farm** in the first game, read from the code (0x02286A28, 0x0208E524) and compared with melonDS: the frame, whose
+  "D" and "DIGIVICE" are the clock of the farm day (one part more every eighth), the sign, the lines, the order in which they go and come
+  back, the name, the balloon with portrait, name and tail, and the pace of the words. Dawn and Dusk: the same
+  parts in gold, read from the code of both (Dusk has no colours of its own here), Dawn's compared with melonDS. The sign says "CALL!"
+  once the day is over and nobody has answered; ours does so while the report of the last day is unread.
+- **Result of a deed on the farm.** The picture w_qa01 of each game, green in the first, orange in Dawn and Dusk (both seen in melonDS, Dusk's read from the
+  ROM), no portrait. It comes in from the left in 8 steps, stays 120 and leaves to the right in 8 (Dawn 0x0202C294, the same in the first game,
+  0x020AC884). *Changed on purpose:* ours stays longer, so that it can be read, and grows when a text has more than three lines.
+- **Beginning of Dawn.** Compared with melonDS: boy or girl, name, team, then a nickname for each Digimon, the middle one first. *Changed on
+  purpose:* no question after each name, and a Digimon whose suggested name is kept has its whole name, not the first eight letters.
+- **Walking and wild battles in Dawn.** Measured in melonDS: 120 map pixels per second, diagonally 2 across and 1 down, as in the first
+  game; a battle at 50000, and what a step adds is rolled again after 100 steps (0x022049C4), not after 30. A step there is one pixel, so
+  120 a second, twice as many as in the first game: a battle came after 309 steps, 2.6 seconds of walking.
+- **Encounter rate and walking speed.** One field step per frame (60 a second), 120 map pixels per second, about
+  3 to 4 seconds of walking per battle. Measured in melonDS in normal play from a save.
+- **Large bosses of Dawn and Dusk** (0x02248638, in Dusk 0x02248838) change once their HP are below a share of the full ones: that takes the turn,
+  shuffles their resistances and raises attack, defence or spirit by a tenth (`data/games/dawn/changes.lua`). Parts without HP of their own change on
+  their first turns. Read by running the original's routine for every boss.
+- **Skill targets.** Bit 2 is the chosen place, bits 1 and 0 lie to its right (the original's range display).
+- **Gate Disk.** Dawn and Dusk: using it (overlay 7, 0x02284E8C) takes one, sets flag 0xBC1 and closes the menu; script 0 then goes on at 0xA96 and leads
+  to the Shine Terminal (map 12) or the Dark Terminal (map 34), rectangle 19. Not in towns: flag 0xBCE, set by opcode 0x14C (0x020492A4) for pictures below 0x35.
+  World DS has one in its tables (number 0x30, price 2) without any effect in the use routine (0x020809FC); no shop, wild Digimon or script command gives it.
+- **Credits** (`src/scenes/credits.lua`), read from the code, not compared with the running games. World DS (map script 7 at 0x11C26, opcode 0x132
+  mode 19, screen 0x020C8E7C): 46 pages of the file "staff", each comes in 100 steps, stays 90, goes in 100, and 60 more until the next, about four and a
+  half minutes; the last one stays until a button is pressed; then flags 0x404 to 0x406 and 0x3ED. Dawn and Dusk (opcode 0x117 with 3, asked for with sub
+  15, screen 0x020E5D88): the player and the own Digimon walk past, nine beside each of 42 pages, one pixel a step, about six and a half minutes; who is touched cheers and
+  tells the name. *Ours:* the second button goes to the last page, both screens stand beside or above each other, a touch cheers for a second (in the original
+  as long as one holds), lines are centred, the speed of the pattern
+  behind World DS and the colours of the letters.
+- **Fixes** (decided 2026-12-23). Mistakes of the originals are kept, but a category of the settings puts them right for the game that is loaded, on at
+  first (`src/fixes.lua`, `fixes` in `data/games/<id>/game.lua`, texts `fix.*`). So far: *gear* (Dawn and Dusk): the program adds the resistances of a
+  thing slot by slot although both have the elements in another order (0x02056894), so the Ice Robe raises Fire (values seen in memory; 13 logged hits fit this order, 3 of them only this one); the fix goes by the names. *heal* (World DS):
+  an enemy that chooses a heal among its usual skills writes no action down, and the action of the turn before is carried out once more, also by one of
+  the player's Digimon (0x02250E28, Dawn 0x0224C390; seen with a changed copy of the ROM). 11 kinds have such a heal, among them GrdiAngemon and
+  Seraphimon at the end of place 127. *Ours in the fix:* it heals the one with the smallest share of its HP, and chooses something else while
+  nobody needs it. In Dawn and Dusk only two records without a name have such a heal, and no fight uses them. *Assumed:* without the fix nothing is
+  repeated after an item, a guard or a lost turn.
+- **A battle menu that refuses** (Dawn and Dusk): opcode 0x158 locks commands, a bit for each in the order Fight, Move, Item, Defend, Flee. Only
+  the fight against a Kokuwamon in the story uses it, for Move, Defend and Flee. Seen in melonDS: they look as always, but choosing them does nothing.
+  Without MP nothing
+  but an item is left, and Defend stays refused: without items the original is stuck (seen in melonDS). *Ours:* Defend is let through for a
+  Digimon without MP for any of its skills.
+- **How enemies stand on the classic battle screen.** Each figure has a head file with its shadow and its middle, and is drawn from an origin 96 px
+  above its place, so each stands or floats in its own way (Dawn 0x021FC7D0, 0x021FDB20; the same files in World DS). Large bosses are drawn from
+  the place of the part with the HP. The view is 60 px down and wanders by half a pixel a frame; it needs 5 frames to what is aimed at and 22 to the
+  middle of an enemy that acts or is shown (0x0222B6C0, 0x02230794, 0x02230CA8). Pictures, camera and stripes compared with melonDS in the
+  fight against Kokuwamon. The icon for earth is certain too (table at 0x02100F14).
+- **Classic battle screens.** Items, the choice of one's own Digimon, an item being used, hits, an enemy's turn, results and level pages were compared
+  with Dawn in melonDS; Dusk has the same with its own parts, World DS the same code with other numbers (seen there: an enemy's turn, the start of
+  a story battle; *not compared on screen:* its item list, numbers and results). An item plays the picture of a skill (Dawn: +8 of its record, World DS: +0xC).
+  The cards of a side come in with what happens to it: first the figure is hit and blinks, with "CRITICAL!", then the number rises over the card;
+  other effects have pictures of words. Results: all EXP run down a point a tick, then a page with the values before and after for each new
+  level (0x022444F4, 0x022465E8). *Ours:* that page names the skill learned, where Dawn only says that there is one; "On guard!" is our wording.
+- **Enemies move in battle.** The head file has three rows of pictures: standing, attacking, being hit, one tick is 1/60 s (0x021FDA1C). Both looks show them.
+- **Stripes on the ground:** the files `b_hani00` are the same byte for byte in all three games.
+- **Aiming on the classic and modern battle screen** follows Dawn: what a skill covers moves as a whole, stops at the edge and begins where the most
+  living enemies stand (0x022339E0, 0x02234658); the parts of a large boss do not count for that. While one aims, up and down move the classic view
+  2 px a frame (0x02234C98), since the head of a tall enemy is cut off at first in the original too. Assumed to be the same in World DS.
+- **Attack and Guard** (decided 2026-12-23). Digimon World DS has neither, so ours has neither: Skill, Move, Item, Run. Skill lists only learned skills and
+  those of the gear, in Dawn and Dusk too, where Guard stays because the originals have it. Whoever has no MP left for a skill can move, use things
+  or try to flee. Trying to flee from a battle of the story fails and costs the turn, as in the original.
+- **Scenes on the upper screen, Dawn and Dusk** (decided 2026-12-23) play in a window at the top of the field, which slides in from above and slides and
+  fades out again when they end (`src/ui/upperscene.lua`, sizes and times in `data/ui/field.lua`). The words stand below it. The window and its
+  movement are ours.
+- **"The Legendary Tamer"** (decided 2026-12-23), the last main quest of Dawn and Dusk, wants the player to have used wireless communication once, which
+  nobody can here. This counts as met.
+- **Move and Defend.** Seen in melonDS (Dawn): moving to another of the five places is free, any number of times, and the turn goes on; whoever
+  stands there trades places. Defend protects one place of the own side, costs the turn and lasts until the protector acts again; damage
+  there is halved except for critical hits (0x02249138, 0x02249CC8). Moving is just as free in Digimon World DS (seen in melonDS as well).
+- **Damage in Dawn.** Compared with melonDS in a fight against one Megadramon (started with the commands of a script), with 16 skills of all
+  eight elements and changed stats of the enemy: 48 hits, all as our formula says, with the bonuses for the own element (115 %, 5 % more
+  critical hits), resistances, flat damage and critical hits. Skills that hit twice take both hits off at the same moment.
+- **Damage in Digimon World DS.** Compared with melonDS on a copy of a save: 27 hits of three Digimon on two wild ones, some of them
+  with their stats changed in memory. The formula of `data/rules.lua` fits once weapons, traits and the help of neighbours are counted;
+  critical hits were too rare to compare. *New from it:* a Digimon helps those directly beside it (species byte 0x28, Dawn and Dusk 0x2C).
+- **Rewards.** 0x64 in `dat/en` is money ("bit"), 0x66 is food in kg (result screen).
+- **Layers of the places.** Read from the program: one table of colours for all layers, see-through layers (water in the Macro Sea,
+  lights, circuits), colours that move, and every layer follows the camera. *Assumed:* the colours move on 60 times a second. The colour
+  behind a place is set only while flag 1001 is off (0x02090D38); we always set it.
+- **Degenerating in DS** (settled): the menu asks for story flag 0x84 (0x02293378), not for the item. The scene after the fight with
+  Machinedramon, who became SkullGreymon, in the Chrome Mine sets the flag (script 0x20F86); back in Central Phil then hands over the Return Chip
+  (item 430, script 0xC8DE). The engine does the same.
+- **The page of the forms (DigivolutionRoute)** is built like the original: branches around the chosen form, later forms only as far as the
+  Digimon knows them. The rule (same in DS, Dawn and Dusk, verified in the code: DS 0x02295378, Dawn overlay 7 0x0228B398; the marks of all
+  nine Digimon of a real save agree): not the story decides, but each Digimon by itself. It knows the forms one stage further than it ever
+  got; a Champion shows Ultimates but no Mega. Going back forgets nothing. Digivolving does not ask for it, and the DigiDex of DS does not
+  read the list of later forms at all; that our DigiDex shows them is our own addition. Ours differs in one more point: branches open by
+  walking there, in the original with A.

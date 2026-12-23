@@ -1,0 +1,84 @@
+-- The small scene when a Digimon of an island has trained (Dawn, Dusk: overlay 6, 0x02293D34 and 0x0229453C): a bubble over it tells when it
+-- went wrong, came to nothing or went very well; then the picture of the training plays at it, and the points it got hop over it.
+local App = require("src.app")
+local G = require("src.gfx")
+local Sound = require("src.sound")
+local Sprites = require("src.rom.fieldsprites")
+local S = {}
+S.__index = S
+
+local BUBBLE, STAYS, CHIME = { 1, 2, nil, 0 }, 40, 3     -- by outcome: "...", a drop, none, "!"; ticks it stays; tick of its sound
+local UP, WIDE, LATER, REST = 32, 11, 10, 60             -- the points: px above the feet, px and ticks from one digit to the next, ticks at rest
+local HOPS = { { 60, 20 }, { 30, 10 }, { 15, 6 }, { 8, 6 }, { 4, 6 }, { 2, 6 } }         -- up to twice as high as it gets, ticks
+local AIR = 0
+for _, h in ipairs(HOPS) do AIR = AIR + h[2] end
+
+-- How far a digit is above its place after so many ticks
+function S.hop(t)
+  for _, h in ipairs(HOPS) do
+    if t < h[2] then local u = t / h[2]; return 2 * u * (1 - u) * h[1] end
+    t = t - h[2]
+  end
+  return 0
+end
+
+-- The digits of a number: { { picture, x from the middle, tick it starts at }, ... }, from the last one on; 10 and 11 are the signs
+function S.digits(value)
+  local out, n = {}, math.min(9999, math.abs(value))
+  local half = math.floor((#tostring(n) + 1) * WIDE / 2)
+  repeat
+    out[#out + 1] = { n % 10, half - WIDE * #out, LATER * #out }
+    n = math.floor(n / 10)
+  until n == 0
+  out[#out + 1] = { value < 0 and 11 or 10, half - WIDE * #out, LATER * #out }
+  return out
+end
+
+-- m has done the training t of content.farm.trainings with this outcome. nil when the game has no such scenes.
+function S.new(m, t, outcome)
+  local cfg, content = App.content.game.farm.scene, App.content
+  if not (cfg and t.show and content.menuSprite) then return nil end
+  local self = setmetatable({ m = m, t = 0, cfg = cfg, bubble = content.emotes and BUBBLE[outcome], chime = outcome == 4 }, S)
+  self.from = self.bubble and STAYS or 0
+  local long = 0
+  if outcome > 2 then
+    self.sprite, self.show = content.menuSprite(t.show.picture), t.show
+    local list = self.sprite and self.sprite.anims[0]
+    self.plays = list and list.length or 0
+    long = self.plays
+  end
+  if outcome ~= 2 then
+    self.points = S.digits(t.effect.values[outcome])
+    long = math.max(long, AIR + REST)
+  end
+  self.ends = self.from + long
+  return self
+end
+
+-- One tick. Returns true once it is over.
+function S:step()
+  self.t = self.t + 1
+  if self.chime and self.t == CHIME then Sound.effect(self.cfg.sound) end
+  if self.show and self.t == self.from + 1 then Sound.effect(self.show.sound) end
+  return self.t > self.ends
+end
+
+-- x, y: the feet of the Digimon
+function S:draw(x, y)
+  local t = self.t - self.from
+  if t < 0 then return G.fieldSprite(App.content.emotes, self.bubble, self.t, x, y - UP) end
+  if self.sprite and t < self.plays then
+    local id, up = App.content.species[self.m.id].walker, 0
+    local own = id and App.content.fieldSprite and App.content.fieldSprite(id)
+    local f = own and self.show.at > 0 and Sprites.at(own, 7, 0)
+    if f then up = Sprites.height(own, f) / (self.show.at == 1 and 2 or 1) end       -- at the feet, in the middle or at the head
+    G.fieldSprite(self.sprite, 0, t, x, y - math.floor(up))
+  end
+  local digits = self.points and App.content.menuSprite(self.cfg.digits)
+  for _, d in ipairs(digits and self.points or {}) do
+    local own = t - d[3]
+    if own >= 0 and t < AIR + REST then G.fieldSprite(digits, d[1], own, x + d[2], y - UP - math.floor(S.hop(own) + 0.5)) end
+  end
+end
+
+return S

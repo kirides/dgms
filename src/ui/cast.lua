@@ -1,0 +1,114 @@
+-- A skill being used: its pictures over the targets and its sounds. The script comes from content.skillFx
+-- (src/rom/skillfx.lua); without one Cast.new answers nil and the battle goes on at once.
+local App = require("src.app")
+local G = require("src.gfx")
+local Settings = require("src.settings")
+local Sound = require("src.sound")
+local lg = love.graphics
+
+local Cast = {}
+Cast.__index = Cast
+local TICK = 1 / 60
+local images, order = {}, {}          -- "id:n" -> image
+
+local function picture(fx, id, n)
+  local key = id .. ":" .. n
+  if images[key] == nil then
+    local p = fx.picture(id, n)
+    images[key] = p and lg.newImage(love.image.newImageData(p.w, p.h, "rgba8", p.rgba)) or false
+    if images[key] then images[key]:setFilter("nearest", "nearest") end
+    order[#order + 1] = key
+    if #order > 60 then images[table.remove(order, 1)] = nil end
+  end
+  return images[key] or nil
+end
+
+Cast.picture = picture
+function Cast.reset() images, order = {}, {} end
+
+-- onParty: the targets stand on the party's side
+function Cast.new(skill, onParty)
+  local fx = App.content and App.content.skillFx
+  local line = Settings.pictures and fx and skill.id and fx.timeline(skill.id, onParty)
+  if not line or line.length == 0 then return nil end
+  return setmetatable({ fx = fx, line = line, t = 0, played = 0 }, Cast)
+end
+
+-- Answers true when it is over.
+function Cast:update(dt)
+  self.t = self.t + dt / TICK
+  while self.line.effects[self.played + 1] and self.line.effects[self.played + 1].at <= self.t do
+    self.played = self.played + 1
+    Sound.effect(self.line.effects[self.played].n)
+  end
+  return self.t >= self.line.length
+end
+
+-- How dark it is behind the pictures, 0 to 1
+function Cast:dark()
+  local now = 0
+  for _, d in ipairs(self.line.dims) do 
+    if d.at <= self.t then now = -(d.from + (d.level - d.from) * (d.ticks > 0 and math.min(1, (self.t - d.at) / d.ticks) or 1)) / 16 end
+  end
+  return math.max(0, math.min(1, now))
+end
+
+-- How far the pictures of a layer stand off now
+function Cast:moved(layer)
+  local x, y = 0, 0
+  for _, m in ipairs(layer and self.line.moves[layer] or {}) do if m.at <= self.t then x, y = m.x, m.y end end
+  return x, y
+end
+
+-- The frame of a sequence `ticks` after its start
+function Cast.frame(seq, ticks, times)
+  if ticks < 0 or seq.ticks <= 0 or ticks >= seq.ticks * times then return nil end
+  ticks = ticks % seq.ticks
+  for _, f in ipairs(seq.frames) do
+    if ticks < f.ticks then return f end
+    ticks = ticks - f.ticks
+  end
+end
+
+-- places: the middle of each target, { x, y }. A picture that comes once per target goes to one each; the others stand where the
+-- script puts them around the middle of all, up or down with the line the targets stand on. The original has fixed places for five on one
+-- height, here the targets stand closer or further apart.
+function Cast:draw(places, zoom)
+  local mx, my = 0, 0
+  for _, p in ipairs(places) do mx, my = mx + p[1] / #places, my + p[2] / #places end
+  for _, s in ipairs(self.line.shows) do
+    local w = s.sprite and 0 or 4 * (self.fx.sequence(s.id) or { w = 0 }).w       -- half its width
+    if s.columns == 1 then self:show(s, mx, my + Cast.slope(places, (s.x + w - self.line.x) * zoom), zoom)
+    elseif places[s.column] then
+      local p = places[s.column]
+      self:show(s, p[1] - (s.x + w - self.line.x) * zoom, p[2], zoom)
+    end
+  end
+  lg.setColor(1, 1, 1)
+end
+
+-- How much lower the line through the first and the last target is, dx from its middle.
+function Cast.slope(places, dx)
+  local a, b = places[1], places[#places]
+  local wide = #places > 1 and b[1] - a[1] or 0
+  if wide <= 0 then return 0 end
+  return math.max(-0.5, math.min(0.5, dx / wide)) * (b[2] - a[2])
+end
+
+function Cast:show(s, x, y, zoom)
+  local t = self.t - s.at
+  if t < 0 or t >= s.ticks * s.times then return end
+  local ox, oy = self:moved(s.layer)
+  x, y = math.floor(x + (s.x + ox - self.line.x) * zoom), math.floor(y + (s.y + oy - self.line.y) * zoom)
+  if s.sprite then
+    lg.push(); lg.translate(x, y); lg.scale(zoom)
+    G.fieldSprite(self.fx.sprite(s.id), 0, t, 0, 0)
+    lg.pop()
+    return
+  end
+  local f = Cast.frame(self.fx.sequence(s.id), t, s.times)
+  local im = f and picture(self.fx, s.id, f.n)
+  if im then lg.setColor(1, 1, 1, math.min(1, f.eva / 16)); lg.draw(im, x, y, 0, zoom, zoom) end
+end
+
+return Cast

@@ -1,0 +1,120 @@
+-- Walking sprites and map objects of Digimon World DS: dat/MCHR/<n in hex><a|c|p|h>, LZ or RLE packed. A table in
+-- arm9 gives each sprite its four file numbers, so sprites can share tiles or palettes.
+-- Read from the game's code (0x020C7520 and the routines it calls).
+--   c  u32 frames, u32 bytes per frame, then 4bpp 8x8 tiles, row by row
+--   p  16 BGR555 colours, the first one is transparent
+--   a  5 x u16: the size code (4 * DS sprite shape + size), the number of its shadow (0xFFFF: none), ...; then records of 7 x s16:
+--      anchor x, y (the feet), body w, h, mirrored, frame, duration in 1/60 s. -1 ends an animation, -2 the file.
+--   h  only for objects that block with their own outline: u32 w, u32 h, then 1 bit per pixel
+-- Animations 0..7 stand and 8..15 walk, one per direction (see DIRS).
+local Bytes = require("src.rom.bytes")
+local band, rshift = bit.band, bit.rshift
+local char, floor = string.char, math.floor
+local M = {}
+
+M.DIRS = { up = 0, upright = 1, right = 2, downright = 3, upleft = 4, left = 5, downleft = 6, down = 7 }
+
+local SIZES = { [0] = { 8, 8 }, { 16, 16 }, { 32, 32 }, { 64, 64 }, { 16, 8 }, { 32, 8 }, { 32, 16 }, { 64, 32 },
+  { 8, 16 }, { 8, 32 }, { 16, 32 }, { 32, 64 } }
+
+-- Returns { w, h, count, rgba, anims, outline }. rgba holds all frames below each other (w x h * count).
+function M.decode(a, c, p, h)
+  local A, C, P = Bytes.new(a), Bytes.new(c), Bytes.new(p)
+  local size = SIZES[A:u16(0)]
+  if not size then return nil end
+  local sp = { w = size[1], h = size[2], count = C:u32(0), anims = {}, shadow = A:u16(2) ~= 0xFFFF and A:u16(2) or nil }
+  local list, n = {}, 0
+  for i = 10, A.n - 14, 14 do
+    local v = A:s16(i)
+    if v == -2 then break end
+    if v == -1 then sp.anims[n], n, list = list, n + 1, {}
+    else
+      list[#list + 1] = { ax = v, ay = A:s16(i + 2), bw = A:s16(i + 4), bh = A:s16(i + 6), flip = A:s16(i + 8) ~= 0,
+        frame = A:s16(i + 10), ticks = A:s16(i + 12) }
+    end
+  end
+  local pal = { [0] = char(0, 0, 0, 0) }
+  for i = 1, 15 do
+    local v = P:u16(2 * i)
+    local function c8(sh) return floor(band(rshift(v, sh), 31) * 255 / 31 + 0.5) end
+    pal[i] = char(c8(0), c8(5), c8(10), 255)
+  end
+  local bytes, tw, rows = C:u32(4), sp.w / 8, {}
+  for f = 0, sp.count - 1 do
+    for y = 0, sp.h - 1 do
+      local row = {}
+      for x = 0, sp.w - 1 do
+        local tile = floor(y / 8) * tw + floor(x / 8)
+        local q = 8 + f * bytes + tile * 32 + (y % 8) * 4 + floor(x % 8 / 2)
+        local b = q < C.n and C:u8(q) or 0
+        row[x + 1] = pal[x % 2 == 1 and rshift(b, 4) or band(b, 15)]
+      end
+      rows[#rows + 1] = table.concat(row)
+    end
+  end
+  sp.rgba = table.concat(rows)
+  if h then
+    local H = Bytes.new(h)
+    local w, hh = H:u32(0), H:u32(4)
+    function sp.outline(x, y)
+      if x < 0 or y < 0 or x >= w or y >= hh then return false end
+      local i = y * w + x
+      return floor(H:u8(8 + floor(i / 8)) / 2 ^ (i % 8)) % 2 == 1
+    end
+  end
+  return sp
+end
+
+-- The picture of an animation after `ticks` sixtieths of a second.
+function M.at(sp, anim, ticks)
+  local list = sp.anims[anim] or sp.anims[0]
+  if not list or #list == 0 then return nil end
+  local sum = 0
+  for _, f in ipairs(list) do sum = sum + math.max(1, f.ticks) end
+  ticks = floor(ticks) % sum
+  for _, f in ipairs(list) do
+    ticks = ticks - math.max(1, f.ticks)
+    if ticks < 0 then return f end
+  end
+  return list[1]
+end
+
+-- Turns o = { sprite, dir, w, h }. A thing changes its picture that way (a door: open, shut), and with it the box in which one can speak to it:
+-- the original reads it from the picture shown (World DS 0x020C5184).
+function M.turn(o, dir)
+  o.dir = dir
+  local f = type(o.sprite) == "table" and o.sprite.anims and M.at(o.sprite, dir, 0)
+  if f then o.w, o.h = floor(f.bw / 2), f.bh end
+end
+
+-- How far the visible part of picture f reaches above the feet; many frames are half empty. Kept in the sprite.
+function M.height(sp, f)
+  sp.tops = sp.tops or {}
+  local top = sp.tops[f.frame]
+  if not top then
+    local at = f.frame * sp.w * sp.h * 4
+    local seen = sp.rgba:sub(at + 1, at + sp.w * sp.h * 4):gsub("...(.)", "%1"):find("[^%z]")
+    top = seen and floor((seen - 1) / sp.w) or 0
+    sp.tops[f.frame] = top
+  end
+  return f.ay - top
+end
+
+-- file(name) returns the unpacked dat/MCHR file or nil, numbers(id) the file numbers of tiles, animation, palette and
+-- outline (0xFFFF: none). Sprites are decoded on demand. shadows: number of the first shadow; a sprite with one has it as .below (0x020C8110)
+function M.new(file, numbers, shadows)
+  local cache, get_ = {}, nil
+  function get_(id)
+    if cache[id] == nil then
+      local function get(n, ext) return n and n ~= 0xFFFF and file(("%X"):format(n) .. ext) or nil end
+      local nc, na, np, nh = numbers(id)
+      local a, c, p = get(na, "a"), get(nc, "c"), get(np, "p")
+      cache[id] = a and c and p and M.decode(a, c, p, get(nh, "h")) or false
+      local sp = cache[id]
+      if sp and sp.shadow and shadows then sp.below = get_(shadows + sp.shadow) end
+    end
+    return cache[id] or nil
+  end
+  return get_
+end
+return M

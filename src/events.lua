@@ -1,0 +1,426 @@
+-- Plays the script of a place in the field: moves people, shows talk and choices, starts battles.
+-- content.maps.script(index, state, host) returns the script; its requests are described in src/rom/mapscript.lua.
+-- This object is the script's host. While `busy` is true the player cannot walk.
+local T = require("src.lang").text
+local Scenes = require("src.core.scenes")
+local App = require("src.app")
+local Dialog = require("src.ui.dialog")
+local Upper = require("src.ui.upperscene")
+local Credits = require("src.scenes.credits")
+local Gate = require("src.ui.gate")
+local WorldMap = require("src.ui.worldmap")
+local Balloon = require("src.ui.balloon")
+local St = require("src.state")
+local Items = require("src.items")
+local Sprites = require("src.rom.fieldsprites")
+local Farm = require("src.farm")
+local Evolve = require("src.evolve")
+local Sound = require("src.sound")
+local Union = require("src.union")
+
+local Rules = require("data.rules")
+
+local E = {}
+E.__index = E
+local TICK = 1 / 60
+
+-- field: the scene; it has p (player position), slots { [slot] = object }, triggers, groups and dir
+-- before: the events of the place one comes from, nil at the start and after a defeat
+function E.new(field, index, before)
+  local self = setmetatable({ field = field, moves = {}, routes = {}, emotes = {}, effects = {}, alpha = 1, dark = 0, darkTo = 0, busy = true, late = 0 }, E)
+  local maps = App.content.maps
+  self.script = maps.script and maps.script(index, App.state, self) or nil
+  if self.script then
+    self.script.parallel = true
+    if before and before.script then self.script:follow(before.script, before.upper) end
+  end
+  self.window = before and before.window or Upper.new()
+  self.upper = before and before.upper or nil              -- a scene on the upper screen goes on while those below change the place
+  self.talk = self.script and self.script.TALK or 100
+  if not self.script then self.busy = false end
+  return self
+end
+
+-- The script's next request, after `answer` to the last one.
+function E:go(answer)
+  if not self.script then return end
+  local q = self.script:resume(answer)
+  self.request, self.busy = q, q.type ~= "idle" and q.type ~= "stop"
+  if self.upper and not self.busy and not self.script:directs() then self.upper = nil end       -- it would stand in the way of the player
+  if q.type == "say" then self.dialog = Dialog.say(q.text, q.name, self:speaker(q))
+  elseif q.areas and #q.areas > 0 then self.dialog = (WorldMap.fits(q.areas) and WorldMap or Gate).new(q.areas)
+  elseif q.type == "choice" then self.dialog = Dialog.choice(q.options, self.dialog)
+  else
+    self.dialog = nil
+    if q.type == "wait" then self.ticks = q.ticks
+    elseif q.type == "battle" then self:battle(q)
+    elseif q.type == "map" then self.field:arrive(q.map, q.trigger)      -- replaces this object
+    elseif q.type == "mode" then self:screen(q)
+    end
+  end
+end
+
+-- Goes on at another place of the script while no scene plays: false when one does.
+function E:jump(at)
+  if self.busy or not self.script then return false end
+  self.script.stack, self.script.pc = {}, at
+  self:go()
+  return true
+end
+
+-- A question of the engine's own while no scene plays, in the same balloon: done(index of the option, from 0)
+function E:ask(text, options, done)
+  self.busy, self.asking = true, { options = options, done = done }
+  local t = App.content.game.talk
+  local p = t and t.player                                  -- the player says it, as in the original
+  self.dialog = Dialog.say(text, p and (App.state.name or App.content.game.playerName), { fixed = 4, face = p and (App.state.flags[p.flag] and p.girl or p.boy) })
+end
+function E:asked(answer)
+  local a = self.asking
+  if not self.dialog.options then self.dialog = Dialog.choice(a.options, self.dialog); return end
+  self.asking, self.dialog, self.busy = nil, nil, false
+  a.done(answer)
+end
+
+-- Tell the script what the player did: entered rectangle k, or spoke to slot s (talk + s).
+function E:fire(event)
+  if self.busy or not self.script then return false end
+  if self.script.answers and not self.script:answers(event) then return false end      -- someone without words: what is behind counts
+  self:go(event)
+  return true
+end
+
+-- Another screen of the game. Those that do not exist yet are skipped (link play and so on).
+function E:screen(q)
+  local def = q.shop and App.content.shops and App.content.shops[q.shop]
+  local function done() self.showing = false end
+  local shop
+  if def and def.type == "goods" and App.content.farm then shop = require("src.scenes.counter").goods(q.shop, done)
+  elseif def and def.type == "farm" and App.content.farm then shop = require("src.scenes.counter").service(q.shop, done)
+  elseif def then shop = require("src.scenes.shop").new(q.shop, done) end
+  if q.farm and App.content.farm and #(App.state.farms or {}) > 0 then shop = require("src.scenes.farm").new(App.state.shown, done) end
+  if q.union and App.content.union then shop = require("src.scenes.union").new(Union.counter(App.content, q.union), done) end
+  if q.lab and App.content.lab then shop = require("src.scenes.lab").new(done) end
+  if q.name then shop = self:naming(q.name, done) end
+  local credits = App.content.game.credits
+  if credits and q.mode == 0x13 and q.sub == 15 and Credits.has() then
+    shop = Credits.new(function()
+      for _, flag in ipairs(credits.flags or {}) do App.state.flags[flag] = true end
+      done()
+    end)
+  end
+  if shop then self.showing = true; Scenes.push(shop) else self.skipped = q end
+end
+
+-- The keyboard: a name for the Digimon that joined last, or a password.
+function E:naming(what, done)
+  local st, content = App.state, App.content
+  local Naming = require("src.scenes.naming")
+  if what == "password" then
+    local p = content.game.passwords and content.passwords
+    return p and Naming.new({ title = T("name.password"), max = p.digits, digits = true, exact = true, back = true,
+      done = function(text) if text and p.flags[text] then st.flags[p.flags[text]] = true end; done() end }) or nil
+  end
+  if what == "farm" then
+    local f = st.farms and st.farms[#st.farms]
+    local tail = content.game.farm and content.game.farm.surname                  -- World DS: up to five letters, the game adds the rest (0x02081A5C)
+    if f and tail then
+      return Naming.new({ title = T("name.farm", tail.text), max = tail.max, text = "", back = true,
+        done = function(name) if name and name ~= "" then f.name = name .. tail.text end; done() end })
+    end
+    return f and Naming.new({ title = T("name.island"), max = Rules.names.farm, text = f.name or "", back = true,
+      done = function(name) f.name = name or f.name; done() end }) or nil
+  end
+  local m = st.newest or st.party[1]
+  return m and Naming.new({ title = T("name.digimon", content.species[m.id].name), max = Rules.names.digimon, text = #m.name <= Rules.names.digimon and m.name or "", back = true,
+    done = function(name) if name then St.rename(content, m, name) end; done() end }) or nil
+end
+
+function E:battle(q)
+  local wild = { slots = { { rate = 1, members = q.members, places = q.places } }, fixed = true,
+    noReward = q.noReward, noReserve = q.noReserve, noItems = q.noItems, locked = q.locked, music = q.music, background = q.background }
+  self.field:fought()
+  Scenes.push(require("src.scenes.battle").new(wild, function(won)
+    self:fade(false)                                        -- a scene that went dark before is seen again: no script says so itself
+    if won or q.mayLose or not self.field:defeat() then self.result = won and "win" or "lose" end
+  end, nil, self.field:battlefield()))
+end
+
+-- Who says it, for the balloon: what he covers of the view, or one of the fixed places (numbers from -1 down)
+function E:speaker(q)
+  local f = self.field
+  if not App.content.game.talk or not q.slot or not f.camera then return nil end
+  local face = q.face or q.mon and Balloon.face(q.mon)
+  local top = self.upper and self.window and self.window:bottom() or nil      -- the balloon stays below the window of a scene
+  local k = q.slot < 0 and -1 - q.slot or q.slot > 0xFFF0 and 0xFFFF - q.slot
+  if k and k <= 5 then return { fixed = k, face = face, top = top } end
+  local o = f.p
+  if q.slot ~= 0 then o = f.slots[q.slot] end
+  if not o or o.hidden then return { fixed = 4, face = face, top = top } end
+  local cx, cy, zoom = f:camera()
+  local w, h = f:size(o)
+  return { at = { (o.x - cx - w / 2) * zoom, (o.y - cy - h) * zoom, w * zoom, h * zoom }, face = face, top = top }
+end
+
+local function who(self, slot)
+  if slot == 0 then return self.field.p end
+  return self.field.slots[slot]
+end
+
+-- Whether what an "arrive" request waits for is over.
+function E:arrived(q)
+  if q.top then return not self.upper or self.upper:arrived({ slot = q.slot, route = q.route, effect = q.effect }) end
+  if q.effect then return self:effectOver(q.effect) end
+  return not (q.route and self.routes[q.slot] or self.moves[q.slot])
+end
+
+-- Does someone who strolls about say something right now?
+function E:talking(slot)
+  local q, r = self.request, self.routes[slot]
+  return self.dialog ~= nil and q ~= nil and q.slot == slot and r ~= nil and r.forever
+end
+
+-- People on a route: the next thing they do.
+function E:walkRoutes()
+  for slot, r in pairs(self.routes) do
+    local s = r.steps[r.at]
+    if self:talking(slot) then                                                      -- stands still
+    elseif not s then
+      if r.forever and #r.steps > 0 then r.at = 1 else self.routes[slot] = nil end
+    elseif not r.begun then
+      r.begun, r.left = true, s.ticks
+      if s.type == "walk" then self:walk(slot, s.x, s.y, s.speed, s.straight)
+      elseif s.type == "face" then
+        local walks = s.dir >= 8 and s.dir < 16 and not who(self, slot).fixed    -- walking on the spot is not shown
+        self:face(slot, walks and s.dir - 8 or s.dir)
+      end
+    end
+    if r.begun and not self.moves[slot] and not self:talking(slot) then
+      if r.left then r.left = r.left - 1 end
+      if not r.left or r.left <= 0 then r.at, r.begun = r.at + 1, false end
+    end
+  end
+end
+
+-- One sixtieth of a second.
+function E:tick()
+  if self.dialog then self.dialog:tick() end
+  if self.upper then self.upper:tick() end
+  if self.window then self.window:tick(self.upper) end
+  self:walkRoutes()
+  for key, m in pairs(self.moves) do
+    local o = m.who
+    if m.goal then m.x, m.y = m.goal.x, m.goal.y end
+    local dx, dy = m.x - o.x, m.y - o.y
+    if key ~= "camera" and (dx ~= 0 or dy ~= 0) and not o.fixed then self:face(key, self.field.direction(dx, dy, m.straight)) end
+    local far = m.straight and math.sqrt(dx * dx + dy * dy) or math.max(math.abs(dx), math.abs(dy))
+    if self:talking(key) then o.walking = false
+    elseif far <= m.speed then
+      o.x, o.y, o.walking = m.x, m.y, false
+      self.moves[key] = nil
+      if m.goal then self:center(m.slot) end
+    elseif m.straight then o.x, o.y, o.walking = o.x + dx * m.speed / far, o.y + dy * m.speed / far, true
+    else
+      local function to(d) return math.max(-m.speed, math.min(m.speed, d)) end
+      o.x, o.y, o.walking = o.x + to(dx), o.y + to(dy), true
+    end
+  end
+  if self.dark ~= self.darkTo then
+    self.dark = self.dark < self.darkTo and math.min(self.darkTo, self.dark + 0.1) or math.max(self.darkTo, self.dark - 0.1)
+  end
+  for o, e in pairs(self.emotes) do
+    e.ticks = e.ticks + 1
+    if e.ticks >= 70 then self.emotes[o] = nil end
+  end
+  for _, o in pairs(self.field.slots) do if o.glow then o.glow.at = o.glow.at + 1 end end
+  for i = #self.effects, 1, -1 do
+    local p = self.effects[i]
+    local o = p.with and who(self, p.with)
+    if o then p.x, p.y = o.x + p.dx, o.y + p.dy elseif p.with then table.remove(self.effects, i) end      -- goes with that person, also away
+    p.ticks = p.ticks + 1
+    local m = p.move
+    if m then
+      m.at = m.at + 1
+      local u = m.at / m.ticks
+      local a, b, c = (1 - u) * (1 - u), 2 * u * (1 - u), u * u
+      p.x, p.y = a * m.from[1] + b * m.by[1] + c * m.to[1], a * m.from[2] + b * m.by[2] + c * m.to[2]
+      if m.at >= m.ticks then p.move = nil end
+    end
+  end
+  if self.alphaBy then
+    self.alpha = math.max(0, math.min(1, self.alpha + self.alphaBy))
+    if self.alpha == (self.alphaBy > 0 and 1 or 0) then self.alphaBy = nil end
+  end
+  local q, script = self.request, self.script
+  if not q or self.asking then return end
+  if script.tick then
+    script:tick(function(r) return self:arrived(r) end)
+    if self.field.events ~= self then return end
+    if not self.busy and script:parked() then return self:go() end
+  end
+  if not self.busy then return end
+  if q.type == "wait" then
+    self.ticks = self.ticks - 1
+    if self.ticks <= 0 then self:go() end
+  elseif q.type == "arrive" then if self:arrived(q) then self:go() end
+  elseif q.type == "mode" then if not self.showing then self:go() end
+  elseif q.type == "battle" and self.result then
+    local r = self.result
+    self.result = nil
+    self:go(r)
+  end
+end
+
+function E:pressed(a)
+  local d = self.dialog
+  if not d then return end
+  local answer = d:pressed(a)
+  if answer ~= nil then if self.asking then self:asked(answer) else self:go(answer) end end
+end
+function E:pointer(x, y)
+  local d = self.dialog
+  local answer = d and d:pointer(x, y)
+  if answer ~= nil then if self.asking then self:asked(answer) else self:go(answer) end end
+end
+
+-- What the script asks for without waiting --------------------------------------------------------------
+function E:trigger(k, rect) self.field.triggers[k] = rect end
+function E:zone(z, group) self.field.groups[z] = group end
+function E:place(slot, o) self.routes[slot], self.moves[slot] = nil, nil; self.field:put(slot, o) end
+function E:remove(slot) self:place(slot, nil) end
+function E:sprite(slot, n) local o = self.field.slots[slot]; if o then self.field:put(slot, { sprite = n, x = o.x, y = o.y, dir = o.dir }) end end
+function E:face(slot, dir)
+  if slot == 0 then self.field.dir = dir % 8 elseif self.field.slots[slot] then Sprites.turn(self.field.slots[slot], dir) end
+end
+function E:show(slot, on) local o = who(self, slot); if o then o.hidden = not on end end
+function E:turning(slot, on) local o = who(self, slot); if o then o.fixed = not on end end
+function E:depth(slot, n) local o = who(self, slot); if o then o.depth = n end end
+function E:backdrop(r, g, b) self.field.back = { r, g, b } end
+function E:emote(slot, n) local o = who(self, slot); if o then self.emotes[o] = { n = n, ticks = 0 } end end
+function E:route(slot, forever, steps) if who(self, slot) then self.routes[slot] = { forever = forever, steps = steps, at = 1 } end end
+function E:enter(slot, k, speed, straight)
+  local t = self.field.triggers[k]
+  if t then self:move(slot, (t.x1 + t.x2 + 1) * 4, (t.y1 + t.y2 + 1) * 4, speed, straight) end
+end
+function E:move(slot, x, y, speed, straight) self.routes[slot] = nil; self:walk(slot, x, y, speed, straight) end
+function E:walk(slot, x, y, speed, straight)
+  local o = who(self, slot)
+  if not o then return end
+  o.behind = nil                                                         -- a follower on its own errand
+  if speed then self.moves[slot] = { who = o, x = x, y = y, speed = speed, straight = straight }
+  else o.x, o.y = x, y; self.moves[slot] = nil end
+end
+function E:shift(slot, dx, dy, speed, straight)
+  local o = who(self, slot)
+  if o then self:move(slot, o.x + dx, o.y + dy, speed, straight) end
+end
+function E:follow(slot, to, speed)
+  local o = who(self, to)
+  if o then self:move(slot, o.x, o.y, speed) end
+end
+-- The view leaves the person it follows and becomes a point of its own.
+local function point(f)
+  local at = f.look or f.p
+  f.look = { x = at.x, y = at.y }
+end
+function E:glide(slot, speed)
+  local o = who(self, slot)
+  if not o then return end
+  if not speed then return self:center(slot) end
+  point(self.field)
+  self.moves.camera = { who = self.field.look, goal = o, slot = slot, speed = speed, straight = true }
+end
+function E:camera(x, y, speed, relative)
+  local f = self.field
+  point(f)
+  if relative then x, y = f.look.x + x, f.look.y + y end
+  if speed then self.moves.camera = { who = f.look, x = x, y = y, speed = speed, straight = true } else f.look.x, f.look.y = x, y end
+end
+function E:center(slot) self.moves.camera, self.field.look = nil, slot ~= 0 and who(self, slot) or nil end
+function E:music(n) self.field.tune = n; Sound.music(n) end
+function E:sound(n) Sound.effect(n) end
+-- colour: { r, g, b }, black without one. Coming back it keeps the one it went to.
+function E:fade(out, colour)
+  if out then self.shade = colour end
+  self.darkTo = out and 1 or 0
+end
+-- Pictures of scenes: lights, explosions. key: any table that names it for the other calls. map: x, y on the map, else on a DS screen.
+function E:effect(key, id, x, y, map, ghost)
+  local sprite = App.content.menuSprite and App.content.menuSprite(id)
+  if not sprite then return end
+  self:effectGone(key)
+  self.effects[#self.effects + 1] = { key = key, sprite = sprite, x = x, y = y, map = map, ghost = ghost, anim = 0, ticks = 0 }
+end
+local function find(self, key) for i, p in ipairs(self.effects) do if p.key == key then return p, i end end end
+function E:effectGone(key) local _, i = find(self, key); if i then table.remove(self.effects, i) end end
+function E:effectAnim(key, anim, times) local p = find(self, key); if p then p.anim, p.times, p.ticks = anim, times, 0 end end
+-- From where it is to x1, y1, drawn towards x0, y0 on the way as by a magnet (a Bézier curve, Dawn 0x0202BDEC, World DS 0x020B0F24): a hop gets half as high.
+function E:effectMove(key, ticks, x0, y0, x1, y1, fromHere, toHere)
+  local p = find(self, key)
+  if not p then return end
+  if fromHere then x0, y0 = x0 + p.x, y0 + p.y end
+  if toHere then x1, y1 = x1 + p.x, y1 + p.y end
+  if ticks <= 0 then p.x, p.y, p.move = x1, y1, nil; return end
+  p.move = { from = { p.x, p.y }, by = { x0, y0 }, to = { x1, y1 }, ticks = ticks, at = 0 }
+end
+function E:effectWith(key, slot)                                  -- stays beside a person from now on; nil: no longer
+  local p, o = find(self, key), slot and who(self, slot)
+  if p then p.with, p.dx, p.dy = o and slot, o and p.x - o.x, o and p.y - o.y end
+end
+function E:effectGhost(key, on) local p = find(self, key); if p then p.ghost = on end end
+-- Has it played as often as it was told? One that plays for ever does not keep anybody waiting.
+function E:effectOver(key)
+  local p = find(self, key)
+  local list = p and p.times and p.sprite.anims[p.anim]
+  return not list or p.ticks >= math.max(1, p.times) * list.length
+end
+function E:glow(slot, by) local o = who(self, slot); if o then o.glow = by and { by = by, at = 0 } end end
+-- The tick of its animation that a picture shows; after the last time it stays on the last one.
+function E.effectTick(p)
+  local list = p.sprite.anims[p.anim]
+  if not list or not p.times then return p.ticks end
+  return math.min(p.ticks, math.max(1, p.times) * list.length - 1)
+end
+function E:ghost(slot, on) local o = who(self, slot); if o then o.ghost = on or nil end end
+function E:blend(from, by) self.alpha, self.alphaBy = from, by end
+function E:blending() return self.alphaBy and self.alphaBy ~= 0 and math.ceil((self.alphaBy < 0 and self.alpha or 1 - self.alpha) / math.abs(self.alphaBy)) or 0 end
+function E:farm(kind) if App.state.farms and App.content.farm then Farm.add(App.state, App.content, kind) end end
+function E:farmDay() self.field:day() end
+-- A quest of the unions begins, or without a number the one that is on is finished
+function E:quest(n)
+  if n then Union.begin(App.state, App.content, n) else Union.finish(App.state, App.content) end
+end
+function E:heal() St.rest(App.state.party); St.rest(App.state.reserve) end
+function E:rookies() St.rookies(App.state, App.content, App.content.game.maps.keeps) end
+function E:join(species) self.joined = St.join(App.state, App.content, species); App.state.newest = self.joined end
+function E:befriend(n) local m = self.joined; if m then m.loyalty = math.max(0, math.min(100, m.loyalty + n)) end end
+function E:item(id) Items.add(App.state, App.content, id) end
+function E:money(n) Items.pay(App.state, n) end
+function E:points(n) Items.points(App.state, n) end
+function E:promote() App.state.rank = math.min(5, (App.state.rank or 0) + 1); return App.state.rank end
+function E:scan(species, n) Evolve.addScan(App.state, App.content, species, n) end
+function E:goods(kind, level)
+  if not App.content.farm then return nil end
+  Farm.gain(App.state, App.content, kind, level)
+  return App.content.farm.goods[kind].name
+end
+function E:at(slot) local o = who(self, slot); if o then return o.x, o.y end end
+function E:count(what, of) return St.count(App.state, App.content, what, of) end
+function E:followers() self.field:followers() end
+function E:hero() return not self.scene end                 -- is slot 0 the player?
+function E:lose(id) Items.remove(App.state, id) end
+function E:carries(id) return App.state.items[id] or 0 end
+-- Dawn and Dusk play some scenes on the upper screen, with a picture and people of their own. Here they play in a
+-- window at the top (src/ui/upperscene.lua) until they fade out. Told to such a scene: top(name, ...), the same names as above.
+function E:stage(n)
+  self.upper = setmetatable({ moves = {}, routes = {}, emotes = {}, effects = {}, alpha = 1, dark = 1, darkTo = 1, busy = true, late = 0, talk = 100, scene = true }, E)
+  self.upper.field = self.field:scene(App.content.maps.picture(n), self.upper)
+end
+function E:top(name, ...)
+  local u = self.upper
+  if not u then return nil end
+  if name == "fade" and (...) then self.upper = nil; return end
+  return u[name](u, ...)
+end
+
+return E

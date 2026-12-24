@@ -1,0 +1,116 @@
+-- What the readers of all three games have in common (src/rom/dwds.lua, src/rom/dwpak.lua). Both go through the ROM with
+-- one table, here called `rom`: { game = data/games/<id>/game.lua, header, r = bytes of the ROM, files = where each
+-- file is, a9(address) = where an address of the main program is in it }.
+local nds = require("src.rom.nds")
+local lz = require("src.rom.lz")
+local M = {}
+
+function M.open(bytes, game)
+  local r = nds.reader(bytes)
+  local h = nds.header(r)
+  local rom = { game = game, header = h, r = r, files = nds.files(r) }
+  function rom.a9(address) return address - h.arm9_ram + h.arm9_offset end
+  function rom.records(t) return nds.records(r, rom.files, t.dir, t.size) end
+  function rom.overlay(id) return nds.overlay(r, id) end
+  function rom.read(path) return nds.read(r, rom.files, path) end
+  -- An unpacked file, nil when there is none
+  function rom.unpacked(path)
+    local s = rom.files[path] and rom.read(path)
+    return s and lz.decomp(s)
+  end
+  return rom
+end
+
+-- What a level brings and takes: gains[type of stats][stat] = { range, min }, a level adds (min + 0 to range) / 10;
+-- exp[growth][level] = EXP to leave that level (World DS 0x0207FB70, Dawn 0x020558E8 and 0x02055810)
+function M.growth(rom)
+  local r, gains, exp = rom.r, rom.a9(rom.game.arm9.gainTable), rom.a9(rom.game.arm9.expTable)
+  local out = { gains = {}, exp = {} }
+  for t = 0, 6 do
+    out.gains[t] = {}
+    for k, name in ipairs({ "hp", "sp", "atk", "def", "spirit", "spd" }) do
+      local at = gains + 12 * t + 2 * (k - 1)
+      out.gains[t][name] = { range = r:u8(at), min = r:u8(at + 1) }
+    end
+  end
+  for g = 0, 2 do
+    out.exp[g] = {}
+    for level = 0, 98 do
+      out.exp[g][level] = r:u32(exp + 0x18C * g + 4 * level)
+    end
+  end
+  return out
+end
+
+-- Large bosses stand on several places, and each place is a species of its own. The first one has the HP and acts, the
+-- others only have a defence: species[part].partOf = the species with the HP.
+function M.bossParts(rom, species)
+  local r, t = rom.r, rom.game.arm9.bossParts
+  for i = 0, t[2] - 1 do
+    local at = rom.a9(t[1]) + 20 * i
+    for k = 1, 4 do
+      local part = species[r:u32(at + 4 * k)] -- 0xFFFFFFFF: none
+      if part then part.partOf = r:u32(at) end
+    end
+  end
+end
+
+-- The colours of "classic", whatever theme is chosen, by "card.colour" or their name: menu parts are made only once
+local function skinColours(game)
+  local skin
+  return setmetatable({}, {
+    __index = function(_, key)
+      local card, k = key:match("^(%w+)%.(%w+)$")
+      skin = skin or require("src.ui.theme").colours(require("data.ui.skin"), game.skin)
+      if card then return skin.cards[card][k] end
+      return skin[key]
+    end,
+  })
+end
+
+-- Pictures and sounds that are only read when they are needed. content.menuSprite must be there already.
+function M.pictures(rom, content)
+  local game = rom.game
+  local function dat(name) return rom.unpacked("dat/" .. name) end
+
+  -- the bubbles over people's heads, see `emotes` in data/games/frames.lua
+  if content.menuSprite and game.maps and game.maps.emotes then
+    content.emotes = content.menuSprite(game.maps.emotes)
+  end
+  require("src.rom.icons").add(content, game.icons)
+
+  -- pictures and sounds of skills
+  if game.skillFx then content.skillFx = require("src.rom.skillfx").new(dat, content.menuSprite) end
+  -- content.film(n): the films shown while a Digimon changes its form
+  if game.films then content.film = require("src.rom.film").rom(game.films, rom.files, rom.read) end
+  -- parts of the original battle screens and menus; content.menuPart(name): names of game.menu
+  if game.classic then content.battleParts = require("src.rom.battleparts").new(dat, game.charset) end
+  if game.menu then
+    content.menuPart =
+      require("src.rom.menuparts").new(game.menu, content.battleParts.panel, content.menuSprite, skinColours(game))
+  end
+  -- the pictures behind battles
+  if game.battlefields then
+    local function picture(name) return rom.unpacked(game.battlefields .. "/" .. name) end
+    content.battlefield = require("src.rom.battlemap").new(picture, game.battlefieldChanges)
+  end
+  -- music and effects
+  local sounds = game.sounds
+  if sounds and rom.files[sounds.file] then
+    content.sound = require("src.rom.sdat").lazy(function() return nds.open(rom.r, rom.files, sounds.file) end)
+  end
+end
+
+-- decode(id) or an error -> content.sprite(id): decoded when it is needed, and nil for what cannot be read
+function M.kept(decode)
+  local cache = {}
+  return function(id)
+    if cache[id] == nil then
+      local ok, sprite = pcall(decode, id)
+      cache[id] = ok and sprite or false
+    end
+    return cache[id] or nil
+  end
+end
+
+return M

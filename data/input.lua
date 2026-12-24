@@ -5,36 +5,42 @@
 -- A player's own controls are saved to bindings.lua in the save folder and replace the ones here per action.
 return {
   bindings = {
-    up        = { "key:w", "key:up", "pad:dpup", "axis:lefty-" },
-    down      = { "key:s", "key:down", "pad:dpdown", "axis:lefty+" },
-    left      = { "key:a", "key:left", "pad:dpleft", "axis:leftx-" },
-    right     = { "key:d", "key:right", "pad:dpright", "axis:leftx+" },
-    primary   = { "key:return", "key:space", "key:z", "key:kpenter", "pad:a" },          -- confirm, interact
-    secondary = { "key:escape", "key:x", "key:backspace", "key:acback", "pad:b" },       -- cancel, back
-    menu      = { "key:tab", "key:c", "pad:start", "pad:y" },
-    tab_prev  = { "key:q", "key:pageup", "pad:leftshoulder" },
-    tab_next  = { "key:e", "key:pagedown", "pad:rightshoulder" },
-    farm      = { "key:v", "pad:back" },             -- the farm at the top right, on and off
+    up = { "key:w", "key:up", "pad:dpup", "axis:lefty-" },
+    down = { "key:s", "key:down", "pad:dpdown", "axis:lefty+" },
+    left = { "key:a", "key:left", "pad:dpleft", "axis:leftx-" },
+    right = { "key:d", "key:right", "pad:dpright", "axis:leftx+" },
+    primary = { "key:return", "key:space", "key:z", "key:kpenter", "pad:a" }, -- confirm, interact
+    secondary = { "key:escape", "key:x", "key:backspace", "key:acback", "pad:b" }, -- cancel, back
+    menu = { "key:tab", "key:c", "pad:start", "pad:y" },
+    tab_prev = { "key:q", "key:pageup", "pad:leftshoulder" },
+    tab_next = { "key:e", "key:pagedown", "pad:rightshoulder" },
+    farm = { "key:v", "pad:back" }, -- the farm at the top right, on and off
     fullscreen = { "key:f11" },
     -- fast forward (src/speed.lua): on and off, one step faster, one step slower.
     -- Keys go by position: the plus and minus of a US keyboard, of the number pad and of a German keyboard.
-    fast      = { "key:f", "pad:rightstick" },
-    faster    = { "key:kp+", "key:=", "key:]", "axis:triggerright+" },
-    slower    = { "key:kp-", "key:-", "key:/", "axis:triggerleft+" },
+    fast = { "key:f", "pad:rightstick" },
+    faster = { "key:kp+", "key:=", "key:]", "axis:triggerright+" },
+    slower = { "key:kp-", "key:-", "key:/", "axis:triggerleft+" },
   },
-  deadzone = 0.22,               -- stick travel ignored around the centre
-  press = 0.55, release = 0.40,  -- stick or trigger travel that counts as a press, and as letting go
-  repeatDelay = 0.40, repeatRate = 0.10,  -- held directions repeat in lists, in seconds
-  -- Stick and buttons on a touch screen, in px of the view (300 high on a phone, about 0.2 mm each). x, y: the middle, from the right or left
-  -- edge and from the bottom. A phone takes about 30 px at each edge for gestures of its own.
+  deadzone = 0.22, -- stick travel ignored around the centre
+  press = 0.55,
+  release = 0.40, -- stick or trigger travel that counts as a press, and as letting go
+  repeatDelay = 0.40,
+  repeatRate = 0.10, -- held directions repeat in lists, in seconds
+  -- Stick and buttons on a touch screen, in px of the view (300 high on a phone, about 0.2 mm each). x, y: the middle,
+  -- from the right or left edge and from the bottom. A phone takes about 30 px at each edge for gestures of its own.
   pad = {
-    stick = { x = 84, y = 80, r = 42, knob = 19, part = { 0.42, 0.4 } },      -- part: it also comes to a finger left of and below this share of the view
+    -- part: it also comes to a finger left of and below this share of the view
+    stick = { x = 84, y = 80, r = 42, knob = 19, part = { 0.42, 0.4 } },
     buttons = {
       { action = "primary", label = "A", x = 64, y = 92, r = 27, tint = { 0.45, 1, 0.6 } },
       { action = "secondary", label = "B", x = 128, y = 58, r = 24, tint = { 1, 0.62, 0.5 } },
       { action = "fast", label = ">>", x = 140, y = 122, r = 17, tint = { 1, 0.85, 0.4 } },
     },
-    edge = 24, around = 9, slip = 8,      -- free at the edges; so far beside a button still counts; a finger that moves less than `slip` taps
-    dark = { 0.03, 0.06, 0.14 }, rim = { 0.95, 0.98, 1 },
+    edge = 24,
+    around = 9,
+    slip = 8, -- free at the edges; so far beside a button still counts; a finger that moves less than `slip` taps
+    dark = { 0.03, 0.06, 0.14 },
+    rim = { 0.95, 0.98, 1 },
   },
 }

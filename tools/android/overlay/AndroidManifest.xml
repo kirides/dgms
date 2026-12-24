@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What differs from LÖVE's own manifest: the icon, and no permissions that the game has no use for. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.BLUETOOTH" tools:node="remove" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
+    <application android:icon="@drawable/icon" android:networkSecurityConfig="@xml/network" tools:replace="android:icon">
+        <!-- Changes of the system that must not start the app anew: also the night mode and the size of letters -->
+        <activity android:name="org.love2d.android.GameActivity" tools:replace="android:configChanges"
+            android:configChanges="layoutDirection|locale|fontScale|density|uiMode|orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation" />
+    </application>
+</manifest>

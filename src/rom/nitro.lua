@@ -8,8 +8,7 @@ local M = {}
 
 function M.sections(s)
   local r = Bytes.new(s)
-  local hs, nb, out, p = r:u16(12), r:u16(14), {}, nil
-  p = hs
+  local p, nb, out = r:u16(12), r:u16(14), {}
   for _ = 1, nb do
     local magic, size = r:str(p, 4), r:u32(p + 4)
     out[magic] = Bytes.new(r:slice(p + 8, p + size))
@@ -19,9 +18,18 @@ function M.sections(s)
 end
 
 local SHAPES = {
-  ["0,0"] = { 8, 8 }, ["0,1"] = { 16, 16 }, ["0,2"] = { 32, 32 }, ["0,3"] = { 64, 64 },
-  ["1,0"] = { 16, 8 }, ["1,1"] = { 32, 8 }, ["1,2"] = { 32, 16 }, ["1,3"] = { 64, 32 },
-  ["2,0"] = { 8, 16 }, ["2,1"] = { 8, 32 }, ["2,2"] = { 16, 32 }, ["2,3"] = { 32, 64 },
+  ["0,0"] = { 8, 8 },
+  ["0,1"] = { 16, 16 },
+  ["0,2"] = { 32, 32 },
+  ["0,3"] = { 64, 64 },
+  ["1,0"] = { 16, 8 },
+  ["1,1"] = { 32, 8 },
+  ["1,2"] = { 32, 16 },
+  ["1,3"] = { 64, 32 },
+  ["2,0"] = { 8, 16 },
+  ["2,1"] = { 8, 32 },
+  ["2,2"] = { 16, 32 },
+  ["2,3"] = { 32, 64 },
 }
 
 function M.palette(pl)
@@ -40,10 +48,17 @@ end
 local function open(cg, pl, ce)
   local rh = M.sections(cg).RAHC
   local size, toff = rh:u32(16), rh:u32(20)
-  return { bpp4 = rh:u32(4) == 3, first = 0, tiles = Bytes.new(rh:slice(toff, toff + size)), pal = M.palette(pl), cells = M.sections(ce).KBEC }
+  return {
+    bpp4 = rh:u32(4) == 3,
+    first = 0,
+    tiles = Bytes.new(rh:slice(toff, toff + size)),
+    pal = M.palette(pl),
+    cells = M.sections(ce).KBEC,
+  }
 end
 
--- One cell: pixels px[(y*W+x)+1] = {r,g,b} or nil, W, H, and where its upper left corner is, seen from the sprite's own point.
+-- One cell: pixels px[(y*W+x)+1] = {r,g,b} or nil, W, H, and where its upper left corner is, seen from the sprite's own
+-- point.
 local function draw(sp, cell)
   local bpp4, D, pal, k = sp.bpp4, sp.tiles, sp.pal, sp.cells
   local n, ext, coff, mapping = k:u16(0), k:u16(2), k:u32(4), k:u32(8)
@@ -55,17 +70,29 @@ local function draw(sp, cell)
   for j = 0, no - 1 do
     local q = base + oo + j * 6
     local a0, a1, a2 = k:u16(q), k:u16(q + 2), k:u16(q + 4)
-    local y = band(a0, 0xff); if y >= 128 then y = y - 256 end
-    local x = band(a1, 0x1ff); if x >= 256 then x = x - 512 end
+    local y = band(a0, 0xff)
+    if y >= 128 then y = y - 256 end
+    local x = band(a1, 0x1ff)
+    if x >= 256 then x = x - 512 end
     local wh = SHAPES[rshift(a0, 14) .. "," .. rshift(a1, 14)] or { 8, 8 }
-    oams[#oams + 1] = { x = x, y = y, w = wh[1], h = wh[2], tile = band(a2, 0x3ff), pal = rshift(a2, 12),
-      hf = band(a1, 0x1000) ~= 0, vf = band(a1, 0x2000) ~= 0 }
+    oams[#oams + 1] = {
+      x = x,
+      y = y,
+      w = wh[1],
+      h = wh[2],
+      tile = band(a2, 0x3ff),
+      pal = rshift(a2, 12),
+      hf = band(a1, 0x1000) ~= 0,
+      vf = band(a1, 0x2000) ~= 0,
+    }
   end
   if #oams == 0 then return nil end
   local x0, y0, x1, y1 = 1e9, 1e9, -1e9, -1e9
   for _, o in ipairs(oams) do
-    x0 = math.min(x0, o.x); y0 = math.min(y0, o.y)
-    x1 = math.max(x1, o.x + o.w); y1 = math.max(y1, o.y + o.h)
+    x0 = math.min(x0, o.x)
+    y0 = math.min(y0, o.y)
+    x1 = math.max(x1, o.x + o.w)
+    y1 = math.max(y1, o.y + o.h)
   end
   local W, H = x1 - x0, y1 - y0
   local px = {}
@@ -73,7 +100,7 @@ local function draw(sp, cell)
   local tb = bpp4 and 32 or 64
   for oi = #oams, 1, -1 do
     local o = oams[oi]
-    local start, tw = sp.first + (o.tile - sp.first / unit) % 1024 * unit, o.w / 8     -- numbers of tiles have 10 bits
+    local start, tw = sp.first + (o.tile - sp.first / unit) % 1024 * unit, o.w / 8 -- numbers of tiles have 10 bits
     for ty = 0, o.h / 8 - 1 do
       for tx = 0, tw - 1 do
         local tt = start + (ty * tw + tx) * tb
@@ -89,7 +116,10 @@ local function draw(sp, cell)
               end
             else
               local q = tt + yy * 8 + xx
-              if q < D.n then v = D:u8(q); ci = v end
+              if q < D.n then
+                v = D:u8(q)
+                ci = v
+              end
             end
             if v and v ~= 0 and pal[ci + 1] then
               local X, Y = tx * 8 + xx, ty * 8 + yy
@@ -105,8 +135,9 @@ local function draw(sp, cell)
   return px, W, H, x0, y0
 end
 
--- Returns {w, h, px, x, y} where px[(y*w+x)+1] = {r,g,b} or nil; first cell only, transparent border trimmed. x, y: where the picture
--- begins, seen from the origin of the cell. first: the byte where the tiles of this cell begin, 0 when not given.
+-- Returns {w, h, px, x, y} where px[(y*w+x)+1] = {r,g,b} or nil; first cell only, transparent border trimmed. x, y:
+-- where the picture begins, seen from the origin of the cell. first: the byte where the tiles of this cell begin, 0
+-- when not given.
 function M.sprite(cg, pl, ce, cell, first)
   local sp = open(cg, pl, ce)
   sp.first = first or 0
@@ -119,23 +150,28 @@ function M.sprite(cg, pl, ce, cell, first)
   for y = 0, H - 1 do
     for x = 0, W - 1 do
       if px[y * W + x + 1] then
-        if x < a then a = x end; if y < b then b = y end
-        if x > c then c = x end; if y > e then e = y end
+        if x < a then a = x end
+        if y < b then b = y end
+        if x > c then c = x end
+        if y > e then e = y end
       end
     end
   end
   if c < 0 then return nil end
   local w2, h2, out = c - a + 1, e - b + 1, {}
   for y = 0, h2 - 1 do
-    for x = 0, w2 - 1 do out[y * w2 + x + 1] = px[(y + b) * W + (x + a) + 1] end
+    for x = 0, w2 - 1 do
+      out[y * w2 + x + 1] = px[(y + b) * W + (x + a) + 1]
+    end
   end
   return { w = w2, h = h2, px = out, x = x0 + a, y = y0 + b }
 end
 
--- A figure of a battle with its head file, s16 each: tiles per picture, menu sprite of its shadow, x and y from its place to its middle, the
--- same to a second point, then three rows of { picture, ticks }, -1 ends each: standing, attacking, being hit (Dawn 0x021FC7D0, 0x021FDA1C).
--- Each picture has a cell of its own and tiles that follow those of the picture before, 256 colours. The origin of the cell is 96 above the place where it stands (0x021FDB20).
--- Adds poses = { stand, attack, hurt = { { n, ticks }, ... } } and picture(n), like M.sprite.
+-- A figure of a battle with its head file, s16 each: tiles per picture, menu sprite of its shadow, x and y from its
+-- place to its middle, the same to a second point, then three rows of { picture, ticks }, -1 ends each: standing,
+-- attacking, being hit (Dawn 0x021FC7D0, 0x021FDA1C). Each picture has a cell of its own and tiles that follow those of
+-- the picture before, 256 colours. The origin of the cell is 96 above the place where it stands (0x021FDB20). Adds
+-- poses = { stand, attack, hurt = { { n, ticks }, ... } } and picture(n), like M.sprite.
 function M.fighter(head, cg, pl, ce)
   local sp = M.sprite(cg, pl, ce)
   if not sp then return nil end
@@ -171,7 +207,9 @@ function M.animated(cg, pl, ce, an)
   for i = 0, sp.cells:u16(0) - 1 do
     local px, W, H, x, y = draw(sp, i)
     cells[i] = px and { px = px, w = W, h = H, x = x, y = y } or false
-    if px then x0, y0, x1, y1 = math.min(x0, x), math.min(y0, y), math.max(x1, x + W), math.max(y1, y + H) end
+    if px then
+      x0, y0, x1, y1 = math.min(x0, x), math.min(y0, y), math.max(x1, x + W), math.max(y1, y + H)
+    end
   end
   local out = { w = x1 - x0, h = y1 - y0, count = sp.cells:u16(0), anims = {} }
   local rows, clear = {}, string.char(0, 0, 0, 0)
@@ -180,27 +218,48 @@ function M.animated(cg, pl, ce, an)
     for y = y0, y1 - 1 do
       local row = {}
       for x = x0, x1 - 1 do
-        local p = c and x >= c.x and x < c.x + c.w and y >= c.y and y < c.y + c.h and c.px[(y - c.y) * c.w + (x - c.x) + 1]
-        row[#row + 1] = p and string.char(math.floor(p[1] * 255 + 0.5), math.floor(p[2] * 255 + 0.5), math.floor(p[3] * 255 + 0.5), 255) or clear
+        local p = c
+          and x >= c.x
+          and x < c.x + c.w
+          and y >= c.y
+          and y < c.y + c.h
+          and c.px[(y - c.y) * c.w + (x - c.x) + 1]
+        row[#row + 1] = p
+            and string.char(
+              math.floor(p[1] * 255 + 0.5),
+              math.floor(p[2] * 255 + 0.5),
+              math.floor(p[3] * 255 + 0.5),
+              255
+            )
+          or clear
       end
       rows[#rows + 1] = table.concat(row)
     end
   end
   out.rgba = table.concat(rows)
-  local a = M.sections(an).KNBA                        -- animations: 16 bytes each, frames of 8 bytes, then what a frame shows
+  local a = M.sections(an).KNBA -- animations: 16 bytes each, frames of 8 bytes, then what a frame shows
   local seqs, frames, data = a:u32(4), a:u32(8), a:u32(12)
   for i = 0, a:u16(0) - 1 do
     local list, first = { length = 0 }, frames + a:u32(seqs + 16 * i + 12)
     for f = 0, a:u16(seqs + 16 * i) - 1 do
       list.length = list.length + a:u16(first + 8 * f + 4)
-      list[#list + 1] = { ax = -x0, ay = -y0, bw = out.w, bh = out.h, flip = false, frame = a:u16(data + a:u32(first + 8 * f)), ticks = a:u16(first + 8 * f + 4) }
+      list[#list + 1] = {
+        ax = -x0,
+        ay = -y0,
+        bw = out.w,
+        bh = out.h,
+        flip = false,
+        frame = a:u16(data + a:u32(first + 8 * f)),
+        ticks = a:u16(first + 8 * f + 4),
+      }
     end
     out.anims[i] = list
   end
   return out
 end
 
--- read(n) returns the four files of sprite n. Answers a function that reads each one once, nil for those that are broken.
+-- read(n) returns the four files of sprite n. Answers a function that reads each one once, nil for those that are
+-- broken.
 function M.library(read)
   local have = {}
   return function(n)
@@ -215,8 +274,8 @@ end
 -- A background picture, NCGR + NCLR + NSCR: the upper left w x h tiles of the screen as { w, h, rgba }.
 -- Screens 64 tiles wide are kept as squares of 32 x 32, left to right, then down.
 -- Colour 0 of each row (of the palette with 256 colours) is transparent.
--- more (optional): x, y = the first cell; cell(tx, ty) = where a cell stands in the list; tile(n) = reader and number of the tile to draw
--- instead of tile n, or nothing for an empty cell; swap = { [colour] = colour to take instead }.
+-- more (optional): x, y = the first cell; cell(tx, ty) = where a cell stands in the list; tile(n) = reader and number
+-- of the tile to draw instead of tile n, or nothing for an empty cell; swap = { [colour] = colour to take instead }.
 function M.screen(cg, pl, sc, w, h, more)
   local rh, ns = M.sections(cg).RAHC, M.sections(sc).NRCS
   local size, toff = rh:u32(16), rh:u32(20)
@@ -224,37 +283,51 @@ function M.screen(cg, pl, sc, w, h, more)
   local cols, start = ns:u16(0) / 8, 12
   local clear, colours = string.char(0, 0, 0, 0), {}
   for i, c in ipairs(pal) do
-    colours[i - 1] = string.char(math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5), 255)
+    colours[i - 1] =
+      string.char(math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5), 255)
   end
   if more and more.swap then
     local new = {}
-    for a, b in pairs(more.swap) do new[a] = colours[b] end
-    for a, s in pairs(new) do colours[a] = s end
+    for a, b in pairs(more.swap) do
+      new[a] = colours[b]
+    end
+    for a, s in pairs(new) do
+      colours[a] = s
+    end
   end
   local x0, y0, tile = more and more.x or 0, more and more.y or 0, more and more.tile
-  local cell = more and more.cell or function(tx, ty)
-    if cols <= 32 then return ty * cols + tx end
-    return 1024 * (rshift(ty, 5) * rshift(cols, 5) + rshift(tx, 5)) + band(ty, 31) * 32 + band(tx, 31)
-  end
+  local cell = more and more.cell
+    or function(tx, ty)
+      if cols <= 32 then return ty * cols + tx end
+      return 1024 * (rshift(ty, 5) * rshift(cols, 5) + rshift(tx, 5)) + band(ty, 31) * 32 + band(tx, 31)
+    end
   local out = {}
   local empty = clear:rep(8)
   for y = 0, h * 8 - 1 do
     for tx = 0, w - 1 do
-     local e = ns:u16(start + 2 * cell(x0 + tx, y0 + rshift(y, 3)))
-     local D, n = D, band(e, 0x3FF)
-     if tile then D, n = tile(n, D) end
-     if not D then out[#out + 1] = empty
-     else for x = 0, 7 do
-      local X, Y = x, y % 8
-      if band(e, 0x400) ~= 0 then X = 7 - X end
-      if band(e, 0x800) ~= 0 then Y = 7 - Y end
-      local q, v = n * (bpp4 and 32 or 64) + (bpp4 and Y * 4 + rshift(X, 1) or Y * 8 + X), 0
-      if q < D.n then
-        v = D:u8(q)
-        if bpp4 then v = X % 2 == 1 and rshift(v, 4) or band(v, 15); if v ~= 0 then v = v + rshift(e, 12) * 16 end end
+      local e = ns:u16(start + 2 * cell(x0 + tx, y0 + rshift(y, 3)))
+      local D, n = D, band(e, 0x3FF)
+      if tile then
+        D, n = tile(n, D)
       end
-      out[#out + 1] = v ~= 0 and colours[v] or clear
-     end end
+      if not D then
+        out[#out + 1] = empty
+      else
+        for x = 0, 7 do
+          local X, Y = x, y % 8
+          if band(e, 0x400) ~= 0 then X = 7 - X end
+          if band(e, 0x800) ~= 0 then Y = 7 - Y end
+          local q, v = n * (bpp4 and 32 or 64) + (bpp4 and Y * 4 + rshift(X, 1) or Y * 8 + X), 0
+          if q < D.n then
+            v = D:u8(q)
+            if bpp4 then
+              v = X % 2 == 1 and rshift(v, 4) or band(v, 15)
+              if v ~= 0 then v = v + rshift(e, 12) * 16 end
+            end
+          end
+          out[#out + 1] = v ~= 0 and colours[v] or clear
+        end
+      end
     end
   end
   return { w = w * 8, h = h * 8, rgba = table.concat(out) }

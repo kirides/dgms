@@ -2,45 +2,92 @@
 package.path = "./?.lua;" .. package.path
 require("tests.utf8stub")
 local file
-love = { graphics = {}, math = { random = function(a, b) return b or a and 1 or 0.5 end }, window = { getFullscreen = function() return false end },
-  filesystem = { write = function(_, s) file = s end }, keyboard = {}, timer = {} }
+love = {
+  graphics = {},
+  math = { random = function(a, b) return b or a and 1 or 0.5 end },
+  window = { getFullscreen = function() return false end },
+  filesystem = { write = function(_, s) file = s end },
+  keyboard = {},
+  timer = {},
+}
 package.loaded["src.ui.layers"] = { prepare = function(m) return m end }
 local App, U = require("src.app"), require("data.ui.field").farm
 local m, other = { name = "Agumon", id = 1, farm = 1 }, { name = "Gabumon", id = 1, farm = 1 }
-App.content = { species = { {} }, game = { farm = {} }, maps = { picture = function() return { w = 256, h = 192, layers = {} } end },
-  farm = { types = { { picture = { 7 } } }, goods = { [3] = { name = "Weights" } }, maps = { [7] = { digimon = { { 40, 60 }, { 90, 60 } }, goods = { { 200, 120 } } } } } }
+App.content = {
+  species = { {} },
+  game = { farm = {} },
+  maps = { picture = function() return { w = 256, h = 192, layers = {} } end },
+  farm = {
+    types = { { picture = { 7 } } },
+    goods = { [3] = { name = "Weights" } },
+    maps = { [7] = { digimon = { { 40, 60 }, { 90, 60 } }, goods = { { 200, 120 } } } },
+  },
+}
 App.state = { farms = {}, farm = { m, other }, goods = { { kind = 3, level = 1, farm = 1, place = 1 } } }
 local V, Settings = require("src.ui.farmview"), require("src.settings")
 local v = V.new()
-local function run(n, quiet) for _ = 1, n do v:step(quiet) end end
+local function run(n, quiet)
+  for _ = 1, n do
+    v:step(quiet)
+  end
+end
 
-run(10); assert(v.alpha == 0 and v:toggle() == false, "no farm")
+run(10)
+assert(v.alpha == 0 and v:toggle() == false, "no farm")
 App.state.farms[1] = { type = 1, picture = 1 }
-run(10); assert(v.alpha == 0, "off at first")
+run(10)
+assert(v.alpha == 0, "off at first")
 
 v:notify({ m = m, good = 3, outcome = 3, changes = { { what = "atk", from = 10, to = 12 } } })
-run(5, true); assert(v.alpha == 0, "not while a scene plays")
-run(U.fade); assert(v.alpha > 0.99 and v.deed.lines[1] == "Agumon: Weights" and v.deed.lines[2] == "ATK 10 > 12")
+run(5, true)
+assert(v.alpha == 0, "not while a scene plays")
+run(U.fade)
+assert(v.alpha > 0.99 and v.deed.lines[1] == "Agumon: Weights" and v.deed.lines[2] == "ATK 10 > 12")
 -- The sign goes at once, then the lines, only then something moves
 assert(not v.sign and not v.done, "no sign while something happens")
-while not v.done do assert(v.light == 0 or v.at == 0 or not v.at, "nothing begins before the lines are gone"); run(1) end
+while not v.done do
+  assert(v.light == 0 or v.at == 0 or not v.at, "nothing begins before the lines are gone")
+  run(1)
+end
 assert(v.actors[m].x > 190 and v.actors[other].x < 120, "went to the weights, the other one stayed near its place")
-run(U.stay + U.fade + 5); assert(v.alpha == 0 and not v.deed, "gone again")
+run(U.stay + U.fade + 5)
+assert(v.alpha == 0 and not v.deed, "gone again")
 
-assert(v:toggle() and Settings.farm and file:find("farm = true")); run(U.fade + 40); assert(v.alpha > 0.99)
+assert(v:toggle() and Settings.farm and file:find("farm = true"))
+run(U.fade + 40)
+assert(v.alpha > 0.99)
 assert(v.light == 1 and v.sign, "lines and sign are back")
 do -- another place shows another farm (Farm.visit); fading out the view keeps the one it has
-  App.state.farms[2], App.state.shown = { type = 1, picture = 1 }, 2; run(1); assert(v.i == 2, "follows the Digivice")
-  run(U.patience, true); assert(v.alpha == 1, "a door is no scene")
-  App.state.shown = 1; run(3, true); assert(v.i == 2 and v.alpha < 1, "not while it goes"); run(U.fade + 40); assert(v.i == 1 and v.alpha > 0.99)
+  App.state.farms[2], App.state.shown = { type = 1, picture = 1 }, 2
+  run(1)
+  assert(v.i == 2, "follows the Digivice")
+  run(U.patience, true)
+  assert(v.alpha == 1, "a door is no scene")
+  App.state.shown = 1
+  run(3, true)
+  assert(v.i == 2 and v.alpha < 1, "not while it goes")
+  run(U.fade + 40)
+  assert(v.i == 1 and v.alpha > 0.99)
   App.state.farms[2], App.state.shown = nil, nil
 end
 do -- the sign calls until the report of the day has been read
-  App.farmReport = { unread = true }; run(1); assert(v.what == 1 and v.sign == 0); run(3); assert(v.sign == 3)
-  App.farmReport.unread = nil; run(1); assert(v.what == 0 and v.sign == 0); App.farmReport = nil
+  App.farmReport = { unread = true }
+  run(1)
+  assert(v.what == 1 and v.sign == 0)
+  run(3)
+  assert(v.sign == 3)
+  App.farmReport.unread = nil
+  run(1)
+  assert(v.what == 0 and v.sign == 0)
+  App.farmReport = nil
 end
-v:toggle(); run(U.fade + 1); assert(v.alpha == 0 and not Settings.farm)
-Settings.farmEvents = false; v:notify({ m = m, lines = { "x" } }); run(5); assert(v.alpha == 0, "events turned off")
+v:toggle()
+run(U.fade + 1)
+assert(v.alpha == 0 and not Settings.farm)
+Settings.farmEvents = false
+v:notify({ m = m, lines = { "x" } })
+run(5)
+assert(v.alpha == 0, "events turned off")
 do -- the box with the result comes in from the left within 8 steps, stays and leaves to the right
   local Farmview = require("src.ui.farmview")
   assert(Farmview.slide(0) == -256 and Farmview.slide(4) == -128 and Farmview.slide(8) == 0)

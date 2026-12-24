@@ -1,26 +1,33 @@
--- The scan at the start of a battle, made of the parts of the original: the frame (a picture of a whole screen), the wave, the bars and the
--- plates NG and OK (one menu sprite with several animations), the orange digits, and the sight, which the original plays like the pictures of a
--- skill. game.classic.scan says which ones: { frame, colours, sprite, sight }. Places and rules from the code: DS overlay 2 0x02242FAC, Dawn
--- 0x0222FBAC. src/ui/battle/opening.lua says what happens when, and draws a scan of our own where a part is missing.
+-- The scan at the start of a battle, made of the parts of the original: the frame (a picture of a whole screen), the
+-- wave, the bars and the plates NG and OK (one menu sprite with several animations), the orange digits, and the sight,
+-- which the original plays like the pictures of a skill. game.classic.scan says which ones: { frame, colours, sprite,
+-- sight }. Places and rules from the code: DS overlay 2 0x02242FAC, Dawn 0x0222FBAC. src/ui/battle/opening.lua says
+-- what happens when, and draws a scan of our own where a part is missing.
 local View = require("src.core.view")
 local App = require("src.app")
 local G = require("src.gfx")
 local Cast = require("src.ui.cast")
+local Frames = require("data.games.frames")
 local lg = love and love.graphics
 local Scan = {}
+local SHOW, UNKNOWN = Frames.scan, Frames.digits.unknown
 
-local W, H = 256, 192                           -- a screen of the DS
--- The frame grows without larger letters: column BODY is the same all the way down, column RIGHT in the rows above TOP (left and right of
--- "Scanning"), and the rows from REPEAT on repeat every two.
+local W, H = 256, 192 -- a screen of the DS
+-- The frame grows without larger letters: column BODY is the same all the way down, column RIGHT in the rows above TOP
+-- (left and right of "Scanning"), and the rows from REPEAT on repeat every two.
 local BODY, RIGHT, TITLE, TOP, REPEAT, ROWS = 74, 200, { 77, 181 }, 24, 102, 26
-local WASH = { 96 / 255, 98 / 255, 104 / 255, 0.63 }       -- over what lies behind the frame, measured in the running original
-local OK = 100                                  -- from so many percent on it can be converted: 0x022304B8 in Dawn
+-- over what lies behind the frame, measured in the running original
+local WASH = { 96 / 255, 98 / 255, 104 / 255, 0.63 }
+local OK = 100 -- from so many percent on it can be converted: 0x022304B8 in Dawn
 
--- What a frame of w x h px (at least a screen of the DS) is put together from: { x, y, w, h in the picture, x, y, w, h where it goes }
+-- What a frame of w x h px (at least a screen of the DS) is put together from: { x, y, w, h in the picture, x, y, w, h
+-- where it goes }
 function Scan.pieces(w, h)
   w, h = math.max(W, math.floor(w)), math.max(H, math.floor(h / 2) * 2)
   local out, dx, dy = {}, w - W, h - H
-  local function add(sx, sy, sw, sh, x, y, tw) if (tw or sw) > 0 then out[#out + 1] = { sx, sy, sw, sh, x, y, tw or sw, sh } end end
+  local function add(sx, sy, sw, sh, x, y, tw)
+    if (tw or sw) > 0 then out[#out + 1] = { sx, sy, sw, sh, x, y, tw or sw, sh } end
+  end
   local half = math.floor(dx / 2)
   add(0, 0, BODY, TOP, 0, 0)
   add(BODY, 0, 1, TOP, BODY, 0, half + TITLE[1] - BODY)
@@ -34,19 +41,28 @@ function Scan.pieces(w, h)
   end
   rows(TOP, REPEAT + ROWS - TOP, TOP)
   local y, left = REPEAT + ROWS, dy
-  while left > 0 do local n = math.min(ROWS, left); rows(REPEAT, n, y); y, left = y + n, left - n end
+  while left > 0 do
+    local n = math.min(ROWS, left)
+    rows(REPEAT, n, y)
+    y, left = y + n, left - n
+  end
   rows(REPEAT + ROWS, H - REPEAT - ROWS, y)
   return out, w, h
 end
 
--- The digits of a number that is found, from the right; nothing given: three question marks. Below 100 it cannot be converted.
+-- The digits of a number that is found, from the right; nothing given: three question marks. Below 100 it cannot be
+-- converted.
 function Scan.digits(n)
-  if not n then return { 13, 13, 13 } end
+  if not n then return { UNKNOWN, UNKNOWN, UNKNOWN } end
   local out = {}
   n = math.max(0, math.min(999, math.floor(n)))
-  repeat out[#out + 1] = n % 10; n = math.floor(n / 10) until n == 0
+  repeat
+    out[#out + 1] = n % 10
+    n = math.floor(n / 10)
+  until n == 0
   return out
 end
+
 function Scan.fine(n) return n ~= nil and n and n >= OK or false end
 
 -- The parts of the running game, nil when it has none or some are missing
@@ -57,21 +73,35 @@ local function find()
   if known == c then return parts end
   known, parts = c, nil
   if not (what and c.battleParts and c.menuSprite and c.skillFx) then return nil end
-  local frame, sprite, digits = c.battleParts.panel(what.frame, what.colours), c.menuSprite(what.sprite), c.menuSprite(c.game.classic.digits.damage)
+  local frame, sprite, digits =
+    c.battleParts.panel(what.frame, what.colours), c.menuSprite(what.sprite), c.menuSprite(c.game.classic.digits.damage)
   local line = c.skillFx.timeline(math.floor(what.sight / 2), what.sight % 2 == 1)
   local show = line and line.shows[1]
-  if not (frame and sprite and sprite.anims[6] and digits and show and c.skillFx.sequence(show.id)) then return nil end
+  if not (frame and sprite and sprite.anims[SHOW.pulse] and digits and show and c.skillFx.sequence(show.id)) then
+    return nil
+  end
   local image = G.picture(frame)
   image:setFilter("nearest", "nearest")
-  parts = { image = image, w = frame.w, h = frame.h, sprite = sprite, digits = digits, show = show, seq = c.skillFx.sequence(show.id), fx = c.skillFx, quads = {} }
+  parts = {
+    image = image,
+    w = frame.w,
+    h = frame.h,
+    sprite = sprite,
+    digits = digits,
+    show = show,
+    seq = c.skillFx.sequence(show.id),
+    fx = c.skillFx,
+    quads = {},
+  }
   return parts
 end
+
 function Scan.ready() return find() ~= nil end
 
--- Everything is read while the screen turns white, a little with every picture, so that nothing stops: call it again until it answers true.
--- n: how often it was called before.
+-- Everything is read while the screen turns white, a little with every picture, so that nothing stops: call it again
+-- until it answers true. n: how often it was called before.
 function Scan.load(n)
-  if n == 0 then return false end                          -- the first picture has enough to do
+  if n == 0 then return false end -- the first picture has enough to do
   local p = find()
   local f = p and p.seq.frames[n - 1]
   if f then Cast.picture(p.fx, p.show.id, f.n) end
@@ -86,42 +116,67 @@ end
 
 local function sprite(p, anim, t, x, y, scale)
   local s = p.sprite.anims[anim]
-  if scale then lg.push(); lg.translate(x, y); lg.scale(scale); x, y = 0, 0 end
+  if scale then
+    lg.push()
+    lg.translate(x, y)
+    lg.scale(scale)
+    x, y = 0, 0
+  end
   G.fieldSprite(p.sprite, anim, t % math.max(1, s.length), x, y)
   if scale then lg.pop() end
 end
 
--- state: { name(x, y, w): writes the name of the one that is scanned or nil, number: the rolling one or nil, done: its number stands, value: its
--- scan data or nil, t: seconds }. w, h: px of the DS.
+-- state: { name(x, y, w): writes the name of the one that is scanned or nil, number: the rolling one or nil, done: its
+-- number stands, value: its scan data or nil, t: seconds }. w, h: px of the DS.
 function Scan.frame(w, h, state)
   local p = find()
   local list
-  if p.of ~= w .. "x" .. h then p.of = w .. "x" .. h; p.list, p.fullW, p.fullH = Scan.pieces(w, h); p.quads = {} end
+  if p.of ~= w .. "x" .. h then
+    p.of = w .. "x" .. h
+    p.list, p.fullW, p.fullH = Scan.pieces(w, h)
+    p.quads = {}
+  end
   list = p.list
-  lg.setColor(WASH); lg.rectangle("fill", 0, 0, w, h)
+  lg.setColor(WASH)
+  lg.rectangle("fill", 0, 0, w, h)
   lg.setColor(1, 1, 1)
   for i, q in ipairs(list) do
     p.quads[i] = p.quads[i] or lg.newQuad(q[1], q[2], q[3], q[4], p.w, p.h)
     lg.draw(p.image, p.quads[i], q[5], q[6], 0, q[7] / q[3], 1)
   end
   local right, low, t = p.fullW - W, p.fullH - H, state.t * 60
-  sprite(p, 5, t, 192 + right, 48)
-  sprite(p, 6, t, 184 + right, 64)
+  sprite(p, SHOW.sweep, t, 192 + right, 48)
+  sprite(p, SHOW.pulse, t, 184 + right, 64)
   if state.name then state.name(16, 30, 112 + right) end
   if state.number then
     local digits = Scan.digits(state.number)
-    for i, d in ipairs(digits) do G.fieldSprite(p.digits, d, 0, 48 - 9 * (i - 1), 171 + low) end
-    sprite(p, 0, t, 120 + right, 176 + low)                 -- both plates in turn, as long as the number rolls
+    for i, d in ipairs(digits) do
+      G.fieldSprite(p.digits, d, 0, 48 - 9 * (i - 1), 171 + low)
+    end
+    sprite(p, SHOW.rolling, t, 120 + right, 176 + low) -- both plates in turn, as long as the number rolls
   elseif state.done then
-    for i, d in ipairs(Scan.digits(state.value)) do G.fieldSprite(p.digits, d, 0, 48 - 9 * (i - 1), 171 + low) end
+    for i, d in ipairs(Scan.digits(state.value)) do
+      G.fieldSprite(p.digits, d, 0, 48 - 9 * (i - 1), 171 + low)
+    end
     local fine = Scan.fine(state.value)
     local beat = t % 40
-    if beat < 25 then sprite(p, fine and 3 or 1, 0, (fine and 208 or 152) + right, 168 + low, 1 - 0.7 * math.sin(beat / 25 * math.pi))
-    else sprite(p, fine and 4 or 2, 0, 120 + right, 176 + low) end
+    if beat < 25 then
+      sprite(
+        p,
+        fine and SHOW.fineGrows or SHOW.lowGrows,
+        0,
+        (fine and 208 or 152) + right,
+        168 + low,
+        1 - 0.7 * math.sin(beat / 25 * math.pi)
+      )
+    else
+      sprite(p, fine and SHOW.fine or SHOW.low, 0, 120 + right, 176 + low)
+    end
   end
 end
 
--- The sight, `far` 0 to 1 of its way, over x, y (the middle of the circle); scale: 1 = px of the DS. Its last pictures write "SCAN OK".
+-- The sight, `far` 0 to 1 of its way, over x, y (the middle of the circle); scale: 1 = px of the DS. Its last pictures
+-- write "SCAN OK".
 function Scan.sight(x, y, far, scale)
   local p = find()
   local f = Cast.frame(p.seq, math.min(p.seq.ticks - 1, math.floor(far * p.seq.ticks)), 1)
@@ -130,7 +185,9 @@ function Scan.sight(x, y, far, scale)
   lg.setColor(1, 1, 1, math.min(1, f.eva / 16 + 0.1))
   lg.draw(im, x - 48 * scale, y - 40 * scale, 0, scale, scale)
 end
--- "DIGIMON Encountered!" or "WARNING!" as the game writes it, around 0, 0; w: how much room there is. nil when it has none.
+
+-- "DIGIMON Encountered!" or "WARNING!" as the game writes it, around 0, 0; w: how much room there is. nil when it has
+-- none.
 function Scan.words(warning, w)
   local c = App.content
   local names = c and c.battleParts and c.game and c.game.classic and c.game.classic.panels
@@ -142,14 +199,20 @@ function Scan.words(warning, w)
   local scale = math.max(1, math.floor(w / W * k + 0.001)) / k
   return function() lg.draw(image, 0, 0, 0, scale, scale, 128, 128) end
 end
--- The share of its way after which the line through the circle is finished: then the one that is scanned has been found.
+
+-- The share of its way after which the line through the circle is finished: then the one that is scanned has been
+-- found.
 function Scan.line()
   local p = find()
   local n = 0
-  for i = 1, #p.seq.frames - 6 do n = n + p.seq.frames[i].ticks end
+  for i = 1, #p.seq.frames - 6 do
+    n = n + p.seq.frames[i].ticks
+  end
   return n / p.seq.ticks
 end
 
-function Scan.reset() known, parts = nil, nil end
+function Scan.reset()
+  known, parts = nil, nil
+end
 
 return Scan

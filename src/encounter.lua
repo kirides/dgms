@@ -1,9 +1,9 @@
--- Wild battles of Dawn and Dusk. Their groups do not list whole formations; each battle is put together from single species
--- (Dawn: arm9 0x02054304). A group is { step, pick = { { species, percent, when = {...}, loot = { list, rare } }, ... } }.
--- rng(n) returns 1..n, as in the other rules.
+-- Wild battles of Dawn and Dusk. Their groups do not list whole formations; each battle is put together from single
+-- species (Dawn: arm9 0x02054304). A group is { step, pick = { { species, percent, when = {...}, loot = { list, rare }
+-- }, ... } }. rng(n) returns 1..n, as in the other rules.
 local M = {}
-local KINDS, PLACES = 3, 5             -- different species in one battle; places on the enemies' side
-M.maxData, M.maxWidth = 0x46000, 1440  -- the picture data that fits into the original's memory, and the widths added up
+local KINDS, PLACES = 3, 5 -- different species in one battle; places on the enemies' side
+M.maxData, M.maxWidth = 0x46000, 1440 -- the picture data that fits into the original's memory, and the widths added up
 
 -- when = { a, b, c, d }, each { flag, wanted } or false. Either pair has to hold; a pair without conditions counts
 -- only if the other one has none as well.
@@ -15,7 +15,8 @@ function M.allowed(when, flags)
   return first and holds(when[1]) and holds(when[2]) or second and holds(when[3]) and holds(when[4]) or false
 end
 
--- How many enemies. area = { one = percent for a single one, most = n }; without an area as many as the group has species.
+-- How many enemies. area = { one = percent for a single one, most = n }; without an area as many as the group has
+-- species.
 function M.count(group, area, rng)
   if area and rng(100) - 1 < area.one then return 1 end
   return rng(math.max(1, area and area.most or #group.pick))
@@ -28,7 +29,12 @@ function M.formation(group, area, flags, rng)
   local i = rng(#list)
   for _ = 1, 128 do
     local p = list[i]
-    if rng(100) - 1 < p.percent and room > (p.data or 0) and M.allowed(p.when, flags or {}) and not taken[p.species] then
+    if
+      rng(100) - 1 < p.percent
+      and room > (p.data or 0)
+      and M.allowed(p.when, flags or {})
+      and not taken[p.species]
+    then
       kinds[#kinds + 1], taken[p.species], room = p, true, room - (p.data or 0)
       if #kinds == KINDS then break end
     end
@@ -36,7 +42,9 @@ function M.formation(group, area, flags, rng)
   end
   if #kinds == 0 then kinds[1] = list[1] end
   local out, free, width = { rate = 1, members = {}, places = {}, loot = {} }, {}, 0
-  for p = 1, PLACES do free[p] = p end
+  for p = 1, PLACES do
+    free[p] = p
+  end
   while #out.members < n and #free > 0 do
     local p = kinds[rng(#kinds)]
     width = width + (p.width or 0)
@@ -47,8 +55,8 @@ function M.formation(group, area, flags, rng)
   return out
 end
 
--- What one beaten enemy leaves (Dawn: overlay 2, 0x0224B6D4): an item id or nil, and bits. list = { { weight, item or bits }, ... };
--- the weights are out of 200, and the rare thing comes nine times out of 210.
+-- What one beaten enemy leaves (Dawn: overlay 2, 0x0224B6D4): an item id or nil, and bits. list = { { weight, item or
+-- bits }, ... }; the weights are out of 200, and the rare thing comes nine times out of 210.
 function M.loot(list, rare, rng)
   if rare and rng(210) > 201 then return rare end
   local roll = rng(200) - 1

@@ -4,19 +4,26 @@ local W = {}
 local floor = math.floor
 
 -- Corners of the body that push it back out: { horizontal, vertical } direction of the push.
-local CORNERS = { { 1, 1 }, { 1, -1 }, { -1, 1 }, { -1, -1 } }   -- bits 1 upper left, 2 lower left, 4 upper right, 8 lower right
-local PUSH = { [3] = { 1, 0 }, [5] = { 0, 1 }, [10] = { 0, -1 }, [12] = { -1, 0 } }  -- a whole side is blocked
-local STUCK = { [6] = true, [9] = true, [15] = true }            -- opposite corners: the step is undone
+-- bits 1 upper left, 2 lower left, 4 upper right, 8 lower right
+local CORNERS = { { 1, 1 }, { 1, -1 }, { -1, 1 }, { -1, -1 } }
+local PUSH = { [3] = { 1, 0 }, [5] = { 0, 1 }, [10] = { 0, -1 }, [12] = { -1, 0 } } -- a whole side is blocked
+local STUCK = { [6] = true, [9] = true, [15] = true } -- opposite corners: the step is undone
 
 -- Which corners of a body standing at x, y (its lower middle) touch a wall. body = { w, h }, half its size.
 local function corners(blocked, x, y, body)
   local w, h, cy = body.w, body.h, y - body.h
   local function hit(x1, y1, x2, y2)
-    for py = y1, y2 do for px = x1, x2 do if blocked(px, py) then return true end end end
+    for py = y1, y2 do
+      for px = x1, x2 do
+        if blocked(px, py) then return true end
+      end
+    end
     return false
   end
-  return (hit(x - w, cy - h, x - 1, cy - 1) and 1 or 0) + (hit(x - w, cy, x - 1, cy + h - 1) and 2 or 0)
-    + (hit(x, cy - h, x + w - 1, cy - 1) and 4 or 0) + (hit(x, cy, x + w - 1, cy + h - 1) and 8 or 0)
+  return (hit(x - w, cy - h, x - 1, cy - 1) and 1 or 0)
+    + (hit(x - w, cy, x - 1, cy + h - 1) and 2 or 0)
+    + (hit(x, cy - h, x + w - 1, cy - 1) and 4 or 0)
+    + (hit(x, cy, x + w - 1, cy + h - 1) and 8 or 0)
 end
 W.corners = corners
 
@@ -30,9 +37,13 @@ function W.step(blocked, p, vx, vy, body)
   for i = first, first + 7 do
     local c = corners(blocked, floor(x), floor(y), body)
     if c == 0 then break end
-    if STUCK[c] then x, y = ox, oy; break end
+    if STUCK[c] then
+      x, y = ox, oy
+      break
+    end
     local push = PUSH[c]
-    if push then x, y = x + push[1], y + push[2]
+    if push then
+      x, y = x + push[1], y + push[2]
     else
       for b, d in ipairs(CORNERS) do
         if floor(c / 2 ^ (b - 1)) % 2 == 1 then

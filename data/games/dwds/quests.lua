@@ -1,12 +1,13 @@
 -- The 60 favours Digimon on the farm ask for: where they are in the ROM and what the program itself adds.
 return {
-  address = 0x02127678, count = 60,              -- 32 bytes each, see src/rom/quests.lua
-  text = 84,                                     -- message file: title, conditions, description of each
-  script = 0x1A9,                                -- the talk on the farm, in the table of map scripts
-  talk = { first = 35, personality = 6, quests = 10 },  -- its words: first + 6 * personality + floor(quest / 10)
-  result = 0x18,                                 -- script variable with the outcome, see src/quests.lua
-  flags = { known = 0x2BC, accepted = 0x12D, done = 0x1C9 },   -- story flags, + number of the quest
-  friendship = 50,                               -- of the Digimon that asked, when it is done
+  address = 0x02127678,
+  count = 60, -- 32 bytes each, see src/rom/quests.lua
+  text = 84, -- message file: title, conditions, description of each
+  script = 0x1A9, -- the talk on the farm, in the table of map scripts
+  talk = { first = 35, personality = 6, quests = 10 }, -- its words: first + 6 * personality + floor(quest / 10)
+  result = 0x18, -- script variable with the outcome, see src/quests.lua
+  flags = { known = 0x2BC, accepted = 0x12D, done = 0x1C9 }, -- story flags, + number of the quest
+  friendship = 50, -- of the Digimon that asked, when it is done
   personalities = { [0] = "Lazy", "Energetic", "Scared", "Wild", "Cool", "Prissy", "Obedient", "Graceful" },
   -- Flags the program keeps up to date while a quest is accepted (0x0209FA00): scan data of a species, or a species on
   -- the same farm. Quest 29 ends when its Digimon has trained (0x0209F9C4).

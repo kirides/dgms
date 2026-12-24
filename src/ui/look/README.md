@@ -5,7 +5,8 @@ A theme is two files:
 - `data/themes/<id>.lua`: `look` (the module here that draws), `skin` (colours that replace those of `data/ui/skin.lua`), `parts` (patterns of the
   ROM's menu parts that stay, see `src/ui/parts.lua`), `balloon` (the file with its speech balloon, see `data/ui/balloon.lua`), `report` (what changes in `data/ui/report.lua`), and whatever its
   look wants to keep as numbers.
-- `src/ui/look/<look>.lua`: how the pieces are drawn. `src/ui/paint.lua` has the tools.
+- `src/ui/look/<look>.lua`: how the pieces are drawn. `src/ui/paint.lua` has the tools to draw (boxes, bars, outlines, light, letters), `src/ui/layout.lua` those to place
+  things (rows and columns of boxes, what is at a point, text that fits).
 
 It also needs a line in `Theme.list` (`src/ui/theme.lua`) and its name in `lang/`. The theme "classic" has no files: `src/ui/skin.lua` and
 `src/ui/battle/pieces.lua` draw it, with the colours and parts of the game that runs.

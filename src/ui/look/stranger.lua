@@ -1,4 +1,5 @@
--- The look "Time Stranger": numbers and colours in data/themes/stranger.lua; what a look has: README.md beside this file.
+-- The look "Time Stranger": numbers and colours in data/themes/stranger.lua; what a look has: README.md beside this
+-- file.
 local T = require("src.lang").text
 local View = require("src.core.view")
 local Input = require("src.core.input")
@@ -6,38 +7,50 @@ local Scenes = require("src.core.scenes")
 local App = require("src.app")
 local G = require("src.gfx")
 local Paint = require("src.ui.paint")
+local Layout = require("src.ui.layout")
+local Skin = require("src.ui.skin")
 local U = require("data.themes.stranger")
 local C = U.colours
-local set, box, put, picture = Paint.set, Paint.box, Paint.put, Paint.picture
+local set, fill, box, put, picture = Paint.set, Paint.fill, Paint.box, Paint.put, Paint.picture
 local lg = love and love.graphics
 local TAU = 2 * math.pi
 local M = { HP = C.amber, battle = {} }
-local function Skin() return require("src.ui.skin") end
 
--- Pieces used all over ---------------------------------------------------------------------------------------------------------
+-- Pieces used all over --------------------------------------------------------
 
 -- Four small dots around a box
 local function dots(x, y, w, h, a)
   set(C.white, a or 0.9)
-  for _, p in ipairs({ { x, y }, { x + w, y }, { x, y + h }, { x + w, y + h } }) do lg.rectangle("fill", p[1] - 0.8, p[2] - 0.8, 1.6, 1.6) end
+  for _, p in ipairs({ { x, y }, { x + w, y }, { x, y + h }, { x + w, y + h } }) do
+    lg.rectangle("fill", p[1] - 0.8, p[2] - 0.8, 1.6, 1.6)
+  end
 end
 
 -- A slab of dark glass: thin lines above and below, dots around it
 -- around: a line on all four sides, for what stands over other things
 local function slab(name, x, y, w, h, alpha, around)
   box("ts." .. name, x, y, w, h, 4, 1, function(bw, bh)
-    Paint.shaded({ -bw / 2, -bh / 2, bw / 2, -bh / 2, bw / 2, bh / 2, -bw / 2, bh / 2 }, { 0.075, 0.085, 0.11, alpha }, { 0.035, 0.042, 0.06, alpha })
-    set(C.line, 0.55); lg.rectangle("fill", -bw / 2, -bh / 2, bw, 0.7); lg.rectangle("fill", -bw / 2, bh / 2 - 0.7, bw, 0.7)
-    if around then set({ 0.8, 0.84, 0.9 }, 0.85 * alpha); lg.setLineWidth(1); lg.rectangle("line", -bw / 2 + 0.5, -bh / 2 + 0.5, bw - 1, bh - 1) end
-    dots(-bw / 2, -bh / 2, bw, bh)
+    local l, t, _, b = Paint.edges(bw, bh)
+    Paint.shaded(Paint.rect(bw, bh), { 0.075, 0.085, 0.11, alpha }, { 0.035, 0.042, 0.06, alpha })
+    fill(l, t, bw, 0.7, C.line, 0.55)
+    fill(l, b - 0.7, bw, 0.7, C.line, 0.55)
+    if around then
+      set({ 0.8, 0.84, 0.9 }, 0.85 * alpha)
+      lg.setLineWidth(1)
+      lg.rectangle("line", l + 0.5, t + 0.5, bw - 1, bh - 1)
+    end
+    dots(l, t, bw, bh)
   end)
 end
 
 -- Two boxes, one in the other, as around everything that is chosen
 local function frame(x, y, w, h, a)
-  lg.setLineWidth(1); lg.setLineStyle("smooth")
-  set(C.white, a); lg.rectangle("line", x + 0.5, y + 0.5, w - 1, h - 1)
-  set(C.white, 0.4 * a); lg.rectangle("line", x + 2, y + 2, w - 4, h - 4)
+  lg.setLineWidth(1)
+  lg.setLineStyle("smooth")
+  set(C.white, a)
+  lg.rectangle("line", x + 0.5, y + 0.5, w - 1, h - 1)
+  set(C.white, 0.4 * a)
+  lg.rectangle("line", x + 2, y + 2, w - 4, h - 4)
 end
 
 local LETTER = "^[%z\1-\127\194-\244][\128-\191]*"
@@ -46,18 +59,20 @@ local function title(text, x, y, w)
   local f = Paint.fitting(text, w - 16, Paint.BOLD, { 21, 19, 17, 15, 13, classic = { "big", "talk", "small" } })
   local first = text:match(LETTER) or ""
   y = y - f:getHeight() / 2
-  set(C.white, 0.35); lg.rectangle("fill", x, y + 4, 1.5, f:getHeight() - 7); lg.rectangle("fill", x + 4, y + 4, 0.8, f:getHeight() - 7)
+  fill(x, y + 4, 1.5, f:getHeight() - 7, C.white, 0.35)
+  fill(x + 4, y + 4, 0.8, f:getHeight() - 7, C.white, 0.35)
   Paint.print(text, x + 14, y + 0.5, f, C.white, nil, 0.16)
   Paint.print(text, x + 10, y, f, C.white, C.dark, 1, 0.8)
   Paint.print(first, x + 10, y, f, C.amber)
   return 10 + f:getWidth(text)
 end
+
 -- The titles of the largest pages: blocky capitals under a thin line
 local function banner(text, x, y, w)
   text = Paint.upper(text)
   local f = Paint.fitting(text, w, Paint.TECH, { 25, 22, 19, 16, 13, classic = { "big", "talk", "small" } })
   local wide = f:getWidth(text)
-  set(C.amber, 0.9); lg.rectangle("fill", x, y, wide + 8, 0.8)
+  fill(x, y, wide + 8, 0.8, C.amber, 0.9)
   Paint.print(text, x + 5, y + 4, f, C.white, nil, 0.16)
   Paint.print(text, x, y + 3, f, C.white, C.dark, 1, 0.8)
   return wide
@@ -68,33 +83,49 @@ local function key(k, word, x, y, h, draw)
   local small, f = Paint.font(Paint.BOLD, 8, "tiny"), App.fonts.small
   local kw = math.max(12, small:getWidth(k) + 6)
   if draw then
-    set(C.dark, 0.8); lg.rectangle("fill", x - 1, y + h / 2 - 7, kw + 2, 14, 3, 3)
-    set(C.white); lg.rectangle("fill", x, y + h / 2 - 6, kw, 12, 2.5, 2.5)
-    set(C.dark); lg.setFont(small); lg.print(k, x + (kw - small:getWidth(k)) / 2, Skin().middle(y + h / 2 - 6, 12, small))
-    G.text(word, x + kw + 4, Skin().middle(y, h, f), nil, f)
+    set(C.dark, 0.8)
+    lg.rectangle("fill", x - 1, y + h / 2 - 7, kw + 2, 14, 3, 3)
+    set(C.white)
+    lg.rectangle("fill", x, y + h / 2 - 6, kw, 12, 2.5, 2.5)
+    set(C.dark)
+    lg.setFont(small)
+    lg.print(k, Layout.centred(k, small, x, kw), Layout.middle(y + h / 2 - 6, 12, small))
+    G.text(word, x + kw + 4, Layout.middle(y, h, f), nil, f)
   end
   return kw + 4 + f:getWidth(word)
 end
 
--- The map one is on, darkened: painted once when a page opens. Other scenes at the bottom have this background themselves.
+-- The map one is on, darkened: painted once when a page opens. Other scenes at the bottom have this background
+-- themselves.
 local behind = {}
 local function place()
   local top, at = Scenes.top(), Scenes.stack[1]
   if not top or top == at or not at.map then return nil end
   if behind.page ~= top or behind.k ~= View.zoom() or behind.w ~= View.w or behind.h ~= View.h then
     local later = #View.later
-    local it = View.offscreen(behind.it, View.w, View.h, function() lg.clear(0, 0, 0, 1); at.backdrop = true; at:draw(); at.backdrop = nil end)
-    for i = #View.later, later + 1, -1 do View.later[i] = nil end      -- the farm's window would lie above the menu
+    local it = View.offscreen(behind.it, View.w, View.h, function()
+      lg.clear(0, 0, 0, 1)
+      at.backdrop = true
+      at:draw()
+      at.backdrop = nil
+    end)
+    for i = #View.later, later + 1, -1 do
+      View.later[i] = nil
+    end -- the farm's window would lie above the menu
     behind = { page = top, k = View.zoom(), w = View.w, h = View.h, it = it }
   end
   return behind.it
 end
+
 function M.background(t)
   local W, H, S = View.w, View.h, U.behind
   local it = place()
-  set(S.shade); lg.rectangle("fill", 0, 0, W, H)
+  fill(0, 0, W, H, S.shade)
   if it then
-    lg.setBlendMode("add"); lg.setColor(S.light, S.light, S.light, 1); View.drawOffscreen(it, 0, 0); lg.setBlendMode("alpha")
+    lg.setBlendMode("add")
+    lg.setColor(S.light, S.light, S.light, 1)
+    View.drawOffscreen(it, 0, 0)
+    lg.setBlendMode("alpha")
   end
   -- pairs of dashes that hang above a floor, nearer ones further down, and drift
   for i = 0, 44 do
@@ -103,33 +134,39 @@ function M.background(t)
     local x = ((i * 0.7549 + t * 0.006 * (1 + 2 * near)) % 1 * 1.2 - 0.1) * W
     local y = H * (0.62 + 0.29 * near) + 2 * math.sin(t * 0.8 + i)
     local a = (0.25 + 0.4 * near) * (0.6 + 0.4 * math.sin(t * 1.3 + i * 2.1))
-    set(i % 3 == 0 and C.white or C.dash, a); lg.rectangle("fill", x, y, 1 + 1.6 * near, 0.7 + near)
-    set(i % 3 == 0 and C.white or C.dash, a * 0.4); lg.rectangle("fill", x, y + 2 + 3 * near, 1 + 1.6 * near, 0.7 + near)
+    fill(x, y, 1 + 1.6 * near, 0.7 + near, i % 3 == 0 and C.white or C.dash, a)
+    fill(x, y + 2 + 3 * near, 1 + 1.6 * near, 0.7 + near, i % 3 == 0 and C.white or C.dash, a * 0.4)
   end
 end
 
--- Frame of a page ---------------------------------------------------------------------------------------------------------------
+-- Frame of a page -------------------------------------------------------------
 
 -- What the header was told: the words go to the lower left and the keys to the lower right, as far as there is room.
 local told = { words = "", keys = {} }
 local function back() return Input.hint("secondary") or "X", (T("menu.back"):gsub("^[<%s]+", "")) end
-local function backWidth() local k, word = back(); return key(k, word, 0, 0, 0) end
+local function backWidth()
+  local k, word = back()
+  return key(k, word, 0, 0, 0)
+end
+
 local function keysWidth(keys)
   local w = 0
-  for _, k in ipairs(keys) do if k.action ~= "secondary" then w = w + key(k.key, k.word, 0, 0, 0) + 12 end end
+  for _, k in ipairs(keys) do
+    if k.action ~= "secondary" then w = w + key(k.key, k.word, 0, 0, 0) + 12 end
+  end
   return w
 end
+
 function M.header(name, hint, note)
-  local words, keys = Skin().hint(hint)
+  local words, keys = Skin.hint(hint)
   if note then words = note end
   local wide = title(name, 12, 22, View.w * 0.6)
   local f = App.fonts.small
   local fits = f:getWidth(words) <= View.w - 2 * 14 - 44 - keysWidth(keys) - backWidth()
   told = { words = fits and words or "", keys = keys, note = note }
-  if not fits then                                        -- else beside the title, in up to two lines
+  if not fits then -- else beside the title, in up to two lines
     local x = 12 + wide + 22
-    local _, lines = f:getWrap(words, View.w - x - 14)
-    for i = 1, math.min(2, #lines) do G.text(lines[i], x, Skin().middle(8, 28, f) + (#lines > 1 and i * 13 - 19.5 or 0), note and U.skin.note or nil, f) end
+    Skin.twoLines(words, x, 8, View.w - x - 14, 28, note and U.skin.note)
   end
 end
 
@@ -138,63 +175,75 @@ function M.footer()
   local W, H, h, f = View.w, View.h, 26, App.fonts.small
   local y, bw = H - h, backWidth()
   local x = W - 24 - bw
-  local place, k, word = { x - 6, y, bw + 12, h }, back()
-  key(k, word, x, y, h - 4, true)
+  local where, sign, word = { x - 6, y, bw + 12, h }, back()
+  key(sign, word, x, y, h - 4, true)
   for i = #told.keys, 1, -1 do
     local k = told.keys[i]
-    if k.action ~= "secondary" then x = x - 12 - key(k.key, k.word, 0, 0, 0); key(k.key, k.word, x, y, h - 4, true) end
+    if k.action ~= "secondary" then
+      x = x - 12 - key(k.key, k.word, 0, 0, 0)
+      key(k.key, k.word, x, y, h - 4, true)
+    end
   end
-  set(C.line, 0.8); lg.rectangle("fill", x - 11, y + 3, 1.2, h - 10); lg.rectangle("fill", W - 13, y + 3, 1.2, h - 10)
-  set(C.amber, 0.8); lg.rectangle("fill", x - 8, y + 3, 0.8, 5); lg.rectangle("fill", W - 16, y + h - 12, 0.8, 5)
+  fill(x - 11, y + 3, 1.2, h - 10, C.line, 0.8)
+  fill(W - 13, y + 3, 1.2, h - 10, C.line, 0.8)
+  fill(x - 8, y + 3, 0.8, 5, C.amber, 0.8)
+  fill(W - 16, y + h - 12, 0.8, 5, C.amber, 0.8)
   if told.words ~= "" then
-    set(C.white, 0.7); lg.rectangle("fill", 13, y + 9, 2, 2); lg.rectangle("fill", 16, y + 12, 1.4, 1.4)
-    G.text(told.words, 22, Skin().middle(y, h - 4, f), told.note and U.skin.note or nil, f)
+    fill(13, y + 9, 2, 2, C.white, 0.7)
+    fill(16, y + 12, 1.4, 1.4, C.white, 0.7)
+    G.text(told.words, 22, Layout.middle(y, h - 4, f), told.note and U.skin.note or nil, f)
   end
   told = { words = "", keys = {} }
-  return place
+  return where
 end
 
 function M.card(_, x, y, w, h, name, icon, rest)
   slab("card", x, y, w, h, 0.93)
   if not name then return y + 5 end
-  Paint.shaded({ x + 2, y + 2, x + w - 2, y + 2, x + w - 2, y + 19, x + 2, y + 19 }, { 0.21, 0.22, 0.24 }, { 0.13, 0.14, 0.16 })
-  set(C.amber); lg.rectangle("fill", x, y, w, 1.2)
+  Paint.band(x + 2, y + 2, w - 4, 17, { 0.21, 0.22, 0.24 }, { 0.13, 0.14, 0.16 })
+  fill(x, y, w, 1.2, C.amber)
   if icon then require("src.ui.icons").draw(icon, x + 5, y + 2.5, 16) end
-  local tx, f = icon and 25 or 8, nil
-  name, f = Skin().fit(name, w - tx - 6 - (rest or 0), Paint.font(Paint.BOLD, 11, "small"), Paint.font(Paint.BOLD, 9, "tiny"))
-  G.text(name, x + tx, Skin().middle(y + 2, 17, f), C.white, f)
+  local tx, bold, less = icon and 25 or 8, Paint.font(Paint.BOLD, 11, "small"), Paint.font(Paint.BOLD, 9, "tiny")
+  local text, f = Layout.fit(name, w - tx - 6 - (rest or 0), bold, less)
+  G.text(text, x + tx, Layout.middle(y + 2, 17, f), C.white, f)
   return y + 23
 end
 
 function M.tab(text, x, y, w, h, on)
-  set(on and { 0.2, 0.21, 0.24, 0.95 } or { 0.03, 0.035, 0.05, 0.85 }); lg.rectangle("fill", x, y, w, h)
-  set(on and C.amber or C.line, on and 1 or 0.6); lg.rectangle("fill", x, y + h - 1.2, w, 1.2)
+  fill(x, y, w, h, on and { 0.2, 0.21, 0.24, 0.95 } or { 0.03, 0.035, 0.05, 0.85 })
+  fill(x, y + h - 1.2, w, 1.2, on and C.amber or C.line, on and 1 or 0.6)
   if on then frame(x, y, w, h, 0.9) end
   local f = App.fonts.small
   if f:getWidth(text) > w - 8 then f = App.fonts.tiny end
-  G.text(text, x + (w - f:getWidth(text)) / 2, Skin().middle(y, h, f), on and C.white or { 0.78, 0.81, 0.85 }, f)
+  G.text(text, Layout.centred(text, f, x, w), Layout.middle(y, h, f), on and C.white or { 0.78, 0.81, 0.85 }, f)
 end
 
 -- White with dark letters, as the original's fields that one can press
 function M.button(text, x, y, w, on)
+  local function bold(size, classic) return Paint.font(Paint.BOLD, size, classic) end
   local font
-  text, font = Skin().fit(text, w - 8, Paint.font(Paint.BOLD, 12, "normal"), Paint.font(Paint.BOLD, 10, "small"), Paint.font(Paint.BOLD, 8, "tiny"))
-  set(C.dark, 0.7); lg.rectangle("fill", x - 1, y + 1, w + 2, 20)
-  set(on and C.amber or { 0.92, 0.93, 0.95 }); lg.rectangle("fill", x, y + 2, w, 18)
+  text, font = Layout.fit(text, w - 8, bold(12, "normal"), bold(10, "small"), bold(8, "tiny"))
+  fill(x - 1, y + 1, w + 2, 20, C.dark, 0.7)
+  fill(x, y + 2, w, 18, on and C.amber or { 0.92, 0.93, 0.95 })
   if on then frame(x - 2, y, w + 4, 22, 0.9) end
-  set(C.dark); lg.setFont(font); lg.print(text, x + (w - font:getWidth(text)) / 2, Skin().middle(y, 22, font))
+  set(C.dark)
+  lg.setFont(font)
+  lg.print(text, Layout.centred(text, font, x, w), Layout.middle(y, 22, font))
 end
 
 function M.chosen(x, y, w, h, faint)
   local a = faint and 0.45 or 1
-  Paint.shaded({ x, y, x + w, y, x + w, y + h, x, y + h }, { 0.24, 0.25, 0.28, a }, { 0.12, 0.13, 0.16, a }, true)
+  Paint.band(x, y, w, h, { 0.24, 0.25, 0.28, a }, { 0.12, 0.13, 0.16, a }, true)
   frame(x, y, w, h, a)
 end
 
 function M.panel(x, y, w, h, a) slab("panel" .. math.floor(a * 20 + 0.5), x, y, w, h, a, true) end
-function M.popup(x, y, w, h) slab("popup", x, y, w, h, 1, true); return y + 5 end
+function M.popup(x, y, w, h)
+  slab("popup", x, y, w, h, 1, true)
+  return y + 5
+end
 
--- The main page: the commands on a wheel at the left, the team at the right --------------------------------------------------------
+-- The main page: the commands on a wheel at the left, the team at the right ---
 
 local glyph = require("src.ui.look.signs")(C.dark)
 
@@ -205,6 +254,7 @@ local function ringed(r, c)
   Paint.ticks(40, r - 3.4, r - 2.4, 41, C.white, 0.7)
   Paint.arc(r + 3, 1.6, -0.55, 0.55, c, 0.9)
 end
+
 local function face(m, x, y, r, c, name)
   put(picture("ts.face" .. name .. r, 2 * r + 24, 2 * r + 24, function() ringed(r, c) end), x, y)
   G.digimon(App.content, m.id, x, y + r * 0.72, r * 1.45, false, m.hp > 0 and 1 or 0.35)
@@ -212,8 +262,8 @@ end
 
 local function bar(x, y, w, part, c, h)
   h = h or 2.5
-  set(C.white, 0.2); lg.rectangle("fill", x, y, w, h)
-  set(c); lg.rectangle("fill", x, y, w * math.max(0, math.min(1, part)), h)
+  fill(x, y, w, h, C.white, 0.2)
+  fill(x, y, w * Layout.clamp(part, 0, 1), h, c)
 end
 
 -- One of the team, h px high: with both values, or only its level when it is low
@@ -221,31 +271,40 @@ local function member(m, x, y, w, h)
   local small, tiny, full = App.fonts.small, App.fonts.tiny, h >= 40
   local r = full and 17 or 11
   box("ts.member", x + r, y, w - r, h - 3, 3, 1, function(bw, bh)
-    Paint.shaded({ -bw / 2, -bh / 2, bw / 2, -bh / 2, bw / 2, bh / 2, -bw / 2, bh / 2 }, { 0.03, 0.035, 0.05, 0.94 }, { 0.09, 0.1, 0.13, 0.9 }, true)
-    set(C.line, 0.45); lg.rectangle("fill", -bw / 2, bh / 2 - 0.7, bw, 0.7)
+    Paint.shaded(Paint.rect(bw, bh), { 0.03, 0.035, 0.05, 0.94 }, { 0.09, 0.1, 0.13, 0.9 }, true)
+    local l, _, _, b = Paint.edges(bw, bh)
+    fill(l, b - 0.7, bw, 0.7, C.line, 0.45)
   end)
   local my = y + (h - 3) / 2
   face(m, x + r + 2, my, r, full and C.orange or C.line, full and "on" or "off")
-  local gr = full and 15 or 10                             -- the level in a gauge
+  local gr = full and 15 or 10 -- the level in a gauge
   local gx = x + w - gr - 6
-  put(picture("ts.level" .. gr, 2 * gr + 8, 2 * gr + 8, function()
+  local gauge = picture("ts.level" .. gr, 2 * gr + 8, 2 * gr + 8, function()
     Paint.disc(gr, { 0.05, 0.06, 0.08 }, { 0.02, 0.025, 0.035 })
-    Paint.arc(gr, 2, 0.6, TAU - 0.6, C.line, 0.9); Paint.ticks(24, gr - 3.6, gr - 2, 25, C.white, 0.35)
-  end), gx, my)
-  local level = Paint.fitting(tostring(m.level), 2 * gr - 4, Paint.TECH, { full and 14 or 10, 9, classic = { "small" } })
+    Paint.arc(gr, 2, 0.6, TAU - 0.6, C.line, 0.9)
+    Paint.ticks(24, gr - 3.6, gr - 2, 25, C.white, 0.35)
+  end)
+  put(gauge, gx, my)
+  local lv = tostring(m.level)
+  local level = Paint.fitting(lv, 2 * gr - 4, Paint.TECH, { full and 14 or 10, 9, classic = { "small" } })
   if full then
-    lg.setFont(tiny); set(C.grey); lg.printf((T("lv", "")):gsub("%s+$", ""), gx - 20, my - 12, 40, "center")
-    Paint.print(tostring(m.level), gx - level:getWidth(tostring(m.level)) / 2, my - 4, level, C.white)
-  else Paint.print(tostring(m.level), gx - level:getWidth(tostring(m.level)) / 2, my - level:getHeight() / 2, level, C.white) end
+    lg.setFont(tiny)
+    set(C.grey)
+    lg.printf((T("lv", "")):gsub("%s+$", ""), gx - 20, my - 12, 40, "center")
+    Paint.print(lv, gx - level:getWidth(lv) / 2, my - 4, level, C.white)
+  else
+    Paint.line(lv, gx, my, "center", level, C.white)
+  end
   local tx = x + 2 * r + 12
   local tw = gx - gr - 8 - tx
-  local name, f = Skin().fit(m.name, tw, full and Paint.font(Paint.BOLD, 11, "small") or small, tiny)
-  if not full then return G.text(name, tx, Skin().middle(y, h - 3, f), nil, f) end
+  local name, f = Layout.fit(m.name, tw, full and Paint.font(Paint.BOLD, 11, "small") or small, tiny)
+  if not full then return G.text(name, tx, Layout.middle(y, h - 3, f), nil, f) end
   G.text(name, tx, y + 1, nil, f)
   for i, v in ipairs({ { T("stat.hp"), m.hp, m.stats.hp, C.amber }, { T("stat.sp"), m.sp, m.stats.sp, C.white } }) do
     local yy = y + 5 + i * 12
     local s = ("%d / %d"):format(v[2], v[3])
-    G.text(v[1], tx, yy - 1, C.grey, tiny); G.text(s, tx + tw - tiny:getWidth(s), yy - 1, nil, tiny)
+    G.text(v[1], tx, yy - 1, C.grey, tiny)
+    G.text(s, tx + tw - tiny:getWidth(s), yy - 1, nil, tiny)
     bar(tx, yy + 9, tw, v[2] / math.max(1, v[3]), v[4], 1.6)
   end
 end
@@ -259,7 +318,8 @@ local function sweep(r)
     v[#v + 1] = { math.cos(a) * from, math.sin(a) * from, 0, 0, 1, 0.42, 0.02, 0 }
     v[#v + 1] = { math.cos(a) * to, math.sin(a) * to, 0, 0, 1, 0.72 + 0.2 * k, 0.15, 0.85 * k }
   end
-  lg.setColor(1, 1, 1); lg.draw(lg.newMesh(v, "strip", "static"))
+  lg.setColor(1, 1, 1)
+  lg.draw(lg.newMesh(v, "strip", "static"))
 end
 local shownAt
 function M.main(self, signs, hints)
@@ -267,44 +327,61 @@ function M.main(self, signs, hints)
   M.background(self.t)
   local half = math.floor(W * 0.47)
   told = { words = "", keys = { { key = Input.tell("primary"), word = T("key.choose"), action = "primary" } } }
-  local hint, words = self.note or T(hints[self.at]), nil
+  local hint = self.note or T(hints[self.at])
   self.backRect = M.footer()
   local wide = backWidth() + keysWidth({ { key = Input.tell("primary"), word = T("key.choose") } }) + 50
-  local hf
-  words, hf = Skin().fit(hint, W - 24 - wide, small, tiny)
-  G.text(words, 22, Skin().middle(H - 26, 22, hf), self.note and U.skin.note or nil, hf)
-  set(C.white, 0.7); lg.rectangle("fill", 13, H - 17, 2, 2); lg.rectangle("fill", 16, H - 14, 1.4, 1.4)
+  local words, hf = Layout.fit(hint, W - 24 - wide, small, tiny)
+  G.text(words, 22, Layout.middle(H - 26, 22, hf), self.note and U.skin.note or nil, hf)
+  fill(13, H - 17, 2, 2, C.white, 0.7)
+  fill(16, H - 14, 1.4, 1.4, C.white, 0.7)
 
   banner(T(signs[self.at]), 14, 10, half - 20)
   local r = math.min(half / 2 - 34, (H - 150) / 2)
   local cx, cy = half / 2 + 2, 50 + (H - 84) / 2
   local size = 2 * r + 80
-  put(picture("ts.disc", size, size, function()
+  local disc = picture("ts.disc", size, size, function()
     Paint.disc(r + 26, { 0.02, 0.025, 0.04, 0.9 }, { 0.02, 0.025, 0.04, 0.45 })
     Paint.arc(r, 24, 0, TAU, { 0.1, 0.11, 0.14 }, 0.9)
-    Paint.arc(r + 13, 0.8, 0, TAU, C.line, 0.7); Paint.arc(r - 13, 0.8, 0, TAU, C.line, 0.5); Paint.arc(r + 26, 0.8, 0, TAU, C.line, 0.6)
+    Paint.arc(r + 13, 0.8, 0, TAU, C.line, 0.7)
+    Paint.arc(r - 13, 0.8, 0, TAU, C.line, 0.5)
+    Paint.arc(r + 26, 0.8, 0, TAU, C.line, 0.6)
     Paint.ticks(120, r + 20, r + 24, 5, C.line, 0.6)
-    for i, k in ipairs({ 0.42, 0.33, 0.22 }) do Paint.lit(r * k, 1.4, 0, TAU, i == 2 and C.white or C.amber, C.orange) end
+    for i, k in ipairs({ 0.42, 0.33, 0.22 }) do
+      Paint.lit(r * k, 1.4, 0, TAU, i == 2 and C.white or C.amber, C.orange)
+    end
     Paint.disc(r * 0.16, { 1, 0.9, 0.6 }, { 1, 0.5, 0.1 })
-  end), cx, cy)
+  end)
+  put(disc, cx, cy)
   local function angle(i) return -TAU / 4 + (i - 1) * TAU / #signs end
-  local to = angle(self.at)                                -- the light runs after the choice on the shorter way
+  local to = angle(self.at) -- the light runs after the choice on the shorter way
   shownAt = shownAt or to
   local by = (to - shownAt + math.pi) % TAU - math.pi
   shownAt = shownAt + by * math.min(1, love.timer.getDelta() * 12)
   put(picture("ts.sweep", size, size, function() sweep(r) end), cx, cy, shownAt)
-  put(picture("ts.orbit", size, size, function() for i = 0, 2 do Paint.arc(r + 30, 1.2, i * TAU / 3, i * TAU / 3 + 1.2, C.amber, 0.8) end end), cx, cy, self.t * 0.2)
+  local orbit = picture("ts.orbit", size, size, function()
+    for i = 0, 2 do
+      Paint.arc(r + 30, 1.2, i * TAU / 3, i * TAU / 3 + 1.2, C.amber, 0.8)
+    end
+  end)
+  put(orbit, cx, cy, self.t * 0.2)
   self.signRects = {}
   for i, s in ipairs(signs) do
     local a, on = angle(i), i == self.at
     local x, y = cx + math.cos(a) * r, cy + math.sin(a) * r
     local name = s:match("%w+$")
-    put(picture("ts.sign" .. name .. (on and "on" or ""), 52, 52, function()
-      Paint.disc(on and 18 or 14, on and { 1, 0.72, 0.15 } or { 0.16, 0.18, 0.22 }, on and { 1, 0.45, 0.05 } or { 0.06, 0.07, 0.1 })
-      if on then Paint.lit(18, 1.8, 0, TAU, C.white, C.amber) else Paint.arc(14, 1, 0, TAU, C.line, 0.9) end
-      set(C.white); if on then lg.scale(1.2) end
+    local button = picture("ts.sign" .. name .. (on and "on" or ""), 52, 52, function()
+      if on then
+        Paint.disc(18, { 1, 0.72, 0.15 }, { 1, 0.45, 0.05 })
+        Paint.lit(18, 1.8, 0, TAU, C.white, C.amber)
+      else
+        Paint.disc(14, { 0.16, 0.18, 0.22 }, { 0.06, 0.07, 0.1 })
+        Paint.arc(14, 1, 0, TAU, C.line, 0.9)
+      end
+      set(C.white)
+      if on then lg.scale(1.2) end
       glyph[name]()
-    end), x, y, nil, 1)
+    end)
+    put(button, x, y, nil, 1)
     if not on then Paint.label(T(s), x, y + 20, 66, Paint.BOLD, { 9, 8, 7, classic = { "tiny" } }, C.white, C.dark) end
     self.signRects[i] = { x - 24, y - 18, 48, 42 }
   end
@@ -312,32 +389,38 @@ function M.main(self, signs, hints)
   -- the team, and the rest of it below; the money above
   local x, w = half + 6, W - half - 18
   local money = tostring(st.money or 0) .. " " .. T("menu.bit")
-  if not (App.content.farm and App.content.farm.music) then money = tostring(st.food or 0) .. " " .. T("menu.kg") .. "   " .. money end
+  if not (App.content.farm and App.content.farm.music) then
+    money = tostring(st.food or 0) .. " " .. T("menu.kg") .. "   " .. money
+  end
   local f = Paint.font(Paint.BOLD, 11, "small")
   G.text(money, x + w - f:getWidth(money), 8, nil, f)
   if self.place and self.place ~= "" then
-    local where, pf = Skin().fit(self.place, w - f:getWidth(money) - 16, small, tiny)
+    local where, pf = Layout.fit(self.place, w - f:getWidth(money) - 16, small, tiny)
     G.text(where, x + 4, 9, U.skin.title, pf)
   end
-  set(C.line, 0.7); lg.rectangle("fill", x, 25, w, 0.8); set(C.amber); lg.rectangle("fill", x, 24.6, 30, 1.6)
+  fill(x, 25, w, 0.8, C.line, 0.7)
+  fill(x, 24.6, 30, 1.6, C.amber)
   self.teamRects = {}
   local tall = math.min(52, math.floor((H - 26 - 30 - 22 - 3 * 30) / 3))
   local y = 30
   for _, m in ipairs(st.party) do
     self.teamRects[#self.teamRects + 1] = { x, y, w, tall - 3, m = m }
-    member(m, x, y, w, tall); y = y + tall
+    member(m, x, y, w, tall)
+    y = y + tall
   end
   if #st.reserve > 0 then
-    set({ 0.17, 0.18, 0.2, 0.95 }); lg.rectangle("fill", x, y + 2, w, 13)
-    G.text(T("menu.reserve"), x + 6, Skin().middle(y + 2, 13, tiny), U.skin.title, tiny); y = y + 19
+    fill(x, y + 2, w, 13, { 0.17, 0.18, 0.2, 0.95 })
+    G.text(T("menu.reserve"), x + 6, Layout.middle(y + 2, 13, tiny), U.skin.title, tiny)
+    y = y + 19
     for _, m in ipairs(st.reserve) do
       self.teamRects[#self.teamRects + 1] = { x, y, w, 27, m = m }
-      member(m, x, y, w, 30); y = y + 30
+      member(m, x, y, w, 30)
+      y = y + 30
     end
   end
 end
 
--- The battle -----------------------------------------------------------------------------------------------------------------------
+-- The battle ------------------------------------------------------------------
 local B, WHEEL = M.battle, U.wheel
 local Center = require("data.ui.battle").wheel.center
 local Classic = require("src.ui.battle.wheel")
@@ -357,7 +440,9 @@ local PART = TAU / 8 - 0.045
 local function sector(on)
   local a, b = WHEEL.inner, WHEEL.outer
   if on then
-    for i = 5, 1, -1 do Paint.sector(a - i * 0.4, b + i, -PART - i * 0.012, PART + i * 0.012, { 1, 0.4, 0, 0.08 }, { 1, 0.5, 0.05, 0.12 }) end
+    for i = 5, 1, -1 do
+      Paint.sector(a - i * 0.4, b + i, -PART - i * 0.012, PART + i * 0.012, { 1, 0.4, 0, 0.08 }, { 1, 0.5, 0.05, 0.12 })
+    end
     Paint.sector(a, b, -PART, PART, { 1, 0.62, 0.08, 0.98 }, { 0.93, 0.36, 0.02, 0.98 })
     Paint.arc(b - 1, 2, -PART, PART, { 1, 0.93, 0.6 })
   else
@@ -366,26 +451,41 @@ local function sector(on)
   end
   Paint.arc(a + 2.5, 0.7, -PART, PART, C.white, 0.35)
 end
+
 function B.wheel.draw(cx, cy, buttons, choice, active, t)
   local alpha, size = active and 1 or 0.4, 2 * WHEEL.orbit + 24
   local pulse = 0.85 + 0.15 * math.sin(t * 5)
-  put(picture("ts.wheel", size, size, function()
+  local wheel = picture("ts.wheel", size, size, function()
     Paint.disc(WHEEL.orbit, { 0, 0, 0, 0.55 }, { 0, 0, 0, 0 })
-    Paint.arc(WHEEL.outer + 6, 0.8, 0, TAU, C.white, 0.4); Paint.arc(WHEEL.orbit - 2, 0.7, 0, TAU, C.white, 0.22)
+    Paint.arc(WHEEL.outer + 6, 0.8, 0, TAU, C.white, 0.4)
+    Paint.arc(WHEEL.orbit - 2, 0.7, 0, TAU, C.white, 0.22)
     Paint.ticks(90, WHEEL.outer + 8, WHEEL.outer + 11, 6, C.white, 0.35)
-    for i = 0, 3 do Paint.arc(WHEEL.outer + 3.5, 1.8, i * TAU / 4 + 0.08, (i + 1) * TAU / 4 - 0.08, C.amber, 0.9) end
-  end), cx, cy, 0, alpha)
-  put(picture("ts.lines", size, size, function()
-    for i = 0, 2 do Paint.arc(WHEEL.orbit - 2, 1.8, i * TAU / 3, i * TAU / 3 + 0.7, C.amber, 0.9) end
-    for i = 0, 2 do local a = i * TAU / 3 + 0.78; set(C.white, 0.9); lg.circle("fill", math.cos(a) * (WHEEL.orbit - 2), math.sin(a) * (WHEEL.orbit - 2), 1.4) end
-  end), cx, cy, active and t * 0.35 or 0, alpha)
+    for i = 0, 3 do
+      Paint.arc(WHEEL.outer + 3.5, 1.8, i * TAU / 4 + 0.08, (i + 1) * TAU / 4 - 0.08, C.amber, 0.9)
+    end
+  end)
+  put(wheel, cx, cy, 0, alpha)
+  local lines = picture("ts.lines", size, size, function()
+    for i = 0, 2 do
+      Paint.arc(WHEEL.orbit - 2, 1.8, i * TAU / 3, i * TAU / 3 + 0.7, C.amber, 0.9)
+    end
+    for i = 0, 2 do
+      local a = i * TAU / 3 + 0.78
+      set(C.white, 0.9)
+      lg.circle("fill", math.cos(a) * (WHEEL.orbit - 2), math.sin(a) * (WHEEL.orbit - 2), 1.4)
+    end
+  end)
+  put(lines, cx, cy, active and t * 0.35 or 0, alpha)
   local there = {}
-  for _, b in ipairs(buttons) do there[b.angle] = b end
+  for _, b in ipairs(buttons) do
+    there[b.angle] = b
+  end
   for i = 0, 3 do
     local a = i * 90 - 90
     local b = there[a]
     local on = active and b and choice == b.id
-    put(picture(on and "ts.sector.on" or "ts.sector", size, size, function() sector(on) end), cx, cy, math.rad(a), alpha * (b and 1 or 0.4) * (on and pulse or 1))
+    local quarter = picture(on and "ts.sector.on" or "ts.sector", size, size, function() sector(on) end)
+    put(quarter, cx, cy, math.rad(a), alpha * (b and 1 or 0.4) * (on and pulse or 1))
   end
   for _, b in ipairs(buttons) do
     local on = active and choice == b.id
@@ -393,27 +493,43 @@ function B.wheel.draw(cx, cy, buttons, choice, active, t)
     local far = (WHEEL.inner + WHEEL.outer) / 2 + 1
     local x, y, side = cx + math.cos(a) * far, cy + math.sin(a) * far, b.angle % 180 == 0
     local hint = Classic.hinted(b)
-    Paint.label(T(b.label), x, y - (hint and 4 or 0), side and 42 or 58, Paint.BOLD, WHEEL.letters, C.white, on and { 0.4, 0.13, 0 } or C.dark, alpha)
+    local ly, edge = y - (hint and 4 or 0), on and { 0.4, 0.13, 0 } or C.dark
+    Paint.label(T(b.label), x, ly, side and 42 or 58, Paint.BOLD, WHEEL.letters, C.white, edge, alpha)
     Classic.hint(b, x, y + 7, on and C.white or C.cream, alpha)
   end
   local middle = active and not choice
-  put(picture(middle and "ts.middle.on" or "ts.middle", size, size, function()
-    if middle then for i = 6, 1, -1 do Paint.disc(WHEEL.disc + i * 1.6, { 1, 0.5, 0.05, 0.08 }, { 1, 0.4, 0, 0.08 }) end end
+  local core = picture(middle and "ts.middle.on" or "ts.middle", size, size, function()
+    if middle then
+      for i = 6, 1, -1 do
+        Paint.disc(WHEEL.disc + i * 1.6, { 1, 0.5, 0.05, 0.08 }, { 1, 0.4, 0, 0.08 })
+      end
+    end
     Paint.disc(WHEEL.disc + 2.5, C.dark, C.dark)
-    Paint.disc(WHEEL.disc, middle and { 1, 0.78, 0.2 } or { 0.62, 0.34, 0.06 }, middle and { 0.95, 0.36, 0.02 } or { 0.3, 0.13, 0.02 })
-    Paint.arc(WHEEL.disc, 1.4, 0, TAU, middle and { 1, 0.95, 0.7 } or C.amber, 0.95); Paint.arc(WHEEL.disc - 4, 0.6, 0, TAU, C.white, 0.5)
-  end), cx, cy, 0, alpha * (middle and pulse or 1))
+    if middle then
+      Paint.disc(WHEEL.disc, { 1, 0.78, 0.2 }, { 0.95, 0.36, 0.02 })
+    else
+      Paint.disc(WHEEL.disc, { 0.62, 0.34, 0.06 }, { 0.3, 0.13, 0.02 })
+    end
+    Paint.arc(WHEEL.disc, 1.4, 0, TAU, middle and { 1, 0.95, 0.7 } or C.amber, 0.95)
+    Paint.arc(WHEEL.disc - 4, 0.6, 0, TAU, C.white, 0.5)
+  end)
+  put(core, cx, cy, 0, alpha * (middle and pulse or 1))
   local hint = Classic.hinted(Center)
-  Paint.label(T(Center.label), cx, cy - (hint and 3 or 0), 2 * WHEEL.inner + 2, Paint.BOLD, { 15, 13.5, 12, 11, 10, 9, classic = { "small", "tiny" } }, C.white, { 0.35, 0.1, 0 }, alpha)
+  local sizes, edge = { 15, 13.5, 12, 11, 10, 9, classic = { "small", "tiny" } }, { 0.35, 0.1, 0 }
+  Paint.label(T(Center.label), cx, cy - (hint and 3 or 0), 2 * WHEEL.inner + 2, Paint.BOLD, sizes, C.white, edge, alpha)
   Classic.hint(Center, cx, cy + 9, C.white, alpha)
 end
 
 -- Always below each other at the lower right, the lower ones a little further left
 local function stackAt(n)
   local K, out = U.cards, {}
-  for i = 1, n do out[i] = { View.w - K.width - 8 - (i - 1) * K.lean, View.h - 8 - (n - i + 1) * (K.height + K.gap) + K.gap, K.width, K.height } end
+  for i = 1, n do
+    local y = View.h - 8 - (n - i + 1) * (K.height + K.gap) + K.gap
+    out[i] = { View.w - K.width - 8 - (i - 1) * K.lean, y, K.width, K.height }
+  end
   return out
 end
+
 function B.cards(n) return stackAt(n), true end
 
 function B.card(m, r, active)
@@ -421,10 +537,14 @@ function B.card(m, r, active)
   box(active and "ts.card.on" or "ts.card.off", x, y, w, h, 6, 1, function(bw, bh)
     local p = Paint.slant(bw, bh, U.cards.lean)
     if active then
-      for i = 4, 1, -1 do Paint.outline(p, i * 2, C.orange, 0.1) end
-      Paint.shaded(p, { 1, 0.55, 0.06, 0.97 }, { 0.72, 0.26, 0.01, 0.97 }); Paint.outline(p, 1.2, { 1, 0.9, 0.55 })
-    else Paint.shaded(p, { 0.1, 0.11, 0.14, 0.92 }, { 0.035, 0.04, 0.055, 0.94 }); Paint.outline(p, 0.8, C.line, 0.8) end
-    set(active and C.white or C.amber); lg.rectangle("fill", -bw / 2 + U.cards.lean + 1, -bh / 2, 22, 1.8)
+      Paint.halo(p, 4, 2, C.orange, 0.1)
+      Paint.shaded(p, { 1, 0.55, 0.06, 0.97 }, { 0.72, 0.26, 0.01, 0.97 })
+      Paint.outline(p, 1.2, { 1, 0.9, 0.55 })
+    else
+      Paint.shaded(p, { 0.1, 0.11, 0.14, 0.92 }, { 0.035, 0.04, 0.055, 0.94 })
+      Paint.outline(p, 0.8, C.line, 0.8)
+    end
+    fill(-bw / 2 + U.cards.lean + 1, -bh / 2, 22, 1.8, active and C.white or C.amber)
   end)
   G.digimon(App.content, m.id, x + 20, y + h - 4, 27, true, m.hp > 0 and 1 or 0.3)
   local tx, tw = x + 38, w - 45
@@ -433,13 +553,16 @@ function B.card(m, r, active)
   local num = Paint.fitting("0", 20, Paint.BOLD, small)
   local lv = T("lv", m.level)
   local f = Paint.fitting(m.name, tw - num:getWidth(lv) - 5, Paint.BOLD, { 10, 9, 8, 7, classic = { "small", "tiny" } })
-  Paint.print((Skin().fit(m.name, tw - num:getWidth(lv) - 5, f)), tx + 2, y + 8.5 - f:getHeight() / 2, f, C.white, edge, 1, 0.8)
-  Paint.print(lv, tx + tw - num:getWidth(lv), y + 8.5 - num:getHeight() / 2, num, active and C.white or C.cream, edge, 1, 0.6)
-  for i, v in ipairs({ { m.hp, m.stats.hp, m.hp > m.stats.hp * 0.25 and (active and { 1, 0.95, 0.55 } or C.amber) or C.danger }, { m.sp or 0, m.stats.sp, C.white } }) do
+  Paint.line((Layout.fit(m.name, tw - num:getWidth(lv) - 5, f)), tx + 2, y + 8.5, "left", f, C.white, edge, 1, 0.8)
+  Paint.line(lv, tx + tw, y + 8.5, "right", num, active and C.white or C.cream, edge, 1, 0.6)
+  for i, v in ipairs({
+    { m.hp, m.stats.hp, m.hp > m.stats.hp * 0.25 and (active and { 1, 0.95, 0.55 } or C.amber) or C.danger },
+    { m.sp or 0, m.stats.sp, C.white },
+  }) do
     local yy, s = y + 11 + i * 10, tostring(v[1])
-    set(C.dark, 0.75); lg.rectangle("fill", tx, yy - 2, tw - 26, 4)
+    fill(tx, yy - 2, tw - 26, 4, C.dark, 0.75)
     bar(tx + 0.5, yy - 1.5, tw - 27, v[1] / math.max(1, v[2]), v[3], 3)
-    Paint.print(s, tx + tw - num:getWidth(s), yy - num:getHeight() / 2, num, C.white, edge, 1, 0.6)
+    Paint.line(s, tx + tw, yy, "right", num, C.white, edge, 1, 0.6)
   end
 end
 
@@ -448,26 +571,44 @@ function B.rail(order)
   local R, n = U.rail, #order
   local points, y = {}, 8 + (n - 1) * (R.small + R.gap)
   local far = y + R.large
-  local function at(yy) local k = 1 - yy / far; return View.w - 12 - R.large / 2 + R.bend * (1 - k * k) - 6 end
+  local function at(yy)
+    local k = 1 - yy / far
+    return View.w - 12 - R.large / 2 + R.bend * (1 - k * k) - 6
+  end
   for i = 1, n do
     local s = i == 1 and R.large or R.small
     points[i] = { at(y + s / 2), y + s / 2, s / 2 }
     y = y - R.small - R.gap
   end
   local line = {}
-  for i = 0, 24 do local yy = far * i / 24; line[#line + 1] = at(yy); line[#line + 1] = yy end
+  for i = 0, 24 do
+    local yy = far * i / 24
+    line[#line + 1] = at(yy)
+    line[#line + 1] = yy
+  end
   lg.setLineStyle("smooth")
-  set(C.dark, 0.5); lg.setLineWidth(4); lg.line(line)
-  set(C.amber, 0.85); lg.setLineWidth(1.2); lg.line(line)
+  set(C.dark, 0.5)
+  lg.setLineWidth(4)
+  lg.line(line)
+  set(C.amber, 0.85)
+  lg.setLineWidth(1.2)
+  lg.line(line)
   for i = n, 1, -1 do
     local m, p = order[i], points[i]
     local r, c = p[3], order[i].enemy and C.foe or C.amber
-    put(picture("ts.turn" .. (i == 1 and "1" or "") .. (m.enemy and "foe" or "own"), 2 * r + 20, 2 * r + 20, function()
+    local kind = (i == 1 and "1" or "") .. (m.enemy and "foe" or "own")
+    local circle = picture("ts.turn" .. kind, 2 * r + 20, 2 * r + 20, function()
       Paint.disc(r + 1.5, C.dark, C.dark)
       Paint.disc(r, m.enemy and { 0.4, 0.06, 0.1 } or { 0.3, 0.2, 0.05 }, { 0.04, 0.04, 0.05 })
       Paint.lit(r, i == 1 and 2.2 or 1.5, 0, TAU, c, c)
-      if i == 1 then for k = 0, 11 do local a = k * TAU / 12; Paint.arc(r + 3.5, 2, a, a + 0.26, c, 0.95) end end
-    end), p[1], p[2])
+      if i == 1 then
+        for k = 0, 11 do
+          local a = k * TAU / 12
+          Paint.arc(r + 3.5, 2, a, a + 0.26, c, 0.95)
+        end
+      end
+    end)
+    put(circle, p[1], p[2])
     G.digimon(App.content, m.id, p[1], p[2] + r * 0.72, r * 1.5, not m.enemy)
   end
 end
@@ -476,31 +617,36 @@ end
 function B.enemy(e, x, y, w)
   local f = Paint.fitting(e.name, w - 50, Paint.BOLD, { 11, 10, 9, classic = { "small", "tiny" } })
   Paint.print(e.name, x + 9, y, f, C.white, C.dark, 1, 1)
-  set(C.foe); lg.circle("fill", x + 3, y + f:getHeight() / 2, 2.6)
+  set(C.foe)
+  lg.circle("fill", x + 3, y + f:getHeight() / 2, 2.6)
   local lv = T("lv", e.level)
   Paint.print(lv, x + w - f:getWidth(lv), y, f, C.cream, C.dark, 1, 1)
   y = y + f:getHeight() + 2
-  set(C.dark, 0.8); lg.rectangle("fill", x - 1, y - 1, w + 2, 6)
+  fill(x - 1, y - 1, w + 2, 6, C.dark, 0.8)
   bar(x, y, w, e.hp / e.stats.hp, C.foe, 4)
-  set(C.white, 0.5); lg.rectangle("fill", x, y, w * math.max(0, e.hp / e.stats.hp), 1)
+  fill(x, y, w * math.max(0, e.hp / e.stats.hp), 1, C.white, 0.5)
   dots(x - 3, y - 2, w + 6, 8, 0.8)
 end
+
 function B.small(x, y, w, part)
-  set(C.dark, 0.85); lg.rectangle("fill", x - 1, y - 1, w + 2, 5)
+  fill(x - 1, y - 1, w + 2, 5, C.dark, 0.85)
   bar(x, y, w, part, C.foe, 3)
-  set(C.white, 0.8); lg.rectangle("fill", x - 2.5, y - 1.5, 1, 6); lg.rectangle("fill", x + w + 1.5, y - 1.5, 1, 6)
+  fill(x - 2.5, y - 1.5, 1, 6, C.white, 0.8)
+  fill(x + w + 1.5, y - 1.5, 1, 6, C.white, 0.8)
 end
 
 function B.banner(text, x, y, w)
   slab("banner", x, y, w, 24, 0.88)
-  set(C.amber); lg.rectangle("fill", x, y, 2, 24)
-  local s, f = Skin().fit(text, w - 20, App.fonts.normal, App.fonts.small)
-  G.text(s, x + 11, Skin().middle(y, 24, f), nil, f)
+  fill(x, y, 2, 24, C.amber)
+  local s, f = Layout.fit(text, w - 20, App.fonts.normal, App.fonts.small)
+  G.text(s, x + 11, Layout.middle(y, 24, f), nil, f)
 end
+
 function B.frame(x, y, w, h)
   slab("frame", x, y, w, h, 0.95)
-  set(C.amber); lg.rectangle("fill", x, y - 0.6, w, 1.4)
+  fill(x, y - 0.6, w, 1.4, C.amber)
 end
+
 function B.chosen(x, y, w, h) M.chosen(x, y, w, h) end
 
 return M

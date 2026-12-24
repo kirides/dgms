@@ -1,6 +1,6 @@
--- The games the player has imported. Each has a folder library/<id>/ in the save folder with one folder per part (src/store.lua) and
--- manifest.lua: { parts = { [name] = version }, source = path of the ROM }. A part counts only when its version stands there, and that
--- is written last, so an import that was cut short does no harm.
+-- The games the player has imported. Each has a folder library/<id>/ in the save folder with one folder per part
+-- (src/store.lua) and manifest.lua: { parts = { [name] = version }, source = path of the ROM }. A part counts only when
+-- its version stands there, and that is written last, so an import that was cut short does no harm.
 local T = require("src.lang").text
 local Games = require("src.games")
 local Archive = require("src.archive")
@@ -25,9 +25,13 @@ end
 
 local function writeManifest(id, m)
   local names, out = {}, { "return {\n  parts = {" }
-  for name in pairs(m.parts) do names[#names + 1] = name end
+  for name in pairs(m.parts) do
+    names[#names + 1] = name
+  end
   table.sort(names)
-  for _, name in ipairs(names) do out[#out + 1] = (" [%q] = %d,"):format(name, m.parts[name]) end
+  for _, name in ipairs(names) do
+    out[#out + 1] = (" [%q] = %d,"):format(name, m.parts[name])
+  end
   out[#out + 1] = " },\n"
   if m.source then out[#out + 1] = ("  source = %q,\n"):format(m.source) end
   out[#out + 1] = "}\n"
@@ -37,18 +41,24 @@ end
 -- "ready", "update" (this version of the engine needs more from the ROM) or "none", and the parts that are missing
 function L.state(game)
   local have, stale, any = L.manifest(game.id).parts, {}, false
-  for _, p in ipairs(L.store.parts(game)) do if have[p.name] ~= p.version then stale[#stale + 1] = p end end
-  for _ in pairs(have) do any = true end
+  for _, p in ipairs(L.store.parts(game)) do
+    if have[p.name] ~= p.version then stale[#stale + 1] = p end
+  end
+  for _ in pairs(have) do
+    any = true
+  end
   return #stale == 0 and "ready" or any and "update" or "none", stale
 end
 
 local function opener(game)
   return function(part, path)
-    local open = fs().openFile or fs().newFile           -- the name in LÖVE 12 and in 11
+    local open = fs().openFile or fs().newFile -- the name in LÖVE 12 and in 11
     return (open(folder(game.id, part) .. "/" .. path, "r"))
   end
 end
+
 function L.open(game) return L.store.open(game, opener(game)) end
+function L.guest(game) return L.store.open(game, opener(game), true) end
 
 local function clear(path)
   for _, name in ipairs(fs().getDirectoryItems(path)) do
@@ -59,9 +69,9 @@ local function clear(path)
   end
 end
 
--- An import in small steps. Returns nil and a message for a ROM that is not supported, else a job: call job:step(seconds) until it
--- returns true, then job.error is nil or says what went wrong. job.game, job.label, job.progress (0 to 1) are for showing.
--- rom: its bytes, or a reader of L.romFile(), which is closed at the end.
+-- An import in small steps. Returns nil and a message for a ROM that is not supported, else a job: call
+-- job:step(seconds) until it returns true, then job.error is nil or says what went wrong. job.game, job.label,
+-- job.progress (0 to 1) are for showing. rom: its bytes, or a reader of L.romFile(), which is closed at the end.
 -- all: decode everything again, not only what is missing. source: where the ROM lies, to find it again after an update.
 function L.import(rom, source, all)
   local ok, game = pcall(Games.find, rom)
@@ -79,7 +89,10 @@ function L.import(rom, source, all)
       assert(fs().createDirectory(dir))
       writeManifest(game.id, manifest)
       clear(dir)
-      local function step(done) job.progress = (i - 1 + math.max(0, math.min(1, done or 0))) / #parts; coroutine.yield() end
+      local function step(done)
+        job.progress = (i - 1 + math.max(0, math.min(1, done or 0))) / #parts
+        coroutine.yield()
+      end
       step(0)
       p.write(content, function(path, bytes)
         local sub = path:match("^(.*)/[^/]*$")
@@ -90,10 +103,16 @@ function L.import(rom, source, all)
       manifest.parts[p.name], manifest.source = p.version, source or manifest.source
       writeManifest(game.id, manifest)
     end
-    local wanted = {}                                    -- parts an older version wrote and nobody reads any more
-    for _, p in ipairs(L.store.parts(game)) do wanted[p.name] = true end
+    local wanted = {} -- parts an older version wrote and nobody reads any more
+    for _, p in ipairs(L.store.parts(game)) do
+      wanted[p.name] = true
+    end
     for name in pairs(L.manifest(game.id).parts) do
-      if not wanted[name] then manifest.parts[name] = nil; clear(folder(game.id, name)); fs().remove(folder(game.id, name)) end
+      if not wanted[name] then
+        manifest.parts[name] = nil
+        clear(folder(game.id, name))
+        fs().remove(folder(game.id, name))
+      end
     end
     writeManifest(game.id, manifest)
     job.progress = 1
@@ -106,7 +125,10 @@ function L.import(rom, source, all)
     local start = love.timer.getTime()
     repeat
       local fine, why = coroutine.resume(co)
-      if not fine then job.error = tostring(why); return over() end
+      if not fine then
+        job.error = tostring(why)
+        return over()
+      end
       if coroutine.status(co) == "dead" then return over() end
     until love.timer.getTime() - start >= (budget or 0)
     return false
@@ -114,13 +136,17 @@ function L.import(rom, source, all)
   return job
 end
 
--- The ROMs in a file: { read, ... }; each read() gives the bytes of one, which may still be another game. A packed file is opened with
--- step as in src/archive.lua. Raises an error when it can't be read.
+-- The ROMs in a file: { read, ... }; each read() gives the bytes of one, which may still be another game. A packed file
+-- is opened with step as in src/archive.lua. Raises an error when it can't be read.
 function L.roms(bytes, step)
   if not Archive.kind(bytes) then return { function() return bytes end } end
   local named, big = {}, {}
   for _, f in ipairs(Archive.files(bytes, step)) do
-    if f.name:lower():match("%.nds$") then named[#named + 1] = f.read elseif f.size >= 2 ^ 20 then big[#big + 1] = f.read end
+    if f.name:lower():match("%.nds$") then
+      named[#named + 1] = f.read
+    elseif f.size >= 2 ^ 20 then
+      big[#big + 1] = f.read
+    end
   end
   return #named > 0 and named or big
 end
@@ -132,13 +158,13 @@ local function romIn(bytes)
     local fine, rom = pcall(read)
     if fine and L.isRom(rom) then return rom end
     if not fine then why = why or rom end
-    if fine and not Archive.kind(bytes) then return rom end                -- Games.load says what it is
+    if fine and not Archive.kind(bytes) then return rom end -- Games.load says what it is
   end
   error(why or T("archive.none"), 0)
 end
 
--- Packed ROMs in the save folder that were not looked into yet, rom.zip and the like: { { name, done = function }, ... }; done() keeps in
--- mind that this one was, since unpacking takes a while.
+-- Packed ROMs in the save folder that were not looked into yet, rom.zip and the like: { { name, done = function }, ...
+-- }; done() keeps in mind that this one was, since unpacking takes a while.
 function L.loose()
   local out, file = {}, DIR .. "searched.txt"
   local seen = fs().getInfo(file) and fs().read(file) or ""
@@ -146,7 +172,14 @@ function L.loose()
     local info = fs().getInfo(name)
     local mark = info and ("%s %s %s\n"):format(name, tostring(info.size), tostring(info.modtime))
     if mark and not seen:find(mark, 1, true) then
-      out[#out + 1] = { name = name, done = function() seen = seen .. mark; fs().createDirectory(DIR:sub(1, -2)); fs().write(file, seen) end }
+      out[#out + 1] = {
+        name = name,
+        done = function()
+          seen = seen .. mark
+          fs().createDirectory(DIR:sub(1, -2))
+          fs().write(file, seen)
+        end,
+      }
     end
   end
   return out
@@ -158,7 +191,10 @@ function L.openRom(path)
   local head = f and f:read(512)
   if f and not Archive.kind(head or "") then
     local rom
-    local ok, content = pcall(function() rom = require("src.rom.romfile").file(f); return Games.load(rom) end)
+    local ok, content = pcall(function()
+      rom = require("src.rom.romfile").file(f)
+      return Games.load(rom)
+    end)
     if ok then return content end
     f:close()
     error(content, 0)
@@ -168,27 +204,45 @@ function L.openRom(path)
   return Games.load(romIn(bytes))
 end
 
--- Where the copy is packed anyway: a supported ROM that is not in a packed file, as a reader that takes it piece by piece, since a browser
--- on a phone has no room for all of it several times. Else nil.
+-- Where the copy is packed anyway: a supported ROM that is not in a packed file, as a reader that takes it piece by
+-- piece, since a browser on a phone has no room for all of it several times. Else nil.
 function L.romFile(path)
   if not L.store.packed then return nil end
   local f = io.open(path, "rb")
   if not f then return nil end
   local head = f:read(512) or ""
-  if Archive.kind(head) or not L.isRom(head) then f:close(); return nil end
+  if Archive.kind(head) or not L.isRom(head) then
+    f:close()
+    return nil
+  end
   local ok, rom = pcall(require("src.rom.romfile").file, f)
-  if not ok then f:close(); return nil end
-  rom.close = function() f:close(); Web.done(path) end
+  if not ok then
+    f:close()
+    return nil
+  end
+  rom.close = function()
+    f:close()
+    Web.done(path)
+  end
   return rom
 end
 
 -- Bytes of a file anywhere on the device, or nil and why not.
 function L.readFile(path)
   local f, why = io.open(path, "rb")
-  if f then local s = f:read("*a"); f:close(); Web.done(path); return s end
-  if fs().openNativeFile then                            -- LÖVE 12; also knows the paths that the file dialog of Android gives
+  if f then
+    local s = f:read("*a")
+    f:close()
+    Web.done(path)
+    return s
+  end
+  if fs().openNativeFile then -- LÖVE 12; also knows the paths that the file dialog of Android gives
     local ok, file = pcall(fs().openNativeFile, path, "r")
-    if ok and file then local s = file:read(); file:close(); return s end
+    if ok and file then
+      local s = file:read()
+      file:close()
+      return s
+    end
   end
   return nil, why
 end
@@ -196,17 +250,26 @@ end
 -- Writes a file anywhere on the device. Returns true, or nil and why not.
 function L.writeFile(path, bytes)
   local f, why = io.open(path, "wb")
-  if f then local ok = f:write(bytes); f:close(); return ok and true or nil, T("launch.write") end
+  if f then
+    local ok = f:write(bytes)
+    f:close()
+    return ok and true or nil, T("launch.write")
+  end
   if fs().openNativeFile then
     local ok, file = pcall(fs().openNativeFile, path, "w")
-    if ok and file then ok = file:write(bytes); file:close(); return ok and true or nil, T("launch.write") end
+    if ok and file then
+      ok = file:write(bytes)
+      file:close()
+      return ok and true or nil, T("launch.write")
+    end
   end
   return nil, why
 end
 
--- The ROM of a game: the copy in the library, so that an update of the engine need not ask for it; else where it lay at the last
--- import, or as rom.nds in the save folder. nil when there is none. outside: not the copy, the player wants to read the file anew.
--- When it lay in a packed file: nil, where that is and its bytes, as unpacking takes a while and is up to the caller.
+-- The ROM of a game: the copy in the library, so that an update of the engine need not ask for it; else where it lay at
+-- the last import, or as rom.nds in the save folder. nil when there is none. outside: not the copy, the player wants to
+-- read the file anew. When it lay in a packed file: nil, where that is and its bytes, as unpacking takes a while and is
+-- up to the caller.
 function L.findRom(game, outside)
   local m = L.manifest(game.id)
   local own
@@ -214,7 +277,9 @@ function L.findRom(game, outside)
     if L.store.packed then
       local fine, bytes = pcall(L.store.bytes, opener(game))
       own = fine and bytes or nil
-    else own = fs().read(folder(game.id, "rom") .. "/game.nds") end
+    else
+      own = fs().read(folder(game.id, "rom") .. "/game.nds")
+    end
   end
   if own and L.isRom(own, game) then return own end
   local source = m.source
@@ -224,6 +289,7 @@ function L.findRom(game, outside)
   local info = fs().getInfo("rom.nds")
   if info and L.isRom(fs().read("rom.nds", 16), game) then return fs().read("rom.nds") end
 end
+
 function L.isRom(bytes, game)
   local ok, found = pcall(Games.find, bytes or "")
   return ok and (not game or found == game)

@@ -9,12 +9,15 @@ function M.header(r)
   return {
     title = r:str(0, 12):gsub("%z+$", ""),
     code = r:str(0x0C, 4),
-    arm9_offset = r:u32(0x20), arm9_ram = r:u32(0x28),
-    fnt = r:u32(0x40), fat = r:u32(0x48),
+    arm9_offset = r:u32(0x20),
+    arm9_ram = r:u32(0x28),
+    fnt = r:u32(0x40),
+    fat = r:u32(0x48),
   }
 end
 
--- { [path] = { from, to } }. A folder is read when something in it is asked for the first time, so do not walk through this with pairs.
+-- { [path] = { from, to } }. A folder is read when something in it is asked for the first time, so do not walk through
+-- this with pairs.
 function M.files(r)
   local h, folders, seen = M.header(r), { [""] = 0xF000 }, {}
   local files = {}
@@ -33,19 +36,23 @@ function M.files(r)
       local l = n % 128
       local name = pre .. r:str(p + 1, l)
       p = p + 1 + l
-      if n >= 128 then folders[name] = r:u16(p); p = p + 2
+      if n >= 128 then
+        folders[name] = r:u16(p)
+        p = p + 2
       else
         rawset(files, name, { r:u32(h.fat + fid * 8), r:u32(h.fat + fid * 8 + 4) })
         fid = fid + 1
       end
     end
   end
-  return setmetatable(files, { __index = function(_, path)
-    local dir = path:match("^(.*)/[^/]*$") or ""
-    if seen[dir] then return nil end
-    open(dir)
-    return rawget(files, path)
-  end })
+  return setmetatable(files, {
+    __index = function(_, path)
+      local dir = path:match("^(.*)/[^/]*$") or ""
+      if seen[dir] then return nil end
+      open(dir)
+      return rawget(files, path)
+    end,
+  })
 end
 
 -- dat/<dir>/<n> files: a u32 offset table followed by fixed-size records.

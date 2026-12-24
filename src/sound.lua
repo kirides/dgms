@@ -1,17 +1,17 @@
--- Music and effects of the game, played from the ROM's own sound data (content.sound, see src/rom/sdat.lua and src/synth.lua).
--- Every call is safe without a sound device, without a ROM and before start(): then it does nothing.
+-- Music and effects of the game, played from the ROM's own sound data (content.sound, see src/rom/sdat.lua and
+-- src/synth.lua). Every call is safe without a sound device, without a ROM and before start(): then it does nothing.
 local App = require("src.app")
 local Settings = require("src.settings")
 local Synth = require("src.synth")
 local Sound = {}
 
-local BLOCK, BLOCKS = 1024, 12                           -- music is prepared 0.4 seconds ahead, so that loading a map does not cut it
-local LONGEST = 6                                        -- seconds of an effect
+local BLOCK, BLOCKS = 1024, 12 -- music is prepared 0.4 seconds ahead, so that loading a map does not cut it
+local LONGEST = 6 -- seconds of an effect
 local on = false
-local off = false                                        -- the music is turned off in the settings
-local source, song, tune                                 -- the music that plays
-local level = 1                                          -- 0 to 1: a tune that fades out
-local effects, order = {}, {}                            -- decoded effects by number
+local off = false -- the music is turned off in the settings
+local source, song, tune -- the music that plays
+local level = 1 -- 0 to 1: a tune that fades out
+local effects, order = {}, {} -- decoded effects by number
 local last
 
 function Sound.start() on = love.audio ~= nil end
@@ -31,7 +31,9 @@ end
 
 local function block(s, n)
   local L, R = {}, {}
-  for i = 1, n do L[i], R[i] = 0, 0 end
+  for i = 1, n do
+    L[i], R[i] = 0, 0
+  end
   s:render(L, R, n)
   local d = love.sound.newSoundData(n, Synth.RATE, 16, 2)
   for i = 1, n do
@@ -53,27 +55,51 @@ function Sound.music(n)
   song = def and Synth.new(a, def) or nil
   if song and not source then
     local ok, s = pcall(love.audio.newQueueableSource, Synth.RATE, 16, 2, BLOCKS)
-    if ok then source = s else on, song = false, nil end
+    if ok then
+      source = s
+    else
+      on, song = false, nil
+    end
   end
   Sound.update()
 end
+
 -- How loud the tune that plays still is, 0 to 1; the next Sound.music() or Sound.scene() is as loud as always again.
 function Sound.fade(v) level = v end
--- One of data/games/<id>/game.lua `sounds`: "battle", "win", "title", "page" (main menu), "counter" (shops), "farm". Without one the tune goes on.
-function Sound.scene(name) local n = sounds()[name]; if n then Sound.music(n) end end
--- One of `sounds.words`: "miss", "critical", "up", "down", "status", "falls"; of the results "count", "levelUp", "page".
-function Sound.word(name) local w = sounds().words; if w and w[name] then Sound.effect(w[name]) end end
+-- One of data/games/<id>/game.lua `sounds`: "battle", "win", "title", "page" (main menu), "counter" (shops), "farm".
+-- Without one the tune goes on.
+function Sound.scene(name)
+  local n = sounds()[name]
+  if n then Sound.music(n) end
+end
+
+-- One of `sounds.words`: "miss", "critical", "up", "down", "status", "falls"; of the results "count", "levelUp",
+-- "page".
+function Sound.word(name)
+  local w = sounds().words
+  if w and w[name] then Sound.effect(w[name]) end
+end
+
 -- That word stops, if it is still heard
-function Sound.hush(name) local w = sounds().words; local s = w and effects[w[name]]; if s then s:stop() end end
--- One of `sounds.opening`, the start of a battle: "flash", "words", "leave", "frame", "open", "sight", "scan", "found", "close", "card" (one lands), "menu". The scan is
--- heard until something is found, as in the original; "nothing": this enemy gives no
+function Sound.hush(name)
+  local w = sounds().words
+  local s = w and effects[w[name]]
+  if s then s:stop() end
+end
+
+-- One of `sounds.opening`, the start of a battle: "flash", "words", "leave", "frame", "open", "sight", "scan", "found",
+-- "close", "card" (one lands), "menu". The scan is heard until something is found, as in the original; "nothing": this
+-- enemy gives no
 -- scan data. "over": the player has skipped the rest.
 function Sound.opening(name)
   local w = sounds().opening
   if not w then return end
-  if (name == "found" or name == "nothing" or name == "over") and w.scan and effects[w.scan] then effects[w.scan]:stop() end
+  if (name == "found" or name == "nothing" or name == "over") and w.scan and effects[w.scan] then
+    effects[w.scan]:stop()
+  end
   if w[name] then Sound.effect(w[name]) end
 end
+
 function Sound.playing() return tune end
 -- Forget everything of the game that ran, before another one starts.
 function Sound.reset()
@@ -85,18 +111,28 @@ end
 -- Keeps the music going; call it every frame.
 function Sound.update()
   if not source or not song then return end
-  if Settings.music == 0 then                            -- off: do not work for nothing; it starts anew when it is on again
-    if not off then source:stop(); off = true end
+  if Settings.music == 0 then -- off: do not work for nothing; it starts anew when it is on again
+    if not off then
+      source:stop()
+      off = true
+    end
     return
-  elseif off then off, song = false, Synth.new(archive(), archive().tune(tune)) end
+  elseif off then
+    off, song = false, Synth.new(archive(), archive().tune(tune))
+  end
   source:setVolume(Settings.music * level)
-  while not song.done and source:getFreeBufferCount() > 0 do source:queue(block(song, BLOCK)) end
+  while not song.done and source:getFreeBufferCount() > 0 do
+    source:queue(block(song, BLOCK))
+  end
   if not source:isPlaying() and source:getFreeBufferCount() < BLOCKS then source:play() end
 end
 
 -- n: number of the effect, nil: stop the last one.
 function Sound.effect(n)
-  if not n then if last then last:stop() end return end
+  if not n then
+    if last then last:stop() end
+    return
+  end
   local a = Settings.effects > 0 and archive()
   if not a then return end
   if effects[n] == nil then
@@ -105,9 +141,18 @@ function Sound.effect(n)
     if def then
       local s = Synth.new(a, def)
       local parts, size = {}, 0
-      while not s.done and size < LONGEST * Synth.RATE do parts[#parts + 1] = block(s, BLOCK); size = size + BLOCK end
+      while not s.done and size < LONGEST * Synth.RATE do
+        parts[#parts + 1] = block(s, BLOCK)
+        size = size + BLOCK
+      end
       local all = love.sound.newSoundData(size, Synth.RATE, 16, 2)
-      for i, p in ipairs(parts) do for k = 0, BLOCK - 1 do for c = 1, 2 do all:setSample((i - 1) * BLOCK + k, c, p:getSample(k, c)) end end end
+      for i, p in ipairs(parts) do
+        for k = 0, BLOCK - 1 do
+          for c = 1, 2 do
+            all:setSample((i - 1) * BLOCK + k, c, p:getSample(k, c))
+          end
+        end
+      end
       local ok, made = pcall(love.audio.newSource, all)
       effects[n] = ok and made or false
       order[#order + 1] = n
@@ -121,20 +166,31 @@ function Sound.effect(n)
   s:play()
   last = s
 end
--- what the player does in menus: "move", "ok" or "back"; "no": that does not work, "pay": bought or sold (World DS), "turn": another page.
--- Sound.own = true: the screen has its own for "move".
+
+-- what the player does in menus: "move", "ok" or "back"; "no": that does not work, "pay": bought or sold (World DS),
+-- "turn": another page. Sound.own = true: the screen has its own for "move".
 function Sound.menu(kind)
   if Sound.own and kind == "move" then return end
-  local m = sounds().menu; if m and m[kind] then Sound.effect(m[kind]) end
+  local m = sounds().menu
+  if m and m[kind] then Sound.effect(m[kind]) end
 end
+
 -- A press sounds only once the scene has seen it: it may answer with something else than the usual.
 local pending
 function Sound.press(kind) pending = kind end
 function Sound.answer(kind)
-  if pending == nil then Sound.menu(kind); return end
+  if pending == nil then
+    Sound.menu(kind)
+    return
+  end
   local m = sounds().menu
-  if m and m[kind] then pending = kind end                 -- else the press keeps its usual sound: Dawn and Dusk have none for paying
+  if m and m[kind] then pending = kind end -- else the press keeps its usual sound: Dawn and Dusk have none for paying
 end
-function Sound.release() local kind = pending; pending = nil; if kind then Sound.menu(kind) end end
+
+function Sound.release()
+  local kind = pending
+  pending = nil
+  if kind then Sound.menu(kind) end
+end
 
 return Sound

@@ -1,5 +1,6 @@
--- The small scene when a Digimon of an island has trained (Dawn, Dusk: overlay 6, 0x02293D34 and 0x0229453C): a bubble over it tells when it
--- went wrong, came to nothing or went very well; then the picture of the training plays at it, and the points it got hop over it.
+-- The small scene when a Digimon of an island has trained (Dawn, Dusk: overlay 6, 0x02293D34 and 0x0229453C): a bubble
+-- over it tells when it went wrong, came to nothing or went very well; then the picture of the training plays at it,
+-- and the points it got hop over it.
 local App = require("src.app")
 local G = require("src.gfx")
 local Sound = require("src.sound")
@@ -7,22 +8,33 @@ local Sprites = require("src.rom.fieldsprites")
 local S = {}
 S.__index = S
 
-local BUBBLE, STAYS, CHIME = { 1, 2, nil, 0 }, 40, 3     -- by outcome: "...", a drop, none, "!"; ticks it stays; tick of its sound
-local UP, WIDE, LATER, REST = 32, 11, 10, 60             -- the points: px above the feet, px and ticks from one digit to the next, ticks at rest
-local HOPS = { { 60, 20 }, { 30, 10 }, { 15, 6 }, { 8, 6 }, { 4, 6 }, { 2, 6 } }         -- up to twice as high as it gets, ticks
+local Frames = require("data.games.frames")
+local E, PLUS, MINUS = Frames.emotes, Frames.digits.plus, Frames.digits.minus
+-- the bubble by outcome; ticks it stays; tick of its sound
+local BUBBLE, STAYS, CHIME = { E.dots, E.drop, nil, E.exclamation }, 40, 3
+-- the points: px above the feet, px and ticks from one digit to the next, ticks at rest
+local UP, WIDE, LATER, REST = 32, 11, 10, 60
+-- up to twice as high as it gets, ticks
+local HOPS = { { 60, 20 }, { 30, 10 }, { 15, 6 }, { 8, 6 }, { 4, 6 }, { 2, 6 } }
 local AIR = 0
-for _, h in ipairs(HOPS) do AIR = AIR + h[2] end
+for _, h in ipairs(HOPS) do
+  AIR = AIR + h[2]
+end
 
 -- How far a digit is above its place after so many ticks
 function S.hop(t)
   for _, h in ipairs(HOPS) do
-    if t < h[2] then local u = t / h[2]; return 2 * u * (1 - u) * h[1] end
+    if t < h[2] then
+      local u = t / h[2]
+      return 2 * u * (1 - u) * h[1]
+    end
     t = t - h[2]
   end
   return 0
 end
 
--- The digits of a number: { { picture, x from the middle, tick it starts at }, ... }, from the last one on; 10 and 11 are the signs
+-- The digits of a number: { { picture, x from the middle, tick it starts at }, ... }, from the last one on, then the
+-- sign
 function S.digits(value)
   local out, n = {}, math.min(9999, math.abs(value))
   local half = math.floor((#tostring(n) + 1) * WIDE / 2)
@@ -30,7 +42,7 @@ function S.digits(value)
     out[#out + 1] = { n % 10, half - WIDE * #out, LATER * #out }
     n = math.floor(n / 10)
   until n == 0
-  out[#out + 1] = { value < 0 and 11 or 10, half - WIDE * #out, LATER * #out }
+  out[#out + 1] = { value < 0 and MINUS or PLUS, half - WIDE * #out, LATER * #out }
   return out
 end
 
@@ -38,7 +50,8 @@ end
 function S.new(m, t, outcome)
   local cfg, content = App.content.game.farm.scene, App.content
   if not (cfg and t.show and content.menuSprite) then return nil end
-  local self = setmetatable({ m = m, t = 0, cfg = cfg, bubble = content.emotes and BUBBLE[outcome], chime = outcome == 4 }, S)
+  local self =
+    setmetatable({ m = m, t = 0, cfg = cfg, bubble = content.emotes and BUBBLE[outcome], chime = outcome == 4 }, S)
   self.from = self.bubble and STAYS or 0
   local long = 0
   if outcome > 2 then
@@ -70,14 +83,17 @@ function S:draw(x, y)
   if self.sprite and t < self.plays then
     local id, up = App.content.species[self.m.id].walker, 0
     local own = id and App.content.fieldSprite and App.content.fieldSprite(id)
-    local f = own and self.show.at > 0 and Sprites.at(own, 7, 0)
-    if f then up = Sprites.height(own, f) / (self.show.at == 1 and 2 or 1) end       -- at the feet, in the middle or at the head
+    local f = own and self.show.at > 0 and Sprites.at(own, Frames.walker.stand, 0)
+    -- at the feet, in the middle or at the head
+    if f then up = Sprites.height(own, f) / (self.show.at == 1 and 2 or 1) end
     G.fieldSprite(self.sprite, 0, t, x, y - math.floor(up))
   end
   local digits = self.points and App.content.menuSprite(self.cfg.digits)
   for _, d in ipairs(digits and self.points or {}) do
     local own = t - d[3]
-    if own >= 0 and t < AIR + REST then G.fieldSprite(digits, d[1], own, x + d[2], y - UP - math.floor(S.hop(own) + 0.5)) end
+    if own >= 0 and t < AIR + REST then
+      G.fieldSprite(digits, d[1], own, x + d[2], y - UP - math.floor(S.hop(own) + 0.5))
+    end
   end
 end
 

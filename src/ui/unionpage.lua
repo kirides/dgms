@@ -1,5 +1,5 @@
--- The quests of the Tamer Unions: the list and what is known about the chosen one. A page of the menu, and the counter in src/scenes/union.lua.
--- The rules are in src/union.lua.
+-- The quests of the Tamer Unions: the list and what is known about the chosen one. A page of the menu, and the counter
+-- in src/scenes/union.lua. The rules are in src/union.lua.
 local T = require("src.lang").text
 local G = require("src.gfx")
 local Skin = require("src.ui.skin")
@@ -18,8 +18,15 @@ function P.new(counter) return setmetatable({ list = List.new(nil, true), counte
 function P:refresh()
   local rows, last = {}, nil
   for _, q in ipairs(Union.list(App.state, App.content, self.counter)) do
-    if q.state ~= last then rows[#rows + 1], last = { title = T(TITLES[q.state]) }, q.state end
-    rows[#rows + 1] = { label = q.quest.title, right = q.ready and T("quest.ready") or nil, dim = q.state == "wanting" or q.state == "done", q = q }
+    if q.state ~= last then
+      rows[#rows + 1], last = { title = T(TITLES[q.state]) }, q.state
+    end
+    rows[#rows + 1] = {
+      label = q.quest.title,
+      right = q.ready and T("quest.ready") or nil,
+      dim = q.state == "wanting" or q.state == "done",
+      q = q,
+    }
   end
   self.list:set(rows)
 end
@@ -28,6 +35,7 @@ function P:pressed(a)
   if a == "up" or a == "down" then self.list:move(a == "up" and -1 or 1) end
   return a == "up" or a == "down" or a == "primary"
 end
+
 function P:pointer(x, y) return self.list:click(x, y) end
 
 local function client(q)
@@ -46,14 +54,22 @@ function P:draw(x, y, w, h, active)
     if text == "" then return end
     font = font or small
     local _, lines = font:getWrap(text, dw)
-    for _, l in ipairs(lines) do G.text(l, dx, yy, color, font); yy = yy + font:getHeight() + 2 end
+    for _, l in ipairs(lines) do
+      G.text(l, dx, yy, color, font)
+      yy = yy + font:getHeight() + 2
+    end
   end
-  local function part(title, text) yy = yy + 6; say(title, { 1, 0.9, 0.5 }); say(text) end
+  local function part(title, text)
+    yy = yy + 6
+    say(title, { 1, 0.9, 0.5 })
+    say(text)
+  end
   if row then
     local q, s = row.q.quest, row.q
     say(q.title, nil, App.fonts.big)
     say(client(q) and T("quest.for", ("*"):rep(q.stars), client(q)) or ("*"):rep(q.stars), { 0.8, 0.9, 1 })
-    if s.state == "wanting" then part(T("quest.needed"), q.needs)
+    if s.state == "wanting" then
+      part(T("quest.needed"), q.needs)
     else
       say(q.about)
       local out = {}
@@ -68,7 +84,9 @@ function P:draw(x, y, w, h, active)
         if s.ready and not self.counter then part(T("quest.isready"), T("quest.report")) end
       end
     end
-  else say(self.counter and T("quest.nomoment") or T("quest.noaccepted"), nil, App.fonts.normal) end
+  else
+    say(self.counter and T("quest.nomoment") or T("quest.noaccepted"), nil, App.fonts.normal)
+  end
   G.text(T("quest.count", n, all), dx, y + h - 18, { 0.8, 0.9, 1 }, small)
 end
 

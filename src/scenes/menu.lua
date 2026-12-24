@@ -1,4 +1,5 @@
--- The menu, after that of the original: the main page with the team and eight signs, and a page behind each. The look: src/ui/skin.lua.
+-- The menu, after that of the original: the main page with the team and eight signs, and a page behind each. The look:
+-- src/ui/skin.lua.
 local T = require("src.lang").text
 local View = require("src.core.view")
 local Input = require("src.core.input")
@@ -6,6 +7,7 @@ local Sound = require("src.sound")
 local Scenes = require("src.core.scenes")
 local G = require("src.gfx")
 local Skin = require("src.ui.skin")
+local Layout = require("src.ui.layout")
 local Theme = require("src.ui.theme")
 local Digimon = require("src.ui.digimonpage")
 local Route = require("src.ui.routepage")
@@ -14,37 +16,82 @@ local App = require("src.app")
 local St = require("src.state")
 local Rules = require("data.rules")
 local Pages = require("src.ui.bag")
+local Quests = require("src.quests")
 
 local Menu = {}
 Menu.__index = Menu
 local TABS = { "digimon", "items", "equip", "quests", "digifarm", "digidex", "system" }
-local HINTS = { "menu.hint.digimon", "menu.hint.items", "menu.hint.equip", "menu.hint.quests",
-  "menu.hint.digifarm", "menu.hint.digidex", "menu.hint.system", "menu.hint.save" }
-local SIGNS = { "menu.digimon", "menu.items", "menu.equip", "menu.quests", "menu.digifarm", "menu.digidex", "menu.system", "menu.save" }      -- ids of lang/
+local HINTS = {
+  "menu.hint.digimon",
+  "menu.hint.items",
+  "menu.hint.equip",
+  "menu.hint.quests",
+  "menu.hint.digifarm",
+  "menu.hint.digidex",
+  "menu.hint.system",
+  "menu.hint.save",
+}
+local SIGNS = {
+  "menu.digimon",
+  "menu.items",
+  "menu.equip",
+  "menu.quests",
+  "menu.digifarm",
+  "menu.digidex",
+  "menu.system",
+  "menu.save",
+} -- ids of lang/
 
--- place: the name of where one is, field: its scene. tab: the page shown, 0 is the main page; at: the chosen sign there; sub: the page about a Digimon
+-- place: the name of where one is, field: its scene. tab: the page shown, 0 is the main page; at: the chosen sign
+-- there; sub: the page about a Digimon
 function Menu.new(place, field)
   local self = setmetatable({ tab = 0, at = 1, sub = 1, sel = 1, t = 0, note = nil, place = place }, Menu)
-  self.pages = { items = Pages.Bag.new(field), equip = Pages.Gear.new(), digifarm = require("src.ui.farmpage").new(), quests = (App.content.union and require("src.ui.unionpage") or require("src.ui.questlog")).new(),
-    system = require("src.ui.systempage").new() }
+  self.pages = {
+    items = Pages.Bag.new(field),
+    equip = Pages.Gear.new(),
+    digifarm = require("src.ui.farmpage").new(),
+    quests = (App.content.union and require("src.ui.unionpage") or require("src.ui.questlog")).new(),
+    system = require("src.ui.systempage").new(),
+  }
   self.dex = List.new(nil, true)
-  local dex = {}
-  for i = 0, App.content.count - 1 do
-    local sp = App.content.species[i]
-    if sp.name ~= "" and (sp.dex or sp.listed or (App.state.scan[i] or 0) > 0) then dex[#dex + 1] = { label = ("%03d %s"):format(i, sp.name), right = (App.state.scan[i] or 0) > 0 and App.state.scan[i] .. "%" or nil, id = i } end
-  end
-  self.dex:set(dex)
   return self
 end
 
+-- The DigiDex: a dot marks those the player had, as in the original; those never met have no name.
+function Menu:fillDex()
+  local gallery, met, had = Quests.gallery(App.state, App.content)
+  local rows, known = {}, {}
+  for i, g in ipairs(gallery) do
+    local scan = App.state.scan[g.id] or 0
+    known[g.id] = g.met
+    rows[i] = {
+      label = g.met and ("%03d %s"):format(g.number, App.content.species[g.id].name) or Digimon.UNKNOWN,
+      right = scan > 0 and scan .. "%" or nil,
+      mark = g.had,
+      dim = not g.met,
+      id = g.id,
+    }
+  end
+  self.dex:set(rows)
+  self.known, self.counts = known, T("digidex.met", met, #rows) .. "\n" .. T("digidex.had", had, #rows)
+end
+
 function Menu:update(dt) self.t = self.t + dt end
-function Menu:enter() Input.padVisible = false; Sound.scene("page") end
-function Menu:resume() Sound.scene("page"); self:open() end
+function Menu:enter()
+  Input.padVisible = false
+  Sound.scene("page")
+end
+
+function Menu:resume()
+  Sound.scene("page")
+  self:open()
+end
 
 -- Entering a page: things may have changed since it was made.
 function Menu:open()
   local page = self.pages[TABS[self.tab]]
   if page and page.refresh then page:refresh() end
+  if TABS[self.tab] == "digidex" then self:fillDex() end
   self.way = nil
 end
 
@@ -52,8 +99,11 @@ end
 function Menu:route()
   local row = self:members()[self.sel]
   local m = self.held or row and row.m
-  if not m or self.tab ~= 1 or self.sub ~= #Digimon.PAGES then self.way = nil
-  elseif not self.way or self.way.m ~= m or self.way.species ~= m.id then self.way = Route.new(m) end
+  if not m or self.tab ~= 1 or self.sub ~= #Digimon.PAGES then
+    self.way = nil
+  elseif not self.way or self.way.m ~= m or self.way.species ~= m.id then
+    self.way = Route.new(m)
+  end
   return self.way
 end
 
@@ -68,20 +118,35 @@ end
 -- Chooses sign i of the main page.
 function Menu:choose(i)
   self.at = i
-  if TABS[i] then self:show(i) else self.note = require("src.saves").write(App.state, App.content) and T("saved") or T("notsaved") end
+  if TABS[i] then
+    self:show(i)
+  else
+    self.note = require("src.saves").write(App.state, App.content) and T("saved") or T("notsaved")
+  end
 end
 
-function Menu:back() if self.tab > 0 then self:show(0) else Scenes.pop() end end
+function Menu:back()
+  if self.tab > 0 then
+    self:show(0)
+  else
+    Scenes.pop()
+  end
+end
 
 function Menu:pressed(a, isRepeat)
   if self.tab == 0 then
     local look = Theme.look()
-    local far = look and look.ring and -1 or 4              -- on a ring the next sign stands above the chosen one
+    local far = look and look.ring and -1 or 4 -- on a ring the next sign stands above the chosen one
     local by = ({ left = -1, right = 1, up = -far, down = far })[a]
-    if by then self.at, self.note = (self.at - 1 + by) % #SIGNS + 1, nil
-    elseif isRepeat then return
-    elseif a == "primary" then self:choose(self.at)
-    elseif a == "secondary" or a == "menu" then self:back() end
+    if by then
+      self.at, self.note = (self.at - 1 + by) % #SIGNS + 1, nil
+    elseif isRepeat then
+      return
+    elseif a == "primary" then
+      self:choose(self.at)
+    elseif a == "secondary" or a == "menu" then
+      self:back()
+    end
     return
   end
   local way = not self.held and not self.asking and self:route()
@@ -89,42 +154,63 @@ function Menu:pressed(a, isRepeat)
   if self.tab == 1 and self:arranging(a) then return end
   local page = self.pages[TABS[self.tab]]
   if a ~= "tab_prev" and a ~= "tab_next" and page and page:pressed(a) then return end
-  if a == "secondary" then self:back()
-  elseif a == "menu" then Scenes.pop()
-  elseif a == "tab_prev" then self:show((self.tab - 2) % #TABS + 1)
-  elseif a == "tab_next" then self:show(self.tab % #TABS + 1)
-  elseif self.tab == 1 and (a == "left" or a == "right") then self.sub = (self.sub - 1 + (a == "left" and -1 or 1)) % #Digimon.PAGES + 1
+  if a == "secondary" then
+    self:back()
+  elseif a == "menu" then
+    Scenes.pop()
+  elseif a == "tab_prev" then
+    self:show((self.tab - 2) % #TABS + 1)
+  elseif a == "tab_next" then
+    self:show(self.tab % #TABS + 1)
+  elseif self.tab == 1 and (a == "left" or a == "right") then
+    self.sub = (self.sub - 1 + (a == "left" and -1 or 1)) % #Digimon.PAGES + 1
   elseif a == "up" or a == "down" then
     local by = a == "up" and -1 or 1
-    if self.tab == 1 then self.sel = math.max(1, math.min(self:listLen(), self.sel + by)) else self.dex:move(by) end
+    if self.tab == 1 then
+      self.sel = Layout.clamp(self.sel + by, 1, self:listLen())
+    else
+      self.dex:move(by)
+    end
   end
 end
 
--- The page of the team --------------------------------------------------------------------------------
--- Primary asks what to do with a Digimon: digivolve or degenerate it, which is done on the page "Digivolution" (src/ui/routepage.lua; there
--- primary leads to it at once), or pick it up. Left and right then move it between the battle places, up and down choose another one or a
--- free row, and primary trades with that. Primary on itself or secondary puts it down. The farm has its own screen.
-local GROUPS = { { list = "party", title = "menu.fighting", size = "front" }, { list = "reserve", title = "menu.reserve", size = "reserve" } }
+-- The page of the team --------------------------------------------------------
+-- Primary asks what to do with a Digimon: digivolve or degenerate it, which is done on the page "Digivolution"
+-- (src/ui/routepage.lua; there primary leads to it at once), or pick it up. Left and right then move it between the
+-- battle places, up and down choose another one or a free row, and primary trades with that. Primary on itself or
+-- secondary puts it down. The farm has its own screen.
+local GROUPS = {
+  { list = "party", title = "menu.fighting", size = "front" },
+  { list = "reserve", title = "menu.reserve", size = "reserve" },
+}
 
 -- The rows of the list: { m = Digimon or nil for a free row, list = "party" or "reserve" }.
 function Menu:members()
   local rows = {}
   for _, g in ipairs(GROUPS) do
     local list = App.state[g.list] or {}
-    for _, m in ipairs(list) do rows[#rows + 1] = { m = m, list = g.list } end
+    for _, m in ipairs(list) do
+      rows[#rows + 1] = { m = m, list = g.list }
+    end
     if #list < Rules.partySize[g.size] then rows[#rows + 1] = { list = g.list } end
   end
   return rows
 end
 
 function Menu:select(m)
-  for i, row in ipairs(self:members()) do if row.m == m then self.sel = i end end
+  for i, row in ipairs(self:members()) do
+    if row.m == m then self.sel = i end
+  end
 end
 
 function Menu:trade(row)
   local m, ok = self.held, true
   if row.m ~= m then
-    if row.m then ok = St.swap(App.state, m, row.m, nil, App.content) else ok = row.list == self:listOf(m) or St.swap(App.state, m, nil, row.list, App.content) end
+    if row.m then
+      ok = St.swap(App.state, m, row.m, nil, App.content)
+    else
+      ok = row.list == self:listOf(m) or St.swap(App.state, m, nil, row.list, App.content)
+    end
   end
   self.note = not ok and T("menu.fighter") or nil
   if not ok then Sound.answer("no") end
@@ -133,51 +219,83 @@ function Menu:trade(row)
 end
 
 function Menu:listOf(m)
-  for _, row in ipairs(self:members()) do if row.m == m then return row.list end end
+  for _, row in ipairs(self:members()) do
+    if row.m == m then return row.list end
+  end
 end
 
 function Menu:arranging(a)
   local row = self:members()[self.sel]
   if not self.held then
-    if not (row and row.m) then self.asking = nil; return false end
-    if a == "primary" and not self.asking and self:route() then self:route():open(); return true end
-    if a == "primary" and not self.asking then self.asking, self.note = 1, nil; return true end
-    if not self.asking then return false end
-    if a == "up" or a == "down" then self.asking = 3 - self.asking
-    elseif a == "primary" then
-      if self.asking == 1 then self.held = row.m else self.sub = #Digimon.PAGES; self:route():open() end
+    if not (row and row.m) then
       self.asking = nil
-    else self.asking = nil end
+      return false
+    end
+    if a == "primary" and not self.asking and self:route() then
+      self:route():open()
+      return true
+    end
+    if a == "primary" and not self.asking then
+      self.asking, self.note = 1, nil
+      return true
+    end
+    if not self.asking then return false end
+    if a == "up" or a == "down" then
+      self.asking = 3 - self.asking
+    elseif a == "primary" then
+      if self.asking == 1 then
+        self.held = row.m
+      else
+        self.sub = #Digimon.PAGES
+        self:route():open()
+      end
+      self.asking = nil
+    else
+      self.asking = nil
+    end
     return true
   end
   if a == "up" or a == "down" then return false end
   if a == "left" or a == "right" then
-    if self:listOf(self.held) == "party" then St.shift(App.state.party, self.held, a == "left" and -1 or 1); self:select(self.held) end
-  elseif a == "primary" then self:trade(row)
-  elseif a == "secondary" or a == "menu" then self:select(self.held); self.held = nil end
+    if self:listOf(self.held) == "party" then
+      St.shift(App.state.party, self.held, a == "left" and -1 or 1)
+      self:select(self.held)
+    end
+  elseif a == "primary" then
+    self:trade(row)
+  elseif a == "secondary" or a == "menu" then
+    self:select(self.held)
+    self.held = nil
+  end
   return true
 end
 
 function Menu:pointer(x, y)
   if self.tab == 1 and self.asking then
     for i, r in ipairs(self.askRects or {}) do
-      if x >= r[1] and x <= r[1] + r[3] and y >= r[2] and y <= r[2] + r[4] then self.asking = i; self:arranging("primary"); return end
+      if Layout.holds(r, x, y) then
+        self.asking = i
+        self:arranging("primary")
+        return
+      end
     end
     self.asking = nil
     return
   end
-  local function on(r) return r and x >= r[1] and x <= r[1] + r[3] and y >= r[2] and y <= r[2] + r[4] end
+  local function on(r) return r and Layout.holds(r, x, y) end
   local way = not self.held and self:route()
   if way and way.on and on(self.backRect) then return way:back() end
   if way and way:pointer(x, y) then return end
   if way then way.on = false end
   -- a click on one of the five places moves the picked or selected fighter there
   for _, r in ipairs(self.tab == 1 and self.placeRects or {}) do
-    if x >= r[1] and x <= r[1] + r[3] and y >= r[2] and y <= r[2] + r[4] then
+    if Layout.holds(r, x, y) then
       local row = self:members()[self.sel]
       local m = self.held or row and row.m
       if m and self:listOf(m) == "party" and m.place ~= r.place then
-        for _, o in ipairs(App.state.party) do if o.place == r.place then o.place = m.place end end
+        for _, o in ipairs(App.state.party) do
+          if o.place == r.place then o.place = m.place end
+        end
         m.place = r.place
         St.arrange(App.state.party)
       end
@@ -188,39 +306,59 @@ function Menu:pointer(x, y)
   end
   if on(self.backRect) then return self:back() end
   if self.tab == 0 then
-    for i, r in ipairs(self.signRects or {}) do if on(r) then return self:choose(i) end end
-    for _, r in ipairs(self.teamRects or {}) do if on(r) then self:show(1); return self:select(r.m) end end
+    for i, r in ipairs(self.signRects or {}) do
+      if on(r) then return self:choose(i) end
+    end
+    for _, r in ipairs(self.teamRects or {}) do
+      if on(r) then
+        self:show(1)
+        return self:select(r.m)
+      end
+    end
     return
   end
   local page = self.pages[TABS[self.tab]]
   if page then return page:pointer(x, y) end
   if self.tab > 1 then return self.dex:click(x, y) end
-  for i, r in ipairs(self.subRects or {}) do if on(r) then self.sub = i; return end end
+  for i, r in ipairs(self.subRects or {}) do
+    if on(r) then
+      self.sub = i
+      return
+    end
+  end
   for _, r in ipairs(self.rowRects or {}) do
     if on(r) then
-      if self.held or self.sel == r.i then self.sel = r.i; self:arranging("primary") else self.sel = r.i end      -- the second click asks
+      if self.held or self.sel == r.i then
+        self.sel = r.i
+        self:arranging("primary")
+      else
+        self.sel = r.i
+      end -- the second click asks
       return
     end
   end
 end
 
--- Drawing ------------------------------------------------------------------------------------------------
+-- Drawing ---------------------------------------------------------------------
 local C, lg = Skin.colours, love.graphics
 
 -- The five places the party fights in.
 function Menu:drawPlaces(x, y, w)
   local cell, row = math.floor(w / 5), self:members()[self.sel]
   local chosen = row and row.m
-  self.placeRects = {}
+  self.placeRects = Layout.row(5, x, y + 16, cell - 3, 34, 3)
   Skin.label(T("menu.places"), x, y)
-  for p = 1, 5 do
-    local r = { x + (p - 1) * cell, y + 16, cell - 3, 34, place = p }
-    self.placeRects[p] = r
+  for p, r in ipairs(self.placeRects) do
+    r.place = p
     local who
-    for _, m in ipairs(App.state.party) do if m.place == p then who = m end end
+    for _, m in ipairs(App.state.party) do
+      if m.place == p then who = m end
+    end
     local lit = who and who == (self.held or chosen)
-    lg.setColor(lit and (self.held and { 1, 0.7, 0.2 } or { 1, 1, 1 }) or C.slot.edge); lg.rectangle("fill", r[1], r[2], r[3], r[4], 5, 5)
-    lg.setColor(C.slot.fill); lg.rectangle("fill", r[1] + 1.5, r[2] + 1.5, r[3] - 3, r[4] - 3, 4, 4)
+    lg.setColor(lit and (self.held and { 1, 0.7, 0.2 } or { 1, 1, 1 }) or C.slot.edge)
+    lg.rectangle("fill", r[1], r[2], r[3], r[4], 5, 5)
+    lg.setColor(C.slot.fill)
+    lg.rectangle("fill", r[1] + 1.5, r[2] + 1.5, r[3] - 3, r[4] - 3, 4, 4)
     if who then G.digimon(App.content, who.id, r[1] + r[3] / 2, r[2] + 31, math.min(26, r[3] - 5)) end
   end
 end
@@ -228,18 +366,19 @@ end
 -- What to do with the chosen Digimon, next to its row.
 function Menu:drawAsking()
   local at
-  for _, r in ipairs(self.rowRects) do if r.i == self.sel then at = r end end
+  for _, r in ipairs(self.rowRects) do
+    if r.i == self.sel then at = r end
+  end
   if not at then return end
   local x, y = at[1] + at[3] + 4, at[2]
   local high, wide = Input.touchMode and 32 or 20, Input.touchMode and 120 or 90
   if at[2] + 2 * high + 10 > View.h - 30 then y = View.h - 40 - 2 * high end
   Skin.popup(x, y, wide + 10, 2 * high + 10)
-  self.askRects = {}
+  self.askRects = Layout.column(2, x + 5, y + 5, wide, high, 0)
   for i, label in ipairs({ T("menu.move"), T("menu.digivolve") }) do
-    local r = { x + 5, y + 5 + (i - 1) * high, wide, high }
-    self.askRects[i] = r
+    local r = self.askRects[i]
     if i == self.asking then Skin.chosen(r[1], r[2], r[3], r[4]) end
-    G.text(label, r[1] + 6, Skin.middle(r[2], r[4], App.fonts.small), nil, App.fonts.small)
+    G.text(label, r[1] + 6, Layout.middle(r[2], r[4], App.fonts.small), nil, App.fonts.small)
   end
 end
 
@@ -255,20 +394,28 @@ function Menu:drawMembers(x, y, w, room)
     if row.list ~= last then
       if last then y = y + 3 end
       last = row.list
-      for _, g in ipairs(GROUPS) do if g.list == last then G.text(T(g.title), x + 1, y, C.title, small) end end
+      for _, g in ipairs(GROUPS) do
+        if g.list == last then G.text(T(g.title), x + 1, y, C.title, small) end
+      end
       y = y + 15
     end
     self.rowRects[#self.rowRects + 1] = { x, y, w, high - 1, i = i }
     local held = self.held and row.m == self.held
-    if i == self.sel and not held then Skin.chosen(x, y, w, high - 1)
-    else lg.setColor(held and C.marked or C.row); lg.rectangle("fill", x, y, w, high - 1, 3, 3) end
+    if i == self.sel and not held then
+      Skin.chosen(x, y, w, high - 1)
+    else
+      lg.setColor(held and C.marked or C.row)
+      lg.rectangle("fill", x, y, w, high - 1, 3, 3)
+    end
     lg.setFont(small)
     if row.m then
       local level = T("lv", row.m.level)
-      local name, f = Skin.fit(row.m.name, w - 16 - small:getWidth(level), small, App.fonts.tiny)
-      G.text(name, x + 5, Skin.middle(y, high - 1, f), nil, f)
-      G.text(level, x + w - 5 - small:getWidth(level), Skin.middle(y, high - 1, small), nil, small)
-    else G.text(T("menu.free"), x + 5, Skin.middle(y, high - 1, small), C.dim, small) end
+      local name, f = Layout.fit(row.m.name, w - 16 - small:getWidth(level), small, App.fonts.tiny)
+      G.text(name, x + 5, Layout.middle(y, high - 1, f), nil, f)
+      G.text(level, x + w - 5 - small:getWidth(level), Layout.middle(y, high - 1, small), nil, small)
+    else
+      G.text(T("menu.free"), x + 5, Layout.middle(y, high - 1, small), C.dim, small)
+    end
     y = y + high
   end
 end
@@ -276,15 +423,20 @@ end
 -- The main page
 function Menu:drawMain()
   local look = Theme.look()
-  if look and look.main then look.main(self, SIGNS, HINTS); return Skin.cross(math.floor(View.w * 0.42)) end
+  if look and look.main then
+    look.main(self, SIGNS, HINTS)
+    return Skin.cross(math.floor(View.w * 0.42))
+  end
   local W, H, st, small = View.w, View.h, App.state, App.fonts.small
-  local more = math.max(0, H - 360)                      -- a square window has more height: things stand further apart
-  local step, short = math.floor(more / 8), H < 330       -- short: a phone, where they stand closer together
+  local more = math.max(0, H - 360) -- a square window has more height: things stand further apart
+  local step, short = math.floor(more / 8), H < 330 -- short: a phone, where they stand closer together
   Skin.background(self.t)
   self.backRect = Skin.footer(T("menu.main"))
-  lg.setColor(C.deviceLine); lg.setLineWidth(1.5)
+  lg.setColor(C.deviceLine)
+  lg.setLineWidth(1.5)
   local mid = W / 2
-  lg.line(0, 9, mid - 92, 9, mid - 76, 3, mid + 76, 3, mid + 92, 9, W, 9); lg.line(0, 25, mid - 72, 25, mid - 60, 31, mid + 60, 31, mid + 72, 25, W, 25)
+  lg.line(0, 9, mid - 92, 9, mid - 76, 3, mid + 76, 3, mid + 92, 9, W, 9)
+  lg.line(0, 25, mid - 72, 25, mid - 60, 31, mid + 60, 31, mid + 72, 25, W, 25)
   lg.setLineWidth(1)
   Skin.fancy(T("menu.digivice"), 0, 9, C.device, App.fonts.talk, "center", W)
 
@@ -295,14 +447,17 @@ function Menu:drawMain()
   for i, m in ipairs(st.party) do
     local y = short and 36 + (i - 1) * 40 or 40 + (i - 1) * (42 + step)
     self.teamRects[i] = { x, y, pw, 40, m = m }
-    lg.setColor(C.strip); lg.polygon("fill", x + 16, y, x + pw - 12, y, x + pw, y + 38, x + 16, y + 38)
-    lg.setColor(C.rule); lg.rectangle("fill", x + 14, y + 38, pw - 14, 1.5)
+    lg.setColor(C.strip)
+    lg.polygon("fill", x + 16, y, x + pw - 12, y, x + pw, y + 38, x + 16, y + 38)
+    lg.setColor(C.rule)
+    lg.rectangle("fill", x + 14, y + 38, pw - 14, 1.5)
     Skin.face(m.id, x + 19, y + 19, 19, m.hp > 0)
     G.text(m.name, x + 44, y + 3, nil, App.fonts.normal)
     local level = T("lv", m.level)
     G.text(level, x + pw - 16 - small:getWidth(level), y + 4, { 0.75, 0.95, 1 }, small)
     local gw = (pw - 72) / 2
-    Skin.gauge(T("stat.hp"), m.hp, m.stats.hp, x + 44, y + 19, gw, C.hp); Skin.gauge(T("stat.sp"), m.sp, m.stats.sp, x + 54 + gw, y + 19, gw, C.mp)
+    Skin.gauge(T("stat.hp"), m.hp, m.stats.hp, x + 44, y + 19, gw, C.hp)
+    Skin.gauge(T("stat.sp"), m.sp, m.stats.sp, x + 54 + gw, y + 19, gw, C.mp)
   end
 
   local rx, rw = x + pw + 14, math.floor((W - pw - 44) * 0.46)
@@ -313,7 +468,8 @@ function Menu:drawMain()
     local y = ry + 4 + (i - 1) * 33
     self.teamRects[#self.teamRects + 1] = { rx, y, rw, 32, m = m }
     Skin.face(m.id, rx + 20, y + 16, 14, m.hp > 0)
-    G.text(m.name, rx + 39, y + 3, nil, small:getWidth(m.name) <= rw - 44 and small or App.fonts.tiny); G.text(T("lv", m.level), rx + 39, y + 16, { 0.85, 0.95, 1 }, small)
+    G.text(m.name, rx + 39, y + 3, nil, small:getWidth(m.name) <= rw - 44 and small or App.fonts.tiny)
+    G.text(T("lv", m.level), rx + 39, y + 16, { 0.85, 0.95, 1 }, small)
   end
 
   local ix = rx + rw + 14
@@ -324,11 +480,14 @@ function Menu:drawMain()
     if f:getWidth(value .. " " .. unit) > iw then f = small end
     G.text(value, ix + iw - f:getWidth(unit == "" and value or value .. " " .. unit), yy + 13, nil, f)
     if unit ~= "" then G.text(unit, ix + iw - f:getWidth(unit), yy + 13, { 0.6, 1, 0.3 }, f) end
-    lg.setColor(C.rule); lg.rectangle("fill", ix, yy + 29, iw, 1.5)
+    lg.setColor(C.rule)
+    lg.rectangle("fill", ix, yy + 29, iw, 1.5)
     yy = yy + (short and 35 or 40) + step
   end
   info(T("menu.money"), tostring(st.money or 0), T("menu.bit"))
-  if not (App.content.farm and App.content.farm.music) then info(T("menu.food"), tostring(st.food or 0), T("menu.kg")) end
+  if not (App.content.farm and App.content.farm.music) then
+    info(T("menu.food"), tostring(st.food or 0), T("menu.kg"))
+  end
   if self.place and self.place ~= "" then info(T("menu.location"), self.place, "") end
 
   self.signRects = {}
@@ -336,28 +495,53 @@ function Menu:drawMain()
   for i, s in ipairs(SIGNS) do
     local r = { 10 + (i - 1) % 4 * sw, top + math.floor((i - 1) / 4) * (short and 47 or 54 + step), sw - 10, 44 }
     self.signRects[i] = r
-    Skin.sign(T(s), r[1], r[2], r[3], r[4], i == self.at, self.t, SIGNS[i]:match("%w+$"), SIGNS[i]:match("equip") and require("src.ui.icons").category("weapon"))
+    Skin.sign(
+      T(s),
+      r[1],
+      r[2],
+      r[3],
+      r[4],
+      i == self.at,
+      self.t,
+      SIGNS[i]:match("%w+$"),
+      SIGNS[i]:match("equip") and require("src.ui.icons").category("weapon")
+    )
   end
-  if short then                                          -- no room for the hint, only for what has happened
+  if short then -- no room for the hint, only for what has happened
     if self.note then require("src.ui.hud").toast(self.note, 1) end
     return
   end
   local hy = 288 + math.floor(more * 0.75)
-  if look then look.hint(26, hy, W - 52, 30)
+  if look then
+    look.hint(26, hy, W - 52, 30)
   elseif not require("src.ui.parts").draw("hint", 26, hy + 4, W - 52) then
-  lg.setColor(C.hint); lg.rectangle("fill", 26, hy, W - 52, 30)
-  lg.setColor(C.hintDot)
-  for k = 0, 9 do for r = 0, 4 do if (k + r) % 2 == 0 and k < 5 - r % 3 then lg.rectangle("fill", 26 + k * 6, hy + r * 6, 6, 6); lg.rectangle("fill", W - 32 - k * 6, hy + r * 6, 6, 6) end end end
+    lg.setColor(C.hint)
+    lg.rectangle("fill", 26, hy, W - 52, 30)
+    lg.setColor(C.hintDot)
+    for k = 0, 9 do
+      for r = 0, 4 do
+        if (k + r) % 2 == 0 and k < 5 - r % 3 then
+          lg.rectangle("fill", 26 + k * 6, hy + r * 6, 6, 6)
+          lg.rectangle("fill", W - 32 - k * 6, hy + r * 6, 6, 6)
+        end
+      end
+    end
   end
   lg.setFont(small)
   local hint = self.note or T(HINTS[self.at])
-  G.text(hint, math.floor((W - small:getWidth(hint)) / 2), Skin.middle(hy - 1, 30, small), self.note and C.note or nil, small)
+  G.text(
+    hint,
+    math.floor((W - small:getWidth(hint)) / 2),
+    Layout.middle(hy - 1, 30, small),
+    self.note and C.note or nil,
+    small
+  )
 end
 
 function Menu:hint()
   local page = self.pages[TABS[self.tab]]
   if page then return page.hint and page:hint() or T(HINTS[self.tab]), page.note end
-  if self.tab > 1 then return T(HINTS[self.tab]) end
+  if self.tab > 1 then return self.counts end
   if self.held then return T("menu.hint.trade") .. "\n" .. Skin.keys("primary", "trade", "secondary", "cancel") end
   local way = self:route()
   if way then return way:hint(), way.note or self.note end
@@ -373,10 +557,12 @@ function Menu:draw()
   if self.pages[name] then return self.pages[name]:draw(x, y, w, h) end
   if self.tab == 1 then
     local lw = math.max(124, math.floor(w * 0.25))
-    local under = h >= 262 and 68 or 50                    -- on a phone without the line about the farm
+    local under = h >= 262 and 68 or 50 -- on a phone without the line about the farm
     self:drawMembers(x, y, lw, h - under - 2)
     self:drawPlaces(x, y + h - under, lw)
-    if under == 68 then G.text(T("menu.onfarm", #(App.state.farm or {})), x, y + h - 13, { 0.8, 0.9, 1 }, App.fonts.small) end
+    if under == 68 then
+      G.text(T("menu.onfarm", #(App.state.farm or {})), x, y + h - 13, { 0.8, 0.9, 1 }, App.fonts.small)
+    end
     local row = self:members()[self.sel]
     local m = self.held or row and row.m
     self.subRects = m and Digimon.draw(m, self.sub, x + lw + 12, y, w - lw - 12, h, self:route()) or nil
@@ -385,7 +571,11 @@ function Menu:draw()
   end
   local lw, row = math.max(150, math.floor(w * 0.3)), self.dex:current()
   self.dex:draw(x, y, lw, h)
-  if row then Digimon.species(row.id, x + lw + 12, y, w - lw - 12, h) else G.text(T("nothing"), x + 8, y + 8, nil, App.fonts.normal) end
+  if row then
+    Digimon.species(row.id, x + lw + 12, y, w - lw - 12, h, self.known)
+  else
+    G.text(T("nothing"), x + 8, y + 8, nil, App.fonts.normal)
+  end
 end
 
 return Menu

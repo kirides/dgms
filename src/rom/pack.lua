@@ -1,15 +1,19 @@
--- A ROM in compressed blocks, about 45 % of its size: any place can be read without unpacking the rest. Kept instead of a plain copy
--- where storage is short (the browser, src/store.lua).
---   P.pack(rom, step): the packed bytes. rom: bytes or a src/rom/romfile.lua; step(share) is called now and then with 0 to 1
+-- A ROM in compressed blocks, about 45 % of its size: any place can be read without unpacking the rest. Kept instead of
+-- a plain copy where storage is short (the browser, src/store.lua).
+--   P.pack(rom, step): the packed bytes. rom: bytes or a src/rom/romfile.lua; step(share) is called now and then with 0
+--     to 1
 --   P.open(f): from an open file, of LÖVE or of Lua, a reader like src/rom/romfile.lua
--- Layout: "DWPACK01", size of the ROM, size of a block, then where each block starts and where the last one ends (all 32 bit, from the
--- start of the file), then the blocks as zlib. A block that does not get smaller is kept as it is: it has its full size.
+-- Layout: "DWPACK01", size of the ROM, size of a block, then where each block starts and where the last one ends (all
+-- 32 bit, from the start of the file), then the blocks as zlib. A block that does not get smaller is kept as it is: it
+-- has its full size.
 local bytes = require("src.rom.bytes")
 local Romfile = require("src.rom.romfile")
 local P = { BLOCK = 0x8000 }
 local MAGIC, HEAD, KEEP = "DWPACK01", 16, 8
 
-local function u32(v) return string.char(v % 256, math.floor(v / 256) % 256, math.floor(v / 65536) % 256, math.floor(v / 16777216)) end
+local function u32(v)
+  return string.char(v % 256, math.floor(v / 256) % 256, math.floor(v / 65536) % 256, math.floor(v / 16777216))
+end
 
 function P.pack(rom, step)
   local r = type(rom) == "string" and bytes.new(rom) or rom
@@ -31,7 +35,11 @@ end
 function P.open(f)
   local lua = io.type(f)
   local function get(at, n)
-    if lua then f:seek("set", at) else f:seek(at) end
+    if lua then
+      f:seek("set", at)
+    else
+      f:seek(at)
+    end
     return n > 0 and f:read(n) or ""
   end
   local head = get(0, HEAD)
@@ -41,7 +49,7 @@ function P.open(f)
   local count = math.ceil(size / block)
   local places = bytes.new(get(HEAD, 4 * (count + 1)))
   assert(places.n == 4 * (count + 1), "The packed ROM is cut off.")
-  local kept, order = {}, {}                             -- the last few blocks, unpacked
+  local kept, order = {}, {} -- the last few blocks, unpacked
   local function piece(i)
     local s = kept[i]
     if s then return s end

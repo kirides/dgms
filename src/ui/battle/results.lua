@@ -1,12 +1,15 @@
--- What a won battle brought, as the originals show it: how the count runs, without drawing (Dawn 0x022444F4 and 0x022465E8, overlay 2).
--- The upper screen shows the team with the EXP each needs for the next level, the lower one the EXP by species, money, food and things.
--- After a second all EXP run down together, a point in each tick; who reaches 0 gains a level. A key ends that, the next one leads on: a page
--- with the values before and after for each one that gained a level, then the battle is over.
---   gain: { exp = { [race] = points }, total, money, food, items = { ids }, team = { { m, level, need, levels = { EXP to leave each level gained },
---           down = it earns nothing, before = values, after = values, learned }, ... } }; need 0: it cannot grow any more
+-- What a won battle brought, as the originals show it: how the count runs, without drawing (Dawn 0x022444F4 and
+-- 0x022465E8, overlay 2). The upper screen shows the team with the EXP each needs for the next level, the lower one the
+-- EXP by species, money, food and things. After a second all EXP run down together, a point in each tick; who reaches 0
+-- gains a level. A key ends that, the next one leads on: a page with the values before and after for each one that
+-- gained a level, then the battle is over.
+--   gain: { exp = { [race] = points }, total, money, food, items = { ids }, team = { { m, level, need, levels = { EXP
+--     to leave each level gained },
+--           down = it earns nothing, before = values, after = values, learned }, ... } }; need 0: it cannot grow any
+--             more
 local R = {}
 R.__index = R
-local WAIT, STEP = 60, 60                                   -- ticks before it runs, ticks in a second
+local WAIT, STEP = 60, 60 -- ticks before it runs, ticks in a second
 
 function R.new(gain)
   local self = setmetatable({ gain = gain, left = gain.total, t = 0, team = {}, page = 0, pages = {} }, R)
@@ -45,12 +48,15 @@ function R:update(dt)
   return up
 end
 
--- A key. Answers "count" when the count was ended by it, with whether somebody gained a level, "page" for the next page, "over" at the end.
+-- A key. Answers "count" when the count was ended by it, with whether somebody gained a level, "page" for the next
+-- page, "over" at the end.
 function R:next()
   if not self:runs() then return end
   if self.left > 0 then
     local up = false
-    while self.left > 0 do up = point(self) or up end
+    while self.left > 0 do
+      up = point(self) or up
+    end
     return "count", up
   end
   self.page = self.page + 1

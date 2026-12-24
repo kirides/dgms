@@ -9,7 +9,7 @@ local P = {}
 -- Number of the picture of farm i
 function P.number(i)
   local f = App.state.farms[i]
-  return App.content.farm.types[f.type].picture[f.picture or 1]          -- games taken over from a save of Dawn or Dusk had none
+  return App.content.farm.types[f.type].picture[f.picture or 1] -- games taken over from a save of Dawn or Dusk had none
 end
 
 -- The picture n and the places on it { digimon = { { x, y }, ... }, goods = ... }; nil when there is none
@@ -22,8 +22,12 @@ end
 -- Who and what stands there: { { at = place or nil, m = Digimon or good = good }, ... }
 function P.spots(i, places)
   local out = {}
-  for k, m in ipairs(Farm.digimon(App.state, i)) do out[#out + 1] = { at = places.digimon[k], m = m } end
-  for _, g in ipairs(Farm.goods(App.state, i)) do out[#out + 1] = { at = places.goods[g.place], good = g } end
+  for k, m in ipairs(Farm.digimon(App.state, i)) do
+    out[#out + 1] = { at = places.digimon[k], m = m }
+  end
+  for _, g in ipairs(Farm.goods(App.state, i)) do
+    out[#out + 1] = { at = places.goods[g.place], good = g }
+  end
   return out
 end
 
@@ -32,17 +36,28 @@ local function one(s, x, y, ticks)
   if s.m then
     local id = content.species[s.m.id].walker
     local sp = id and content.fieldSprite and content.fieldSprite(id)
-    if sp then G.fieldSprite(sp, s.dir or 7, ticks, x, y) else G.digimon(content, s.m.id, x, y, U.character) end
+    if sp then
+      G.fieldSprite(sp, s.dir or 7, ticks, x, y)
+    else
+      G.digimon(content, s.m.id, x, y, U.character)
+    end
     return
   end
   for _, id in pairs(content.farm.goods[s.good.kind].levels[s.good.level].sprites) do
     local sp = content.fieldSprite and content.fieldSprite(id)
-    if sp then any = true; G.fieldSprite(sp, 0, ticks, x, y, s.alpha) end
+    if sp then
+      any = true
+      G.fieldSprite(sp, 0, ticks, x, y, s.alpha)
+    end
   end
-  if not any then love.graphics.setColor(0.75, 0.55, 0.3, s.alpha); love.graphics.rectangle("fill", x - 8, y - 14, 16, 14, 2, 2) end
+  if not any then
+    love.graphics.setColor(0.75, 0.55, 0.3, s.alpha)
+    love.graphics.rectangle("fill", x - 8, y - 14, 16, 14, 2, 2)
+  end
 end
 
--- Draws the map from its point cx, cy on, with the spots from back to front; a spot can have a draw(x, y), a depth and, for goods, an alpha of its own. below(s, x, y), above(s, x, y): more to draw for one.
+-- Draws the map from its point cx, cy on, with the spots from back to front; a spot can have a draw(x, y), a depth and,
+-- for goods, an alpha of its own. below(s, x, y), above(s, x, y): more to draw for one.
 function P.draw(map, spots, cx, cy, ticks, below, above)
   local drawn = false
   local function everyone()
@@ -55,7 +70,11 @@ function P.draw(map, spots, cx, cy, ticks, below, above)
       if s.at then
         local x, y = s.at[1] - cx, s.at[2] - cy
         if below then below(s, x, y) end
-        if s.draw then s.draw(x, y) else one(s, x, y, ticks) end
+        if s.draw then
+          s.draw(x, y)
+        else
+          one(s, x, y, ticks)
+        end
         if above then above(s, x, y) end
       end
     end

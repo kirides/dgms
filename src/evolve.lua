@@ -1,9 +1,10 @@
--- Digivolving, degenerating, traits, and creating Digimon from scan data. Data: species[id].evolutions, content.evolve and
--- content.traits (src/rom/evolve.lua). A Digimon carries what it brings along from earlier forms:
+-- Digivolving, degenerating, traits, and creating Digimon from scan data. Data: species[id].evolutions, content.evolve
+-- and content.traits (src/rom/evolve.lua). A Digimon carries what it brings along from earlier forms:
 --   m.extra     what its stats have more (or less) than usual for its species and level
 --   m.aptitude  its level limit
 --   m.traits    up to four trait ids
---   m.moves     in Dawn and Dusk: up to four skill ids it has learned; m.wants: those for which there was no place, until asked
+--   m.moves     in Dawn and Dusk: up to four skill ids it has learned; m.wants: those for which there was no place,
+--               until asked
 --   m.forms     species it was at each step: { [0] = In-Training's predecessor, 1, 2, 3 = Ultimate or Armor, 4 = Mega }
 --   m.highest   the stage it had last when it was created or digivolved; m.sees: up to which its later forms are shown
 --   m.raceExp   EXP by race of the defeated, { [0] = Dragon, ... }; the races are numbered as in the game
@@ -17,14 +18,22 @@ local LIMIT = { atk = 999, def = 999, spirit = 999, spd = 999, hp = 9999, sp = 9
 
 local function cfg(content) return content.game.evolve end
 function E.stage(content, id) return Quests.stage(content, id) end
-function E.step(content, id) local s = E.stage(content, id); return s == 5 and 3 or s end
+function E.step(content, id)
+  local s = E.stage(content, id)
+  return s == 5 and 3 or s
+end
+
 local function limit(v, max) return math.max(1, math.min(max, math.floor(v))) end
 local function owned(state) return ipairs({ state.party, state.reserve or {}, state.farm or {} }) end
 
 -- Has the player ever had one of this species?
 function E.known(state, id)
   if state.owned and state.owned[id] then return true end
-  for _, l in owned(state) do for _, m in ipairs(l) do if m.id == id then return true end end end
+  for _, l in owned(state) do
+    for _, m in ipairs(l) do
+      if m.id == id then return true end
+    end
+  end
   return false
 end
 
@@ -33,15 +42,21 @@ function E.prepare(content, m)
   local sp = content.species[m.id]
   if not (sp.base and content.evolve) then return end
   m.aptitude = m.aptitude or sp.base.aptitude
-  if cfg(content).maxMoves and not m.moves then      -- a new one knows only the first of its species, whatever its level (Dawn 0x02030C64)
+  -- a new one knows only the first of its species, whatever its level (Dawn 0x02030C64)
+  if cfg(content).maxMoves and not m.moves then
     m.moves = {}
     for _, s in ipairs(sp.base.skills or {}) do
-      if not s.own then m.moves[1] = s.id; break end
+      if not s.own then
+        m.moves[1] = s.id
+        break
+      end
     end
   end
-  if not m.traits then                 -- some species bring several
+  if not m.traits then -- some species bring several
     m.traits = {}
-    for i, t in ipairs(sp.base.traits or { sp.base.trait }) do m.traits[i] = t end
+    for i, t in ipairs(sp.base.traits or { sp.base.trait }) do
+      m.traits[i] = t
+    end
   end
   if not m.forms then
     m.forms = {}
@@ -52,13 +67,16 @@ function E.prepare(content, m)
       step = step - 1
     end
   end
-  if cfg(content).sees and not m.sees then m.highest = E.stage(content, m.id); m.sees = cfg(content).sees.made[m.highest] end
+  if cfg(content).sees and not m.sees then
+    m.highest = E.stage(content, m.id)
+    m.sees = cfg(content).sees.made[m.highest]
+  end
 end
 
 -- Does the page of its forms show id, one it never was? A Digimon knows the forms one stage further than it ever got.
 function E.shown(content, m, id) return not m.sees or E.step(content, id) <= m.sees end
 
--- conditions --------------------------------------------------------------------------------------------------
+-- conditions ------------------------------------------------------------------
 -- One need { type, value } of dat/sk (0x020A170C): met, what it has now, what it takes. What a type means is in
 -- data/games/<id>/conditions.lua, or in `kinds`. `have` and `want` stay out where there is only yes or no.
 function E.need(state, content, m, n, kinds)
@@ -67,31 +85,52 @@ function E.need(state, content, m, n, kinds)
   if t == 0 or c and c.what == "always" then return true end
   if not c then return false end
   local have
-  if c.what == "level" then have = m.level
+  if c.what == "level" then
+    have = m.level
   elseif c.what == "exp" then
     have = 0
-    for race, e in pairs(m.raceExp or {}) do if not c.race or race == c.race then have = have + e end end
-  elseif c.what == "aptitude" or c.what == "stress" then have = m[c.what] or 0
-  elseif c.what == "loyalty" then have = m.loyalty or Rules.loyalty
-  elseif c.what == "time" then have = math.floor((state.time or 0) / 3600)
-  elseif c.what == "item" then return (state.items[v] or 0) > 0
-  elseif c.what == "known" then return E.known(state, v)
+    for race, e in pairs(m.raceExp or {}) do
+      if not c.race or race == c.race then have = have + e end
+    end
+  elseif c.what == "aptitude" or c.what == "stress" then
+    have = m[c.what] or 0
+  elseif c.what == "loyalty" then
+    have = m.loyalty or Rules.loyalty
+  elseif c.what == "time" then
+    have = math.floor((state.time or 0) / 3600)
+  elseif c.what == "item" then
+    return (state.items[v] or 0) > 0
+  elseif c.what == "known" then
+    return E.known(state, v)
   elseif c.what == "owned" then
-    for _, l in owned(state) do for _, o in ipairs(l) do if o.id == v then return true end end end
+    for _, l in owned(state) do
+      for _, o in ipairs(l) do
+        if o.id == v then return true end
+      end
+    end
     return false
-  else have = St.baseStats(content, m)[c.what] end
+  else
+    have = St.baseStats(content, m)[c.what]
+  end
   local want = v * (c.scale or 1)
   if c.most then return have <= want, have, want end
   return have >= want, have, want
 end
 
--- skills ------------------------------------------------------------------------------------------------------
--- Learn the skill `id`: true when it knows it now, false when it knows four others; then teach(content, m, id, slot) replaces one.
+-- skills ----------------------------------------------------------------------
+-- Learn the skill `id`: true when it knows it now, false when it knows four others; then teach(content, m, id, slot)
+-- replaces one.
 function E.teach(content, m, id, slot)
-  for _, k in ipairs(m.moves) do if k == id then return true end end
-  if slot then m.moves[slot] = id
-  elseif #m.moves < cfg(content).maxMoves then m.moves[#m.moves + 1] = id
-  else return false end
+  for _, k in ipairs(m.moves) do
+    if k == id then return true end
+  end
+  if slot then
+    m.moves[slot] = id
+  elseif #m.moves < cfg(content).maxMoves then
+    m.moves[#m.moves + 1] = id
+  else
+    return false
+  end
   St.refresh(content, m)
   return true
 end
@@ -109,7 +148,11 @@ end
 
 -- The next one that has to decide about a skill, and the skill; nil when all is settled.
 function E.undecided(state)
-  for _, l in owned(state) do for _, m in ipairs(l) do if m.wants and m.wants[1] then return m, m.wants[1] end end end
+  for _, l in owned(state) do
+    for _, m in ipairs(l) do
+      if m.wants and m.wants[1] then return m, m.wants[1] end
+    end
+  end
 end
 
 -- Its decision: slot of the skill it forgets for the new one, or nil to go without the new one.
@@ -119,7 +162,8 @@ function E.decide(content, m, slot)
   if slot then E.teach(content, m, id, slot) end
 end
 
--- What m can become: { { id, known, ok, needs = { { type, value, ok, have, want }, ... } }, ... }. The first need is always the level.
+-- What m can become: { { id, known, ok, needs = { { type, value, ok, have, want }, ... } }, ... }. The first need is
+-- always the level.
 function E.options(state, content, m)
   local out = {}
   for _, e in ipairs(content.species[m.id].evolutions or {}) do
@@ -143,14 +187,21 @@ function E.check(state, content, m, needs, kinds)
   return row
 end
 
--- changing form -----------------------------------------------------------------------------------------------
--- Learn a trait. With four already it returns false; then learn(content, m, id, slot) replaces that one, or drop the new one.
+-- changing form ---------------------------------------------------------------
+-- Learn a trait. With four already it returns false; then learn(content, m, id, slot) replaces that one, or drop the
+-- new one.
 function E.learn(content, m, id, slot)
   if not id then return true end
-  for _, t in ipairs(m.traits) do if t == id then return true end end
-  if slot then m.traits[slot] = id
-  elseif #m.traits < cfg(content).maxTraits then m.traits[#m.traits + 1] = id
-  else return false end
+  for _, t in ipairs(m.traits) do
+    if t == id then return true end
+  end
+  if slot then
+    m.traits[slot] = id
+  elseif #m.traits < cfg(content).maxTraits then
+    m.traits[#m.traits + 1] = id
+  else
+    return false
+  end
   St.refresh(content, m)
   return true
 end
@@ -159,19 +210,25 @@ end
 local function become(state, content, m, id, percent, made)
   local before, base = St.baseStats(content, m), content.species[id].base
   m.wants = nil
-  m.id, m.level, m.exp, m.extra, m.stress, m.equip = id, base.level, 0, nil, 0, nil     -- it takes off what it wears
-  m.resistOwn = nil                                                                      -- and has the resistances of its new form
+  m.id, m.level, m.exp, m.extra, m.stress, m.equip = id, base.level, 0, nil, 0, nil -- it takes off what it wears
+  m.resistOwn = nil -- and has the resistances of its new form
   local usual = St.baseStats(content, m)
   m.extra = {}
-  for _, k in ipairs(STATS) do m.extra[k] = limit(made and made[k] or math.floor(before[k] * percent[k] / 100), LIMIT[k]) - usual[k] end
+  for _, k in ipairs(STATS) do
+    m.extra[k] = limit(made and made[k] or math.floor(before[k] * percent[k] / 100), LIMIT[k]) - usual[k]
+  end
   state.owned = state.owned or {}
   state.owned[id] = true
   local learned = true
-  if base.traits then                  -- Dawn and Dusk: traits belong to the form (their arm9 0x0203109C)
+  if base.traits then -- Dawn and Dusk: traits belong to the form (their arm9 0x0203109C)
     m.traits = {}
-    for i, t in ipairs(base.traits) do m.traits[i] = t end
-    m.personality = St.personality(content.species[id])                                  -- so does the personality; World DS keeps it
-  else learned = E.learn(content, m, base.trait) end
+    for i, t in ipairs(base.traits) do
+      m.traits[i] = t
+    end
+    m.personality = St.personality(content.species[id]) -- so does the personality; World DS keeps it
+  else
+    learned = E.learn(content, m, base.trait)
+  end
   St.refresh(content, m)
   m.hp, m.sp = m.stats.hp, m.stats.sp
   return not learned and base.trait or nil
@@ -185,21 +242,30 @@ function E.turn(state, content, m, id)
   local base = content.species[id].base
   local left = become(state, content, m, id, content.evolve.up[base.statType])
   m.forms[E.step(content, id)] = id
-  if m.sees then m.sees, m.highest = cfg(content).sees.raised[m.highest], E.stage(content, id) end
+  if m.sees then
+    m.sees, m.highest = cfg(content).sees.raised[m.highest], E.stage(content, id)
+  end
   m.aptitude = math.max(m.aptitude or 0, base.aptitude)
   return true, left
 end
 
 -- Down to id, without asking either, and the level limit it has then.
 function E.backAptitude(content, m, id)
-  local a = math.max(m.aptitude, content.species[id].base.aptitude) + content.evolve.aptitude[E.step(content, m.id)][E.step(content, id)]
+  local a = math.max(m.aptitude, content.species[id].base.aptitude)
+    + content.evolve.aptitude[E.step(content, m.id)][E.step(content, id)]
   return math.min(99, math.max(1, a))
 end
+
 function E.back(state, content, m, id)
   local now, step, percent, aptitude = E.step(content, m.id), E.step(content, id), {}, E.backAptitude(content, m, id)
-  for k, v in pairs(content.evolve.down[content.species[id].base.statType]) do percent[k] = v - 10 * (now - step - 1) end
+  for k, v in pairs(content.evolve.down[content.species[id].base.statType]) do
+    percent[k] = v - 10 * (now - step - 1)
+  end
   local left = become(state, content, m, id, percent)
-  for s = step + 1, 4 do m.forms[s] = nil end
+  for s = step + 1, 4 do
+    m.forms[s] = nil
+    if m.lost then m.lost[s] = nil end
+  end
   m.aptitude = aptitude
   return true, left
 end
@@ -213,8 +279,8 @@ function E.digivolve(state, content, m, id)
   return false
 end
 
--- The forms m can go back to, nearest first: { { id, aptitude = its new limit, ok, needs as in E.options }, ... }. In Digimon
--- World DS empty until the story allows it; in Dawn and Dusk only the one before, on conditions.
+-- The forms m can go back to, nearest first: { { id, aptitude = its new limit, ok, needs as in E.options }, ... }. In
+-- Digimon World DS empty until the story allows it; in Dawn and Dusk only the one before, on conditions.
 function E.earlier(state, content, m)
   local out, now = {}, E.step(content, m.id)
   local one, sp = cfg(content).oneStep, content.species[m.id]
@@ -238,11 +304,13 @@ function E.degenerate(state, content, m, id)
   return false
 end
 
--- Its way: the forms it had (nearest last), the present one and those it can become. { { id, back, now or up = true, ok, needs, aptitude,
--- locked = true when going back to it is not possible at all now }, ... }
+-- Its way: the forms it had (nearest last), the present one and those it can become. { { id, back, now or up = true,
+-- ok, needs, aptitude, locked = true when going back to it is not possible at all now }, ... }
 function E.route(state, content, m)
   local out, earlier, now = {}, {}, E.step(content, m.id)
-  for _, o in ipairs(E.earlier(state, content, m)) do earlier[o.id] = o end
+  for _, o in ipairs(E.earlier(state, content, m)) do
+    earlier[o.id] = o
+  end
   for step = 0, now - 1 do
     local id = m.forms and m.forms[step]
     if id then
@@ -252,24 +320,31 @@ function E.route(state, content, m)
     end
   end
   out[#out + 1] = { id = m.id, now = true, needs = {} }
-  for _, o in ipairs(E.options(state, content, m)) do o.up = true; out[#out + 1] = o end
+  for _, o in ipairs(E.options(state, content, m)) do
+    o.up = true
+    out[#out + 1] = o
+  end
   return out
 end
 
--- The tree of its forms, one column for each stage: { { forms = { row, ... }, at = index of the chosen one }, ... }. As in the original
--- branches are open only around the column one is in: that and the next one, which holds what the chosen form can become, first the one it
--- really took. All others hold one form. Rows are those of E.route; for a form off its way side = true and
--- from = the species that becomes it. trail: ids of the chosen forms by column, nil: its own way. at: the column one is in; the tree goes
--- one further than that, and along its own way always to the present form. Forms it does not know yet are left out (E.shown).
+-- The tree of its forms, one column for each stage: { { forms = { row, ... }, at = index of the chosen one }, ... }. As
+-- in the original branches are open only around the column one is in: that and the next one, which holds what the
+-- chosen form can become, first the one it really took. All others hold one form. Rows are those of E.route; for a form
+-- off its way side = true and from = the species that becomes it. trail: ids of the chosen forms by column, nil: its
+-- own way. at: the column one is in; the tree goes one further than that, and along its own way always to the present
+-- form. Forms it does not know yet are left out (E.shown).
 function E.columns(state, content, m, trail, at)
   local line, options = {}, {}
-  for _, s in ipairs(E.route(state, content, m)) do table.insert(s.up and options or line, s) end
+  for _, s in ipairs(E.route(state, content, m)) do
+    table.insert(s.up and options or line, s)
+  end
   local out, own, i = { { forms = { line[1] }, at = 1 } }, true, 1
   while true do
     local from, forms = out[i].forms[out[i].at], {}
     own = own and from == line[i]
     if i > at and (not own or i == #line) then break end
-    if own and i == #line then forms = options
+    if own and i == #line then
+      forms = options
     else
       local took = own and line[i + 1]
       if took then forms[1] = took end
@@ -284,15 +359,28 @@ function E.columns(state, content, m, trail, at)
     if #forms == 0 then break end
     i = i + 1
     local pick
-    for k, s in ipairs(forms) do if s.id == trail[i] then pick = k end end
-    if not pick then for k, s in ipairs(forms) do if s.ok and s.up then pick = k; break end end end
+    for k, s in ipairs(forms) do
+      if s.id == trail[i] then pick = k end
+    end
+    if not pick then
+      for k, s in ipairs(forms) do
+        if s.ok and s.up then
+          pick = k
+          break
+        end
+      end
+    end
     out[i] = { forms = forms, at = pick or 1 }
   end
-  for k, c in ipairs(out) do if k < at or k > at + 1 then c.forms, c.at = { c.forms[c.at] }, 1 end end
+  for k, c in ipairs(out) do
+    if k < at or k > at + 1 then
+      c.forms, c.at = { c.forms[c.at] }, 1
+    end
+  end
   return out
 end
 
--- scan data ---------------------------------------------------------------------------------------------------
+-- scan data -------------------------------------------------------------------
 -- Percent of scan data for one defeated (0x0224D1EC). bonus: the best "scan" trait of the party.
 function E.scanGain(state, content, id, bonus)
   local v = (E.stage(content, id) - (state.rank or 0)) * 5 * (100 + (bonus or 0)) / 100
@@ -309,19 +397,25 @@ end
 function E.convertible(state, content)
   local out = {}
   for id, scan in pairs(state.scan) do
-    if scan >= cfg(content).convertAt and content.species[id].base then out[#out + 1] = { id = id, scan = scan, known = E.known(state, id) } end
+    if scan >= cfg(content).convertAt and content.species[id] and content.species[id].base then
+      out[#out + 1] = { id = id, scan = scan, known = E.known(state, id) }
+    end
   end
-  table.sort(out, function(a, b) if a.scan ~= b.scan then return a.scan > b.scan end; return a.id < b.id end)
+  table.sort(out, function(a, b)
+    if a.scan ~= b.scan then return a.scan > b.scan end
+    return a.id < b.id
+  end)
   return out
 end
 
--- The original counts the scan data down on the screen, one in every picture, and makes the Digimon while the last flash fades: 46 are gone
--- by then and do not make it stronger (seen in Dawn, 200 became 154; World DS has the same routine at 0x02046A18).
+-- The original counts the scan data down on the screen, one in every picture, and makes the Digimon while the last
+-- flash fades: 46 are gone by then and do not make it stronger (seen in Dawn, 200 became 154; World DS has the same
+-- routine at 0x02046A18).
 local COUNTED = 46
 
 -- Create one on the farm (0x020A1C70); uses up all its scan data, and the more there was, the stronger it is. Returns
--- it, or nil and "scan" or "full". farm: index of the farm it shall live on, or nil for the first one with room. A game that has
--- several places for new ones (cfg.anywhere) takes the reserve when no farm has room.
+-- it, or nil and "scan" or "full". farm: index of the farm it shall live on, or nil for the first one with room. A game
+-- that has several places for new ones (cfg.anywhere) takes the reserve when no farm has room.
 function E.convert(state, content, id, farm)
   local scan = state.scan[id] or 0
   if scan < cfg(content).convertAt then return nil, "scan" end
@@ -337,7 +431,9 @@ function E.convert(state, content, id, farm)
   local function more(v, k) return math.floor(v * (100000 + left * g[k]) / 100000) end
   local usual = St.baseStats(content, m)
   m.extra = {}
-  for _, k in ipairs(STATS) do m.extra[k] = limit(more(usual[k], k), LIMIT[k]) - usual[k] end
+  for _, k in ipairs(STATS) do
+    m.extra[k] = limit(more(usual[k], k), LIMIT[k]) - usual[k]
+  end
   m.aptitude = limit(more(m.aptitude, "aptitude"), 99)
   m.loyalty = Rules.loyalty
   St.refresh(content, m)
@@ -349,7 +445,7 @@ function E.convert(state, content, id, farm)
   return m
 end
 
--- EXP ---------------------------------------------------------------------------------------------------------
+-- EXP -------------------------------------------------------------------------
 -- races = { [race] = EXP }. Returns how many levels it gained; it stops at its aptitude.
 function E.addExp(content, m, races, rng)
   local sum, before, sp = 0, m.level, content.species[m.id]
@@ -362,19 +458,22 @@ function E.addExp(content, m, races, rng)
   if m.level < cap then m.exp = m.exp + sum end
   while m.level < cap and m.exp >= Rules.expPerLevel(m.level, sp, content.growth) do
     m.exp = m.exp - Rules.expPerLevel(m.level, sp, content.growth)
-    local old, gain = St.baseStats(content, m), Rules.gain(sp, content.growth, rng or love and love.math.random or math.random)
+    local old, gain =
+      St.baseStats(content, m), Rules.gain(sp, content.growth, rng or love and love.math.random or math.random)
     m.level = m.level + 1
     if gain then
       local usual = Rules.stats(sp, m.level, content.growth)
       m.extra = m.extra or {}
-      for _, k in ipairs(STATS) do m.extra[k] = limit(old[k] + gain[k], LIMIT[k]) - usual[k] end
+      for _, k in ipairs(STATS) do
+        m.extra[k] = limit(old[k] + gain[k], LIMIT[k]) - usual[k]
+      end
     end
     reach(content, m)
   end
   if m.level >= cap then m.exp = 0 end
   if m.level > before then
     St.refresh(content, m)
-    m.hp, m.sp = m.stats.hp, m.stats.sp                                  -- a new level fills it up (DS 0x0207F9FC, Dawn 0x02055BD0)
+    m.hp, m.sp = m.stats.hp, m.stats.sp -- a new level fills it up (DS 0x0207F9FC, Dawn 0x02055BD0)
   end
   return m.level - before
 end

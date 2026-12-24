@@ -5,10 +5,21 @@ function love.conf(t)
   t.window.title = "Digital World"
   t.window.width, t.window.height = 1280, 720
   t.window.minwidth, t.window.minheight = 480, 270
-  if love._os == "Web" then t.window.minwidth, t.window.minheight = 1, 1 end      -- there the page decides, also on an upright phone
+  -- there the page decides, also on an upright phone
+  if love._os == "Web" then
+    t.window.minwidth, t.window.minheight = 1, 1
+  end
   t.window.resizable = true
+  -- keeps the screen lying, without the bars of the system
+  if love._os == "Android" then
+    t.window.resizable, t.window.fullscreen = false, true
+  end
   -- 12.0 moved highdpi out of t.window (the old field still works but prints a warning on screen)
-  if t.version == "12.0" then t.highdpi = true else t.window.highdpi = true end
+  if t.version == "12.0" then
+    t.highdpi = true
+  else
+    t.window.highdpi = true
+  end
   t.modules.physics = false
   t.modules.video = false
 end

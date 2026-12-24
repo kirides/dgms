@@ -1,19 +1,22 @@
 -- The farm islands of Digimon World Dawn and Dusk. content.farm has the form of src/rom/farm.lua where both are alike:
--- { types[t] = terrain board { id, name, digimon = { most }, goods = { places }, exp = { [race] = EXP a day }, picture = { number }, price },
+-- { types[t] = terrain board { id, name, digimon = { most }, goods = { places }, exp = { [race] = EXP a day }, picture
+-- = { number }, price },
 --   maps[picture] = { digimon = { { x, y }, ... }, goods = { { x, y }, ... } },
 --   music[n] = { id, name, rate = { [race] = what it adds to the growth in percent }, price, tune },
---   goods[kind] = { id, name, size = memory it takes, levels = { { effect = DEED, training = number or nil, price, sell, sprites } } },
+--   goods[kind] = { id, name, size = memory it takes, levels = { { effect = DEED, training = number or nil, price,
+--     sell, sprites } } },
 --   trainings[i] = { id, name, icon = number of its menu sprite, effect = DEED,
 --     show = { picture = menu sprite, sound, at = 0 the feet, 1 the middle or 2 the head of the Digimon } },
 --   needs = { [stage] = food a day }, asItems = last number of goods that things to carry are numbered on from,
 --   prices = { island = { by number of islands }, digimon = { ... }, memory = { ... } } }
--- DEED = { what, race, element, value = that of a success, values = { bad, nothing, success, great success }, weights = percent for
+-- DEED = { what, race, element, value = that of a success, values = { bad, nothing, success, great success }, weights =
+-- percent for
 --   each, max, chance = percent that it is tried at all }; what as in src/rom/farm.lua, or "money", "event", "anger".
 local Bytes = require("src.rom.bytes")
 local Words = require("src.rom.words")
 local M = {}
 
-local OWN = { "hp", "sp", "atk", "def", "spirit", "aptitude", "spd", "loyalty" }       -- 0x101 and on (0x02287C10)
+local OWN = { "hp", "sp", "atk", "def", "spirit", "aptitude", "spd", "loyalty" } -- 0x101 and on (0x02287C10)
 
 function M.deed(kind)
   local class, n = math.floor(kind / 256), kind % 256
@@ -36,7 +39,16 @@ end
 
 -- r: the ROM; a9(address) -> offset in it; overlay(id) -> code, address; name(table, i); itemName(id)
 function M.load(r, a9, overlay, cfg, name, itemName)
-  local farm = { types = {}, maps = {}, music = {}, goods = {}, trainings = {}, needs = {}, prices = {}, asItems = cfg.events.goods.bond - 1 }
+  local farm = {
+    types = {},
+    maps = {},
+    music = {},
+    goods = {},
+    trainings = {},
+    needs = {},
+    prices = {},
+    asItems = cfg.events.goods.bond - 1,
+  }
   local code, base = overlay(cfg.shop.overlay)
   code = Bytes.new(code)
   local function price(at) return code:u32(at - base) end
@@ -50,12 +62,21 @@ function M.load(r, a9, overlay, cfg, name, itemName)
     end
     local b = { id = t, digimon = { r:s16(p + 4) }, goods = { r:s16(p + 0x26) }, exp = {}, picture = { r:s16(p + 2) } }
     Words.put(b, "name", name(cfg.boards.names, t), "board/" .. t .. "/name")
-    for i = 0, 7 do b.exp[i] = r:s16(p + 0x4C + 2 * i) end
+    for i = 0, 7 do
+      b.exp[i] = r:s16(p + 0x4C + 2 * i)
+    end
     farm.types[t], farm.maps[b.picture[1]] = b, places
   end
   for n = 0, cfg.music.count - 1 do
-    local b = Words.put({ id = n, rate = {} }, "name", name(cfg.boards.names, cfg.boards.music + n), "board/" .. cfg.boards.music + n .. "/name")
-    for i = 0, 7 do b.rate[i] = r:s8(a9(cfg.music.address) + 8 * n + i) end
+    local b = Words.put(
+      { id = n, rate = {} },
+      "name",
+      name(cfg.boards.names, cfg.boards.music + n),
+      "board/" .. cfg.boards.music + n .. "/name"
+    )
+    for i = 0, 7 do
+      b.rate[i] = r:s8(a9(cfg.music.address) + 8 * n + i)
+    end
     if cfg.music.tunes then b.tune = r:u8(a9(cfg.music.tunes) + n) end
     farm.music[n] = b
   end
@@ -70,21 +91,47 @@ function M.load(r, a9, overlay, cfg, name, itemName)
     local p = a9(cfg.goods.address) + 48 * k
     local training = r:s16(p + 4)
     local a, b = r:s16(p + 0x18), r:s16(p + 0x1A)
-    farm.goods[k] = { id = k, size = r:s8(p + 2), levels = { { effect = deed(r, p + 6, p + 0x12),
-      training = training < cfg.trainings.count and training or nil, price = r:u32(p + 0x1C), sell = r:u32(p + 0x20),
-      sprites = { a >= 0 and a or nil, b >= 0 and b or nil } } } }
+    farm.goods[k] = {
+      id = k,
+      size = r:s8(p + 2),
+      levels = {
+        {
+          effect = deed(r, p + 6, p + 0x12),
+          training = training < cfg.trainings.count and training or nil,
+          price = r:u32(p + 0x1C),
+          sell = r:u32(p + 0x20),
+          sprites = { a >= 0 and a or nil, b >= 0 and b or nil },
+        },
+      },
+    }
     Words.put(farm.goods[k], "name", itemName(k), "item/" .. k .. "/name")
   end
   for i = 0, cfg.trainings.count - 1 do
     local p = a9(cfg.trainings.address) + 28 * i
-    farm.trainings[i] = Words.put({ id = i, icon = r:s16(p + 2), effect = deed(r, p + 4, p + 0x10),
-      show = { picture = r:s16(p + 0x16), sound = r:s16(p + 0x18), at = r:u8(p + 0x1A) } }, "name", name(cfg.trainings.names, i), "training/" .. i .. "/name")
+    farm.trainings[i] = Words.put({
+      id = i,
+      icon = r:s16(p + 2),
+      effect = deed(r, p + 4, p + 0x10),
+      show = { picture = r:s16(p + 0x16), sound = r:s16(p + 0x18), at = r:u8(p + 0x1A) },
+    }, "name", name(cfg.trainings.names, i), "training/" .. i .. "/name")
   end
 
   local w = a9(cfg.needs)
-  for stage = 0, 5 do farm.needs[stage] = r:u8(w + r:u8(w + 5 + stage)) end
-  local function prices(at, n) local out = {}; for i = 1, n do out[i] = price(at + 4 * i - 4) end; return out end
-  farm.prices = { island = prices(cfg.shop.island, cfg.max), digimon = prices(cfg.shop.dpu, 4), memory = prices(cfg.shop.memory, 3) }
+  for stage = 0, 5 do
+    farm.needs[stage] = r:u8(w + r:u8(w + 5 + stage))
+  end
+  local function prices(at, n)
+    local out = {}
+    for i = 1, n do
+      out[i] = price(at + 4 * i - 4)
+    end
+    return out
+  end
+  farm.prices = {
+    island = prices(cfg.shop.island, cfg.max),
+    digimon = prices(cfg.shop.dpu, 4),
+    memory = prices(cfg.shop.memory, 3),
+  }
   if cfg.chat then
     local own, at = overlay(cfg.chat.overlay)
     farm.chat = require("src.rom.farm").chat(Bytes.new(own), at, cfg.chat)

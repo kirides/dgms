@@ -1,9 +1,10 @@
--- Walking sprites and map objects of Digimon World DS: dat/MCHR/<n in hex><a|c|p|h>, LZ or RLE packed. A table in
--- arm9 gives each sprite its four file numbers, so sprites can share tiles or palettes.
+-- Walking sprites and map objects of Digimon World DS: dat/MCHR/<n in hex><a|c|p|h>, LZ or RLE packed. A table in arm9
+-- gives each sprite its four file numbers, so sprites can share tiles or palettes.
 -- Read from the game's code (0x020C7520 and the routines it calls).
 --   c  u32 frames, u32 bytes per frame, then 4bpp 8x8 tiles, row by row
 --   p  16 BGR555 colours, the first one is transparent
---   a  5 x u16: the size code (4 * DS sprite shape + size), the number of its shadow (0xFFFF: none), ...; then records of 7 x s16:
+--   a  5 x u16: the size code (4 * DS sprite shape + size), the number of its shadow (0xFFFF: none), ...; then records
+--      of 7 x s16:
 --      anchor x, y (the feet), body w, h, mirrored, frame, duration in 1/60 s. -1 ends an animation, -2 the file.
 --   h  only for objects that block with their own outline: u32 w, u32 h, then 1 bit per pixel
 -- Animations 0..7 stand and 8..15 walk, one per direction (see DIRS).
@@ -14,8 +15,20 @@ local M = {}
 
 M.DIRS = { up = 0, upright = 1, right = 2, downright = 3, upleft = 4, left = 5, downleft = 6, down = 7 }
 
-local SIZES = { [0] = { 8, 8 }, { 16, 16 }, { 32, 32 }, { 64, 64 }, { 16, 8 }, { 32, 8 }, { 32, 16 }, { 64, 32 },
-  { 8, 16 }, { 8, 32 }, { 16, 32 }, { 32, 64 } }
+local SIZES = {
+  [0] = { 8, 8 },
+  { 16, 16 },
+  { 32, 32 },
+  { 64, 64 },
+  { 16, 8 },
+  { 32, 8 },
+  { 32, 16 },
+  { 64, 32 },
+  { 8, 16 },
+  { 8, 32 },
+  { 16, 32 },
+  { 32, 64 },
+}
 
 -- Returns { w, h, count, rgba, anims, outline }. rgba holds all frames below each other (w x h * count).
 function M.decode(a, c, p, h)
@@ -27,10 +40,18 @@ function M.decode(a, c, p, h)
   for i = 10, A.n - 14, 14 do
     local v = A:s16(i)
     if v == -2 then break end
-    if v == -1 then sp.anims[n], n, list = list, n + 1, {}
+    if v == -1 then
+      sp.anims[n], n, list = list, n + 1, {}
     else
-      list[#list + 1] = { ax = v, ay = A:s16(i + 2), bw = A:s16(i + 4), bh = A:s16(i + 6), flip = A:s16(i + 8) ~= 0,
-        frame = A:s16(i + 10), ticks = A:s16(i + 12) }
+      list[#list + 1] = {
+        ax = v,
+        ay = A:s16(i + 2),
+        bw = A:s16(i + 4),
+        bh = A:s16(i + 6),
+        flip = A:s16(i + 8) ~= 0,
+        frame = A:s16(i + 10),
+        ticks = A:s16(i + 12),
+      }
     end
   end
   local pal = { [0] = char(0, 0, 0, 0) }
@@ -70,7 +91,9 @@ function M.at(sp, anim, ticks)
   local list = sp.anims[anim] or sp.anims[0]
   if not list or #list == 0 then return nil end
   local sum = 0
-  for _, f in ipairs(list) do sum = sum + math.max(1, f.ticks) end
+  for _, f in ipairs(list) do
+    sum = sum + math.max(1, f.ticks)
+  end
   ticks = floor(ticks) % sum
   for _, f in ipairs(list) do
     ticks = ticks - math.max(1, f.ticks)
@@ -79,12 +102,14 @@ function M.at(sp, anim, ticks)
   return list[1]
 end
 
--- Turns o = { sprite, dir, w, h }. A thing changes its picture that way (a door: open, shut), and with it the box in which one can speak to it:
--- the original reads it from the picture shown (World DS 0x020C5184).
+-- Turns o = { sprite, dir, w, h }. A thing changes its picture that way (a door: open, shut), and with it the box in
+-- which one can speak to it: the original reads it from the picture shown (World DS 0x020C5184).
 function M.turn(o, dir)
   o.dir = dir
   local f = type(o.sprite) == "table" and o.sprite.anims and M.at(o.sprite, dir, 0)
-  if f then o.w, o.h = floor(f.bw / 2), f.bh end
+  if f then
+    o.w, o.h = floor(f.bw / 2), f.bh
+  end
 end
 
 -- How far the visible part of picture f reaches above the feet; many frames are half empty. Kept in the sprite.
@@ -101,7 +126,8 @@ function M.height(sp, f)
 end
 
 -- file(name) returns the unpacked dat/MCHR file or nil, numbers(id) the file numbers of tiles, animation, palette and
--- outline (0xFFFF: none). Sprites are decoded on demand. shadows: number of the first shadow; a sprite with one has it as .below (0x020C8110)
+-- outline (0xFFFF: none). Sprites are decoded on demand. shadows: number of the first shadow; a sprite with one has it
+-- as .below (0x020C8110)
 function M.new(file, numbers, shadows)
   local cache, get_ = {}, nil
   function get_(id)

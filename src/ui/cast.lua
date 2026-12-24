@@ -9,7 +9,7 @@ local lg = love.graphics
 local Cast = {}
 Cast.__index = Cast
 local TICK = 1 / 60
-local images, order = {}, {}          -- "id:n" -> image
+local images, order = {}, {} -- "id:n" -> image
 
 local function picture(fx, id, n)
   local key = id .. ":" .. n
@@ -24,7 +24,9 @@ local function picture(fx, id, n)
 end
 
 Cast.picture = picture
-function Cast.reset() images, order = {}, {} end
+function Cast.reset()
+  images, order = {}, {}
+end
 
 -- onParty: the targets stand on the party's side
 function Cast.new(skill, onParty)
@@ -47,8 +49,10 @@ end
 -- How dark it is behind the pictures, 0 to 1
 function Cast:dark()
   local now = 0
-  for _, d in ipairs(self.line.dims) do 
-    if d.at <= self.t then now = -(d.from + (d.level - d.from) * (d.ticks > 0 and math.min(1, (self.t - d.at) / d.ticks) or 1)) / 16 end
+  for _, d in ipairs(self.line.dims) do
+    if d.at <= self.t then
+      now = -(d.from + (d.level - d.from) * (d.ticks > 0 and math.min(1, (self.t - d.at) / d.ticks) or 1)) / 16
+    end
   end
   return math.max(0, math.min(1, now))
 end
@@ -56,7 +60,11 @@ end
 -- How far the pictures of a layer stand off now
 function Cast:moved(layer)
   local x, y = 0, 0
-  for _, m in ipairs(layer and self.line.moves[layer] or {}) do if m.at <= self.t then x, y = m.x, m.y end end
+  for _, m in ipairs(layer and self.line.moves[layer] or {}) do
+    if m.at <= self.t then
+      x, y = m.x, m.y
+    end
+  end
   return x, y
 end
 
@@ -70,15 +78,18 @@ function Cast.frame(seq, ticks, times)
   end
 end
 
--- places: the middle of each target, { x, y }. A picture that comes once per target goes to one each; the others stand where the
--- script puts them around the middle of all, up or down with the line the targets stand on. The original has fixed places for five on one
--- height, here the targets stand closer or further apart.
+-- places: the middle of each target, { x, y }. A picture that comes once per target goes to one each; the others stand
+-- where the script puts them around the middle of all, up or down with the line the targets stand on. The original has
+-- fixed places for five on one height, here the targets stand closer or further apart.
 function Cast:draw(places, zoom)
   local mx, my = 0, 0
-  for _, p in ipairs(places) do mx, my = mx + p[1] / #places, my + p[2] / #places end
+  for _, p in ipairs(places) do
+    mx, my = mx + p[1] / #places, my + p[2] / #places
+  end
   for _, s in ipairs(self.line.shows) do
-    local w = s.sprite and 0 or 4 * (self.fx.sequence(s.id) or { w = 0 }).w       -- half its width
-    if s.columns == 1 then self:show(s, mx, my + Cast.slope(places, (s.x + w - self.line.x) * zoom), zoom)
+    local w = s.sprite and 0 or 4 * (self.fx.sequence(s.id) or { w = 0 }).w -- half its width
+    if s.columns == 1 then
+      self:show(s, mx, my + Cast.slope(places, (s.x + w - self.line.x) * zoom), zoom)
     elseif places[s.column] then
       local p = places[s.column]
       self:show(s, p[1] - (s.x + w - self.line.x) * zoom, p[2], zoom)
@@ -101,14 +112,19 @@ function Cast:show(s, x, y, zoom)
   local ox, oy = self:moved(s.layer)
   x, y = math.floor(x + (s.x + ox - self.line.x) * zoom), math.floor(y + (s.y + oy - self.line.y) * zoom)
   if s.sprite then
-    lg.push(); lg.translate(x, y); lg.scale(zoom)
+    lg.push()
+    lg.translate(x, y)
+    lg.scale(zoom)
     G.fieldSprite(self.fx.sprite(s.id), 0, t, 0, 0)
     lg.pop()
     return
   end
   local f = Cast.frame(self.fx.sequence(s.id), t, s.times)
   local im = f and picture(self.fx, s.id, f.n)
-  if im then lg.setColor(1, 1, 1, math.min(1, f.eva / 16)); lg.draw(im, x, y, 0, zoom, zoom) end
+  if im then
+    lg.setColor(1, 1, 1, math.min(1, f.eva / 16))
+    lg.draw(im, x, y, 0, zoom, zoom)
+  end
 end
 
 return Cast

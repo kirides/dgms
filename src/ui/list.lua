@@ -1,25 +1,33 @@
 -- A scrolling list with a cursor, shared by the shop, the bag and the equipment screen.
--- Rows are { label, right = text, dim = true for grey, icon = picture (see src/ui/icons.lua) or false for its room, ... } or { title = "Weapons" }, which cannot be chosen.
+-- Rows are { label, right = text, dim = true for grey, icon = picture (see src/ui/icons.lua) or false for its room,
+-- mark = true for a dot before the label or false for its room, ... } or { title = "Weapons" }, which cannot be chosen.
 local App = require("src.app")
 local Input = require("src.core.input")
 local View = require("src.core.view")
 local Icons = require("src.ui.icons")
 local C = require("data.ui.skin")
+local Layout = require("src.ui.layout")
 local L = {}
 L.__index = L
 -- Height of a row; for a finger it is larger.
 function L.row() return Input.touchMode and 28 or 18 end
 
--- Dragging: a list follows the finger and rolls on when it is let go. The lists drawn last are the ones that can be dragged.
+-- Dragging: a list follows the finger and rolls on when it is let go. The lists drawn last are the ones that can be
+-- dragged.
 local shown, held = {}, nil
 function L.begin() shown = {} end
--- kind: "start" (x, y: where the finger came down), "move" (dy: how far since the last time), "end". Returns true when a list took it.
+-- kind: "start" (x, y: where the finger came down), "move" (dy: how far since the last time), "end". Returns true when
+-- a list took it.
 function L.drag(kind, x, y, dy)
   if kind == "start" then
     held = nil
     for i = #shown, 1, -1 do
       local b = shown[i].box
-      if x >= b[1] - 8 and x < b[1] + b[3] + 12 and y >= b[2] and y < b[2] + b[4] then held = shown[i]; held.speed = 0; break end
+      if Layout.holds({ b[1] - 8, b[2], b[3] + 20, b[4] }, x, y) then -- a finger may miss it a little at the sides
+        held = shown[i]
+        held.speed = 0
+        break
+      end
     end
   elseif held and kind == "move" then
     local now = love.timer.getTime()
@@ -27,7 +35,7 @@ function L.drag(kind, x, y, dy)
     held.when, held.speed = now, 0.6 * held.speed - 0.4 * dy / dt
     held.free, held.pos = true, held:clamp((held.pos or held.top * L.row()) - dy)
   elseif held and kind == "end" then
-    if love.timer.getTime() - (held.when or 0) > 0.08 then held.speed = 0 end        -- it rested before the finger went up
+    if love.timer.getTime() - (held.when or 0) > 0.08 then held.speed = 0 end -- it rested before the finger went up
     held.when, held = nil, nil
     return true
   end
@@ -45,7 +53,7 @@ end
 -- New rows; the cursor stays where it was, or goes to the nearest row that can be chosen.
 function L:set(rows)
   self.rows = rows
-  self.sel = math.max(1, math.min(self.sel, #rows))
+  self.sel = Layout.clamp(self.sel, 1, #rows)
   if not self:current() then self:move(1) end
   if not self:current() then self:move(-1) end
 end
@@ -56,18 +64,24 @@ function L:current()
 end
 
 function L:move(by)
-  self.free = nil                               -- the cursor leads again
+  self.free = nil -- the cursor leads again
   local i = self.sel + by
-  while self.rows[i] and self.rows[i].title do i = i + by end
-  if self.rows[i] then self.sel = i; return true end
-  self.top = by < 0 and 0 or self.top           -- show the title above the first row
+  while self.rows[i] and self.rows[i].title do
+    i = i + by
+  end
+  if self.rows[i] then
+    self.sel = i
+    return true
+  end
+  self.top = by < 0 and 0 or self.top -- show the title above the first row
   return false
 end
 
 -- How far it can be scrolled, in px
-function L:clamp(pos) return math.max(0, math.min(pos, #self.rows * L.row() - (self.box and self.box[4] or 0))) end
+function L:clamp(pos) return Layout.clamp(pos, 0, #self.rows * L.row() - (self.box and self.box[4] or 0)) end
 
--- Finds what is on show: self.top rows are above it, and a list one has dragged begins `off` px into the next one. Returns off.
+-- Finds what is on show: self.top rows are above it, and a list one has dragged begins `off` px into the next one.
+-- Returns off.
 function L:scroll(x, y, w, h)
   local row = L.row()
   self.box = { x, y, w, h }
@@ -114,37 +128,57 @@ function L:draw(x, y, w, h, active)
   local off = self:scroll(x, y, w, h)
   local last, cut = self:last(off)
   lg.setFont(f)
-  local down = require("src.ui.skin").middle(0, row - 1, f)
+  local down = Layout.middle(0, row - 1, f)
   for i = self.top + 1, last do
     local r, ry = self.rows[i], y + (i - self.top - 1) * row - off
     if cut then View.scissor(x - 2, y, w + 4, h) end
-    if r.title then lg.setColor(C.title); lg.print(r.title, x + 2, ry + (cut and down + 3 or 3)); if r.right then lg.printf(r.right, x, ry + (cut and down + 3 or 3), w - 2, "right") end
+    if r.title then
+      lg.setColor(C.title)
+      lg.print(r.title, x + 2, ry + (cut and down + 3 or 3))
+      if r.right then lg.printf(r.right, x, ry + (cut and down + 3 or 3), w - 2, "right") end
     else
       lg.setColor(C.row)
-      if i == self.sel then require("src.ui.skin").chosen(x, ry, w, row - 1, active == false)
-      else lg.rectangle("fill", x, ry, w, row - 1, 3, 3) end
-      if cut then View.scissor(x - 2, y, w + 4, h) end                       -- what draws the chosen row may have ended it
+      if i == self.sel then
+        require("src.ui.skin").chosen(x, ry, w, row - 1, active == false)
+      else
+        lg.rectangle("fill", x, ry, w, row - 1, 3, 3)
+      end
+      if cut then View.scissor(x - 2, y, w + 4, h) end -- what draws the chosen row may have ended it
       if r.icon then Icons.draw(r.icon, x + 3, ry + (row - 17) / 2, 16, r.dim and 0.8 or 1) end
       lg.setColor(r.dim and (i == self.sel and { 0.85, 0.96, 0.9 } or C.dim) or { 1, 1, 1 })
       local at, label, lf = r.icon ~= nil and 23 or 5, r.label, f
-      if r.right then label, lf = require("src.ui.skin").fit(label, w - at - 11 - f:getWidth(r.right), f, App.fonts.tiny); lg.setFont(lf) end
-      lg.print(label, x + at, ry + (lf == f and down or require("src.ui.skin").middle(0, row - 1, lf)))
+      if r.mark then
+        lg.setColor(C.mark)
+        lg.circle("fill", x + at + 3, ry + (row - 1) / 2, 2.5)
+        lg.setColor(1, 1, 1)
+      end
+      if r.mark ~= nil then at = at + 10 end
+      if r.right then
+        label, lf = Layout.fit(label, w - at - 11 - f:getWidth(r.right), f, App.fonts.tiny)
+        lg.setFont(lf)
+      end
+      lg.print(label, x + at, ry + (lf == f and down or Layout.middle(0, row - 1, lf)))
       lg.setFont(f)
       if r.right then lg.printf(r.right, x, ry + down, w - 5, "right") end
     end
   end
   if cut then View.scissor() end
   local ty, bar = self:thumb(off)
-  if ty then lg.setColor(C.thumb); lg.rectangle("fill", x + w + 2, ty, 3, bar, 1, 1) end
+  if ty then
+    lg.setColor(C.thumb)
+    lg.rectangle("fill", x + w + 2, ty, 3, bar, 1, 1)
+  end
 end
 
 -- A click: moves the cursor there. Returns true when the row was chosen already, so a second click confirms; false
 -- when it is newly chosen, nil when the click was elsewhere.
 function L:click(px, py)
   local b = self.box
-  if not b or px < b[1] or px >= b[1] + b[3] or py < b[2] or py >= b[2] + b[4] then return nil end
+  if not b or not Layout.holds(b, px, py) then return nil end
   local i = self.top + math.floor((py - b[2] + (self.free and self.pos % L.row() or 0)) / L.row()) + 1
-  if i > self.top + self.fit + (Input.touchMode and 2 or 0) or not self.rows[i] or self.rows[i].title then return nil end
+  if i > self.top + self.fit + (Input.touchMode and 2 or 0) or not self.rows[i] or self.rows[i].title then
+    return nil
+  end
   local again = i == self.sel
   self.sel = i
   return again

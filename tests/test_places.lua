@@ -1,4 +1,5 @@
--- The scripts of the places by number and by offset, and entrances in the middle of one: the end of World DS begins at one of those.
+-- The scripts of the places by number and by offset, and entrances in the middle of one: the end of World DS begins at
+-- one of those.
 local M = require("src.rom.maps")
 local s = M.starts({ [0] = 100, 300, 200 }, 1000)
 assert(s[0] == 100 and s[1] == 300 and s.byOffset[200] == 2 and s.of(1) == 1)

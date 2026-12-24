@@ -22,6 +22,6 @@ return {
   [19] = { what = "item", text = "has item %s", ref = "item" },
   [20] = { what = "owned", text = "has Digimon in party %s", ref = "species" },
   [21] = { what = "known", text = "has befriended %s", ref = "species" },
-  [22] = { what = "always" },                       -- the program lets it pass
+  [22] = { what = "always" }, -- the program lets it pass
   [23] = { what = "time", text = "Play time >= %s h" },
 }

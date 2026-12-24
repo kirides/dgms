@@ -2,7 +2,9 @@
 -- ROM path: environment variable DWDS_ROM. Reads every script and loads the five Data Forest maps.
 package.path = "./?.lua;" .. package.path
 local path = assert(os.getenv("DWDS_ROM"), "set DWDS_ROM to the ROM path")
-local f = assert(io.open(path, "rb")); local rom = f:read("*a"); f:close()
+local f = assert(io.open(path, "rb"))
+local rom = f:read("*a")
+f:close()
 local game = require("data.games.dwds.game")
 local content = require(game.reader).load(rom, game)
 local maps = content.maps
@@ -10,7 +12,10 @@ local exits, bad = 0, 0
 for i = 0, maps.count - 1 do
   for k, e in pairs(maps.info(i).exits) do
     exits = exits + 1
-    if not maps.info(e.map).triggers[e.trigger] then bad = bad + 1; print("bad exit", i, k, e.map, e.trigger) end
+    if not maps.info(e.map).triggers[e.trigger] then
+      bad = bad + 1
+      print("bad exit", i, k, e.map, e.trigger)
+    end
   end
 end
 print(("%d scripts, %d exits, %d without a target"):format(maps.count, exits, bad))

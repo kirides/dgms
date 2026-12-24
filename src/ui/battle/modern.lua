@@ -1,7 +1,8 @@
--- The battle on one screen, as it is made for this engine: command wheel (bottom-left), party cards (bottom), turn order rail (right),
--- enemy HP over each enemy (top bar when alone). Layout comes from data/ui/battle.lua.
--- A look of the battle (this and src/ui/battle/classic.lua) has draw(battle), pointer(battle, x, y), pressed(battle, action) for the choice of
--- a command, and may have view(battle) (the least size it needs) and update(battle, dt). What happens is in src/scenes/battle.lua.
+-- The battle on one screen, as it is made for this engine: command wheel (bottom-left), party cards (bottom), turn
+-- order rail (right), enemy HP over each enemy (top bar when alone). Layout comes from data/ui/battle.lua.
+-- A look of the battle (this and src/ui/battle/classic.lua) has draw(battle), pointer(battle, x, y), pressed(battle,
+-- action) for the choice of a command, and may have view(battle) (the least size it needs) and update(battle, dt). What
+-- happens is in src/scenes/battle.lua.
 local T = require("src.lang").text
 local View = require("src.core.view")
 local Input = require("src.core.input")
@@ -20,6 +21,7 @@ local Icons = require("src.ui.icons")
 local Sprites = require("src.rom.fieldsprites")
 local St = require("src.state")
 local Settings = require("src.settings")
+local Layout = require("src.ui.layout")
 local M = {}
 local lg = love.graphics
 
@@ -29,14 +31,16 @@ local function piece(name)
   return look and look.battle[name] or Pieces[name]
 end
 
-local function anchor(a, w, h)
+local function anchor(a, w)
   return View.w * a.anchor[1] + a.offset[1] - (w or 0) * a.anchor[1], View.h * a.anchor[2] + a.offset[2]
 end
 
 -- The commands around the middle: Digimon World DS has none for protecting.
 local function around()
   local out = {}
-  for _, b in ipairs(L.wheel.buttons) do if b.id ~= "guard" or App.content.game.protect then out[#out + 1] = b end end
+  for _, b in ipairs(L.wheel.buttons) do
+    if b.id ~= "guard" or App.content.game.protect then out[#out + 1] = b end
+  end
   return out
 end
 
@@ -44,37 +48,66 @@ end
 function M.pressed(self, a)
   if a == "left" or a == "right" or a == "up" or a == "down" then
     local id, again = Wheel.go(around(), self.choice, a)
-    if again then self:command(id) else self.choice = id end
-  elseif a == "primary" then self:command(self.choice or L.wheel.center.id)
-  elseif a == "secondary" then self.choice = nil end
+    if again then
+      self:command(id)
+    else
+      self.choice = id
+    end
+  elseif a == "primary" then
+    self:command(self.choice or L.wheel.center.id)
+  elseif a == "secondary" then
+    self.choice = nil
+  end
 end
 
 function M.pointer(self, x, y)
-  if self.phase == "cast" then self:pressed("primary")
+  if self.phase == "cast" then
+    self:pressed("primary")
   elseif self.phase == "command" then
     local cx, cy = anchor(L.wheel)
     local b = piece("wheel").at(around(), x - cx, y - cy)
-    if b then self.choice = Input.device ~= "touch" and b.dir and b.id or nil; return self:command(b.id) end       -- for a finger the middle stays A
+    if b then
+      self.choice = Input.device ~= "touch" and b.dir and b.id or nil
+      return self:command(b.id)
+    end -- for a finger the middle stays A
   elseif self.phase == "skills" then
     local px, py, w, row = M.skillBox(self)
     local i = math.floor((y - py - 4) / row) + 1
-    if x >= px and x < px + w and self:skillList()[i] and y >= py + 4 then self.cursor = i; return self:pressed("primary") end
+    if x >= px and x < px + w and self:skillList()[i] and y >= py + 4 then
+      self.cursor = i
+      return self:pressed("primary")
+    end
     self.phase = "command"
   elseif self.phase == "bag" then
     local again = self.bag:click(x, y)
-    if again ~= nil then self:pickItem() else self.phase = "command" end
+    if again ~= nil then
+      self:pickItem()
+    else
+      self.phase = "command"
+    end
   elseif self.phase == "target" then
     local best, near
-    for _, m in ipairs(self.targets[self.cursor].enemy and Combat.aims(self.enemies) or self.party) do        -- the nearest one, since they stand close together
-      local whole = Combat.body(m)                       -- all of a large one can be touched: the part nearest to it is meant
+    -- the nearest one, since they stand close together
+    for _, m in ipairs(self.targets[self.cursor].enemy and Combat.aims(self.enemies) or self.party) do
+      local whole = Combat.body(m) -- all of a large one can be touched: the part nearest to it is meant
       local h, d = whole.pos and M.height(whole), nil
-      if h and math.abs(x - whole.pos[1]) < math.max(44, (whole.box or 0) / 2) and y > whole.pos[2] - h - 12 and y < whole.pos[2] + 12 then
-        d = math.abs(x - M.stand(self, m))                -- they stand on a slant, so only how far to the side counts
+      if
+        h
+        and math.abs(x - whole.pos[1]) < math.max(44, (whole.box or 0) / 2)
+        and y > whole.pos[2] - h - 12
+        and y < whole.pos[2] + 12
+      then
+        d = math.abs(x - M.stand(self, m)) -- they stand on a slant, so only how far to the side counts
       end
-      if d and (not near or d < near) then best, near = m, d end
+      if d and (not near or d < near) then
+        best, near = m, d
+      end
     end
     best = best and Combat.aimOn(self.targets, not self.protecting and (self.item or self.skill) or nil, best)
-    if best then self.cursor = best; return self:pressed("primary") end
+    if best then
+      self.cursor = best
+      return self:pressed("primary")
+    end
     self.phase, self.protecting = "command", nil
   elseif self.phase == "move" then
     for i = 1, 5 do
@@ -87,7 +120,7 @@ function M.pointer(self, x, y)
   end
 end
 
--- drawing ---------------------------------------------------------------
+-- drawing ---------------------------------------------------------------------
 
 local function online(line, i)
   local k, a, b = (i - 1) / 4, line.from, line.to
@@ -99,8 +132,8 @@ end
 -- Where place i of the party is on the screen.
 function M.place(_, i) return online(L.partyLine, i) end
 
--- The walking sprite of m, or nil: then its battle sprite is used. Enemies have it if the player likes; one that takes several places is a
--- giant made of parts and keeps its battle sprite.
+-- The walking sprite of m, or nil: then its battle sprite is used. Enemies have it if the player likes; one that takes
+-- several places is a giant made of parts and keeps its battle sprite.
 local function walker(m)
   if m.enemy and not (Settings.smallEnemies and not next(m.parts or {})) then return nil end
   local id = App.content.species[m.id].walker
@@ -109,8 +142,8 @@ end
 
 local function direction(m) return Sprites.DIRS[m.enemy and L.enemyDir or L.partyDir] end
 
--- The box a battle sprite of w x h pixels is drawn in: small ones twice as large as long as they fit into `usual`, the others pixel by
--- pixel, and smaller only where the room is too small for them.
+-- The box a battle sprite of w x h pixels is drawn in: small ones twice as large as long as they fit into `usual`, the
+-- others pixel by pixel, and smaller only where the room is too small for them.
 function M.box(w, h, usual, roomW, roomH)
   local s = math.min(usual / w, usual / h)
   s = s >= 1 and math.floor(s) or math.min(1, roomW / w, roomH / h)
@@ -127,7 +160,7 @@ end
 -- Where the message stands
 local function messageAt(self)
   local x, y = anchor(L.message)
-  return x, #self.enemies == 1 and y + 34 or y             -- the bar of the only enemy is up there
+  return x, #self.enemies == 1 and y + 34 or y -- the bar of the only enemy is up there
 end
 
 -- What the player is asked to choose
@@ -139,7 +172,7 @@ function M.update(self, dt)
     local goal, was = self.actor == m and m.hp > 0 and self.phase ~= "move" and 1 or 0, m.forward or 0
     local by = dt / L.step.time
     m.forward = goal > was and math.min(goal, was + by) or math.max(goal, was - by)
-    m.walks = m.forward ~= was                      -- (m.step belongs to the turn order)
+    m.walks = m.forward ~= was -- (m.step belongs to the turn order)
   end
   local T, shown = L.tamer, self.tamer or 0
   self.tamer = CHOOSING[self.phase] and math.min(1, shown + dt / T.come) or math.max(0, shown - dt / T.go)
@@ -151,8 +184,13 @@ function M.drawTamer(self, x, y)
   local sp = id and App.content.fieldSprite and App.content.fieldSprite(id)
   if not sp then return end
   local k = self.tamer * self.tamer * (3 - 2 * self.tamer)
-  if not sp.below then lg.setColor(0, 0, 0, 0.4 * k); lg.ellipse("fill", x, y, 20, 6) end
-  lg.push(); lg.translate(math.floor(x), math.floor(y)); lg.scale(L.walkerZoom)
+  if not sp.below then
+    lg.setColor(0, 0, 0, 0.4 * k)
+    lg.ellipse("fill", x, y, 20, 6)
+  end
+  lg.push()
+  lg.translate(math.floor(x), math.floor(y))
+  lg.scale(L.walkerZoom)
   G.fieldSprite(sp, Sprites.DIRS[L.partyDir], self.t * 60, 0, 0, k)
   lg.pop()
 end
@@ -163,20 +201,29 @@ function M.drawPlaces(self)
   for i = 1, 5 do
     local x, y = M.place(self, i)
     local on = i == self.cursor
-    lg.setColor(on and { 1, 0.8, 0.2, 0.35 } or { 0.3, 0.8, 1, 0.18 }); lg.ellipse("fill", x, y, 26, 8)
-    lg.setColor(on and { 1, 0.8, 0.2 } or { 0.5, 0.9, 1, 0.8 }); lg.setLineWidth(on and 2 or 1); lg.ellipse("line", x, y, 26, 8); lg.setLineWidth(1)
+    lg.setColor(on and { 1, 0.8, 0.2, 0.35 } or { 0.3, 0.8, 1, 0.18 })
+    lg.ellipse("fill", x, y, 26, 8)
+    lg.setColor(on and { 1, 0.8, 0.2 } or { 0.5, 0.9, 1, 0.8 })
+    lg.setLineWidth(on and 2 or 1)
+    lg.ellipse("line", x, y, 26, 8)
+    lg.setLineWidth(1)
   end
 end
+
 function M.drawSupport(self)
   lg.setFont(App.fonts.small)
   for _, m in ipairs(self.party) do
     if m.hp > 0 and m.lends then
       local words = {}
-      for _, l in ipairs(LENDS) do if m.lends[l[1]] then words[#words + 1] = T(l[2]) .. " +" .. m.lends[l[1]] end end
+      for _, l in ipairs(LENDS) do
+        if m.lends[l[1]] then words[#words + 1] = T(l[2]) .. " +" .. m.lends[l[1]] end
+      end
       if #words > 0 then
         local w = App.fonts.small:getWidth("< " .. words[1] .. " >") + 10
-        lg.setColor(0.02, 0.06, 0.12, 0.85); lg.rectangle("fill", m.pos[1] - w / 2, m.pos[2] + 8, w, 15, 4, 4)
-        lg.setColor(1, 0.8, 0.4); lg.printf("< " .. words[1] .. " >", m.pos[1] - w / 2, m.pos[2] + 9, w, "center")
+        lg.setColor(0.02, 0.06, 0.12, 0.85)
+        lg.rectangle("fill", m.pos[1] - w / 2, m.pos[2] + 8, w, 15, 4, 4)
+        lg.setColor(1, 0.8, 0.4)
+        lg.printf("< " .. words[1] .. " >", m.pos[1] - w / 2, m.pos[2] + 9, w, "center")
       end
     end
   end
@@ -195,15 +242,23 @@ function M.layoutUnits(self)
   end
   local alone = #self.enemies == 1
   for _, m in ipairs(self.enemies) do
-    local sum, n = m.place, 1                          -- a large one stands in the middle of its places
-    for place in pairs(m.parts or {}) do sum, n = sum + place, n + 1 end
+    local sum, n = m.place, 1 -- a large one stands in the middle of its places
+    for place in pairs(m.parts or {}) do
+      sum, n = sum + place, n + 1
+    end
     local x, y = online(L.enemyLine, sum / n)
     local img = G.image(App.content, m.id)
     m.box = nil
     if img and not walker(m) then
       local w, h, top = img:getWidth(), img:getHeight(), alone and 44 or 18
-      if alone then y = math.max(y, math.min(top + h, View.h * L.lowest)) end        -- nearer if it is tall
-      m.box = M.box(w, h, Settings.smallEnemies and not next(m.parts or {}) and L.besideWalkers or L.spriteSize, alone and 2 * (View.w - L.enemyLine.right + 40 - x) or L.enemyWidth * n, y - top)
+      if alone then y = math.max(y, math.min(top + h, View.h * L.lowest)) end -- nearer if it is tall
+      m.box = M.box(
+        w,
+        h,
+        Settings.smallEnemies and not next(m.parts or {}) and L.besideWalkers or L.spriteSize,
+        alone and 2 * (View.w - L.enemyLine.right + 40 - x) or L.enemyWidth * n,
+        y - top
+      )
     end
     m.pos = { x, y }
     if alone then self.nearer = y - select(2, online(L.enemyLine, sum / n)) end
@@ -211,10 +266,11 @@ function M.layoutUnits(self)
   if not alone then self.nearer = 0 end
 end
 
--- Where one aims at m: a part of a large boss at its own place, everybody else where the figure stands; m can be an empty place (Combat.places)
+-- Where one aims at m: a part of a large boss at its own place, everybody else where the figure stands; m can be an
+-- empty place (Combat.places)
 function M.stand(self, m)
-  if m.over and not m.enemy then return M.place(self, math.max(1, math.min(5, m.place))) end
-  if m.over then m = { enemy = true, place = math.max(1, math.min(5, m.place)), main = m } end
+  if m.over and not m.enemy then return M.place(self, Layout.clamp(m.place, 1, 5)) end
+  if m.over then m = { enemy = true, place = Layout.clamp(m.place, 1, 5), main = m } end
   if not (m.enemy and (m.main or next(m.parts or {}))) then return m.pos[1], m.pos[2] end
   local x, y = online(L.enemyLine, m.place)
   return x, y + (self.nearer or 0)
@@ -227,7 +283,9 @@ function M.aimed(self)
   local what = not self.protecting and (self.item or self.skill)
   if not what then return { [target.place] = true }, { [Combat.body(target)] = true } end
   local who = {}
-  for _, m in ipairs(Combat.whole(Combat.reach(target.enemy and self.enemies or self.party, what, target))) do who[m] = true end
+  for _, m in ipairs(Combat.whole(Combat.reach(target.enemy and self.enemies or self.party, what, target))) do
+    who[m] = true
+  end
   return Combat.covers(what, target), who
 end
 
@@ -240,10 +298,12 @@ function M.drawAim(self, places)
     if places[i] then
       local x, y = online(on and L.enemyLine or L.partyLine, i)
       if on then y = y + self.nearer end
-      for k = 3, 1, -1 do                                  -- softer towards the edge
-        lg.setColor(c[1], c[2], c[3], A.ground * pulse(self) / 1.5); lg.ellipse("fill", x, y, A.place[1] * (0.55 + 0.15 * k), A.place[2] * (0.55 + 0.15 * k))
+      for k = 3, 1, -1 do -- softer towards the edge
+        lg.setColor(c[1], c[2], c[3], A.ground * pulse(self) / 1.5)
+        lg.ellipse("fill", x, y, A.place[1] * (0.55 + 0.15 * k), A.place[2] * (0.55 + 0.15 * k))
       end
-      lg.setColor(c[1], c[2], c[3], 0.8 * pulse(self)); lg.ellipse("line", x, y, A.place[1], A.place[2])
+      lg.setColor(c[1], c[2], c[3], 0.8 * pulse(self))
+      lg.ellipse("line", x, y, A.place[1], A.place[2])
     end
   end
 end
@@ -251,10 +311,11 @@ end
 function M.drawBackdrop(self)
   local W, H = View.w, View.h
   local picture = self.background and App.content.battlefield and App.content.battlefield(self.background)
-  if picture then                                        -- fills the screen; what is too much goes at the sides or above
+  if picture then -- fills the screen; what is too much goes at the sides or above
     local s = math.max(W / picture.w, H / picture.h, L.backdropZoom)
     lg.setColor(1, 1, 1)
-    return G.battlefield(picture, (W - picture.w * s) / 2, H - picture.h * s, s, self.t * 60)   -- without the things in front: the party stands there
+    -- without the things in front: the party stands there
+    return G.battlefield(picture, (W - picture.w * s) / 2, H - picture.h * s, s, self.t * 60)
   end
   local horizon = H * 0.36
   for i = 0, 23 do
@@ -263,10 +324,17 @@ function M.drawBackdrop(self)
     lg.rectangle("fill", 0, i * horizon / 24, W, horizon / 24 + 1)
   end
   -- data-grid floor in perspective
-  lg.setColor(0.04, 0.16, 0.26); lg.rectangle("fill", 0, horizon, W, H - horizon)
+  lg.setColor(0.04, 0.16, 0.26)
+  lg.rectangle("fill", 0, horizon, W, H - horizon)
   lg.setColor(0.3, 0.8, 1, 0.22)
-  for i = 0, 12 do local k = (i / 12) ^ 2; local y = horizon + k * (H - horizon); lg.line(0, y, W, y) end
-  for i = -12, 12 do lg.line(W / 2 + i * 14, horizon, W / 2 + i * 90, H) end
+  for i = 0, 12 do
+    local k = (i / 12) ^ 2
+    local y = horizon + k * (H - horizon)
+    lg.line(0, y, W, y)
+  end
+  for i = -12, 12 do
+    lg.line(W / 2 + i * 14, horizon, W / 2 + i * 90, H)
+  end
   -- columns of light
   for i = 0, 7 do
     local x = (i * 97 + 30) % W
@@ -282,43 +350,67 @@ function M.drawMon(self, m)
     local there
     there, white = self.opening:look(m)
     if not there then return end
-  elseif m.enemy then white = self:whiteOf(m) end
+  elseif m.enemy then
+    white = self:whiteOf(m)
+  end
   if self.lunge and self.lunge.who == m then
     local n = math.sin(self.lunge.t / 0.3 * math.pi) * (m.enemy and -22 or 22)
     x, y = x + self.ahead[1] * n, y + self.ahead[2] * n
   end
-  for _, f in ipairs(self.fx) do if f.who == m and f.hit and f.t < 0.3 then x = x + math.sin(self.t * 60) * 3 end end
+  for _, f in ipairs(self.fx) do
+    if f.who == m and f.hit and f.t < 0.3 then x = x + math.sin(self.t * 60) * 3 end
+  end
   local sp, alpha = walker(m), m.hp > 0 and 1 or 0.2
-  if not (sp and sp.below or next(m.parts or {})) then lg.setColor(0, 0, 0, 0.4); lg.ellipse("fill", x, y, 26, 7) end
+  if not (sp and sp.below or next(m.parts or {})) then
+    lg.setColor(0, 0, 0, 0.4)
+    lg.ellipse("fill", x, y, 26, 7)
+  end
   if self.actor == m and (self.phase == "command" or self.phase == "target") then
-    lg.setColor(0.4, 1, 0.7, 0.5 + 0.3 * math.sin(self.t * 6)); lg.ellipse("line", x, y, 30, 9)
+    lg.setColor(0.4, 1, 0.7, 0.5 + 0.3 * math.sin(self.t * 6))
+    lg.ellipse("line", x, y, 30, 9)
   end
   local pose, size = direction(m) + (m.walks and 8 or 0), m.box or L.spriteSize
   local acts = not sp and self:pose(m) or nil
-  local function figure(dx, dy, color, a)                  -- m, or its shape in one colour
+  local function figure(dx, dy, color, a) -- m, or its shape in one colour
     if not sp then
-      if color then G.shape(App.content, m.id, x + dx, y + dy, size, { color[1], color[2], color[3], a }, not m.enemy, acts)
-      else G.digimon(App.content, m.id, x, y, size, not m.enemy, a, acts) end
+      if color then
+        G.shape(App.content, m.id, x + dx, y + dy, size, { color[1], color[2], color[3], a }, not m.enemy, acts)
+      else
+        G.digimon(App.content, m.id, x, y, size, not m.enemy, a, acts)
+      end
       return
     end
-    lg.push(); lg.translate(math.floor(x) + dx, math.floor(y) + dy); lg.scale(L.walkerZoom)
+    lg.push()
+    lg.translate(math.floor(x) + dx, math.floor(y) + dy)
+    lg.scale(L.walkerZoom)
     local function draw() G.fieldSprite(sp, pose, self.t * 60, 0, 0, a, nil, color and true) end
-    if color then G.filled(color, draw) else draw() end
+    if color then
+      G.filled(color, draw)
+    else
+      draw()
+    end
     lg.pop()
   end
   local A, glow = L.aim, self.hits and self.hits[m] and pulse(self)
   if glow then
     for _, far in ipairs(A.around) do
-      for i = 0, 7 do figure(far * math.cos(i * math.pi / 4), far * math.sin(i * math.pi / 4), A.color, A.edge * glow) end
+      for i = 0, 7 do
+        figure(far * math.cos(i * math.pi / 4), far * math.sin(i * math.pi / 4), A.color, A.edge * glow)
+      end
     end
   end
   figure(0, 0, nil, alpha)
   if glow then figure(0, 0, A.color, A.body * glow) end
   if white > 0 then figure(0, 0, { 1, 1, 1 }, white) end
   if m.status and m.hp > 0 then
-    lg.setFont(App.fonts.tiny); lg.setColor(0.85, 0.65, 1); lg.printf(T(Rules.statusNames[m.status.id]), x - 40, y + 4, 80, "center")
+    lg.setFont(App.fonts.tiny)
+    lg.setColor(0.85, 0.65, 1)
+    lg.printf(T(Rules.statusNames[m.status.id]), x - 40, y + 4, 80, "center")
   end
-  if m.guarding then lg.setColor(0.5, 0.8, 1, 0.35); lg.circle("line", x, y - M.height(m) / 2, 38) end
+  if m.guarding then
+    lg.setColor(0.5, 0.8, 1, 0.35)
+    lg.circle("line", x, y - M.height(m) / 2, 38)
+  end
 end
 
 function M.drawEnemyHp(self)
@@ -341,7 +433,8 @@ end
 -- The button A for a finger: the middle of the wheel, larger where the plates around it do nothing
 function M.thumb(self)
   local x, y = anchor(L.wheel)
-  return x, y, self.phase == "command" and L.thumb.command or L.thumb.r, self.phase ~= "command"       -- there the wheel itself shows it
+  -- there the wheel itself shows it
+  return x, y, self.phase == "command" and L.thumb.command or L.thumb.r, self.phase ~= "command"
 end
 
 function M.drawWheel(self)
@@ -353,7 +446,11 @@ end
 local function listAt(self)
   local S, x, y = L.skills, anchor(L.skills)
   local cards, stacked = piece("cards")(#self.party)
-  if stacked then for _, r in ipairs(cards) do x = math.min(x, r[1] - 6 - S.width) end end
+  if stacked then
+    for _, r in ipairs(cards) do
+      x = math.min(x, r[1] - 6 - S.width)
+    end
+  end
   return x, y
 end
 
@@ -361,7 +458,7 @@ function M.skillBox(self)
   local S = L.skills
   local x, y = listAt(self)
   local n = #self:skillList()
-  local row = Input.touchMode and math.max(S.row, math.min(S.touch, math.floor((y - 14) / math.max(1, n)))) or S.row
+  local row = Input.touchMode and Layout.clamp(math.floor((y - 14) / math.max(1, n)), S.row, S.touch) or S.row
   return x, y - n * row - 8, S.width, row, n * row + 8
 end
 
@@ -383,7 +480,8 @@ function M.drawSkills(self)
     local c = self:usable(s) and { 1, 1, 1 } or { 0.55, 0.6, 0.65 }
     local up = (row - L.skills.row) / 2
     G.text(s.name, x + 8, yy + 1 + up, c, App.fonts.small)
-    lg.setFont(App.fonts.tiny); lg.setColor(c)
+    lg.setFont(App.fonts.tiny)
+    lg.setColor(c)
     lg.printf(T("battle.cost", (names[s.element] or ""), Combat.cost(self.actor, s)), x, yy + 3 + up, w - 8, "right")
   end
 end
@@ -398,10 +496,12 @@ end
 function M.drawRail(self)
   local R = L.turnRail
   local count = View.w < 560 and R.count - 1 or R.count
-  if View.h < 340 and select(2, piece("cards")(#self.party)) then count = R.count - 2 end      -- on a phone the cards at the right need the room
+  -- on a phone the cards at the right need the room
+  if View.h < 340 and select(2, piece("cards")(#self.party)) then count = R.count - 2 end
   local order = self:turnOrder(count)
   if self.actor and self.actor.hp > 0 and (CHOOSING[self.phase] or self.phase == "enemy") then
-    table.insert(order, 1, self.actor); order[count + 1] = nil
+    table.insert(order, 1, self.actor)
+    order[count + 1] = nil
   end
   piece("rail")(order, self.t)
 end
@@ -414,25 +514,35 @@ function M.drawTarget(self)
   local body = Combat.body(m.over or m)
   local word = T("battle.target")
   local x, y = messageAt(self)
-  local under = self.message and mx - App.fonts.small:getWidth(word) / 2 - 5 < x + L.message.width      -- it stands below the message
-  local part                                               -- of a large one: the middle of what is seen of it at this place
+  -- it stands below the message
+  local under = self.message and mx - App.fonts.small:getWidth(word) / 2 - 5 < x + L.message.width
+  local part -- of a large one: the middle of what is seen of it at this place
   if body.enemy and next(body.parts or {}) then
     local dx, up = G.partOf(App.content, body.id, body.box or L.spriteSize, mx - body.pos[1])
     part = { body.pos[1] + dx, body.pos[2] - up }
   end
-  local cards, stacked = piece("cards")(#self.party)       -- the word keeps clear of the cards where they stand at the right
+  local cards, stacked = piece("cards")(#self.party) -- the word keeps clear of the cards where they stand at the right
   local side = m.enemy and self.enemies or self.party
-  piece("target")(mx, my, M.height(body), word, self.t, { top = math.max(#self.enemies == 1 and 50 or 16, under and y + 43 or 0),
-    right = stacked and my + 30 > cards[1][2] and cards[1][1] or nil, crowd = #side > 1, part = part })
+  piece("target")(mx, my, M.height(body), word, self.t, {
+    top = math.max(#self.enemies == 1 and 50 or 16, under and y + 43 or 0),
+    right = stacked and my + 30 > cards[1][2] and cards[1][1] or nil,
+    crowd = #side > 1,
+    part = part,
+  })
 end
 
 function M.draw(self)
   M.layoutUnits(self)
   M.drawBackdrop(self)
-  if self.phase == "cast" then lg.setColor(0, 0, 0, self.cast:dark()); lg.rectangle("fill", 0, 0, View.w, View.h) end
+  if self.phase == "cast" then
+    lg.setColor(0, 0, 0, self.cast:dark())
+    lg.rectangle("fill", 0, 0, View.w, View.h)
+  end
   -- draw back to front by y
   local all = {}
-  for _, m in ipairs(self.units) do if not m.main then all[#all + 1] = m end end
+  for _, m in ipairs(self.units) do
+    if not m.main then all[#all + 1] = m end
+  end
   if (self.tamer or 0) > 0 then
     local x, y = online(L.partyLine, 3)
     all[#all + 1] = { tamer = true, pos = { math.max(L.tamer.minX, x + L.tamer.at[1]), y + L.tamer.at[2] } }
@@ -442,17 +552,38 @@ function M.draw(self)
   local places
   places, self.hits = M.aimed(self)
   if places then M.drawAim(self, places) end
-  for _, m in ipairs(all) do if self.opening and m.enemy then elseif m.tamer then M.drawTamer(self, m.pos[1], m.pos[2]) else M.drawMon(self, m) end end
+  for _, m in ipairs(all) do
+    if self.opening and m.enemy then -- the opening draws them
+    elseif m.tamer then
+      M.drawTamer(self, m.pos[1], m.pos[2])
+    else
+      M.drawMon(self, m)
+    end
+  end
   if self.opening then
-    self.opening:scan(0, 0, View.w, View.h, function(which) for _, m in ipairs(all) do if m.enemy and (not which or which(m)) then M.drawMon(self, m) end end end,
-      function(m) local h = M.height(m); return m.pos[1], m.pos[2] - h / 2, math.max(26, h * 0.6) end, 1)
-    return self.opening:words(0, 0, View.w, View.h, Lang.code == "en" and Scan.words(self.fixed, math.min(View.w, View.h * 4 / 3)) or nil)
+    self.opening:scan(0, 0, View.w, View.h, function(which)
+      for _, m in ipairs(all) do
+        if m.enemy and (not which or which(m)) then M.drawMon(self, m) end
+      end
+    end, function(m)
+      local h = M.height(m)
+      return m.pos[1], m.pos[2] - h / 2, math.max(26, h * 0.6)
+    end, 1)
+    return self.opening:words(
+      0,
+      0,
+      View.w,
+      View.h,
+      Lang.code == "en" and Scan.words(self.fixed, math.min(View.w, View.h * 4 / 3)) or nil
+    )
   end
   if self.phase == "cast" then
     local places = {}
     for i, m in ipairs(self.castPlace and { self.castPlace } or self.castOn) do
       local x, y = M.stand(self, m)
-      if not self.castPlace then x, y = m.pos[1], m.pos[2] end
+      if not self.castPlace then
+        x, y = m.pos[1], m.pos[2]
+      end
       places[i] = { x, y - M.height(Combat.body(m)) / 2 }
     end
     table.sort(places, function(a, b) return a[1] < b[1] end)
@@ -464,15 +595,22 @@ function M.draw(self)
   for _, f in ipairs(self.fx) do
     local m = f.who
     local yy = m.pos[2] - M.height(m) * 0.7 - f.t * 30
-    lg.setColor(0, 0, 0, 1 - f.t); lg.print(f.text, m.pos[1] - 9, yy + 1)
-    lg.setColor(f.heal and { 0.5, 1, 0.6, 1 - f.t } or f.crit and { 1, 0.85, 0.2, 1 - f.t } or { 1, 1, 1, 1 - f.t }); lg.print(f.text, m.pos[1] - 10, yy)
+    lg.setColor(0, 0, 0, 1 - f.t)
+    lg.print(f.text, m.pos[1] - 9, yy + 1)
+    lg.setColor(f.heal and { 0.5, 1, 0.6, 1 - f.t } or f.crit and { 1, 0.85, 0.2, 1 - f.t } or { 1, 1, 1, 1 - f.t })
+    lg.print(f.text, m.pos[1] - 10, yy)
   end
   -- message banner
   if self.message then
     local x, y = messageAt(self)
     if self.results and #self.results > 0 then
       local w = 0
-      for i, l in ipairs(self.results) do w = math.max(w, App.fonts.small:getWidth(l) + (self.results.items and Icons.item(self.results.items[i]) and 38 or 20)) end
+      for i, l in ipairs(self.results) do
+        w = math.max(
+          w,
+          App.fonts.small:getWidth(l) + (self.results.items and Icons.item(self.results.items[i]) and 38 or 20)
+        )
+      end
       piece("frame")(x + 10, y + 25, w + 2, #self.results * 14 + 7)
     end
     piece("banner")(self.message, x, y, L.message.width)
@@ -487,7 +625,11 @@ function M.draw(self)
   M.drawWheel(self)
   M.drawParty(self)
   if self.phase == "target" then M.drawTarget(self) end
-  if self.phase == "skills" then M.drawSkills(self) elseif self.phase == "bag" then M.drawBag(self) end
+  if self.phase == "skills" then
+    M.drawSkills(self)
+  elseif self.phase == "bag" then
+    M.drawBag(self)
+  end
   M.drawRail(self)
 end
 

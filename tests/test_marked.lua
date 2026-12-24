@@ -3,10 +3,20 @@ package.path = "./?.lua;" .. package.path
 local M = require("src.ui.marked")
 local plain, marks = M.split("Are you \1Light Fang\1?")
 assert(plain == "Are you Light Fang?" and marks and #marks == 16)
-local function show(...) local o = {}; for _, r in ipairs(M.runs(...)) do o[#o + 1] = r[1] .. "[" .. r[2] .. "]" end; return table.concat(o) end
+local function show(...)
+  local o = {}
+  for _, r in ipairs(M.runs(...)) do
+    o[#o + 1] = r[1] .. "[" .. r[2] .. "]"
+  end
+  return table.concat(o)
+end
 assert(show(plain, marks) == "0[Are you ]1[Light Fang]0[?]", show(plain, marks))
 -- broken into lines or cut in the middle of a word nothing changes its colour
-assert(show("Light", marks, 6) == "1[Light]" and show("Fang?", marks, 11) == "1[Fang]0[?]" and show("Lig", marks, 6) == "1[Lig]")
+assert(
+  show("Light", marks, 6) == "1[Light]"
+    and show("Fang?", marks, 11) == "1[Fang]0[?]"
+    and show("Lig", marks, 6) == "1[Lig]"
+)
 assert(show("Are you\nLight", marks) == "0[Are you\n]1[Light]")
 -- none, several, two next to each other, letters of two bytes, one that is never closed
 assert(select(2, M.split("abc")) == nil and select(2, M.split("\1\1abc")) == nil and M.split("\1\1abc") == "abc")

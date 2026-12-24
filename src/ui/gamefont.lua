@@ -1,5 +1,5 @@
--- A font of the game (src/rom/font.lua) as a font of LÖVE, for "classic" letters. Letters stand on the same line and lines are as high as
--- in the font it takes the place of, so that no screen has to know which one it draws with.
+-- A font of the game (src/rom/font.lua) as a font of LÖVE, for "classic" letters. Letters stand on the same line and
+-- lines are as high as in the font it takes the place of, so that no screen has to know which one it draws with.
 local M = {}
 local CLEAR, INK, EDGE = string.char(0, 0, 0, 0), string.char(255, 255, 255, 255), string.char(255, 0, 255, 255)
 
@@ -11,10 +11,40 @@ end
 
 -- What the screens may want besides ASCII: Latin letters with marks and the signs of our own sentences.
 M.wanted = {}
-for c = 0x20, 0x7E do M.wanted[#M.wanted + 1] = utf8(c) end
-for c = 0xA1, 0x17F do M.wanted[#M.wanted + 1] = utf8(c) end
-for c = 0x3B1, 0x3B5 do M.wanted[#M.wanted + 1] = utf8(c) end                                    -- alpha to epsilon
-for _, c in ipairs({ 0x221E, 0x2665, 0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x201E, 0x2022, 0x2026, 0x2190, 0x2191, 0x2192, 0x2193, 0x25B2, 0x25B6, 0x25BC, 0x25C0, 0x2605, 0x266A }) do M.wanted[#M.wanted + 1] = utf8(c) end
+for c = 0x20, 0x7E do
+  M.wanted[#M.wanted + 1] = utf8(c)
+end
+for c = 0xA1, 0x17F do
+  M.wanted[#M.wanted + 1] = utf8(c)
+end
+for c = 0x3B1, 0x3B5 do
+  M.wanted[#M.wanted + 1] = utf8(c)
+end -- alpha to epsilon
+for _, c in ipairs({
+  0x221E,
+  0x2665,
+  0x2013,
+  0x2014,
+  0x2018,
+  0x2019,
+  0x201C,
+  0x201D,
+  0x201E,
+  0x2022,
+  0x2026,
+  0x2190,
+  0x2191,
+  0x2192,
+  0x2193,
+  0x25B2,
+  0x25B6,
+  0x25BC,
+  0x25C0,
+  0x2605,
+  0x266A,
+}) do
+  M.wanted[#M.wanted + 1] = utf8(c)
+end
 
 -- The letters of the font with their pixels: { [text] = { w, ink(x, y) } }, and the row below the feet of a capital.
 function M.letters(font)
@@ -25,31 +55,44 @@ function M.letters(font)
     return px:byte((Y * font.width + X) * 4 + 4) == 255
   end
   for text, code in pairs(font.code) do
-    if font.advance[code] and font.advance[code] > 0 then out[text] = { w = font.advance[code], ink = function(x, y) return ink(code, x, y) end } end
+    if font.advance[code] and font.advance[code] > 0 then
+      out[text] = { w = font.advance[code], ink = function(x, y) return ink(code, x, y) end }
+    end
   end
   local foot = font.h
   if font.code.H then
     foot = 0
-    for y = 0, font.h - 1 do for x = 0, font.w - 1 do if ink(font.code.H, x, y) then foot = y + 1 end end end
+    for y = 0, font.h - 1 do
+      for x = 0, font.w - 1 do
+        if ink(font.code.H, x, y) then foot = y + 1 end
+      end
+    end
   end
   return out, foot
 end
 
--- One row of letters with a line of colour between them, as love.graphics.newImageFont wants it: w, pixels, the letters in their order.
--- other(text): a letter { w, ink(x, y) } with y counted from the top of a line, for those the font does not have.
+-- One row of letters with a line of colour between them, as love.graphics.newImageFont wants it: w, pixels, the letters
+-- in their order. other(text): a letter { w, ink(x, y) } with y counted from the top of a line, for those the font does
+-- not have.
 function M.sheet(font, height, baseline, other)
   local letters, foot = M.letters(font)
   local cells, names, w = {}, {}, 1
   for _, ch in ipairs(M.wanted) do
     local l, up = letters[ch], foot - baseline
-    if not l then l, up = other(ch), 0 end
-    if l and l.w > 0 then cells[#cells + 1], names[#names + 1], w = { l = l, up = up }, ch, w + l.w + 1 end
+    if not l then
+      l, up = other(ch), 0
+    end
+    if l and l.w > 0 then
+      cells[#cells + 1], names[#names + 1], w = { l = l, up = up }, ch, w + l.w + 1
+    end
   end
   local out = {}
   for y = 0, height - 1 do
     out[#out + 1] = EDGE
     for _, c in ipairs(cells) do
-      for x = 0, c.l.w - 1 do out[#out + 1] = c.l.ink(x, y + c.up) and INK or CLEAR end
+      for x = 0, c.l.w - 1 do
+        out[#out + 1] = c.l.ink(x, y + c.up) and INK or CLEAR
+      end
       out[#out + 1] = EDGE
     end
   end
@@ -66,10 +109,13 @@ function M.new(font, like, size)
     local w, h, s = g:getWidth(), g:getHeight(), g:getString()
     local left, top = g:getBearing()
     local per = w * h > 0 and #s / (w * h) or 1
-    return { w = g:getAdvance(), ink = function(x, y)
-      local X, Y = x - math.max(0, left), y - (base - top)
-      return X >= 0 and Y >= 0 and X < w and Y < h and s:byte((Y * w + X) * per + per) > 127
-    end }
+    return {
+      w = g:getAdvance(),
+      ink = function(x, y)
+        local X, Y = x - math.max(0, left), y - (base - top)
+        return X >= 0 and Y >= 0 and X < w and Y < h and s:byte((Y * w + X) * per + per) > 127
+      end,
+    }
   end
   local height = math.floor(like:getHeight() + 0.5)
   local w, pixels, names = M.sheet(font, height, base, other)

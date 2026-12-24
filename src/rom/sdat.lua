@@ -1,9 +1,11 @@
 -- Nintendo's sound archive (SDAT) as every DS game built with the usual tools has it: tunes (SSEQ), an archive of short
 -- effects (SSAR), instruments (SBNK) and samples (SWAR). Decodes nothing until it is asked for; src/synth.lua plays it.
 --
--- archive.tune(n), archive.effect(n) -> { code = Bytes, start = offset of its first command, base = what jumps count from,
+-- archive.tune(n), archive.effect(n) -> { code = Bytes, start = offset of its first command, base = what jumps count
+-- from,
 --   bank = n, volume = 0..127 } or nil
--- archive.instrument(bank, program, key) -> { kind = "sample", wave } , { kind = "pulse", duty = 0..7 } or { kind = "noise" }, with
+-- archive.instrument(bank, program, key) -> { kind = "sample", wave } , { kind = "pulse", duty = 0..7 } or { kind =
+-- "noise" }, with
 --   base (the key at which it sounds as recorded), attack, decay, sustain, release, pan; or nil
 -- wave = { rate, loop = first sample of the loop or nil, n, [1..n] = -1..1 }
 local bit = require("bit")
@@ -13,11 +15,13 @@ local M = {}
 
 local INDEX = { [0] = -1, -1, -1, -1, 2, 4, 6, 8 }
 local STEP = { [0] = 7 }
-do                                                      -- the 89 step sizes of IMA ADPCM
+do -- the 89 step sizes of IMA ADPCM
   local text = "8 9 10 11 12 13 14 16 17 19 21 23 25 28 31 34 37 41 45 50 55 60 66 73 80 88 97 107 118 130 143 157 173 190 209 230 253 "
     .. "279 307 337 371 408 449 494 544 598 658 724 796 876 963 1060 1166 1282 1411 1552 1707 1878 2066 2272 2499 2749 3024 3327 3660 "
     .. "4026 4428 4871 5358 5894 6484 7132 7845 8630 9493 10442 11487 12635 13899 15289 16818 18500 20350 22385 24623 27086 29794 32767"
-  for v in text:gmatch("%d+") do STEP[#STEP + 1] = tonumber(v) end
+  for v in text:gmatch("%d+") do
+    STEP[#STEP + 1] = tonumber(v)
+  end
 end
 
 -- s: the sample as a string, starting with its 12-byte header
@@ -26,8 +30,14 @@ function M.wave(r, p)
   local first, words = r:u16(p + 6), r:u16(p + 6) + r:u32(p + 8)
   local w, d = { rate = r:u16(p + 2) }, p + 12
   local perWord = format == 0 and 4 or format == 1 and 2 or 8
-  if format == 0 then for i = 0, words * 4 - 1 do w[i + 1] = r:s8(d + i) / 128 end
-  elseif format == 1 then for i = 0, words * 2 - 1 do w[i + 1] = r:s16(d + 2 * i) / 32768 end
+  if format == 0 then
+    for i = 0, words * 4 - 1 do
+      w[i + 1] = r:s8(d + i) / 128
+    end
+  elseif format == 1 then
+    for i = 0, words * 2 - 1 do
+      w[i + 1] = r:s16(d + 2 * i) / 32768
+    end
   else
     local v, k, n = r:s16(d), math.min(88, r:u16(d + 2)), 0
     for q = d + 4, d + words * 4 - 1 do
@@ -45,7 +55,7 @@ function M.wave(r, p)
         b = rshift(b, 4)
       end
     end
-    first = first - 1                                    -- the header counts as a word of the loop start
+    first = first - 1 -- the header counts as a word of the loop start
   end
   w.n = #w
   if loops then w.loop = math.max(0, first * perWord) end
@@ -54,10 +64,21 @@ end
 
 local function definition(r, p, kind)
   if kind == 0 or kind == 5 or kind > 5 then return nil end
-  local d = { base = r:u8(p + 4), attack = r:u8(p + 5), decay = r:u8(p + 6), sustain = r:u8(p + 7), release = r:u8(p + 8), pan = r:u8(p + 9) }
-  if kind == 2 then d.kind, d.duty = "pulse", band(r:u16(p), 7)
-  elseif kind == 3 then d.kind = "noise"
-  else d.kind, d.number, d.archive = "sample", r:u16(p), r:u16(p + 2) end
+  local d = {
+    base = r:u8(p + 4),
+    attack = r:u8(p + 5),
+    decay = r:u8(p + 6),
+    sustain = r:u8(p + 7),
+    release = r:u8(p + 8),
+    pan = r:u8(p + 9),
+  }
+  if kind == 2 then
+    d.kind, d.duty = "pulse", band(r:u16(p), 7)
+  elseif kind == 3 then
+    d.kind = "noise"
+  else
+    d.kind, d.number, d.archive = "sample", r:u16(p), r:u16(p + 2)
+  end
   return d
 end
 
@@ -66,20 +87,28 @@ function M.instrument(r, program, key)
   if program >= r:u32(0x38) then return nil end
   local e = 0x3C + 4 * program
   local kind, p = r:u8(e), r:u16(e + 1) + 65536 * r:u8(e + 3)
-  if kind == 16 then                                     -- one definition per key
+  if kind == 16 then -- one definition per key
     local low, high = r:u8(p), r:u8(p + 1)
     if key < low or key > high then return nil end
     p = p + 2 + 12 * (key - low)
-  elseif kind == 17 then                                 -- up to eight ranges of keys
+  elseif kind == 17 then -- up to eight ranges of keys
     local at
-    for i = 0, 7 do if key <= r:u8(p + i) then at = i; break end end
+    for i = 0, 7 do
+      if key <= r:u8(p + i) then
+        at = i
+        break
+      end
+    end
     if not at then return nil end
     p = p + 8 + 12 * at
-  else return definition(r, p, kind) end
+  else
+    return definition(r, p, kind)
+  end
   return definition(r, p + 2, r:u16(p))
 end
 
--- content.sound: the archive of the game, opened when the first sound is played. read() returns the file, or a reader of it.
+-- content.sound: the archive of the game, opened when the first sound is played. read() returns the file, or a reader
+-- of it.
 function M.lazy(read)
   local archive
   return function()
@@ -135,7 +164,8 @@ function M.open(s)
         local a = r:u16(e + 4 + 2 * d.archive)
         local w = a ~= 0xFFFF and entry(3, a)
         local swar = w and file(r:u16(w))
-        if not swar or d.number >= swar:u32(0x38) then d = false
+        if not swar or d.number >= swar:u32(0x38) then
+          d = false
         else
           local k = a * 65536 + d.number
           waves[k] = waves[k] or M.wave(swar, swar:u32(0x3C + 4 * d.number))

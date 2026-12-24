@@ -1,5 +1,5 @@
--- Digivolution condition types of Dawn and Dusk: the jump table at 0x020326E4. Same form as data/games/dwds/conditions.lua, but
--- EXP is unscaled, races are numbered differently, and speed has a type of its own.
+-- Digivolution condition types of Dawn and Dusk: the jump table at 0x020326E4. Same form as
+-- data/games/dwds/conditions.lua, but EXP is unscaled, races are numbered differently, and speed has a type of its own.
 return {
   [2] = { what = "exp", race = 2, text = "Dragon EXP >= %s" },
   [3] = { what = "exp", race = 3, text = "Beast EXP >= %s" },

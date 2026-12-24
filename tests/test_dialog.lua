@@ -4,11 +4,26 @@ require("tests.utf8stub")
 local App = require("src.app")
 local D = require("src.ui.dialog")
 local before = App.fonts
-local font = { getHeight = function() return 19 end, getWidth = function(_, s) return #s * 8 end,
-  getWrap = function(_, s) local l = {}; for line in (s .. "\n"):gmatch("(.-)\n") do l[#l + 1] = line end; return 0, l end }
+local font = {
+  getHeight = function() return 19 end,
+  getWidth = function(_, s) return #s * 8 end,
+  getWrap = function(_, s)
+    local l = {}
+    for line in (s .. "\n"):gmatch("(.-)\n") do
+      l[#l + 1] = line
+    end
+    return 0, l
+  end,
+}
 App.fonts = { talk = font }
 
-local function show(d) for _ = 1, 2000 do if not d:typing() then return end; d:tick() end; error("types for ever") end
+local function show(d)
+  for _ = 1, 2000 do
+    if not d:typing() then return end
+    d:tick()
+  end
+  error("types for ever")
+end
 
 local d = D.say("one\ntwo\nthree\nfour\nfive\nsix", "Somebody")
 assert(d:part() == "one\ntwo\nthree\nfour" and d.length == 18)
@@ -32,12 +47,17 @@ App.fonts = before
 -- the balloon of the game: beside the speaker, on the screen whatever its size
 local B = require("src.ui.balloon")
 for _, s in ipairs({ { 256, 192 }, { 320, 180 }, { 240, 240 }, { 432, 180 } }) do
-  for x = 0, s[1], 20 do for y = 0, s[2], 20 do
-    local X, Y, tail, up = B.place(x, y, 16, 32, s[1], s[2])
-    assert(X >= 0 and X + 176 <= s[1] and Y >= 8 and Y + 56 <= s[2], "on the screen")
-    assert(tail >= X + 8 and tail <= X + 176 and up == (y + 16 < Y))
-  end end
-  for k = 0, 5 do local X, Y = B.fixed(k, s[1], s[2]); assert(X >= 0 and X + 176 <= s[1] and Y >= 0 and Y + 56 <= s[2]) end
+  for x = 0, s[1], 20 do
+    for y = 0, s[2], 20 do
+      local X, Y, tail, up = B.place(x, y, 16, 32, s[1], s[2])
+      assert(X >= 0 and X + 176 <= s[1] and Y >= 8 and Y + 56 <= s[2], "on the screen")
+      assert(tail >= X + 8 and tail <= X + 176 and up == (y + 16 < Y))
+    end
+  end
+  for k = 0, 5 do
+    local X, Y = B.fixed(k, s[1], s[2])
+    assert(X >= 0 and X + 176 <= s[1] and Y >= 0 and Y + 56 <= s[2])
+  end
 end
 local x0, y0 = B.fixed(5, 256, 192)
 assert(x0 == 72 and y0 == 128, "as in the table of the game")

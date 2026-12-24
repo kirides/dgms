@@ -3,24 +3,41 @@ local App = require("src.app")
 local shown = {}
 package.loaded["src.gfx"] = { fieldSprite = function(sp, anim, t, x, y) shown[#shown + 1] = { sp, anim, t, x, y } end }
 local heard = {}
-package.loaded["src.sound"] = setmetatable({ effect = function(n) heard[#heard + 1] = n end }, { __index = function() return function() end end })
+package.loaded["src.sound"] = setmetatable({ effect = function(n) heard[#heard + 1] = n end }, {
+  __index = function()
+    return function() end
+  end,
+})
 local S = require("src.ui.training")
 
-assert(S.hop(0) == 0 and S.hop(10) == 30 and S.hop(20) == 0 and S.hop(25) == 15 and S.hop(500) == 0, "each hop half as high")
+assert(
+  S.hop(0) == 0 and S.hop(10) == 30 and S.hop(20) == 0 and S.hop(25) == 15 and S.hop(500) == 0,
+  "each hop half as high"
+)
 local d = S.digits(25)
 assert(#d == 3 and d[1][1] == 5 and d[2][1] == 2 and d[3][1] == 10, "from the last digit on, then the sign")
 assert(d[1][2] == 16 and d[2][2] == 5 and d[3][2] == -6 and d[3][3] == 20, "11 px and 10 ticks apart")
 assert(S.digits(-3)[2][1] == 11, "a minus")
 
-App.content = { game = { farm = { scene = { digits = 32, sound = 21 } } }, emotes = "bubbles", species = { [7] = {} },
-  menuSprite = function(n) return { n = n, anims = { [0] = { length = 46 } } } end }
+App.content = {
+  game = { farm = { scene = { digits = 32, sound = 21 } } },
+  emotes = "bubbles",
+  species = { [7] = {} },
+  menuSprite = function(n) return { n = n, anims = { [0] = { length = 46 } } } end,
+}
 local t = { show = { picture = 253, sound = 115, at = 0 }, effect = { values = { -1, 0, 1, 2 } } }
 local function run(outcome)
   local s, n = S.new({ id = 7 }, t, outcome), 0
   shown, heard = {}, {}
-  repeat n = n + 1; local over = s:step(); if not over then s:draw(100, 100) end until over or n > 999
+  repeat
+    n = n + 1
+    local over = s:step()
+    if not over then s:draw(100, 100) end
+  until over or n > 999
   local seen = {}
-  for _, e in ipairs(shown) do seen[e[1] == "bubbles" and "b" .. e[2] or e[1].n] = true end
+  for _, e in ipairs(shown) do
+    seen[e[1] == "bubbles" and "b" .. e[2] or e[1].n] = true
+  end
   return n, seen
 end
 local n, seen = run(4)

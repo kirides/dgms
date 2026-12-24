@@ -1,18 +1,38 @@
--- The films of a changing form, with made-up files: which picture is shown when, and that only the wanted lines come out.
+-- The films of a changing form, with made-up files: which picture is shown when, and that only the wanted lines come
+-- out.
 local Film = require("src.rom.film")
-local function le(n, v) local o = {} for _ = 1, n do o[#o + 1] = string.char(v % 256); v = math.floor(v / 256) end return table.concat(o) end
+local function le(n, v)
+  local o = {}
+  for _ = 1, n do
+    o[#o + 1] = string.char(v % 256)
+    v = math.floor(v / 256)
+  end
+  return table.concat(o)
+end
+
 local function file(magic, tag, body)
   return magic .. "\255\254\0\1" .. le(4, 24 + #body) .. le(2, 16) .. le(2, 1) .. tag .. le(4, 8 + #body) .. body
 end
 local red, green = le(2, 31), le(2, 31 * 32)
-local pal = file("RLCN", "TTLP", le(4, 4) .. le(4, 0) .. le(4, 512) .. le(4, 16) .. le(2, 0) .. red .. green .. ("\0"):rep(506))
+local pal =
+  file("RLCN", "TTLP", le(4, 4) .. le(4, 0) .. le(4, 512) .. le(4, 16) .. le(2, 0) .. red .. green .. ("\0"):rep(506))
 local map = {}
-for t = 0, 1023 do map[t + 1] = le(2, t < 64 and 0 or 1) end                    -- rows 0 and 1: tile 0, below: tile 1
+for t = 0, 1023 do
+  map[t + 1] = le(2, t < 64 and 0 or 1)
+end -- rows 0 and 1: tile 0, below: tile 1
 local screen = file("RCSN", "NRCS", le(2, 256) .. le(2, 256) .. le(4, 0) .. le(4, 2048) .. table.concat(map))
-local function tiles(a, b) local d = a:rep(64) .. b:rep(64); return file("RGCN", "RAHC", le(4, 0x100010) .. le(4, 4) .. le(4, 0) .. le(4, 0) .. le(4, #d) .. le(4, 24) .. d) end
+local function tiles(a, b)
+  local d = a:rep(64) .. b:rep(64)
+  return file("RGCN", "RAHC", le(4, 0x100010) .. le(4, 4) .. le(4, 0) .. le(4, 0) .. le(4, #d) .. le(4, 24) .. d)
+end
 local files = { ["2p"] = pal, ["2s"] = screen }
-for k = 0, 9 do files["2_" .. k .. "c"] = tiles("\0", k < 4 and "\1" or "\2") end
-local film = Film.new({ round = 4, ticks = 4, y = 8, h = 16 }, function(name, test) if test then return files[name] ~= nil end; return files[name] end)
+for k = 0, 9 do
+  files["2_" .. k .. "c"] = tiles("\0", k < 4 and "\1" or "\2")
+end
+local film = Film.new({ round = 4, ticks = 4, y = 8, h = 16 }, function(name, test)
+  if test then return files[name] ~= nil end
+  return files[name]
+end)
 local f = film(2)
 assert(f and f.count == 10 and f == film(2) and film(3) == nil)
 local p = f.picture(0)

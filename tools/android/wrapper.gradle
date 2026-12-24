@@ -1,0 +1,19 @@
+// Added to the end of LÖVE's app/build.gradle by engine.sh: only 64-bit ARM (or -PabiForTest=x86_64 for an emulator), and a small APK.
+android {
+    defaultConfig {
+        // From 37 on, Android 17 blocks servers in the home network until the player allows it (ACCESS_LOCAL_NETWORK), and connections just hang.
+        targetSdk 36
+        ndk {
+            abiFilters.clear()
+            abiFilters project.findProperty("abiForTest") ?: "arm64-v8a"
+            debugSymbolLevel "none"
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+        }
+    }
+    packagingOptions { jniLibs { useLegacyPackaging true } }
+}

@@ -12,11 +12,16 @@ function I.count(state, id) return state.items[id] or 0 end
 -- How many are worn, and by whom (list of Digimon).
 function I.wearers(state, id)
   local out = {}
-  for _, l in ipairs(lists(state)) do for _, m in ipairs(l) do
-    for _, worn in pairs(m.equip or {}) do if worn == id then out[#out + 1] = m end end
-  end end
+  for _, l in ipairs(lists(state)) do
+    for _, m in ipairs(l) do
+      for _, worn in pairs(m.equip or {}) do
+        if worn == id then out[#out + 1] = m end
+      end
+    end
+  end
   return out
 end
+
 function I.free(state, id) return I.count(state, id) - #I.wearers(state, id) end
 
 -- How many more fit in: 99 of a thing to use (50 kinds); 50 weapons, 50 suits of armour and 50 rings altogether,
@@ -28,15 +33,19 @@ function I.room(state, content, id)
   local n, carry = 0, content.game.shops and content.game.shops.carry or Rules.carry
   for other, c in pairs(state.items) do
     local o = content.items[other]
-    if o and (o.category == it.category or carry.together and o.category ~= "use" and o.category ~= "key") then n = n + c end
+    if o and (o.category == it.category or carry.together and o.category ~= "use" and o.category ~= "key") then
+      n = n + c
+    end
   end
   return math.max(0, carry.gear - n)
 end
 
 function I.add(state, content, id, n)
-  if content.farm and content.farm.asItems and id <= content.farm.asItems then       -- farm goods count as things there
+  if content.farm and content.farm.asItems and id <= content.farm.asItems then -- farm goods count as things there
     n = n or 1
-    for k = 1, n do if not require("src.farm").gain(state, content, id) then return k - 1 end end
+    for k = 1, n do
+      if not require("src.farm").gain(state, content, id) then return k - 1 end
+    end
     return n
   end
   n = math.min(n or 1, I.room(state, content, id))
@@ -65,6 +74,7 @@ function I.buy(state, content, id, n)
   I.add(state, content, id, n)
   return true
 end
+
 function I.sell(state, content, id, n)
   local it = content.items[id]
   n = n or 1
@@ -75,24 +85,36 @@ function I.sell(state, content, id, n)
   return true
 end
 
--- What a shop sells now: { { id, item }, ... } for things to use, in the order of the original; for equipment
--- { weapons = {...}, armor = {...}, rings = {...} }, for farm goods { goods = { kind, ... } }. rng(n) returns 1..n. The drawn part is kept in state.shops.
+-- What a shop sells now: { { id, item }, ... } for things to use, in the order of the original; for equipment { weapons
+-- = {...}, armor = {...}, rings = {...} }, for farm goods { goods = { kind, ... } }. rng(n) returns 1..n. The drawn
+-- part is kept in state.shops.
 local function draw(content, shop, rank, rng, category)
   local cfg = content.game.shops.stock[shop.rare or false]
   local function tier()
     local n = rng(cfg.roll[math.max(0, math.min(5, rank))]) - 1
-    for _, b in ipairs(cfg.bands) do if n < b[1] then return b[2] end end
+    for _, b in ipairs(cfg.bands) do
+      if n < b[1] then return b[2] end
+    end
   end
   local out, range = {}, nil
-  for _, g in ipairs(content.game.shops.gear) do if g.category == category then range = g end end
+  for _, g in ipairs(content.game.shops.gear) do
+    if g.category == category then range = g end
+  end
   for race = 0, 7 do
     local a, b = tier(), nil
-    repeat b = tier() until b ~= a
-    if b < a then a, b = b, a end
+    repeat
+      b = tier()
+    until b ~= a
+    if b < a then
+      a, b = b, a
+    end
     for _, t in ipairs({ a, b }) do
       for id = range.from, range.to do
         local it = content.items[id]
-        if it and it.race == race and it.tier == t then out[#out + 1] = id; break end
+        if it and it.race == race and it.tier == t then
+          out[#out + 1] = id
+          break
+        end
       end
     end
   end
@@ -111,36 +133,61 @@ function I.stock(state, content, kind, rng)
     state.shops = {}
     for k, s in pairs(content.shops) do
       if s.type == "gear" then
-        state.shops[k] = { weapons = draw(content, s, state.rank or 0, rng, "weapon"), armor = draw(content, s, state.rank or 0, rng, "armor") }
-      elseif s.type == "goods" and content.farm then state.shops[k] = { goods = require("src.farm").draw(state, content, rng) }
+        state.shops[k] = {
+          weapons = draw(content, s, state.rank or 0, rng, "weapon"),
+          armor = draw(content, s, state.rank or 0, rng, "armor"),
+        }
+      elseif s.type == "goods" and content.farm then
+        state.shops[k] = { goods = require("src.farm").draw(state, content, rng) }
       end
     end
     state.flags[flag] = true
   end
-  local function join(a, b) local out = {}; for _, l in ipairs({ a, b }) do for _, id in ipairs(l) do out[#out + 1] = id end end; return out end
+  local function join(a, b)
+    local out = {}
+    for _, l in ipairs({ a, b }) do
+      for _, id in ipairs(l) do
+        out[#out + 1] = id
+      end
+    end
+    return out
+  end
   local drawn = state.shops[kind]
   if shop.type == "goods" then return drawn end
   return { weapons = join(shop.weapons, drawn.weapons), armor = join(shop.armor, drawn.armor), rings = shop.rings }
 end
 
--- Wearing ---------------------------------------------------------------------------------------------------
+-- Wearing ---------------------------------------------------------------------
 -- The elements a thing to wear protects from: those its text names, or (fix off) those the original raises
 function I.resist(content, it) return it.named and Fixes.on(content.game, "gear") and it.named or it.resist end
 
--- Everything worn and all traits, added up: { atk, def, spirit, spd, hit, eva, crit, run, damage, money, exp, resist, statusResist, skills, set,
+-- Everything worn and all traits, added up: { atk, def, spirit, spd, hit, eva, crit, run, damage, money, exp, resist,
+-- statusResist, skills, set,
 --   drop, cost, turns, heal, scan, train, immune, reduce }: see src/rom/evolve.lua for the last ones
 function I.bonus(content, m)
   local b = { resist = {}, statusResist = {}, skills = {}, set = false }
   local e = m.equip or {}
-  local function add(to, from) for k, v in pairs(from) do to[k] = (to[k] or 0) + v end end
-  b.immune, b.reduce, b.shares = {}, {}, {}                    -- shares: the percentages one by one, see Rules.share
+  local function add(to, from)
+    for k, v in pairs(from) do
+      to[k] = (to[k] or 0) + v
+    end
+  end
+  b.immune, b.reduce, b.shares = {}, {}, {} -- shares: the percentages one by one, see Rules.share
   for _, id in ipairs(m.traits or {}) do
     local t = content.traits and content.traits[id]
     if t then
-      add(b, t.bonus); add(b.resist, t.resist); add(b.statusResist, t.statusResist); add(b.reduce, t.reduce)
-      for s in pairs(t.immune) do b.immune[s] = true end
+      add(b, t.bonus)
+      add(b.resist, t.resist)
+      add(b.statusResist, t.statusResist)
+      add(b.reduce, t.reduce)
+      for s in pairs(t.immune) do
+        b.immune[s] = true
+      end
       for _, from in ipairs({ t.bonus, t.reduce }) do
-        for k, v in pairs(from) do b.shares[k] = b.shares[k] or {}; table.insert(b.shares[k], v) end
+        for k, v in pairs(from) do
+          b.shares[k] = b.shares[k] or {}
+          table.insert(b.shares[k], v)
+        end
       end
     end
   end
@@ -151,7 +198,9 @@ function I.bonus(content, m)
   for _, slot in ipairs({ "weapon", "armor", "ring" }) do
     local it = e[slot] and content.items[e[slot]]
     if it then
-      add(b, it.bonus); add(b.resist, I.resist(content, it)); add(b.statusResist, it.statusResist)
+      add(b, it.bonus)
+      add(b.resist, I.resist(content, it))
+      add(b.statusResist, it.statusResist)
       if b.set then add(b, it.set) end
       if it.skill then b.skills[#b.skills + 1] = it.skill end
     end
@@ -162,14 +211,17 @@ end
 -- Can it wear this? true, or false and why: "level", "race", "item".
 function I.canWear(content, m, id)
   local it = content.items[id]
-  if not it or not (it.category == "weapon" or it.category == "armor" or it.category == "ring") then return false, "item" end
+  if not it or not (it.category == "weapon" or it.category == "armor" or it.category == "ring") then
+    return false, "item"
+  end
   if m.level < it.level then return false, "level" end
   local sp = content.species[m.id]
   if it.race and it.race ~= (sp.base and sp.base.race or sp.race) then return false, "race" end
   return true
 end
 
--- Put on a weapon, armour or ring that nobody wears, or take it off (id nil). refresh(content, m) recalculates the stats.
+-- Put on a weapon, armour or ring that nobody wears, or take it off (id nil). refresh(content, m) recalculates the
+-- stats.
 function I.wear(state, content, m, slot, id, refresh)
   if id then
     local ok, why = I.canWear(content, m, id)
@@ -183,19 +235,26 @@ function I.wear(state, content, m, slot, id, refresh)
   return true
 end
 
--- Using -----------------------------------------------------------------------------------------------------
+-- Using -----------------------------------------------------------------------
 local CURES = { confusion = 1, paralysis = 3, poison = 0, sleep = 4 }
 
 -- Would it do something for this Digimon?
 function I.helps(it, m)
   if it.effect == "revive" then return m.hp <= 0 end
   if m.hp <= 0 then return false end
-  if it.effect == "hp" then return m.hp < m.stats.hp
-  elseif it.effect == "sp" then return m.sp < m.stats.sp
-  elseif it.effect == "cure" then return m.status ~= nil
-  elseif it.effect == "stress" then return (m.stress or 0) > 0
-  elseif it.effect == "full" then return m.hp < m.stats.hp or m.sp < m.stats.sp or m.status ~= nil
-  elseif CURES[it.effect] then return m.status ~= nil and m.status.id == CURES[it.effect] end
+  if it.effect == "hp" then
+    return m.hp < m.stats.hp
+  elseif it.effect == "sp" then
+    return m.sp < m.stats.sp
+  elseif it.effect == "cure" then
+    return m.status ~= nil
+  elseif it.effect == "stress" then
+    return (m.stress or 0) > 0
+  elseif it.effect == "full" then
+    return m.hp < m.stats.hp or m.sp < m.stats.sp or m.status ~= nil
+  elseif CURES[it.effect] then
+    return m.status ~= nil and m.status.id == CURES[it.effect]
+  end
   return false
 end
 
@@ -214,14 +273,19 @@ function I.use(state, content, id, targets)
       if it.effect == "revive" then
         r[#r + 1] = { who = m, revived = true }
         r[#r + 1] = { who = m, heal = heal("hp", m.stats.hp) }
-      elseif it.effect == "sp" then r[#r + 1] = { who = m, sp = heal("sp", m.stats.sp) }
+      elseif it.effect == "sp" then
+        r[#r + 1] = { who = m, sp = heal("sp", m.stats.sp) }
       elseif it.effect == "stress" then
         local n = math.min(m.stress, Rules.heal(it, 100))
         m.stress = m.stress - n
         r[#r + 1] = { who = m, stress = n }
-      elseif it.effect == "hp" then r[#r + 1] = { who = m, heal = heal("hp", m.stats.hp) }
+      elseif it.effect == "hp" then
+        r[#r + 1] = { who = m, heal = heal("hp", m.stats.hp) }
       else
-        if m.status then m.status = nil; r[#r + 1] = { who = m, cured = true } end
+        if m.status then
+          m.status = nil
+          r[#r + 1] = { who = m, cured = true }
+        end
         if it.effect == "full" then
           r[#r + 1] = { who = m, heal = heal("hp", m.stats.hp) }
           r[#r + 1] = { who = m, sp = heal("sp", m.stats.sp) }

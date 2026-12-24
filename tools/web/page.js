@@ -10,6 +10,9 @@
   const say = (en, de) => german ? de : en;
   const TEXT = {
     loading: say('Loading ...', 'Lädt ...'),
+    newer: say('A new version is ready.', 'Eine neue Version ist da.'),
+    update: say('Update', 'Aktualisieren'),
+    later: say('Later', 'Später'),
     other: say('The game is open in another tab or window. It starts here as soon as that one is closed.',
       'Das Spiel ist in einem anderen Tab oder Fenster offen. Sobald das geschlossen ist, startet es hier.'),
     failed: say('The game could not be started.', 'Das Spiel konnte nicht gestartet werden.'),
@@ -222,6 +225,39 @@
     });
   }
 
+  // New versions. The service worker (sw.js) gives out the files it has stored, so that the game starts without a connection. Once at every start,
+  // when the game has all its files, the server is asked for a newer sw.js; the browser does that past its cache, so the web server needs no
+  // settings. The new version is fetched in the background and offered when it is complete. It takes over when the player wants it now, or
+  // else when the game has been closed.
+  async function newest() {
+    const workers = navigator.serviceWorker;
+    if (!workers) return;
+    const r = await workers.register('sw.js');
+    if (!workers.controller) return;                                // the page has just come from the server
+    if (navigator.onLine && !r.waiting) await r.update().catch(() => {});
+    const next = r.waiting || r.installing;
+    if (!next) return;
+    const look = () => { if (next.state === 'installed') offer(next); };
+    next.addEventListener('statechange', look);
+    look();
+  }
+  function offer(next) {
+    const hide = () => { $('new').hidden = true; };
+    $('newText').textContent = TEXT.newer;
+    $('update').textContent = TEXT.update;
+    $('later').textContent = TEXT.later;
+    $('later').onclick = hide;
+    $('update').onclick = async () => {
+      hide();
+      flush();
+      await busy;
+      navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
+      next.postMessage('now');
+    };
+    $('new').hidden = false;
+    setTimeout(hide, 30000);                                        // it must not stay in the way of the game
+  }
+
   async function start() {
     cover(TEXT.loading);
     await alone();
@@ -263,10 +299,8 @@
       document.head.append(s);
     });
     window.Love(Module);
+    newest().catch(e => console.warn('no offline start or update:', e.message));
   }
 
-  // update(): look for a new version at every start, not only when the browser thinks of it
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(r => { if (navigator.onLine) r.update().catch(() => {}); },
-    e => console.warn('offline start not possible:', e.message));
   start().catch(fail);
 })();

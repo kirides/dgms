@@ -1,15 +1,22 @@
 -- All words by the id of their place, never by what they say. How to write a language: lang/README.md.
 --   Lang.text("farm.moved", name)            our own words, from lang/<code>/*.txt
---   Lang.bind(table, key, "species/12/name") a word of the game that sits in a table (its original comes from the ROM or data/games)
---   Lang.say("msg/3/17", original, insert)   a text of the game when it is needed; original: a function that reads it from the ROM
+--   Lang.bind(table, key, "species/12/name") a word of the game that sits in a table (its original comes from the ROM
+--     or data/games)
+--   Lang.say("msg/3/17", original, insert)   a text of the game when it is needed; original: a function that reads it
+--     from the ROM
 -- What a language does not have is shown in English, for words of the game as the ROM has them.
 local L = { code = "en", game = nil }
-local own, base, rom = {}, {}, {}             -- our words in the language and in English, the words of the game in the language
-local bound = {}                              -- { table, key, id, original } of Lang.bind
+local own, base = {}, {} -- our words in the language and in English
+-- The words of the games in the language, by game: the one that is played, and those a mod takes something from
+-- (Lang.guest). now: the one that Lang.bind and Lang.say mean
+local words, now = {}, ""
+local bound = {} -- { table, key, id, original, shape, game } of Lang.bind
+local index = setmetatable({}, { __mode = "k" }) -- the same: [table][key]
 
--- Files. In LÖVE those of the game and of the save folder together, so a language can be added or completed without touching the game.
+-- Files. In LÖVE those of the game and of the save folder together, so a language can be added or completed without
+-- touching the game.
 local function names(dir)
-  if not (love and love.filesystem and love.filesystem.getDirectoryItems) then        -- in tests
+  if not (love and love.filesystem and love.filesystem.getDirectoryItems) then -- in tests
     local f = io.open(dir .. "/ui.txt")
     if f then f:close() end
     return f and { "ui.txt" } or {}
@@ -18,6 +25,7 @@ local function names(dir)
   table.sort(out)
   return out
 end
+
 local function read(path)
   if love and love.filesystem and love.filesystem.read then return (love.filesystem.read(path)) end
   local f = io.open(path, "rb")
@@ -36,8 +44,8 @@ function L.parse(text, into)
   return into
 end
 
--- game: nil reads the files with our own words, else those named after it (dwds.txt, dwds-quests.txt). Files can be packed with gzip
--- (dwds.txt.gz). The packed ones are read first, so that what stands in a plain one counts.
+-- game: nil reads the files with our own words, else those named after it (dwds.txt, dwds-quests.txt). Files can be
+-- packed with gzip (dwds.txt.gz). The packed ones are read first, so that what stands in a plain one counts.
 local GAMES = { dwds = true, dawn = true, dusk = true }
 local function load(code, game)
   local out, all = {}, names("lang/" .. code)
@@ -62,77 +70,135 @@ end
 function L.list()
   local out = { { "en", "English" } }
   for _, code in ipairs(names("lang")) do
-    if code ~= "en" and code:match("^[%w_%-]+$") and #names("lang/" .. code) > 0 then out[#out + 1] = { code, load(code)["language.name"] or code } end
+    if code ~= "en" and code:match("^[%w_%-]+$") and #names("lang/" .. code) > 0 then
+      out[#out + 1] = { code, load(code)["language.name"] or code }
+    end
   end
   return out
 end
 
--- "{1}" is the first value, "{2:+d}" the second with a format of string.format, "{1|day|days}" the one word for 1 and the other for the rest.
+-- "{1}" is the first value, "{2:+d}" the second with a format of string.format, "{1|day|days}" the one word for 1 and
+-- the other for the rest.
 local function fill(text, ...)
   local values = { ... }
-  return (text:gsub("{(%d)([:|]?)([^}]*)}", function(n, how, rest)
-    local v = values[tonumber(n)]
-    if how == ":" then return ("%" .. rest):format(v) end
-    if how == "|" then
-      local one, more = rest:match("^(.-)|(.*)$")
-      return v == 1 and one or more
-    end
-    return tostring(v)
-  end))
+  return (
+    text:gsub("{(%d)([:|]?)([^}]*)}", function(n, how, rest)
+      local v = values[tonumber(n)]
+      if how == ":" then return ("%" .. rest):format(v) end
+      if how == "|" then
+        local one, more = rest:match("^(.-)|(.*)$")
+        return v == 1 and one or more
+      end
+      return tostring(v)
+    end)
+  )
 end
 L.fill = fill
 
 function L.text(id, ...) return fill(own[id] or base[id] or id, ...) end
 function L.has(id) return (own[id] or base[id]) ~= nil end
 
-local function word(id) return rom[id] end
+local function word(id, game) return (words[game or now] or {})[id] end
 
--- shape: a function for what becomes of a translation before it is stored, when only a part of the text is wanted. Control codes are left out.
+-- shape: a function for what becomes of a translation before it is stored, when only a part of the text is wanted.
+-- Control codes are left out.
 local function put(b)
-  local s = word(b[3])
+  local s = word(b[3], b[6])
   if s then
     s = s:gsub("{%w+}", "")
     if b[5] then s = b[5](s) end
   end
   b[1][b[2]] = s or b[4]
 end
+
 function L.bind(t, key, id, shape)
   if type(t) ~= "table" or type(t[key]) ~= "string" then return end
-  local b = { t, key, id, t[key], shape }
+  local b = { t, key, id, t[key], shape, now }
   bound[#bound + 1] = b
+  index[t] = index[t] or {}
+  index[t][key] = index[t][key] or b
   put(b)
 end
 
--- One text of the game now. insert(code): what stands for a control code of the ROM. A translation writes {player}, {digimon} (the first of
--- the team), {0} to {7} (what the script puts in), and any other code by its number, {FFEE}.
+-- t[key] says what from[name] says, now and in every other language
+function L.follow(t, key, from, name)
+  local b = index[from] and index[from][name]
+  t[key] = b and b[4] or from[name]
+  if b then L.guest(b[6], L.bind, t, key, b[3], b[5]) end
+end
+
+-- f(...) with the words of another game than the one that is played: for reading it, and for what it says later
+function L.guest(game, f, ...)
+  local was = now
+  words[game], now = words[game] or load(L.code, game), game
+  local out = { pcall(f, ...) }
+  now = was
+  if not out[1] then error(out[2], 0) end
+  return out[2], out[3]
+end
+
+-- The text of the ROM itself in t[key], whatever the language is
+function L.original(t, key)
+  local b = index[t] and index[t][key]
+  return b and b[4] or t[key]
+end
+
+-- One text of the game now. insert(code): what stands for a control code of the ROM. A translation writes {player},
+-- {digimon} (the first of the team), {0} to {7} (what the script puts in), and any other code by its number, {FFEE}.
 local CODES = { player = 0xFFED, digimon = 0xFFEC }
 function L.say(id, original, insert)
   local s = word(id)
   if not s then return type(original) == "function" and original() or original end
-  return (s:gsub("{(%w+)}", function(c)
-    local code = CODES[c] or #c == 1 and tonumber(c) and 0xFFF0 + tonumber(c) or tonumber(c, 16)
-    return code and insert and insert(code) or ""
-  end))
+  return (
+    s:gsub("{(%w+)}", function(c)
+      local code = CODES[c] or #c == 1 and tonumber(c) and 0xFFF0 + tonumber(c) or tonumber(c, 16)
+      return code and insert and insert(code) or ""
+    end)
+  )
 end
 
-local function apply() for _, b in ipairs(bound) do put(b) end end
+local function apply()
+  for _, b in ipairs(bound) do
+    put(b)
+  end
+end
 
 -- Words of data/games/<id>/ that are not in the ROM: { path of the list in game, id, key in its entries or nil }
-local TABLES = { { "races", "race" }, { "elements", "element" }, { "growths", "growth" }, { "statTypes", "stattype" }, { "quests.personalities", "personality" },
-  { "progress.ranks", "rank" }, { "conditions", "condition", "text" }, { "eggs.conditions", "eggcondition", "text" }, { "shops.shops", "shop", "name" }, { "farm", "farm", "gate" } }
+local TABLES = {
+  { "races", "race" },
+  { "elements", "element" },
+  { "growths", "growth" },
+  { "statTypes", "stattype" },
+  { "quests.personalities", "personality" },
+  { "progress.ranks", "rank" },
+  { "conditions", "condition", "text" },
+  { "eggs.conditions", "eggcondition", "text" },
+  { "shops.shops", "shop", "name" },
+  { "farm", "farm", "gate" },
+}
 
 -- A game is being read: from now on Lang.bind and Lang.say mean this one. Call it before its reader starts.
 function L.begin(game)
-  for _, b in ipairs(bound) do b[1][b[2]] = b[4] end         -- lists of data/games are shared by the games, so they get their originals back
-  bound, L.game, rom = {}, game.id, load(L.code, game.id)
+  for _, b in ipairs(bound) do
+    b[1][b[2]] = b[4]
+  end -- lists of data/games are shared by the games, so they get their originals back
+  bound, L.game, now = {}, game.id, game.id
+  index, words = setmetatable({}, { __mode = "k" }), { [now] = load(L.code, now) }
   L.bind(game, "playerName", "player")
   for _, e in ipairs(TABLES) do
     local t = game
-    for k in e[1]:gmatch("%w+") do t = type(t) == "table" and t[k] or nil end
-    if e[2] == "farm" then L.bind(t, e[3], "farm/" .. e[3])
+    for k in e[1]:gmatch("%w+") do
+      t = type(t) == "table" and t[k] or nil
+    end
+    if e[2] == "farm" then
+      L.bind(t, e[3], "farm/" .. e[3])
     elseif type(t) == "table" then
       for k, v in pairs(t) do
-        if e[3] then L.bind(v, e[3], e[2] .. "/" .. k) else L.bind(t, k, e[2] .. "/" .. k) end
+        if e[3] then
+          L.bind(v, e[3], e[2] .. "/" .. k)
+        else
+          L.bind(t, k, e[2] .. "/" .. k)
+        end
       end
     end
   end
@@ -143,12 +209,17 @@ function L.use(code)
   L.code = code
   base = load("en")
   own = code == "en" and base or load(code)
-  rom = L.game and load(code, L.game) or {}
+  for game in pairs(words) do
+    words[game] = game ~= "" and load(code, game) or {}
+  end
   apply()
 end
 
 -- For tests: words given as tables
-function L.set(words, english, game) own, base, rom = words, english or words, game or {}; apply() end
+function L.set(mine, english, game)
+  own, base, words[now] = mine, english or mine, game or {}
+  apply()
+end
 
 L.use(L.code)
 return L

@@ -1,0 +1,42 @@
+# Mods
+
+A mod adds to a game without changing it: neither the ROM nor the tables in `data/games/`. It changes the tables of the
+loaded game, every change is written down, and when the settings change all of it is taken back and applied anew.
+Players switch mods on in the launcher under the saves of a game ("Mods"); the options are also on the page System.
+
+| File | What |
+|---|---|
+| `data/mods/init.lua` | The mods there are, in the order they are applied |
+| `data/mods/<id>/mod.lua` | What a mod is and its tables: ids and numbers only, no texts or pictures of a game |
+| `src/mods/<id>.lua` | What it does with them, a function that gets `add` |
+| `src/mods.lua` | The mod layer: applying, taking back, guests, saves |
+| `lang/<code>/ui.txt` | Its words: `mod.<id>`, `mod.<id>.text`, for each option `mod.<id>.<option>` and `.text` |
+
+`mod.lua` returns `id`, `game` (which game it is for), `from` (one of these has to be imported), `run` (the module) and
+`options` (`{ id, on }`). The rest is up to the mod.
+
+## Rules, so that mods can be combined
+
+- Change the content only through `add`. `add.set(t, key, value)` changes one entry; never change a table that is there in
+  place, set a new one.
+- Add, don't replace. `add.evolution` keeps the lines there are and adds one more. What replaces belongs behind an option
+  that is off at first.
+- A Digimon or skill that a mod brings has a number from 10000 on, and the number belongs to the Digimon, not to the mod.
+  `add.thing` returns the one that is there if another mod has brought it. Never give a number a new meaning: saves hold it.
+  10000 to 10999 are the numbers of Dawn and Dusk plus 10000, for species and for skills. A mod with Digimon from another
+  game uses those for what Dawn has too, and a new range for the rest (Lost Evolution: 11000 on).
+- Pictures, effects and texts stay in the guest, the game a mod takes from. `add.guest()` returns its content and its bank;
+  a number of there plus the bank is the number here (`from`, `walker`, `sprite`).
+- Don't rely on another mod being on. One that comes later in `init.lua` finds what the earlier ones brought.
+
+## Saves
+
+A Digimon whose mod is off (or whose game is not imported) waits in the save and comes back when the mod is on again; so do
+forms that another Digimon had earlier. A save with such Digimon can't be exported as .sav for the original game.
+
+## dawndusk
+
+The Digimon, digivolutions and skills of Dawn and Dusk that World DS does not have. `species.lua` and `skills.lua` say which
+ones both games have (number there = number here), `balance.lua` how strength, skills and conditions are converted.
+`tests/check_mods.lua` checks it with real ROMs (`DWDS_ROM`, `DAWN_ROM`; `MODS_LIST=1` lists all lines),
+`tests/test_mods.lua` the mod layer without one.

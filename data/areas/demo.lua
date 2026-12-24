@@ -2,7 +2,7 @@
 return {
   name = "Demo field",
   tile = 16,
-  exit = { 9, 29, 19, 29 },      -- tiles x1, y1, x2, y2: walking down here leads to the other demo map
+  exit = { 9, 29, 19, 29 }, -- tiles x1, y1, x2, y2: walking down here leads to the other demo map
   legend = {
     ["#"] = { kind = "tree", solid = true },
     ["."] = { kind = "grass" },
@@ -12,8 +12,12 @@ return {
     ["o"] = { kind = "rock", solid = true },
   },
   colors = {
-    tree = { 0.10, 0.32, 0.20 }, grass = { 0.30, 0.62, 0.34 }, tall = { 0.20, 0.50, 0.26 },
-    path = { 0.72, 0.62, 0.42 }, water = { 0.20, 0.45, 0.80 }, rock = { 0.45, 0.45, 0.50 },
+    tree = { 0.10, 0.32, 0.20 },
+    grass = { 0.30, 0.62, 0.34 },
+    tall = { 0.20, 0.50, 0.26 },
+    path = { 0.72, 0.62, 0.42 },
+    water = { 0.20, 0.45, 0.80 },
+    rock = { 0.45, 0.45, 0.50 },
   },
   map = {
     "################################################",

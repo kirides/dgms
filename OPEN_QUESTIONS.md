@@ -3,11 +3,16 @@
 Points that analysis has not settled, each with what the engine assumes until the owner decides or checks.
 Add new ones at the top of their section. Move settled ones to the end with the answer.
 
-Count in round 15: 8 entries are open. 4 are for the owner. The 4 others cannot be settled from the ROMs, the code or melonDS: music by ear (all games,
+Count in round 15: 9 entries are open. 5 are for the owner. The 4 others cannot be settled from the ROMs, the code or melonDS: music by ear (all games,
 two entries), how the start of a battle was changed on purpose and how hard late fights are (World DS).
 
 ## For the owner to decide or try
 
+- **Mod "Digimon of Dawn and Dusk"** (World DS, `data/mods/dawndusk/`). World DS gives no answer to these points. *Assumed:*
+  DNA digivolution becomes a usual one that needs the other Digimon among one's own. The DigiEggs of Love and Honesty can't be had in World DS, so
+  Light and Friendship stand for them. The 15 new Digimon that nothing digivolves into live in the wild, 3 to 4 % of the battles of areas that fit
+  their level (an option, on at first). Strength, skill power, MP and conditions are converted by the medians of what both games share.
+  Nobody has played through a story with it yet.
 - **Battle screen "classic"** shows both screens of the original above each other at whole scales, so a window 720 or 800 pixels high
   shows them at their real size (1x), 1080 at 2x with room around. *Assumed:* sharp pixels matter more than filling the window.
 - **Battle screen "classic, wide"** is our own arrangement of the original parts. *Assumed:* the order of turns on the left as high as
@@ -49,25 +54,32 @@ two entries), how the start of a battle was changed on purpose and how hard late
   sounds like in the first game (39, 0x0223F480). Shops have no sounds of their own; menus have 4 for what is
   not possible and 13 for another page (World DS also 10 for paying), read from the code. Tune 35 is the map of the gate, 30 the credits.
   Nobody has compared it by ear with the originals.
-- **Only over wireless, or without any source.** Worked out from the data (wild groups that places use, scans and Digimon from scripts, digivolving
-  both ways, DNA, armor, World DS also with the passwords and the points reward), not played. The engine changes nothing here yet.
-  - *World DS, Digimon:* Chibomon, Veemon, ExVeemon, Paildramon, the three other Imperialdramon forms and Imperialdramon Paladin Mode, SnowAgumon, Magnamon,
-    Flamedramon, Numemon, Digitamamon, Omnimon, Gallantmon Crimson Mode, ChaosGallantmon. Omnimon and ChaosGallantmon ask to have befriended themselves.
-    Groups 197 to 328 of `dat/ec` hold some of them as rare wild ones, but no script names these groups and the program takes none by itself
-    (0x021FBCFC, 0x02201594): as far as we see nobody meets them in the original either.
-  - *Dawn:* the line of Moonmon up to Dianamon, Tsuchidarumon, Pandamon, Piedmon, MaloMyotismon, Bantyo Leomon, Apocalymon, Beelzemon Blast Mode, DotFalcomon,
-    DotMirageGaogamon. *Dusk:* the line of Sunmon up to Apollomon, MaloMyotismon, DotAgumon, DotShineGreymon. Eggs of two of one's own (our replacement for Digimon
-    Matching) give all of these but DotFalcomon and DotMirageGaogamon, or DotAgumon and DotShineGreymon.
-  - *Armor digivolution:* seven of the eight DigiEggs (Dawn and Dusk items 290 to 296; Courage, Kindness and Friendship in World DS) are in no shop, loot,
-    reward or script we know, so their forms stay closed: World DS also Prairiemon and Kenkimon, Dawn and Dusk among others Flamedramon, Shadramon and Seahomon. Whether wireless gave them is a guess.
-  - *Quest:* "The Legendary Tamer" (Dawn and Dusk 11 and 23) wants wireless used once; counts as met here, see below.
 - **Leviamon's second shadow (World DS).** Its figure names a second, small shadow in its own file (picture 2, middle 24, -80), and we draw it. Not seen
   in the original yet; every other figure has none, one or two in the same way.
 - **Words of a status.** Those for poison, confusion, paralysis and a raised attack are taken by their number, not seen in the originals. The dark card
   of a beaten enemy is seen in World DS and assumed for Dawn and Dusk.
 
+- **The DS screen during the opening of World DS** (script 0 from 0x4116). There the view stands about 30 px further left than ours, with the player at
+  x = 157 of 256 (melonDS); which command does that is not found. Ours moves the view anyway, so that the window does not hide the player.
+- **A second scene behind the start of Dawn and Dusk** (script 0 from 0x20E0): picture 0x34 with five people who walk about. A new game does not reach
+  it: script 0 begins at 0x20D0 and jumps straight to the first place. *Assumed:* it belongs to the title or to another menu.
+
 ## Settled
 
+- **Without wireless** (decided 2026-12-23): all three games can be completed alone. What the offline mods of the Digital World Patcher do is here a fix per change, each on by
+  default and with a switch of its own (decided 2026-12-24): "wild" (all three games), "routes" (World DS), "gates" (Dawn and Dusk), see `src/offline.lua` and
+  `data/games/<id>/offline.lua`; off = as in the ROM. `tests/check_offline.lua` works out from a ROM what can be had, with
+  and without it. It takes levels, stats and story flags as reachable; nobody has raised each Digimon in play.
+  - *World DS* lacks 16 without it: the Veemon line with Chibomon, SnowAgumon, Flamedramon, Magnamon and all Imperialdramon, Numemon, Digitamamon, Omnimon, Gallantmon Crimson
+    Mode, ChaosGallantmon. With it Chibomon (Data Forest, 15 %) and Veemon (Sheer Valley, 12 %) are wild, and six digivolutions are new or ask for something else. Never to be
+    had are 43, 44, 45, 83 (Koemon, Bokomon, Neemon, Tortomon, only people of the story) and 321, a second record of Beelzemon. Groups 197 to 328 of `dat/ec` are named by no script.
+    *Differs from the mod:* Veemon also lives in groups 54 and 55, where a ROM has no room for one more formation.
+  - *Dawn and Dusk* lack 27 and 24 without it and without eggs of two of one's own (see DigiEggs). With it twelve wild Digimon of one game also live at the same depth
+    in the other, and no form asks to have befriended itself. *Differs from the mod:* these twelve have no conditions here. In the mod Tsumemon, SkullGreymon and Piedmon keep
+    "flag 0x64 off", which Dawn sets in its first place, so there they never appear.
+  - *Armor digivolution* needs nothing: the DigiEggs that forms ask for lie in chests or are rewards. Dawn and Dusk: Miracle place 86, Purity 110, Honesty 130, Light 94, Kindness 102,
+    Courage 137, Friendship 164, Love from "Explore Limit Valley". World DS: Friendship 96, Kindness 62, Courage for 6400 tamer points. An earlier list called them
+    missing, because the scripts give them through a variable.
 - **Saves of the originals** (`src/sav.lua`, layouts in `data/games/<id>/save.lua`): checksum, both copies and all fields come from the programs.
   DS was compared with a real save on the original's screens: names, levels, HP, MP, stats with and without gear, money, food, items, quests
   and place agree. Dawn and Dusk: nobody has a real late save, so one was made up (story over, four islands with 28 Digimon and 4 eggs, 50 goods, full
@@ -77,6 +89,11 @@ two entries), how the start of a battle was changed on purpose and how hard late
   +0x120, overlay 12, 0x022A68E4), it stays out and one's own is back; names of islands end with a letter for "island" (0x5E); and the
   favours that ask for a number of species (World DS, 24 and 35) count those met or owned, which never gets less, not those with scan data.
   Which island was on the Digivice is not kept, it is drawn anew.
+- **Saves for the originals** (`src/savout.lua`): the originals do not run the script of the place after loading, they take the people, exits and
+  wild groups from the save. So our script of the place is run on a copy of the state and what it puts there is written. Exports of all three games
+  were loaded in an emulator (DeSmuME): menus, farm, talk, wild battles, exits and saving again work; melonDS itself was not tried yet.
+  *Ours:* the people of the place stand still until it is entered again. *Left out:* how often each Digimon was met and defeated (we only count
+  scans). What does not fit is told before the export.
 - **Farm islands in Dawn and Dusk:** tables, prices, food, growth, EXP, the outcome of goods and trainings (five a day) and the turns of the
   Digimon (every 7680 field steps one of the island on the Digivice, a battle counts as 3840) follow the program (addresses in
   `src/islands.lua` and `src/rom/dwfarm.lua`); a day and the goods looked at agree in melonDS (see Settled). The island on the Digivice is drawn anew whenever
@@ -368,3 +385,12 @@ two entries), how the start of a battle was changed on purpose and how hard late
   got; a Champion shows Ultimates but no Mega. Going back forgets nothing. Digivolving does not ask for it, and the DigiDex of DS does not
   read the list of later forms at all; that our DigiDex shows them is our own addition. Ours differs in one more point: branches open by
   walking there, in the original with A.
+- **Who is in the DigiDex** (settled for all three games; World DS overlay 6, 0x02299A90; Dawn overlay 7, 0x022A2B94). Byte 0x3B of the
+  record in `dat/dm` says whether a species is in there at all: 239 of 426 in World DS, 397 of 502 in Dawn and Dusk. Bosses, their parts and
+  the DigiEggs of battles never are. The number shown is the place among those. One that was neither met (a flag set when a battle with it
+  begins) nor had keeps its row as a line of dashes without a number; a dot marks those the player had. The number of those met
+  counts bosses without a row, too (World DS 0x020A0F58; the owner's save: 51 of 239 with 50 named, in the original and in ours). *Ours:* a later form that was not met is a shadow without a name; what it
+  takes stays readable. *Left out:* sorting by name, stage and scan data, where it is found and how often it was met and defeated.
+- **The opening of World DS** (decided 2026-12-24): the school's computer room plays as in the original (melonDS), by the game's own script (script 0,
+  0x4116 to 0x4692, then place 15), after gender and name. The computer's screen, the upper one of the DS, stands in the window of the upper
+  scenes, at the left. Start does not skip it there, so nothing does here; the texts go on one by one.

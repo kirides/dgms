@@ -1,11 +1,14 @@
--- The saved games of the player: any number for each game, with copies kept in backups/, and files to take elsewhere. Slot 1 is
--- save-<game>.lua, the others are save-<game>-<n>.lua. Writing and reading the state itself: src/state.lua (content.slot is the one in use).
--- A save here is { id = game, slot, file, name, time, place, saved = os.time, money, team = { { id = species, level, name }, ... } }.
+-- The saved games of the player: any number for each game, with copies kept in backups/, and files to take elsewhere.
+-- Slot 1 is save-<game>.lua, the others are save-<game>-<n>.lua. Writing and reading the state itself: src/state.lua
+-- (content.slot is the one in use). A save here is { id = game, slot, file, name, time, place, saved = os.time, money,
+-- team = { { id = species, level, name }, ... } }.
 local T = require("src.lang").text
 local St = require("src.state")
+local Archive = require("src.archive")
 local S = {}
 S.ENDING = "dwsave"
-S.KEEP = 10                                              -- copies of each slot
+S.KEEP = 10 -- copies of each slot
+local LARGEST = 4 * 1024 * 1024 -- bytes of a save in a packed file
 local HEAD = "-- dwds-engine save: "
 local function fs() return love.filesystem end
 
@@ -13,9 +16,20 @@ local function describe(id, file, slot)
   local ok, data = pcall(function() return fs().load(file)() end)
   if not ok or type(data) ~= "table" then return nil end
   local info = fs().getInfo(file)
-  local save = { id = id, slot = slot, file = file, name = data.name or T("tamer"), time = data.time or 0, place = data.place, money = data.money or 0,
-    saved = data.saved or info and info.modtime, team = {} }
-  for _, m in ipairs(data.party or {}) do save.team[#save.team + 1] = { id = m.id, level = m.level, name = m.nick } end
+  local save = {
+    id = id,
+    slot = slot,
+    file = file,
+    name = data.name or T("tamer"),
+    time = data.time or 0,
+    place = data.place,
+    money = data.money or 0,
+    saved = data.saved or info and info.modtime,
+    team = {},
+  }
+  for _, m in ipairs(data.party or {}) do
+    save.team[#save.team + 1] = { id = m.id, level = m.level, name = m.nick }
+  end
   return save
 end
 
@@ -35,14 +49,18 @@ end
 -- The one that was written last
 function S.newest(id)
   local best
-  for _, s in ipairs(S.list(id)) do if not best or (s.saved or 0) > (best.saved or 0) then best = s end end
+  for _, s in ipairs(S.list(id)) do
+    if not best or (s.saved or 0) > (best.saved or 0) then best = s end
+  end
   return best
 end
 
 -- The first slot nothing is saved in. taken: slots to leave out as well
 function S.free(id)
   local n = 1
-  while fs().getInfo(St.file(id, n)) do n = n + 1 end
+  while fs().getInfo(St.file(id, n)) do
+    n = n + 1
+  end
   return n
 end
 
@@ -52,32 +70,44 @@ function S.backups(id)
   for _, file in ipairs(fs().getDirectoryItems("backups")) do
     local slot, y, m, d, H, M = file:match("^" .. escape(id) .. "%-(%d+)%-(%d%d%d%d)(%d%d)(%d%d)%-(%d%d)(%d%d)")
     local s = slot and describe(id, "backups/" .. file, tonumber(slot))
-    if s then s.made, s.order = ("%s-%s-%s %s:%s"):format(y, m, d, H, M), file:match("^.-%-%d+%-(.*)$"); out[#out + 1] = s end
+    if s then
+      s.made, s.order = ("%s-%s-%s %s:%s"):format(y, m, d, H, M), file:match("^.-%-%d+%-(.*)$")
+      out[#out + 1] = s
+    end
   end
   table.sort(out, function(a, b) return a.order > b.order end)
   return out
 end
 
--- Keeps a copy of what is in a slot now. The oldest ones beyond S.KEEP go. Returns true when it is there (or there was nothing to keep).
+-- Keeps a copy of what is in a slot now. The oldest ones beyond S.KEEP go. Returns true when it is there (or there was
+-- nothing to keep).
 function S.keep(id, slot)
   local file = St.file(id, slot)
   if not fs().getInfo(file) then return true end
   local text = fs().read(file)
   fs().createDirectory("backups")
   local mine = {}
-  for _, b in ipairs(S.backups(id)) do if b.slot == slot then mine[#mine + 1] = b end end
+  for _, b in ipairs(S.backups(id)) do
+    if b.slot == slot then mine[#mine + 1] = b end
+  end
   if mine[1] and fs().read(mine[1].file) == text then return true end
   local base, n = ("backups/%s-%d-%s"):format(id, slot, os.date("%Y%m%d-%H%M%S")), 0
   local name = base .. ".lua"
-  while fs().getInfo(name) do n = n + 1; name = ("%s-%d.lua"):format(base, n) end
+  while fs().getInfo(name) do
+    n = n + 1
+    name = ("%s-%d.lua"):format(base, n)
+  end
   if not (text and fs().write(name, text)) then return false end
-  for i = S.KEEP, #mine do fs().remove(mine[i].file) end
+  for i = S.KEEP, #mine do
+    fs().remove(mine[i].file)
+  end
   return true
 end
 
--- Saves the game that is running; what was in its slot becomes a copy.
+-- Saves the game that is running; what was in its slot becomes a copy. Without that copy the slot stays as it is.
+-- Returns true when it is saved.
 function S.write(state, content)
-  if not content.demo and not content.trial then S.keep(content.game.id, content.slot or 1) end
+  if not content.demo and not content.trial and not S.keep(content.game.id, content.slot or 1) then return false end
   return St.save(state, content)
 end
 
@@ -91,19 +121,57 @@ end
 function S.remove(save) return S.keep(save.id, save.slot) and fs().remove(save.file) end
 
 -- To take elsewhere: the text of a file, and a name for it
-function S.export(save)
-  local name = ("%s-%s-%s.%s"):format(save.id, (save.name:gsub("[^%w]", "")), os.date("%Y%m%d"), S.ENDING)
-  return HEAD .. save.id .. "\n" .. fs().read(save.file), name
+local function named(save, ending)
+  return ("%s-%s-%s.%s"):format(save.id, (save.name:gsub("[^%w]", "")), os.date("%Y%m%d"), ending)
 end
+
+function S.export(save) return HEAD .. save.id .. "\n" .. fs().read(save.file), named(save, S.ENDING) end
 function S.isExport(bytes) return bytes:sub(1, #HEAD) == HEAD end
 
--- Reads such a file. It may come from anybody, so it is never run as a program: only tables, strings, numbers, true and false are
--- understood. Returns the game and the state, or nil and why not.
+-- The same as a save of the original game, for flash cards and emulators such as melonDS. content: of its game. Returns
+-- the bytes, a name and { sentences about what the original has no place for }; or nil and why not.
+function S.exportSav(save, content)
+  local fine, foreign = pcall(function() return require("src.mods").used(fs().load(save.file)(), content) end)
+  if fine and foreign then return nil, T("mods.nosav", table.concat(foreign, ", ")) end
+  local ok, bytes, left = pcall(
+    function() return require("src.sav").write(St.restore(fs().load(save.file)(), content), content) end
+  )
+  if not ok then return nil, tostring(bytes) end
+  return bytes, named(save, "sav"), left
+end
+
+-- Both in one .zip. sav, savName: from S.exportSav
+function S.exportZip(save, sav, savName)
+  local own, ownName = S.export(save)
+  return Archive.zip({ { ownName, own }, { savName, sav } }), named(save, "zip")
+end
+
+-- The save in a packed file, ours rather than one of the original as it holds more; nil when there is none.
+-- strict: also nil when a ROM is in there, too
+function S.unpack(bytes, strict)
+  local ok, files = pcall(Archive.files, bytes)
+  local best, rank
+  for _, f in ipairs(ok and files or {}) do
+    local ending = f.name:lower():match("%.(%w+)$")
+    local r = ending == S.ENDING and 1 or ending == "sav" and 2 or ending == "dsv" and 3
+    if strict and ending == "nds" then return nil end
+    if r and f.size <= LARGEST and (not rank or r < rank) then
+      best, rank = f, r
+    end
+  end
+  if not best then return nil end
+  local fine, data = pcall(best.read)
+  return fine and data or nil
+end
+
+-- Reads such a file. It may come from anybody, so it is never run as a program: only tables, strings, numbers, true and
+-- false are understood. Returns the game and the state, or nil and why not.
 function S.parse(bytes)
   local id, at = bytes:match("^" .. escape(HEAD) .. "([%w_]+)\r?\n%s*return%s*()")
   if not id then return nil, T("saves.foreign") end
   local value
-  local ESC = { n = "\n", r = "\r", t = "\t", a = "\a", b = "\b", f = "\f", v = "\v", ["\\"] = "\\", ['"'] = '"', ["\n"] = "\n" }
+  local ESC =
+    { n = "\n", r = "\r", t = "\t", a = "\a", b = "\b", f = "\f", v = "\v", ["\\"] = "\\", ['"'] = '"', ["\n"] = "\n" }
   local function skip() at = bytes:match("^%s*()", at) end
   local function text()
     local out = {}
@@ -112,7 +180,10 @@ function S.parse(bytes)
       local plain, to = bytes:match('^([^"\\]*)()', at)
       out[#out + 1], at = plain, to
       local c = bytes:sub(at, at)
-      if c == '"' then at = at + 1; return table.concat(out) end
+      if c == '"' then
+        at = at + 1
+        return table.concat(out)
+      end
       if c == "" then error("a text without an end", 0) end
       local digits = bytes:match("^%d%d?%d?", at + 1)
       if digits then
@@ -134,7 +205,10 @@ function S.parse(bytes)
       at = at + 1
       while true do
         skip()
-        if bytes:sub(at, at) == "}" then at = at + 1; return t end
+        if bytes:sub(at, at) == "}" then
+          at = at + 1
+          return t
+        end
         if bytes:sub(at, at) ~= "[" then error("something unexpected", 0) end
         at = at + 1
         local key = value(depth + 1)
@@ -148,17 +222,24 @@ function S.parse(bytes)
     local word, to = bytes:match("^([%w%.%+%-]+)()", at)
     if not word then error("something unexpected", 0) end
     at = to
-    if word == "true" then return true elseif word == "false" then return false end
+    if word == "true" then
+      return true
+    elseif word == "false" then
+      return false
+    end
     local n = tonumber(word)
     if not n or n ~= n or n == math.huge or n == -math.huge then error("something unexpected", 0) end
     return n
   end
   local ok, data = pcall(value, 0)
-  if not ok or type(data) ~= "table" or not bytes:match("^%s*$", at) or type(data.party) ~= "table" then return nil, T("saves.damaged") end
+  if not ok or type(data) ~= "table" or not bytes:match("^%s*$", at) or type(data.party) ~= "table" then
+    return nil, T("saves.damaged")
+  end
   return id, data
 end
 
--- Puts a state that was read into a free slot. content: the game's, to see whether it can be played. Returns the slot, or nil and why not.
+-- Puts a state that was read into a free slot. content: the game's, to see whether it can be played. Returns the slot,
+-- or nil and why not.
 function S.import(data, content)
   local text = St.text(data)
   local ok, why = pcall(function() assert(#St.restore(data, content).party > 0, "it has no team") end)

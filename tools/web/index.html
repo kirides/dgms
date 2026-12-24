@@ -23,6 +23,8 @@
   #bar i { display: block; width: 0; height: 100%; background: #ff9a2e; }
   #text { max-width: 32em; white-space: pre-line; }
   #note { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: 90vw; padding: 10px 16px; border-radius: 8px; background: #7a2230; color: #fff; cursor: pointer; }
+  #new { position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; width: max-content; max-width: 90vw;
+    box-sizing: border-box; padding: 10px 14px; border: 1px solid #4b8fd0; border-radius: 10px; background: #0f2439; box-shadow: 0 4px 18px #000a; }
   button { font: inherit; padding: 8px 20px; border: 1px solid #4b8fd0; border-radius: 8px; background: #17406b; color: #fff; }
   [hidden] { display: none !important; }
 </style>
@@ -30,6 +32,7 @@
 <body>
 <div id="game"><canvas id="canvas" tabindex="-1"></canvas></div>
 <div id="cover"><img src="icons/icon-192.png" alt=""><div id="bar"><i></i></div><div id="text" role="status"></div><button id="again" hidden></button></div>
+<div id="new" role="status" hidden><span id="newText"></span><button id="update"></button><button id="later"></button></div>
 <div id="note" role="alert" hidden></div>
 <input id="file" type="file" hidden>
 <script src="page.js"></script>

@@ -6,3 +6,4 @@
 /shots/
 
 *.whl
+__pycache__/

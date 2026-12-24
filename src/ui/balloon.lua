@@ -1,10 +1,11 @@
--- A speech balloon as the games draw it on a screen of 256 x 192: the balloon with the portrait, the name on its plate and a tail towards the
--- one who speaks. Balloon, plate and tail are drawn here as smooth shapes (data/ui/balloon.lua) and kept as pictures; where things stand,
--- portrait and letters: content.game.talk, see data/games/<id>/talk.lua.
+-- A speech balloon as the games draw it on a screen of 256 x 192: the balloon with the portrait, the name on its plate
+-- and a tail towards the one who speaks. Balloon, plate and tail are drawn here as smooth shapes (data/ui/balloon.lua)
+-- and kept as pictures; where things stand, portrait and letters: content.game.talk, see data/games/<id>/talk.lua.
 local App = require("src.app")
 local G = require("src.gfx")
 local T = require("src.ui.romtext")
 local Marked = require("src.ui.marked")
+local Layout = require("src.ui.layout")
 local B = {}
 
 -- How it looks: what the theme names as `balloon`, else what the game names as talk.look, else data/ui/balloon.lua
@@ -16,13 +17,17 @@ function B.look()
 end
 local U = setmetatable({}, { __index = function(_, k) return B.look()[k] end })
 
-function B.has() local c = App.content; return c.game and c.game.talk ~= nil and c.battleParts ~= nil and c.menuSprite ~= nil end
+function B.has()
+  local c = App.content
+  return c.game and c.game.talk ~= nil and c.battleParts ~= nil and c.menuSprite ~= nil
+end
 
-local function clamp(v, a, b) return math.max(a, math.min(b, v)) end
+local clamp = Layout.clamp
 
--- Where it stands for a speaker who covers x, y, w, h of the screen: above, or below if he is in the upper half (0x020A7554). In pixels; the
--- balloon itself begins 8 pixels further in. Then where the tail begins, and whether it points up (0x0208E90C). W x H: size of the screen.
--- top: it stays below this line if there is room, for the window of a scene.
+-- Where it stands for a speaker who covers x, y, w, h of the screen: above, or below if he is in the upper half
+-- (0x020A7554). In pixels; the balloon itself begins 8 pixels further in. Then where the tail begins, and whether it
+-- points up (0x0208E90C). W x H: size of the screen. top: it stays below this line if there is room, for the window of
+-- a scene.
 local function lowest(H, top) return math.min(top and math.ceil(top / 8) or 0, math.floor((H - 64) / 8)) end
 function B.place(x, y, w, h, W, H, top)
   W, H = W or 256, H or 192
@@ -30,13 +35,18 @@ function B.place(x, y, w, h, W, H, top)
   local X = clamp(math.floor(mx / 8) - 11, 0, math.floor((W - 200) / 8))
   local over, under = math.floor(y / 8) - 11, math.floor((y + h) / 8) + 3
   local least = math.max(1, lowest(H, top))
-  local above = y + math.floor(h / 2) > H / 2 and (not top or over >= least)
+  local above = y + math.floor(h / 2) > H / 2
+  -- without room above it goes below, on the DS only where a window is in the way
+  if above and over < least and (top or under <= math.floor((H - 64) / 8)) then above = false end
   local Y = clamp(above and over or under, least, math.floor((H - 64) / 8))
   local d = mx - X * 8
   local tail = d < 0x40 and X * 8 + 0x29 or d <= 0x77 and mx - 8 or X * 8 + 0x6F
   if top then return X * 8, Y * 8, tail, not above end
   return X * 8, Y * 8, tail, y + math.floor(h / 2) < Y * 8
 end
+
+-- How far down the head of a speaker has to be, so that the balloon has room above it
+function B.room() return 12 * 8 end
 
 -- The places for words that nobody on the screen says (0x021270DC): left, middle and right, above and below. k: 0 to 5
 function B.fixed(k, W, H, top)
@@ -49,10 +59,16 @@ function B.written(text, n, most)
   for ch in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
     if n and n <= 0 then break end
     if n then n = n - 1 end
-    if ch == "\n" then lines[#lines + 1], line = line, "" else line = line .. ch end
+    if ch == "\n" then
+      lines[#lines + 1], line = line, ""
+    else
+      line = line .. ch
+    end
   end
   lines[#lines + 1] = line
-  while #lines > most do table.remove(lines, 1) end
+  while #lines > most do
+    table.remove(lines, 1)
+  end
   return lines
 end
 
@@ -60,7 +76,11 @@ local images = setmetatable({}, { __mode = "k" })
 function B.picture(p, x, y, w, h, sx, sy)
   local lg = love.graphics
   local image = images[p]
-  if not image then image = lg.newImage(love.image.newImageData(p.w, p.h, "rgba8", p.rgba)); image:setFilter("nearest", "nearest"); images[p] = image end
+  if not image then
+    image = lg.newImage(love.image.newImageData(p.w, p.h, "rgba8", p.rgba))
+    image:setFilter("nearest", "nearest")
+    images[p] = image
+  end
   lg.setColor(1, 1, 1)
   lg.draw(image, lg.newQuad(sx or 0, sy or 0, w, h, p.w, p.h), x, y)
 end
@@ -72,18 +92,19 @@ function B.face(id)
   return s and s.sprite and first and first + s.sprite or nil
 end
 
--- Outline of a box with round ends, or with round corners if it has `corner`, as x, y, x, y, ...: `inset` px inside its edge, `top` px below its
--- upper one and `bottom` px above its lower one
+-- Outline of a box with round ends, or with round corners if it has `corner`, as x, y, x, y, ...: `inset` px inside its
+-- edge, `top` px below its upper one and `bottom` px above its lower one
 function B.box(b, inset, top, bottom)
   local out, n = {}, U.segments
   local x0, x1, y0, y1 = b.x + inset, b.x + b.w - inset, b.y + (top or inset), b.y + b.h - (bottom or inset)
   if b.corner then
     local r = math.max(1, b.corner - inset)
-    for q = 0, 3 do                                        -- right below, left below, left above, right above
+    for q = 0, 3 do -- right below, left below, left above, right above
       local cx, cy = (q == 0 or q == 3) and x1 - r or x0 + r, q < 2 and y1 - r or y0 + r
       for i = 0, n do
         local a = math.pi / 2 * (q + i / n)
-        out[#out + 1] = cx + math.cos(a) * r; out[#out + 1] = cy + math.sin(a) * r
+        out[#out + 1] = cx + math.cos(a) * r
+        out[#out + 1] = cy + math.sin(a) * r
       end
     end
     return out
@@ -93,7 +114,8 @@ function B.box(b, inset, top, bottom)
     local cx = side == 0 and x1 - rx or x0 + rx
     for i = 0, 2 * n do
       local a = math.pi * (side - 0.5 + i / (2 * n))
-      out[#out + 1] = cx + math.cos(a) * rx; out[#out + 1] = cy + math.sin(a) * ry
+      out[#out + 1] = cx + math.cos(a) * rx
+      out[#out + 1] = cy + math.sin(a) * ry
     end
   end
   return out
@@ -108,12 +130,16 @@ function B.tail(inset)
   end
   for i = 0, t.steps do
     local v = i / t.steps
-    local slope = (wide(math.min(1, v + 0.01)) - wide(math.max(0, v - 0.01))) / ((math.min(1, v + 0.01) - math.max(0, v - 0.01)) * t.length)
-    local long = math.sqrt(1 + slope * slope)              -- straight inwards from the edge
+    local slope = (wide(math.min(1, v + 0.01)) - wide(math.max(0, v - 0.01)))
+      / ((math.min(1, v + 0.01) - math.max(0, v - 0.01)) * t.length)
+    local long = math.sqrt(1 + slope * slope) -- straight inwards from the edge
     local w, y = wide(v) - inset / long, v * t.length + inset * slope / long
     if w <= 0 then
       local last = out[#out]
-      if last then local k = last[1] / (last[1] - w); out[#out + 1] = { 0, last[2] + (y - last[2]) * k } end
+      if last then
+        local k = last[1] / (last[1] - w)
+        out[#out + 1] = { 0, last[2] + (y - last[2]) * k }
+      end
       break
     end
     out[#out + 1] = { w, y }
@@ -132,66 +158,99 @@ local function fill(points, soft)
     lg.line(points)
   end
 end
+
 local function fillTail(rows, x, y, dir, soft)
   local lg, left, right = love.graphics, {}, {}
   for i, r in ipairs(rows) do
     local n = rows[i + 1]
     if n then
       local a, b = y + dir * r[2], y + dir * n[2]
-      if n[1] > 0 then lg.polygon("fill", x - r[1], a, x + r[1], a, x + n[1], b, x - n[1], b) else lg.polygon("fill", x - r[1], a, x + r[1], a, x, b) end
+      if n[1] > 0 then
+        lg.polygon("fill", x - r[1], a, x + r[1], a, x + n[1], b, x - n[1], b)
+      else
+        lg.polygon("fill", x - r[1], a, x + r[1], a, x, b)
+      end
     end
     left[2 * i - 1], left[2 * i], right[2 * i - 1], right[2 * i] = x - r[1], y + dir * r[2], x + r[1], y + dir * r[2]
   end
-  if soft then lg.line(left); lg.line(right) end
+  if soft then
+    lg.line(left)
+    lg.line(right)
+  end
 end
 
--- The empty balloon as a picture with k px for each of the original's; with one they stay pixels. tail: where from its corner, nil: none
+-- The empty balloon as a picture with k px for each of the original's; with one they stay pixels. tail: where from its
+-- corner, nil: none
 local kept, order, scale, looked = {}, {}, nil, nil
 -- "plate" as tail: only the name plate, which lies over the portrait
 local function shape(tail, up, k)
-  if scale ~= k or looked ~= B.look() then kept, order, scale, looked = {}, {}, k, B.look() end
+  if scale ~= k or looked ~= B.look() then
+    kept, order, scale, looked = {}, {}, k, B.look()
+  end
   local key = tail == "plate" and tail or (tail or "-") .. (up and "u" or "d")
   if kept[key] then return kept[key] end
   if #order >= U.keep then kept[table.remove(order, 1)] = nil end
   local lg, R, soft = love.graphics, U.room, k > 1
   local canvas, old = lg.newCanvas(R[3] * k, R[4] * k, { dpiscale = 1 }), lg.getCanvas()
-  lg.push("all"); lg.reset(); lg.setCanvas(canvas); lg.clear(0, 0, 0, 0)
-  lg.scale(k); lg.translate(-R[1], -R[2])
-  lg.setLineStyle("smooth"); lg.setLineJoin("none"); lg.setLineWidth(1 / k)
+  lg.push("all")
+  lg.reset()
+  lg.setCanvas(canvas)
+  lg.clear(0, 0, 0, 0)
+  lg.scale(k)
+  lg.translate(-R[1], -R[2])
+  lg.setLineStyle("smooth")
+  lg.setLineJoin("none")
+  lg.setLineWidth(1 / k)
   local b, r = U.body, U.ring
-  for _, l in ipairs(tail == "plate" and U.plate.layers or {}) do lg.setColor(l.colour); fill(B.box(U.plate, l.inset, l.top, l.bottom), soft) end
+  for _, l in ipairs(tail == "plate" and U.plate.layers or {}) do
+    lg.setColor(l.colour)
+    fill(B.box(U.plate, l.inset, l.top, l.bottom), soft)
+  end
   for _, l in ipairs(tail == "plate" and {} or b.layers) do
     lg.setColor(l.colour)
     fill(B.box(b, l.inset, l.top, l.bottom), soft)
-    if tail and not l.body then fillTail(B.tail(l.tail or l.inset), tail + U.tail.middle, up and b.y + 1 or b.y + b.h - 1, up and -1 or 1, soft) end
+    if tail and not l.body then
+      fillTail(B.tail(l.tail or l.inset), tail + U.tail.middle, up and b.y + 1 or b.y + b.h - 1, up and -1 or 1, soft)
+    end
   end
-  if tail ~= "plate" then                                  -- where the portrait goes, there also without one
-    lg.setColor(r.above); lg.circle("fill", r.x, r.y, r.r, 64)
-    lg.setColor(r.below); lg.arc("fill", "closed", r.x, r.y, r.r, r.level, math.pi - r.level, 32)
-    lg.setColor(r.colour); lg.setLineWidth(r.w); lg.circle("line", r.x, r.y, r.r, 64)
+  if tail ~= "plate" then -- where the portrait goes, there also without one
+    lg.setColor(r.above)
+    lg.circle("fill", r.x, r.y, r.r, 64)
+    lg.setColor(r.below)
+    lg.arc("fill", "closed", r.x, r.y, r.r, r.level, math.pi - r.level, 32)
+    lg.setColor(r.colour)
+    lg.setLineWidth(r.w)
+    lg.circle("line", r.x, r.y, r.r, 64)
   end
-  lg.setCanvas(old); lg.pop()
+  lg.setCanvas(old)
+  lg.pop()
   canvas:setFilter("nearest", "nearest")
   kept[key], order[#order + 1] = canvas, key
   return canvas
 end
 
--- All but the letters. face: number of a menu sprite; tail: nil for none; k: px of the window for each px here, for smooth edges
+-- All but the letters. face: number of a menu sprite; tail: nil for none; k: px of the window for each px here, for
+-- smooth edges
 function B.frame(X, Y, tail, up, face, plate, k)
   local c, t, lg = App.content, App.content.game.talk, love.graphics
   k = k or 1
   local function put(image)
     lg.setColor(1, 1, 1)
-    lg.setBlendMode("alpha", "premultiplied"); lg.draw(image, X + U.room[1], Y + U.room[2], 0, 1 / k); lg.setBlendMode("alpha")
+    lg.setBlendMode("alpha", "premultiplied")
+    lg.draw(image, X + U.room[1], Y + U.room[2], 0, 1 / k)
+    lg.setBlendMode("alpha")
   end
   put(shape(tail and tail - X, up, k))
   face = face and c.menuSprite(face)
   if face then
     G.fieldSprite(face, 0, 0, X + t.portrait.x, Y + t.portrait.y)
-    if k > 1 then                                          -- its lower edge has steps; hair may stand out above
+    if k > 1 then -- its lower edge has steps; hair may stand out above
       local r = U.ring
-      lg.setColor(r.colour); lg.setLineStyle("smooth"); lg.setLineWidth(r.w)
-      lg.arc("line", "open", X + r.x, Y + r.y, r.r, r.front, math.pi - r.front, 48); lg.setLineWidth(1)
+      lg.setColor(r.colour)
+      lg.setLineStyle("smooth")
+      lg.setLineWidth(r.w)
+      lg.arc("line", "open", X + r.x, Y + r.y, r.r, r.front, math.pi - r.front, 48)
+      lg.setLineWidth(1)
     end
   end
   if plate then put(shape("plate", nil, k)) end
@@ -202,11 +261,24 @@ function B.next(x, y, ticks, k)
   local lg, n = love.graphics, U.next
   y = y - n.rise + math.floor(ticks / n.beat) % 2
   lg.push("all")
-  lg.setLineStyle("smooth"); lg.setLineJoin("none"); lg.setLineWidth(1 / k)
+  lg.setLineStyle("smooth")
+  lg.setLineJoin("none")
+  lg.setLineWidth(1 / k)
   for _, l in ipairs(n.layers) do
     local i = l.inset
     lg.setColor(l.colour)
-    fill({ x + i, y + i, x + n.w - i, y + i, x + n.w - i, y + n.side + i * 0.1, x + n.w / 2, y + n.h - i * 1.3, x + i, y + n.side + i * 0.1 }, k > 1)
+    fill({
+      x + i,
+      y + i,
+      x + n.w - i,
+      y + i,
+      x + n.w - i,
+      y + n.side + i * 0.1,
+      x + n.w / 2,
+      y + n.h - i * 1.3,
+      x + i,
+      y + n.side + i * 0.1,
+    }, k > 1)
   end
   lg.pop()
 end
@@ -216,6 +288,7 @@ function B.name(name, X, Y)
   local f = c.battleParts.font(t.name.font)
   T.print(f, name, X + t.name.x, Y + t.name.y, f.palette)
 end
+
 -- marks, before: of src/ui/marked.lua, the colours of the letters and how many come before these lines
 local styles = setmetatable({}, { __mode = "k" })
 local function style(f, k)
@@ -225,21 +298,31 @@ local function style(f, k)
   if not styles[f][k] then styles[f][k] = p and p[m[1]] and { p[m[1]], p[m[2]] } or false end
   return styles[f][k]
 end
+
 function B.lines(lines, X, Y, marks, before)
   local c, t = App.content, App.content.game.talk
   local f = c.battleParts.font(t.text.font)
   for i, l in ipairs(lines) do
     local x, y = X + t.text.x, Y + t.text.y + (i - 1) * 16
-    for _, r in ipairs(Marked.runs(l, marks, before)) do x = T.print(f, r[2], x, y, r[1] > 0 and style(f, r[1]) or U.letters) end
+    for _, r in ipairs(Marked.runs(l, marks, before)) do
+      x = T.print(f, r[2], x, y, r[1] > 0 and style(f, r[1]) or U.letters)
+    end
     before = (before or 0) + Marked.letters(l)
   end
 end
+
 -- A text in lines as wide as the balloon, in the letters of the game
 function B.wrap(text)
   local t, out = App.content.game.talk, {}
   local f = App.content.battleParts.font(t.text.font)
   for line in (text .. "\n"):gmatch("(.-)\n") do
-    if T.width(f, line) <= t.text.w then out[#out + 1] = line else for _, l in ipairs(T.wrap(f, line, t.text.w)) do out[#out + 1] = l end end
+    if T.width(f, line) <= t.text.w then
+      out[#out + 1] = line
+    else
+      for _, l in ipairs(T.wrap(f, line, t.text.w)) do
+        out[#out + 1] = l
+      end
+    end
   end
   return out
 end

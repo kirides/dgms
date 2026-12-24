@@ -2,77 +2,141 @@
 -- layout follows any width from 4:3 to 21:9. Rearrange freely; the battle scene reads only this.
 return {
   wheel = {
-    anchor = { 0, 1 }, offset = { 95, -88 },     -- centre of the command wheel (bottom-left)
-    -- its look (src/ui/battle/wheel.lua), px: the glass in the middle, the ring farthest out, how far from the middle the plates stand
-    -- (sideways, up and down); size of a plate, its cut corners, how far it comes out when it is chosen and in how many seconds
-    radius = 36, outer = 55, reach = { 61, 56 },
-    plate = { w = 54, h = 28, cut = 8, nick = 3, out = 4, time = 0.08, letters = { 13, 11.5, 10, 8.5, classic = { "small", "tiny" } } },
-    letters = { 24, 21, 18, 15, 12, classic = { "talk", "normal", "small" } }, font = "assets/fonts/Oxanium-Bold.ttf",
-    turn = { 0.25, -0.4 }, pulse = 5, asleep = 0.35,       -- radians a second of the two rings; how the chosen one glows; while nothing can be chosen
+    anchor = { 0, 1 },
+    offset = { 95, -88 }, -- centre of the command wheel (bottom-left)
+    -- its look (src/ui/battle/wheel.lua), px: the glass in the middle, the ring farthest out, how far from the middle
+    -- the plates stand (sideways, up and down); size of a plate, its cut corners, how far it comes out when it is
+    -- chosen and in how many seconds
+    radius = 36,
+    outer = 55,
+    reach = { 61, 56 },
+    plate = {
+      w = 54,
+      h = 28,
+      cut = 8,
+      nick = 3,
+      out = 4,
+      time = 0.08,
+      letters = { 13, 11.5, 10, 8.5, classic = { "small", "tiny" } },
+    },
+    letters = { 24, 21, 18, 15, 12, classic = { "talk", "normal", "small" } },
+    font = "assets/fonts/Oxanium-Bold.ttf",
+    turn = { 0.25, -0.4 },
+    pulse = 5,
+    asleep = 0.35, -- radians a second of the two rings; how the chosen one glows; while nothing can be chosen
     colours = {
-      bright = { 0.72, 0.96, 1 }, glow = { 0.1, 0.6, 1 }, ring = { 0.12, 0.52, 1 }, line = { 0.35, 0.8, 1 }, dark = { 0.01, 0.04, 0.14 },
-      shade = { 0, 0.03, 0.12, 0.6 }, band = { 0.01, 0.09, 0.32, 0.85 }, glass = { { 0.03, 0.2, 0.46, 0.95 }, { 0.01, 0.04, 0.16, 0.95 } },
-      plate = { { 0.13, 0.5, 0.95 }, { 0.03, 0.14, 0.52 } }, letters = { 1, 1, 1 }, edge = { 0.01, 0.07, 0.3 }, hint = { 0.72, 0.92, 1 },
-      hot = { { 1, 0.86, 0.36 }, { 1, 0.5, 0.05 } }, hotPlate = { { 1, 0.66, 0.12 }, { 0.72, 0.25, 0.02 } }, hotEdge = { 0.36, 0.12, 0 },
+      bright = { 0.72, 0.96, 1 },
+      glow = { 0.1, 0.6, 1 },
+      ring = { 0.12, 0.52, 1 },
+      line = { 0.35, 0.8, 1 },
+      dark = { 0.01, 0.04, 0.14 },
+      shade = { 0, 0.03, 0.12, 0.6 },
+      band = { 0.01, 0.09, 0.32, 0.85 },
+      glass = { { 0.03, 0.2, 0.46, 0.95 }, { 0.01, 0.04, 0.16, 0.95 } },
+      plate = { { 0.13, 0.5, 0.95 }, { 0.03, 0.14, 0.52 } },
+      letters = { 1, 1, 1 },
+      edge = { 0.01, 0.07, 0.3 },
+      hint = { 0.72, 0.92, 1 },
+      hot = { { 1, 0.86, 0.36 }, { 1, 0.5, 0.05 } },
+      hotPlate = { { 1, 0.66, 0.12 }, { 0.72, 0.25, 0.02 } },
+      hotEdge = { 0.36, 0.12, 0 },
     },
     center = { id = "skill", label = "battle.skill" },
     -- dir = the direction that picks the button; angle in degrees (0 = right, -90 = up)
     buttons = {
-      { id = "guard", label = "battle.guard", dir = "up", angle = -90 },          -- only in games that have it (game.protect)
-      { id = "move",  label = "battle.move", dir = "right", angle = 0 },
-      { id = "item",  label = "battle.item", dir = "left", angle = 180 },
-      { id = "run",   label = "battle.run",  dir = "down", angle = 90 },
+      { id = "guard", label = "battle.guard", dir = "up", angle = -90 }, -- only in games that have it (game.protect)
+      { id = "move", label = "battle.move", dir = "right", angle = 0 },
+      { id = "item", label = "battle.item", dir = "left", angle = 180 },
+      { id = "run", label = "battle.run", dir = "down", angle = 90 },
     },
   },
-  skills = { anchor = { 0, 1 }, offset = { 183, -52 }, width = 210, row = 17, touch = 28 },   -- skill list; touch: height of a row for a finger; the offset is its lower left corner
-  thumb = { r = 42, command = 28, shown = 27, right = 46, bottom = 74 },       -- the button A for a finger, px: what counts as it, also while a command is chosen; its size; its place in the looks of the original
-  party = { anchor = { 0, 1 }, offset = { 196, -44 }, width = 136, height = 38, gap = 6, least = 120 },      -- row along the bottom; stacked at the right when they would be narrower than `least`
-  -- the cards, the turn order and the other frames of "classic" (src/ui/battle/pieces.lua), which go with the colours of the wheel: each from
-  -- the colour above to that below
+  -- skill list; touch: height of a row for a finger; the offset is its lower left corner
+  skills = { anchor = { 0, 1 }, offset = { 183, -52 }, width = 210, row = 17, touch = 28 },
+  -- the button A for a finger, px: what counts as it, also while a command is chosen; its size; its place in the looks
+  -- of the original
+  thumb = { r = 42, command = 28, shown = 27, right = 46, bottom = 74 },
+  -- row along the bottom; stacked at the right when they would be narrower than `least`
+  party = { anchor = { 0, 1 }, offset = { 196, -44 }, width = 136, height = 38, gap = 6, least = 120 },
+  -- the cards, the turn order and the other frames of "classic" (src/ui/battle/pieces.lua), which go with the colours
+  -- of the wheel: each from the colour above to that below
   pieces = {
-    card = { { 0.05, 0.19, 0.46, 0.92 }, { 0.01, 0.06, 0.22, 0.95 } }, active = { { 0.5, 0.26, 0.03, 0.95 }, { 0.2, 0.08, 0.02, 0.95 } },
-    list = { { 0.03, 0.12, 0.32, 0.95 }, { 0.01, 0.05, 0.17, 0.97 } }, row = { { 0.72, 0.36, 0.02, 0.95 }, { 0.72, 0.36, 0.02, 0.15 } },
+    card = { { 0.05, 0.19, 0.46, 0.92 }, { 0.01, 0.06, 0.22, 0.95 } },
+    active = { { 0.5, 0.26, 0.03, 0.95 }, { 0.2, 0.08, 0.02, 0.95 } },
+    list = { { 0.03, 0.12, 0.32, 0.95 }, { 0.01, 0.05, 0.17, 0.97 } },
+    row = { { 0.72, 0.36, 0.02, 0.95 }, { 0.72, 0.36, 0.02, 0.15 } },
     tile = { { 0.1, 0.4, 0.8, 0.95 }, { 0.02, 0.1, 0.36, 0.95 } },
-    foe = { edge = { 1, 0.55, 0.6 }, glow = { 1, 0.1, 0.2 }, plate = { { 0.62, 0.08, 0.18, 0.95 }, { 0.24, 0.01, 0.08, 0.95 } } },
-    hp = { 0.3, 0.92, 0.45 }, danger = { 1, 0.45, 0.25 }, low = 0.25, sp = { 0.35, 0.68, 1 }, enemy = { 1, 0.32, 0.5 },      -- low: "danger" from this share of the HP on
+    foe = {
+      edge = { 1, 0.55, 0.6 },
+      glow = { 1, 0.1, 0.2 },
+      plate = { { 0.62, 0.08, 0.18, 0.95 }, { 0.24, 0.01, 0.08, 0.95 } },
+    },
+    hp = { 0.3, 0.92, 0.45 },
+    danger = { 1, 0.45, 0.25 },
+    low = 0.25,
+    sp = { 0.35, 0.68, 1 },
+    enemy = { 1, 0.32, 0.5 }, -- low: "danger" from this share of the HP on
   },
   turnRail = { anchor = { 1, 0 }, offset = { -34, 8 }, size = 26, count = 7 },
-  enemyBar = { anchor = { 0, 0 }, offset = { 0, 8 }, width = 240 },     -- above the only enemy
-  enemyHpWidth = 46,                          -- small bars over each enemy's head
-  message = { anchor = { 0, 0 }, offset = { 10, 8 }, width = 290 },     -- top left, where nobody stands
-  -- The team stands at the bottom left and looks at the enemies at the top right. Each side has five places on a line; x and y of the feet
-  -- as fractions of the view, left to right, because skills reach the neighbours of their target. minX keeps clear of the wheel, right of
-  -- the turn order, in px from the edges.
+  enemyBar = { anchor = { 0, 0 }, offset = { 0, 8 }, width = 240 }, -- above the only enemy
+  enemyHpWidth = 46, -- small bars over each enemy's head
+  message = { anchor = { 0, 0 }, offset = { 10, 8 }, width = 290 }, -- top left, where nobody stands
+  -- The team stands at the bottom left and looks at the enemies at the top right. Each side has five places on a line;
+  -- x and y of the feet as fractions of the view, left to right, because skills reach the neighbours of their target.
+  -- minX keeps clear of the wheel, right of the turn order, in px from the edges.
   partyLine = { from = { 0.23, 0.62 }, to = { 0.62, 0.85 }, minX = 140 },
   enemyLine = { from = { 0.49, 0.41 }, to = { 0.88, 0.57 }, right = 84 },
-  partyDir = "upright",                          -- the team is seen from behind, with its walking sprites
-  enemyDir = "downleft",                         -- enemies with walking sprites (a setting) look at the team
-  walkerZoom = 2,                                -- one of their pixels on the screen
-  backdropZoom = 2,                              -- battle picture, aligned at the bottom so that the ground reaches up to the enemies
-  step = { far = 26, time = 0.25 },              -- the one whose turn it is steps forward this many px, in this many seconds
-  -- the player directs the team from behind while a command is chosen: place from the middle of the team in px, seconds to come and to go
+  partyDir = "upright", -- the team is seen from behind, with its walking sprites
+  enemyDir = "downleft", -- enemies with walking sprites (a setting) look at the team
+  walkerZoom = 2, -- one of their pixels on the screen
+  backdropZoom = 2, -- battle picture, aligned at the bottom so that the ground reaches up to the enemies
+  step = { far = 26, time = 0.25 }, -- the one whose turn it is steps forward this many px, in this many seconds
+  -- the player directs the team from behind while a command is chosen: place from the middle of the team in px, seconds
+  -- to come and to go
   tamer = { at = { -34, 42 }, minX = 204, come = 0.25, go = 0.7 },
-  -- where a skill or an item will reach while its target is chosen: places on the ground { half width, half height } and everyone it hits.
-  -- glow: how strong, around and on them, and how much it goes up and down; `around` in px
-  aim = { color = { 0.16, 0.56, 1 }, place = { 34, 10 }, ground = 0.5, around = { 2, 4 }, edge = 0.24, body = 0.24, pulse = 0.35, speed = 4 },
-  spriteSize = 96,                               -- enemies of up to half of it are shown twice as large, the others pixel by pixel
-  besideWalkers = 48,                            -- the same for enemies without a walking sprite, when the others are shown with theirs
-  enemyWidth = 140,                              -- room of an enemy beside others, for each place it takes; larger ones are made smaller
-  lowest = 0.64,                                 -- how far down the feet of the only enemy may be when it is tall
-  fxZoom = 1.5,                                  -- pictures of skills; a DS sprite is 64 pixels high
-  -- How a battle begins (src/ui/battle/opening.lua), in seconds; taken from a recording of the original, which waits longer in white.
+  -- where a skill or an item will reach while its target is chosen: places on the ground { half width, half height }
+  -- and everyone it hits. glow: how strong, around and on them, and how much it goes up and down; `around` in px
+  aim = {
+    color = { 0.16, 0.56, 1 },
+    place = { 34, 10 },
+    ground = 0.5,
+    around = { 2, 4 },
+    edge = 0.24,
+    body = 0.24,
+    pulse = 0.35,
+    speed = 4,
+  },
+  spriteSize = 96, -- enemies of up to half of it are shown twice as large, the others pixel by pixel
+  besideWalkers = 48, -- the same for enemies without a walking sprite, when the others are shown with theirs
+  enemyWidth = 140, -- room of an enemy beside others, for each place it takes; larger ones are made smaller
+  lowest = 0.64, -- how far down the feet of the only enemy may be when it is tall
+  fxZoom = 1.5, -- pictures of skills; a DS sprite is 64 pixels high
+  -- How a battle begins (src/ui/battle/opening.lua), in seconds; taken from a recording of the original, which waits
+  -- longer in white.
   opening = {
-    -- The map turns white, stays white, and the battle comes out of it. On the original it stands still for half a second first and turns white
-    -- in 0.15 s, while the upper screen fades to black; without that screen it looked as if the game was stuck.
-    still = 0, flash = 0.5, white = 0.1, clear = 0.3,
-    hush = { 0.3, 0.5 },                                       -- the tune of the place fades out: from when on and how long; that of the battle
-                                                               -- begins once the white is gone
-    spin = 0.65, turns = 2.5, far = 6,                         -- the words come spinning, from so many times their size
-    stand = 0.5, leave = 0.7,                                  -- they stand (where the scan needs the same screen), and spin out
-    open = 0.2, ready = 0.5, settle = 0.25,                    -- the frame unfolds, gets ready, and waits a moment before it folds
-    -- one enemy after the other takes `each`, for every one more all are quicker, down to `least`. Shares of that time: from `shape` on it
-    -- is a white shape, at `found` its scan data stand, then it gets its colours
-    each = 1.5, quicker = 0.25, least = 0.8, shape = 0.15, found = 0.6,
-    roll = 0.06,                                               -- how long one of the rolling numbers is shown
+    -- The map turns white, stays white, and the battle comes out of it. On the original it stands still for half a
+    -- second first and turns white in 0.15 s, while the upper screen fades to black; without that screen it looked as
+    -- if the game was stuck.
+    still = 0,
+    flash = 0.5,
+    white = 0.1,
+    clear = 0.3,
+    hush = { 0.3, 0.5 }, -- the tune of the place fades out: from when on and how long; that of the battle
+    -- begins once the white is gone
+    spin = 0.65,
+    turns = 2.5,
+    far = 6, -- the words come spinning, from so many times their size
+    stand = 0.5,
+    leave = 0.7, -- they stand (where the scan needs the same screen), and spin out
+    open = 0.2,
+    ready = 0.5,
+    settle = 0.25, -- the frame unfolds, gets ready, and waits a moment before it folds
+    -- one enemy after the other takes `each`, for every one more all are quicker, down to `least`. Shares of that time:
+    -- from `shape` on it is a white shape, at `found` its scan data stand, then it gets its colours
+    each = 1.5,
+    quicker = 0.25,
+    least = 0.8,
+    shape = 0.15,
+    found = 0.6,
+    roll = 0.06, -- how long one of the rolling numbers is shown
   },
 }

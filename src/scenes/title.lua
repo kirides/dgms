@@ -5,11 +5,12 @@ local T = Lang.text
 local Settings = require("src.settings")
 local View = require("src.core.view")
 local Input = require("src.core.input")
-local Skin = require("src.ui.skin")
+local Layout = require("src.ui.layout")
 local Scenes = require("src.core.scenes")
 local G = require("src.gfx")
 local App = require("src.app")
 local St = require("src.state")
+local Rest = require("src.rest")
 local Library = require("src.library")
 local Archive = require("src.archive")
 local Saves = require("src.saves")
@@ -26,11 +27,14 @@ local C, color, mix, vivid, hexagon, dashed, button = D.C, D.color, D.mix, D.viv
 
 function Title.new(opts)
   local self = setmetatable({ opts = opts or {}, t = 0, row = 1, col = 1, games = {}, spots = {} }, Title)
-  for _, path in ipairs(require("data.games.init")) do self.games[#self.games + 1] = { game = require(path) } end
+  for _, path in ipairs(require("data.games.init")) do
+    self.games[#self.games + 1] = { game = require(path) }
+  end
   self.buttons = {
     { label = "launch.importrom", act = function() self:askRom() end },
     { label = "launch.importsave", act = function() self:askSave() end },
-    { label = "launch.demo", act = function() self:demo() end } }
+    { label = "launch.demo", act = function() self:demo() end },
+  }
   return self
 end
 
@@ -44,7 +48,7 @@ end
 local function clock(seconds) return ("%d:%02d"):format(math.floor(seconds / 3600), math.floor(seconds / 60) % 60) end
 local function fileName(path) return path:match("[^/\\]+$") or path end
 
--- Into a game ------------------------------------------------------------------------------------------------------------------
+-- Into a game -----------------------------------------------------------------
 
 -- slot: the one to load, and to save in; nil: the newest, or the first free one for a new game
 function Title:start(content, fresh, slot)
@@ -83,15 +87,47 @@ function Title:demo() self:start(require("src.demo").load(require("data.games.dw
 function Title:soon(label, act) self.work = { label = label, act = act, wait = 2 } end
 
 function Title:play(game, fresh, slot)
-  if self.slots then self.slots:close(); self.slots = nil end
+  if self.slots then
+    self.slots:close()
+    self.slots = nil
+  end
   self:soon(T("launch.starting", game.title), function()
     local ok, content = pcall(Library.open, game)
-    if not ok then self:say(tostring(content), true); return end
+    if not ok then
+      self:say(tostring(content), true)
+      return
+    end
     self:start(content, fresh, slot)
   end)
 end
 
-function Title:say(text, bad) self.note, self.bad = text, bad end
+-- Into the game that was open when the system ended the app. Returns false when there was none.
+function Title:goBack()
+  local rest = Rest.take()
+  for _, g in ipairs(rest and self.games or {}) do
+    if g.game.id == rest.game and g.state == "ready" then
+      self:soon(T("launch.starting", g.game.title), function()
+        local ok, why = pcall(function()
+          App.content = Library.open(g.game)
+          App.content.slot = rest.slot
+          App.state = St.restore(rest.state, App.content)
+          Scenes.switch(require("src.scenes.field").new())
+        end)
+        if ok then return end
+        if App.content and App.content.close then App.content.close() end
+        App.content, App.state = nil, nil
+        Rest.drop()
+        self:say(T("launch.unreadable", tostring(why)), true)
+      end)
+      return true
+    end
+  end
+  return false
+end
+
+function Title:say(text, bad)
+  self.note, self.bad = text, bad
+end
 
 function Title:enter()
   self.slots = nil
@@ -103,8 +139,13 @@ function Title:enter()
   collectgarbage()
   self:refresh()
   local o = self.opts
+  if o ~= App.opts then -- not at the start: the player has left a game
+    Rest.drop()
+  elseif self:goBack() then
+    return
+  end
   if o.demo then return self:demo() end
-  if o.rom then                                          -- straight from a ROM, for tests
+  if o.rom then -- straight from a ROM, for tests
     local ok, content = pcall(Library.openRom, o.rom)
     if ok then return self:start(content) end
     self:say(T("launch.notopened", o.rom, tostring(content)), true)
@@ -115,33 +156,49 @@ function Title:enter()
       self:say(T("launch.notimported", g.game.title), true)
     end
   end
-  self.look = {}                                         -- games to import by themselves, if their ROM is still where it was
-  for _, g in ipairs(self.games) do if g.state ~= "ready" then self.look[#self.look + 1] = g end end
+  self.look = {} -- games to import by themselves, if their ROM is still where it was
+  for _, g in ipairs(self.games) do
+    if g.state ~= "ready" then self.look[#self.look + 1] = g end
+  end
 end
 
--- Import a ROM -----------------------------------------------------------------------------------------------------------------
+-- Import a ROM ----------------------------------------------------------------
 
 function Title:importRom(bytes, source, all)
   local job, why = Library.import(bytes, source, all)
-  if not job then self:say(why, true); return end
+  if not job then
+    self:say(why, true)
+    return
+  end
   self.box, self.job = nil, job
-  for i, g in ipairs(self.games) do if g.game == job.game then self.row, self.col = 1, i end end
+  for i, g in ipairs(self.games) do
+    if g.game == job.game then
+      self.row, self.col = 1, i
+    end
+  end
   self:say(nil)
 end
 
--- A packed file: every ROM in it is imported, one after the other (Title:update goes on with it). only: just that of this game.
--- done(found) is called at the end, and then nothing is said when there was none.
+-- A packed file: every ROM in it is imported, one after the other (Title:update goes on with it). only: just that of
+-- this game. done(found) is called at the end, and then nothing is said when there was none.
 function Title:unpack(bytes, source, name, done, only)
   local pack = { label = T("launch.unpacking", name), progress = 0, titles = {} }
   pack.co = coroutine.create(function()
-    local function step(share) pack.progress = share; coroutine.yield() end
+    local function step(share)
+      pack.progress = share
+      coroutine.yield()
+    end
     local why
     coroutine.yield()
     for _, read in ipairs(Library.roms(bytes, step)) do
       local rom = read()
       local good = Library.isRom(rom, only)
       pack.found = pack.found or good
-      if good then coroutine.yield(rom) elseif not only then why = select(2, Library.import(rom)) end
+      if good then
+        coroutine.yield(rom)
+      elseif not only then
+        why = select(2, Library.import(rom))
+      end
       rom = nil
       if only and good then break end
       collectgarbage()
@@ -158,7 +215,11 @@ function Title:goOn(budget)
     local ok, rom = coroutine.resume(pack.co)
     if not ok then
       self.pack = nil
-      if pack.done then pack.done(pack.found, tostring(rom)) else self:say(T("launch.notread", tostring(rom)), true) end
+      if pack.done then
+        pack.done(pack.found, tostring(rom))
+      else
+        self:say(T("launch.notread", tostring(rom)), true)
+      end
       return
     elseif rom then
       pack.progress = 0
@@ -175,12 +236,20 @@ end
 -- bytes: of the file, or a reader of Library.romFile()
 function Title:gotRom(bytes, source)
   local close = type(bytes) == "table" and bytes.close or function() end
+  if type(bytes) == "string" and Archive.kind(bytes) == "zip" then -- it may hold a save instead
+    local save = Saves.unpack(bytes, true)
+    if save then return self:gotSave(save) end
+  end
   if type(bytes) == "string" and Archive.kind(bytes) then return self:unpack(bytes, source, fileName(source or "")) end
   local again = self.again
   self.again = nil
   if Library.isRom(bytes) then
     local game = require("src.games").find(bytes)
-    if Library.state(game) == "ready" and again ~= game.id then close(); self:say(T("launch.already", game.title)); return end
+    if Library.state(game) == "ready" and again ~= game.id then
+      close()
+      self:say(T("launch.already", game.title))
+      return
+    end
     return self:importRom(bytes, source, again == game.id)
   end
   local _, why = Library.import(bytes, source)
@@ -192,8 +261,14 @@ local function reading(self, path, why, act, isRom)
   if not path then return self:say(why, true) end
   self:soon(T("launch.reading", fileName(path)), function()
     local bytes, wrong = isRom and Library.romFile(path)
-    if not bytes then bytes, wrong = Library.readFile(path) end
-    if bytes then act(bytes) else self:say(T("launch.notread", tostring(wrong)), true) end
+    if not bytes then
+      bytes, wrong = Library.readFile(path)
+    end
+    if bytes then
+      act(bytes)
+    else
+      self:say(T("launch.notread", tostring(wrong)), true)
+    end
   end)
 end
 
@@ -210,27 +285,43 @@ function Title:readAgain(game)
   self.box = nil
   self:soon(T("launch.looking"), function()
     local rom, source, packed = Library.findRom(game, true)
-    if rom then self:importRom(rom, source, true)
+    if rom then
+      self:importRom(rom, source, true)
     elseif packed then
       self.again = game.id
       self:unpack(packed, source, fileName(source), function(found, why)
-        if why then self:say(T("launch.notread", why), true) elseif not found then self:askRom(game) end
+        if why then
+          self:say(T("launch.notread", why), true)
+        elseif not found then
+          self:askRom(game)
+        end
       end, game)
-    else self:askRom(game) end
+    else
+      self:askRom(game)
+    end
   end)
 end
 
--- Import a save of the original --------------------------------------------------------------------------------------------------
+-- Import a save of the original -----------------------------------------------
 
 function Title:askSave()
   self.box = nil
-  local ok = Pick.open(T("launch.choosesave"), T("launch.savetypes"), "sav;dsv;" .. Saves.ENDING, function(path, why)
-    reading(self, path, why, function(bytes) self:gotSave(bytes) end)
-  end)
+  local ok = Pick.open(
+    T("launch.choosesave"),
+    T("launch.savetypes"),
+    "sav;dsv;zip;" .. Saves.ENDING,
+    function(path, why)
+      reading(self, path, why, function(bytes) self:gotSave(bytes) end)
+    end
+  )
   if not ok then self:say(T("launch.dropsave", Saves.ENDING)) end
 end
 
-local function byId(self, id) for _, g in ipairs(self.games) do if g.game.id == id then return g end end end
+local function byId(self, id)
+  for _, g in ipairs(self.games) do
+    if g.game.id == id then return g end
+  end
+end
 
 -- A save this engine has exported
 function Title:gotExport(bytes)
@@ -254,6 +345,10 @@ function Title:gotExport(bytes)
 end
 
 function Title:gotSave(bytes)
+  if Archive.kind(bytes) then
+    bytes = Saves.unpack(bytes)
+    if not bytes then return self:say(T("launch.nogame"), true) end
+  end
   if Saves.isExport(bytes) then return self:gotExport(bytes) end
   local Sav = require("src.sav")
   local id, why = Sav.find(bytes)
@@ -262,8 +357,13 @@ function Title:gotSave(bytes)
   if g.state ~= "ready" then return self:say(T("launch.romfirst", g.game.title), true) end
   local rows = {}
   for _, s in ipairs(Sav.slots(bytes, id)) do
-    if s.ok then rows[#rows + 1] = { label = T("launch.played", s.name, clock(s.time)), right = T("bit", s.money),
-      act = function() self:takeSave(bytes, s, g) end } end
+    if s.ok then
+      rows[#rows + 1] = {
+        label = T("launch.played", s.name, clock(s.time)),
+        right = T("bit", s.money),
+        act = function() self:takeSave(bytes, s, g) end,
+      }
+    end
   end
   if #rows == 0 then return self:say(T("launch.nogame"), true) end
   self:ask(g.game.title, T("launch.importthis"), rows)
@@ -281,16 +381,20 @@ function Title:takeSave(bytes, slot, g)
       return a, b
     end)
     if not ok or not state then return self:say(T("launch.saveimportfailed", tostring(ok and left or state)), true) end
-    local slot = Saves.free(g.game.id)
-    if not St.save(state, { game = g.game, slot = slot }) then return self:say(T("launch.notwritten"), true) end
+    local free = Saves.free(g.game.id)
+    if not St.save(state, { game = g.game, slot = free }) then return self:say(T("launch.notwritten"), true) end
     self:refresh()
     local text = T("launch.saveimported")
     if left and #left > 0 then text = text .. "\n\n" .. T("launch.nottaken") .. "\n- " .. table.concat(left, "\n- ") end
-    self:ask(g.game.title, text, { { label = T("launch.continue"), act = function() self:play(g.game, false, slot) end } })
+    self:ask(
+      g.game.title,
+      text,
+      { { label = T("launch.continue"), act = function() self:play(g.game, false, free) end } }
+    )
   end)
 end
 
--- Boxes ------------------------------------------------------------------------------------------------------------------------
+-- Boxes -----------------------------------------------------------------------
 
 function Title:ask(title, text, rows)
   rows[#rows + 1] = { label = T("launch.cancel"), act = function() self.box = nil end }
@@ -301,7 +405,13 @@ end
 -- The language of the words, the same setting as on the system page
 function Title:askLanguage()
   local rows = {}
-  for _, l in ipairs(Lang.list()) do rows[#rows + 1] = { label = l[2], right = l[1] == Lang.code and T("choice.on") or nil, act = function() Settings.set("language", l[1]) end } end
+  for _, l in ipairs(Lang.list()) do
+    rows[#rows + 1] = {
+      label = l[2],
+      right = l[1] == Lang.code and T("choice.on") or nil,
+      act = function() Settings.set("language", l[1]) end,
+    }
+  end
   self:ask(T("setting.language"), nil, rows)
 end
 
@@ -312,7 +422,7 @@ function Title:open(g, slot)
   self.box, self.slots = nil, Slots.new(self, g, slot)
 end
 
--- Input ------------------------------------------------------------------------------------------------------------------------
+-- Input -----------------------------------------------------------------------
 
 function Title:busy() return self.job or self.work or self.pack end
 
@@ -326,7 +436,11 @@ function Title:filedropped(file)
     local bytes = file:read()
     file:close()
     local ending = path:lower():match("%.(%w+)$")
-    if ending == "sav" or ending == "dsv" or ending == Saves.ENDING then self:gotSave(bytes) else self:gotRom(bytes, path) end
+    if ending == "sav" or ending == "dsv" or ending == Saves.ENDING then
+      self:gotSave(bytes)
+    else
+      self:gotRom(bytes, path)
+    end
   end)
 end
 
@@ -334,18 +448,35 @@ function Title:pressed(a)
   if self:busy() then return end
   local b = self.box
   if b then
-    if a == "up" or a == "down" then b.list:move(a == "up" and -1 or 1)
-    elseif a == "secondary" then self.box = nil
-    elseif a == "primary" then local r = b.list:current(); if r then self.box = nil; r.act() end end
+    if a == "up" or a == "down" then
+      b.list:move(a == "up" and -1 or 1)
+    elseif a == "secondary" then
+      self.box = nil
+    elseif a == "primary" then
+      local r = b.list:current()
+      if r then
+        self.box = nil
+        r.act()
+      end
+    end
     return
   end
   if self.slots then return self.slots:pressed(a) end
-  if a == "left" or a == "right" then self.col = (self.col - 1 + (a == "left" and -1 or 1)) % 3 + 1
-  elseif a == "up" then self.row = math.max(0, self.row - 1)
-  elseif a == "down" then self.row = math.min(2, self.row + 1)
+  if a == "left" or a == "right" then
+    self.col = (self.col - 1 + (a == "left" and -1 or 1)) % 3 + 1
+  elseif a == "up" then
+    self.row = math.max(0, self.row - 1)
+  elseif a == "down" then
+    self.row = math.min(2, self.row + 1)
   elseif a == "primary" then
     self:say(nil)
-    if self.row == 0 then self:askLanguage() elseif self.row == 1 then self:open(self.games[self.col]) else self.buttons[self.col].act() end
+    if self.row == 0 then
+      self:askLanguage()
+    elseif self.row == 1 then
+      self:open(self.games[self.col])
+    else
+      self.buttons[self.col].act()
+    end
   end
 end
 
@@ -371,7 +502,10 @@ function Title:update(dt)
   local w = self.work
   if w then
     w.wait = w.wait - 1
-    if w.wait <= 0 then self.work = nil; w.act() end
+    if w.wait <= 0 then
+      self.work = nil
+      w.act()
+    end
     return
   end
   local job = self.job
@@ -379,7 +513,8 @@ function Title:update(dt)
     if job:step(1 / 40) then
       self.job = nil
       self:refresh()
-      if job.error then self:say(T("launch.importfailed", job.game.title, job.error), true)
+      if job.error then
+        self:say(T("launch.importfailed", job.game.title, job.error), true)
       else
         self:say(T("launch.imported", job.game.title))
         if self.pack then table.insert(self.pack.titles, job.game.title) end
@@ -392,8 +527,12 @@ function Title:update(dt)
   local g = self.look and table.remove(self.look, 1)
   if g then
     local rom, source, packed = Library.findRom(g.game)
-    if rom then self:importRom(rom, source)
-    elseif packed then self:unpack(packed, source, fileName(source), function() end, g.game); rom = true end
+    if rom then
+      self:importRom(rom, source)
+    elseif packed then
+      self:unpack(packed, source, fileName(source), function() end, g.game)
+      rom = true
+    end
     if not rom and #self.look == 0 then self.loose = Library.loose() end
     return
   end
@@ -406,45 +545,67 @@ function Title:update(dt)
   end
 end
 
--- Drawing ----------------------------------------------------------------------------------------------------------------------
+-- Drawing ---------------------------------------------------------------------
 
-local STATUS = { none = { "launch.none", "mute", "launch.noneact" }, ready = { "launch.ready", "green", "launch.play" },
-  update = { "launch.update", "gold", "launch.noneact" } }
+local STATUS = {
+  none = { "launch.none", "mute", "launch.noneact" },
+  ready = { "launch.ready", "green", "launch.play" },
+  update = { "launch.update", "gold", "launch.noneact" },
+}
 
 function Title:drawCard(i, x, y, w, h)
   local g = self.games[i]
   local on, tint = self.row == 1 and self.col == i, vivid(g.game.tint or C.line)
-  if on then color(tint, 0.35); lg.rectangle("fill", x - 3, y - 3, w + 6, h + 6, 9, 9) end
-  color(C.card); lg.rectangle("fill", x, y, w, h, 7, 7)
-  for k = 0, h - 1 do                                    -- the tint, fading down
+  if on then
+    color(tint, 0.35)
+    lg.rectangle("fill", x - 3, y - 3, w + 6, h + 6, 9, 9)
+  end
+  color(C.card)
+  lg.rectangle("fill", x, y, w, h, 7, 7)
+  for k = 0, h - 1 do -- the tint, fading down
     local edge = math.max(0, 7 - math.min(k, h - 1 - k))
     local cut = 7 - math.sqrt(49 - edge * edge)
-    color(tint, 0.62 - 0.45 * k / h); lg.rectangle("fill", x + cut, y + k, w - 2 * cut, 1)
+    color(tint, 0.62 - 0.45 * k / h)
+    lg.rectangle("fill", x + cut, y + k, w - 2 * cut, 1)
   end
   color(on and mix(tint, { 1, 1, 1 }, 0.5) or tint, on and 1 or 0.6)
   lg.rectangle("line", x + 0.5, y + 0.5, w - 1, h - 1, 7, 7)
-  color(tint); hexagon("fill", x + 22, y + 24, 12)
-  lg.setFont(App.fonts.normal); lg.setColor(0.05, 0.06, 0.1); lg.printf(i, x + 10, y + 17, 25, "center")
+  color(tint)
+  hexagon("fill", x + 22, y + 24, 12)
+  lg.setFont(App.fonts.normal)
+  lg.setColor(0.05, 0.06, 0.1)
+  lg.printf(i, x + 10, y + 17, 25, "center")
   local s = STATUS[g.state] or STATUS.none
   lg.setFont(App.fonts.big)
-  lg.setColor(0, 0, 0, 0.5); lg.printf(g.game.title, x + 13, y + 43, w - 20)
-  color(C.text); lg.printf(g.game.title, x + 12, y + 42, w - 20)
+  lg.setColor(0, 0, 0, 0.5)
+  lg.printf(g.game.title, x + 13, y + 43, w - 20)
+  color(C.text)
+  lg.printf(g.game.title, x + 12, y + 42, w - 20)
   local ty = y + 94
   lg.setFont(App.fonts.small)
   local job = self.job
   if job and job.game == g.game then
-    color(C.cyan); lg.print(job.label .. " ...", x + 12, ty)
-    lg.setColor(0, 0, 0, 0.5); lg.rectangle("fill", x + 12, ty + 18, w - 24, 8, 3, 3)
-    color(C.cyan); lg.rectangle("fill", x + 12, ty + 18, math.max(4, (w - 24) * job.progress), 8, 3, 3)
+    color(C.cyan)
+    lg.print(job.label .. " ...", x + 12, ty)
+    lg.setColor(0, 0, 0, 0.5)
+    lg.rectangle("fill", x + 12, ty + 18, w - 24, 8, 3, 3)
+    color(C.cyan)
+    lg.rectangle("fill", x + 12, ty + 18, math.max(4, (w - 24) * job.progress), 8, 3, 3)
     lg.printf(math.floor(job.progress * 100) .. "%", x + 12, ty + 30, w - 24, "right")
     return
   end
-  color(C[s[2]]); lg.printf(T(s[1]), x + 12, ty, w - 20)
+  color(C[s[2]])
+  lg.printf(T(s[1]), x + 12, ty, w - 20)
   if g.save then
-    color(C.text); lg.print(g.save.name or T("tamer"), x + 12, ty + 28)
-    color(C.mute); lg.printf(T("launch.playedfor", clock(g.save.time)), x + 12, ty + 28, w - 24, "right")
+    color(C.text)
+    lg.print(g.save.name or T("tamer"), x + 12, ty + 28)
+    color(C.mute)
+    lg.printf(T("launch.playedfor", clock(g.save.time)), x + 12, ty + 28, w - 24, "right")
     if #g.saves > 1 then lg.print(T("launch.saves", #g.saves), x + 12, ty + 13) end
-  elseif g.state == "ready" then color(C.mute); lg.print(T("launch.nosave"), x + 12, ty + 28) end
+  elseif g.state == "ready" then
+    color(C.mute)
+    lg.print(T("launch.nosave"), x + 12, ty + 28)
+  end
   button(T(s[3]), x + 10, y + h - 32, w - 20, 22, on, true)
 end
 
@@ -452,72 +613,96 @@ function Title:drawBox()
   local b, W, H = self.box, View.w, View.h
   local w, small = math.min(380, W - 40), App.fonts.small
   local lines = 0
-  if b.text then local _, l = small:getWrap(b.text, w - 28); lines = #l end
+  if b.text then
+    local _, l = small:getWrap(b.text, w - 28)
+    lines = #l
+  end
   local text = 44 + lines * small:getHeight() + (lines > 0 and 10 or 0)
   local rows = math.max(1, math.min(#b.list.rows, 7, math.floor((H - 22 - text) / List.row())))
   local h = text + rows * List.row() + 10
   local x, y = math.floor((W - w) / 2), math.max(6, math.floor((H - h) / 2))
-  lg.setColor(0, 0.02, 0.06, 0.7); lg.rectangle("fill", 0, 0, W, H)
+  lg.setColor(0, 0.02, 0.06, 0.7)
+  lg.rectangle("fill", 0, 0, W, H)
   b.at = { x, y, w, h }
-  color(C.card); lg.rectangle("fill", x, y, w, h, 7, 7)
-  color(C.line); lg.rectangle("line", x + 0.5, y + 0.5, w - 1, h - 1, 7, 7)
-  for i = 6, w - 7 do color(mix(C.orange, C.cyan, i / w)); lg.rectangle("fill", x + i, y, 1, 2) end
-  lg.setFont(App.fonts.big); color(C.text); lg.print(b.title, x + 14, y + 11)
-  lg.setFont(small); color(C.mute)
+  color(C.card)
+  lg.rectangle("fill", x, y, w, h, 7, 7)
+  color(C.line)
+  lg.rectangle("line", x + 0.5, y + 0.5, w - 1, h - 1, 7, 7)
+  for i = 6, w - 7 do
+    color(mix(C.orange, C.cyan, i / w))
+    lg.rectangle("fill", x + i, y, 1, 2)
+  end
+  lg.setFont(App.fonts.big)
+  color(C.text)
+  lg.print(b.title, x + 14, y + 11)
+  lg.setFont(small)
+  color(C.mute)
   if b.text then lg.printf(b.text, x + 14, y + 40, w - 28) end
   b.list:draw(x + 14, y + h - rows * List.row() - 10, w - 28, rows * List.row())
 end
 
-function Title:draw()
-  local W, H = View.w, View.h
-  color(C.bg); lg.rectangle("fill", 0, 0, W, H)
+-- What there is to say at the moment, and its colour: the work going on, or how the last one ended
+function Title:message()
+  local pack = not self.job and self.pack
+  local text = self.work and self.work.label .. " ..."
+    or pack and pack.label .. (" ... %d%%"):format(pack.progress * 100)
+    or self.note
+  return text, ((self.work or pack) and C.cyan or self.bad and C.red or C.green)
+end
+
+local function drawGround(W, H)
+  color(C.bg)
+  lg.rectangle("fill", 0, 0, W, H)
   color(C.cyan, 0.05)
-  for x = 0, W, 20 do lg.rectangle("fill", x, 0, 1, H) end
-  for y = 0, H, 20 do lg.rectangle("fill", 0, y, W, 1) end
-  -- head
-  lg.setColor(0.05, 0.12, 0.23, 0.95); lg.rectangle("fill", 0, 0, W, 42)
-  color(C.line); lg.rectangle("fill", 0, 42, W, 1)
-  color(C.orange, 0.25); hexagon("fill", 30, 21, 18)
-  color(C.orange); hexagon("fill", 30, 21, 15)
-  color(C.card); lg.rectangle("fill", 22, 15, 16, 11, 2, 2)
-  color(C.cyan, 0.65 + 0.35 * math.cos(self.t * 2.6)); lg.setLineWidth(1.5); lg.line(24, 23, 27, 19, 30, 21, 32, 18, 36, 23); lg.setLineWidth(1)
+  for x = 0, W, 20 do
+    lg.rectangle("fill", x, 0, 1, H)
+  end
+  for y = 0, H, 20 do
+    lg.rectangle("fill", 0, y, W, 1)
+  end
+end
+
+-- The strip above with the sign and the name in letters from gold to cyan
+function Title:drawHead(W)
+  lg.setColor(0.05, 0.12, 0.23, 0.95)
+  lg.rectangle("fill", 0, 0, W, 42)
+  color(C.line)
+  lg.rectangle("fill", 0, 42, W, 1)
+  color(C.orange, 0.25)
+  hexagon("fill", 30, 21, 18)
+  color(C.orange)
+  hexagon("fill", 30, 21, 15)
+  color(C.card)
+  lg.rectangle("fill", 22, 15, 16, 11, 2, 2)
+  color(C.cyan, 0.65 + 0.35 * math.cos(self.t * 2.6))
+  lg.setLineWidth(1.5)
+  lg.line(24, 23, 27, 19, 30, 21, 32, 18, 36, 23)
+  lg.setLineWidth(1)
   lg.setFont(App.fonts.big)
   local name, x = "DIGITAL WORLD", 54
   for i = 1, #name do
     local k, c = (i - 1) / (#name - 1), name:sub(i, i)
     color(k < 0.55 and mix(C.gold, C.orange, k / 0.55) or mix(C.orange, C.cyan, (k - 0.55) / 0.45))
-    lg.print(c, x, 4); x = x + App.fonts.big:getWidth(c) + 1
+    lg.print(c, x, 4)
+    x = x + App.fonts.big:getWidth(c) + 1
   end
-  local pack = not self.job and self.pack
-  local text = self.work and self.work.label .. " ..." or pack and pack.label .. (" ... %d%%"):format(pack.progress * 100) or self.note
-  local function noted() color((self.work or pack) and C.cyan or self.bad and C.red or C.green) end
-  local short = H < 352                                    -- a phone: messages stand in the head, and there is nothing to drop
-  lg.setFont(App.fonts.small); color(C.mute)
-  if short and text and not self.slots then noted(); lg.print((Skin.fit(text, W - 200, App.fonts.small)), 54, 25)
-  else lg.print(T("launch.about"), 54, 25) end
-  if self.slots then
-    self.slots:draw(43, H - 43)
-    if self.box then self:drawBox() end
-    return lg.setColor(1, 1, 1)
-  end
-  self.spots = { { W - 126, 10, 112, 22, row = 0, col = self.col } }
-  button(Lang.text("language.name"), W - 126, 11, 112, 20, self.row == 0)
-  -- games
-  local top = short and 48 or 56 + math.floor((H - 360) * 0.4)
-  local gap = 12
-  local cw = math.min(250, math.floor((W - 32 - 2 * gap) / 3))
-  local left = math.floor((W - 3 * cw - 2 * gap) / 2)
+end
+
+-- The three games beside each other, below them the buttons for files; both can be tapped
+function Title:drawGames(short, top, left, gap, cw)
   for i = 1, #self.games do
     local cx = left + (i - 1) * (cw + gap)
     self.spots[#self.spots + 1] = { cx, top, cw, 176, row = 1, col = i }
     self:drawCard(i, cx, top, cw, 176)
   end
-  -- files
   local zw = 3 * cw + 2 * gap
-  if not short then
-    lg.setColor(0.03, 0.08, 0.17, 0.7); lg.rectangle("fill", left, top + 190, zw, 64)
-    color(C.line); dashed(left, top + 190, zw, 64)
-    color(C.mute); lg.setFont(App.fonts.small)
+  if not short then -- a field to drop files on
+    lg.setColor(0.03, 0.08, 0.17, 0.7)
+    lg.rectangle("fill", left, top + 190, zw, 64)
+    color(C.line)
+    dashed(left, top + 190, zw, 64)
+    color(C.mute)
+    lg.setFont(App.fonts.small)
     lg.printf(T("launch.drop"), left + 6, top + 195, zw - 12, "center")
   end
   local by, bh = top + (short and 188 or 224), short and 34 or 22
@@ -526,11 +711,44 @@ function Title:draw()
     self.spots[#self.spots + 1] = { bx, by - 2, bw, bh + 2, row = 2, col = i }
     button(T(b.label), bx, by, bw, bh, self.row == 2 and self.col == i)
   end
-  -- foot
+end
+
+function Title:draw()
+  local W, H = View.w, View.h
+  drawGround(W, H)
+  self:drawHead(W)
+  local text, tone = self:message()
+  local short = H < 352 -- a phone: messages stand in the head, and there is nothing to drop
   lg.setFont(App.fonts.small)
-  if short then                                          -- it stands in the head
-  elseif text then noted(); lg.printf(text, left, top + 262, zw, "center")
-  elseif Input.hint("primary") then color(C.mute); lg.printf(Input.hint("primary") .. ": " .. T("key.choose"), left, top + 274, zw, "center") end
+  color(C.mute)
+  if short and text and not self.slots then
+    color(tone)
+    lg.print((Layout.fit(text, W - 200, App.fonts.small)), 54, 25)
+  else
+    lg.print(T("launch.about"), 54, 25)
+  end
+  if self.slots then
+    self.slots:draw(43, H - 43)
+    if self.box then self:drawBox() end
+    return lg.setColor(1, 1, 1)
+  end
+  self.spots = { { W - 126, 10, 112, 22, row = 0, col = self.col } }
+  button(Lang.text("language.name"), W - 126, 11, 112, 20, self.row == 0)
+  local top = short and 48 or 56 + math.floor((H - 360) * 0.4)
+  local gap = 12
+  local cw = math.min(250, math.floor((W - 32 - 2 * gap) / 3))
+  local zw = 3 * cw + 2 * gap
+  local left = math.floor((W - zw) / 2)
+  self:drawGames(short, top, left, gap, cw)
+  lg.setFont(App.fonts.small)
+  if short then -- it stands in the head
+  elseif text then
+    color(tone)
+    lg.printf(text, left, top + 262, zw, "center")
+  elseif Input.hint("primary") then
+    color(C.mute)
+    lg.printf(Input.hint("primary") .. ": " .. T("key.choose"), left, top + 274, zw, "center")
+  end
   if self.box then self:drawBox() end
   lg.setColor(1, 1, 1)
 end

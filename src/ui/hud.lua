@@ -6,15 +6,16 @@ local App = require("src.app")
 local Fonts = require("src.fonts")
 local Settings = require("src.settings")
 local Input = require("src.core.input")
+local Layout = require("src.ui.layout")
 local H = {}
-local CARD, LEAST, ROW = 118, 84, 40                     -- a party card at its usual size, the narrowest one, and from one row to the next
+local CARD, LEAST, ROW = 118, 84, 40 -- a party card at its usual size, the narrowest one, and from one row to the next
 
--- Where n party cards go in a space `room` px wide and `height` high: scale, cards side by side, width of a card. Those that do not fit
--- side by side go below each other; where even that is too large, the scale gets smaller.
+-- Where n party cards go in a space `room` px wide and `height` high: scale, cards side by side, width of a card. Those
+-- that do not fit side by side go below each other; where even that is too large, the scale gets smaller.
 function H.cards(n, scale, room, height)
   n = math.max(1, n)
   scale = math.min(scale, room / (LEAST + 6))
-  local across = math.max(1, math.min(n, math.floor(room / scale / (LEAST + 6) + 0.001)))
+  local across = Layout.clamp(math.floor(room / scale / (LEAST + 6) + 0.001), 1, n)
   local tall = math.ceil(n / across) * ROW * scale
   if tall > height then return H.cards(n, scale * height / tall * 0.999, room, height) end
   return scale, across, math.min(CARD, math.floor(room / scale / across) - 6)
@@ -23,9 +24,13 @@ end
 -- right: how much of the width something else takes at the top right
 function H.party(right)
   local left = 8
-  if Input.touchMode then local x, _, mw = H.menuRect(); left = x + mw + 10 end
+  if Input.touchMode then
+    local x, _, mw = H.menuRect()
+    left = x + mw + 10
+  end
   local scale, across, w = H.cards(#App.state.party, Settings.uiScale, View.w - right - left, View.h - 60)
-  love.graphics.push(); love.graphics.translate(left, 8)
+  love.graphics.push()
+  love.graphics.translate(left, 8)
   Fonts.scaled(scale, function() H.partyCards(across, w) end)
   love.graphics.pop()
 end
@@ -36,7 +41,7 @@ function H.partyCards(across, w)
     local x, y = (i - 1) % across * (w + 6), math.floor((i - 1) / across) * ROW
     G.panel(x, y, w, 34)
     G.digimon(App.content, m.id, x + 16, y + 30, 26)
-    local name, f = require("src.ui.skin").fit(m.name, w - 36, small, tiny)
+    local name, f = Layout.fit(m.name, w - 36, small, tiny)
     G.text(name, x + 32, y + (f == small and 3 or 4), nil, f)
     G.text(T("lv", m.level), x + 32, y + 15, { 0.8, 0.9, 1 }, App.fonts.small)
     G.bar(x + 66, y + 19, w - 72, 5, m.hp / m.stats.hp)
@@ -73,7 +78,7 @@ end
 
 function H.onMap(px, py)
   local r = mapRect
-  return r and px >= r[1] and px <= r[1] + r[3] and py >= r[2] and py <= r[2] + r[4]
+  return r and Layout.holds(r, px, py)
 end
 
 -- A short message at the bottom that needs no answer.
@@ -84,8 +89,12 @@ function H.toast(text, alpha)
   Fonts.scaled(scale, function()
     local x, y = (View.w / scale - w) / 2, (View.h - 40) / scale - 20
     local look = require("src.ui.theme").look()
-    if look then look.panel(x, y, w, 20, 0.9 * alpha)
-    else love.graphics.setColor(0.07, 0.09, 0.16, 0.9 * alpha); love.graphics.rectangle("fill", x, y, w, 20, 6, 6) end
+    if look then
+      look.panel(x, y, w, 20, 0.9 * alpha)
+    else
+      love.graphics.setColor(0.07, 0.09, 0.16, 0.9 * alpha)
+      love.graphics.rectangle("fill", x, y, w, 20, 6, 6)
+    end
     G.text(text, x + 10, y + 3, { 1, 0.9, 0.5, alpha }, App.fonts.small)
   end)
 end
@@ -99,16 +108,20 @@ function H.menuRect()
   local scale = Settings.uiScale
   return View.w - 8 - 66 * scale, View.h - 8 - 22 * scale, 66 * scale, 22 * scale, scale
 end
+
 function H.menuButton()
   local x, y, _, _, scale = H.menuRect()
-  love.graphics.push(); love.graphics.translate(x, y)
+  love.graphics.push()
+  love.graphics.translate(x, y)
   Fonts.scaled(scale, function()
     G.panel(0, 0, 66, 22)
     love.graphics.setFont(App.fonts.normal)
-    love.graphics.setColor(1, 1, 1); love.graphics.printf(T("field.menu"), 0, 4, 66, "center")
+    love.graphics.setColor(1, 1, 1)
+    love.graphics.printf(T("field.menu"), 0, 4, 66, "center")
   end)
   love.graphics.pop()
 end
+
 function H.onMenu(px, py)
   local x, y, w, h = H.menuRect()
   return px >= x and px <= x + w and py >= y and py <= y + h

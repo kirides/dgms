@@ -1,54 +1,101 @@
 -- What the player prefers on this device, apart from the controls (src/core/input.lua keeps those). Not part of a save.
 local Lang = require("src.lang")
 local Fixes = require("src.fixes")
-local S = { textSpeed = 2, fullscreen = false, music = 0.6, effects = 0.6, pictures = true, battle = "modern", smallEnemies = true, reflections = true, partyCards = false, farm = false, farmEvents = true, font = "modern", theme = "classic", language = "en",
-  uiScale = 1, mapScale = 1, farmScale = 1 }
+local Mods = require("src.mods")
+local S = {
+  textSpeed = 2,
+  fullscreen = false,
+  music = 0.6,
+  effects = 0.6,
+  pictures = true,
+  battle = "modern",
+  smallEnemies = true,
+  reflections = true,
+  partyCards = false,
+  farm = false,
+  farmEvents = true,
+  font = "modern",
+  theme = "classic",
+  language = "en",
+  uiScale = 1,
+  mapScale = 1,
+  farmScale = 1,
+  fps = 0,
+}
+if love ~= nil and love._os == "Android" then
+  S.fullscreen, S.fps = true, 60
+end
 local FILE = "settings.lua"
 
 local VOLUMES = { { 0, "choice.off" }, { 0.3, "choice.quiet" }, { 0.6, "choice.normal" }, { 1, "choice.loud" } }
 
+local SWITCH = { { false, "choice.off" }, { true, "choice.on" } }
+
 local SIZES = {}
-for i, p in ipairs({ 50, 75, 100, 125, 150, 175, 200 }) do SIZES[i] = { p / 100, name = p .. "%" } end
+for i, p in ipairs({ 50, 75, 100, 125, 150, 175, 200 }) do
+  SIZES[i] = { p / 100, name = p .. "%" }
+end
 
 -- key, label, choices { value, label }; the labels are ids of lang/, only a language and a size have their name there
 S.list = {
   { key = "language", label = "setting.language", choices = Lang.list() },
   { key = "theme", label = "setting.theme", choices = require("src.ui.theme").list },
-  { key = "textSpeed", label = "setting.textSpeed", choices = { { 1, "choice.slow" }, { 2, "choice.normal" }, { 4, "choice.fast" }, { 1000, "choice.atonce" } } },
+  {
+    key = "textSpeed",
+    label = "setting.textSpeed",
+    choices = { { 1, "choice.slow" }, { 2, "choice.normal" }, { 4, "choice.fast" }, { 1000, "choice.atonce" } },
+  },
   { key = "font", label = "setting.font", choices = { { "modern", "choice.sharp" }, { "classic", "choice.pixels" } } },
   { key = "music", label = "setting.music", choices = VOLUMES },
   { key = "effects", label = "setting.effects", choices = VOLUMES },
-  { key = "pictures", label = "setting.pictures", choices = { { true, "choice.on" }, { false, "choice.off" } } },
-  { key = "battle", label = "setting.battle", choices = { { "modern", "choice.modern" }, { "classic", "choice.classic" }, { "horizontal", "choice.wide" } } },
-  { key = "smallEnemies", label = "setting.smallEnemies", choices = { { true, "choice.on" }, { false, "choice.off" } } },
-  { key = "reflections", label = "setting.reflections", choices = { { true, "choice.on" }, { false, "choice.off" } } },
-  { key = "farm", label = "setting.farm", choices = { { false, "choice.off" }, { true, "choice.on" } } },
-  { key = "farmEvents", label = "setting.farmEvents", choices = { { true, "choice.on" }, { false, "choice.off" } } },
-  { key = "partyCards", label = "setting.partyCards", choices = { { false, "choice.off" }, { true, "choice.on" } } },
+  { key = "pictures", label = "setting.pictures", choices = SWITCH },
+  {
+    key = "battle",
+    label = "setting.battle",
+    choices = { { "modern", "choice.modern" }, { "classic", "choice.classic" }, { "horizontal", "choice.wide" } },
+  },
+  { key = "smallEnemies", label = "setting.smallEnemies", choices = SWITCH },
+  { key = "reflections", label = "setting.reflections", choices = SWITCH },
+  { key = "farm", label = "setting.farm", choices = SWITCH },
+  { key = "farmEvents", label = "setting.farmEvents", choices = SWITCH },
+  { key = "partyCards", label = "setting.partyCards", choices = SWITCH },
   { key = "uiScale", label = "setting.uiScale", choices = SIZES },
   { key = "mapScale", label = "setting.mapScale", choices = SIZES },
   { key = "farmScale", label = "setting.farmScale", choices = SIZES },
-  { key = "fullscreen", label = "setting.fullscreen", choices = { { false, "choice.off" }, { true, "choice.on" } } },
+  { key = "fullscreen", label = "setting.fullscreen", choices = SWITCH },
 }
+-- A browser sets the pace itself.
+if not require("src.web").on then
+  local rates = { { 0, "choice.display" } }
+  for i, n in ipairs({ 20, 30, 60, 90, 120 }) do
+    rates[i + 1] = { n, name = tostring(n) }
+  end
+  S.list[#S.list + 1] = { key = "fps", label = "setting.fps", choices = rates }
+end
 
 local function apply()
   if Lang.code ~= S.language then
     Lang.use(S.language)
     local App = require("src.app")
-    if App.state then require("src.state").names(App.state, App.content) end        -- Digimon without a nickname are called after their species
+    -- Digimon without a nickname are called after their species
+    if App.state then require("src.state").names(App.state, App.content) end
   end
   if love.window.getFullscreen() ~= S.fullscreen then love.window.setFullscreen(S.fullscreen) end
 end
 
 function S.label(item)
-  for _, c in ipairs(item.choices) do if c[1] == S[item.key] then return c.name or Lang.text(c[2]) end end
+  for _, c in ipairs(item.choices) do
+    if c[1] == S[item.key] then return c.name or Lang.text(c[2]) end
+  end
   return tostring(S[item.key])
 end
 
 -- Go to the next choice, and keep it.
 function S.cycle(item)
   local at = 0
-  for i, c in ipairs(item.choices) do if c[1] == S[item.key] then at = i end end
+  for i, c in ipairs(item.choices) do
+    if c[1] == S[item.key] then at = i end
+  end
   S.set(item.key, item.choices[at % #item.choices + 1][1])
 end
 
@@ -63,13 +110,32 @@ function S.fix(game, id, on)
   S.save()
 end
 
+-- key: "<mod>", or "<mod>.<option>"
+function S.mod(key, on)
+  Mods.values[key] = on
+  S.save()
+end
+
 function S.save()
   local out = { "return {\n" }
-  for _, item in ipairs(S.list) do out[#out + 1] = ("  %s = %s,\n"):format(item.key, type(S[item.key]) == "string" and ("%q"):format(S[item.key]) or tostring(S[item.key])) end
+  for _, item in ipairs(S.list) do
+    out[#out + 1] = ("  %s = %s,\n"):format(
+      item.key,
+      type(S[item.key]) == "string" and ("%q"):format(S[item.key]) or tostring(S[item.key])
+    )
+  end
   local off = {}
-  for k in pairs(Fixes.off) do off[#off + 1] = ("[%q] = true"):format(k) end
+  for k in pairs(Fixes.off) do
+    off[#off + 1] = ("[%q] = true"):format(k)
+  end
   table.sort(off)
-  out[#out + 1] = "  fixesOff = { " .. table.concat(off, ", ") .. " },\n}\n"
+  out[#out + 1] = "  fixesOff = { " .. table.concat(off, ", ") .. " },\n"
+  local mods = {}
+  for k, on in pairs(Mods.values) do
+    mods[#mods + 1] = ("[%q] = %s"):format(k, tostring(on))
+  end
+  table.sort(mods)
+  out[#out + 1] = "  mods = { " .. table.concat(mods, ", ") .. " },\n}\n"
   love.filesystem.write(FILE, table.concat(out))
 end
 
@@ -83,9 +149,19 @@ function S.load()
     return chunk()
   end)
   if not ok or type(data) ~= "table" then return end
-  for _, item in ipairs(S.list) do for _, c in ipairs(item.choices) do if data[item.key] == c[1] then S[item.key] = c[1] end end end
+  for _, item in ipairs(S.list) do
+    for _, c in ipairs(item.choices) do
+      if data[item.key] == c[1] then S[item.key] = c[1] end
+    end
+  end
   Fixes.off = {}
-  for k, v in pairs(type(data.fixesOff) == "table" and data.fixesOff or {}) do if type(k) == "string" and v == true then Fixes.off[k] = true end end
+  for k, v in pairs(type(data.fixesOff) == "table" and data.fixesOff or {}) do
+    if type(k) == "string" and v == true then Fixes.off[k] = true end
+  end
+  Mods.values = {}
+  for k, v in pairs(type(data.mods) == "table" and data.mods or {}) do
+    if type(k) == "string" and type(v) == "boolean" then Mods.values[k] = v end
+  end
   apply()
 end
 

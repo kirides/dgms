@@ -23,16 +23,16 @@ local function glass(D, name, n, x, y)
 end
 
 -- Digits 8 px apart, the last one ends at x
-local function digits(D, n, x, y)
+local function digits(D, n, x, y, ink)
   local s = tostring(n)
   for i = 1, #s do
-    D.text(s:sub(i, i), x - 8 * (#s - i + 1), y, D.C.results.ink, "center", 8)
+    D.text(s:sub(i, i), x - 8 * (#s - i + 1), y, ink or D.C.results.ink, "center", 8)
   end
 end
 
 local function team(D, r, X, Y)
   local R = D.C.results
-  glass(D, R.team, 4, X, Y)
+  glass(D, R.team, R.one and 0 or 4, X, Y)
   for i, k in ipairs(r.team) do
     local m, x, y = k.one.m, X + 8 + 80 * ((i - 1) % 3), Y + 72 + 64 * math.floor((i - 1) / 3)
     if i > 6 then break end
@@ -69,8 +69,26 @@ local function team(D, r, X, Y)
   end
 end
 
+-- Lost Evolution: EXP in one sum, money, things
+local function wonAll(D, r, X, Y)
+  local R, g = D.C.results, r.gain
+  glass(D, R.won, 0, X, Y)
+  D.part(R.titles, X + 64, Y + 16, 0)
+  D.part(R.titles, X + 64, Y + 49, 1)
+  D.part(R.titles, X + 64, Y + 80, 2)
+  digits(D, "+" .. g.total, X + 170, Y + 28)
+  digits(D, "+" .. g.money, X + 170, Y + 60)
+  for i, id in ipairs(g.items) do
+    if i > 4 then break end
+    local icon, y = Icons.item(id), Y + 80 + 18 * i
+    if icon then Icons.draw(icon, X + 66, y, 16, 1) end
+    D.text(App.content.itemName(id), X + 84, y, R.ink)
+  end
+end
+
 local function won(D, r, X, Y)
   local R, g = D.C.results, r.gain
+  if R.one then return wonAll(D, r, X, Y) end
   glass(D, R.won, 2, X, Y)
   D.part(R.titles, X + 16, Y + 16, TITLES.exp)
   D.part(R.titles, X + 160, Y + 16, TITLES.money)
@@ -114,8 +132,62 @@ local function values(D, m, was, x, y, t)
   end
 end
 
+-- Lost Evolution: one window with a line for each value
+local LINES = {
+  { "hp", "stat.hp" },
+  { "sp", "stat.sp" },
+  { "atk", "digimon.atk" },
+  { "def", "digimon.def" },
+  { "spd", "digimon.spd" },
+  { "friendship", "digimon.friendship" },
+}
+-- The window of the original: its panel is lower, so its middle is there more than once.
+local TOP, MORE, MIDDLE = 32, 32, 80
+local function window(D, name, X, Y)
+  D.panel(name, 0, 0, 256, MIDDLE + MORE, X, Y + TOP)
+  D.panel(name, 0, MIDDLE, 256, 48, X, Y + TOP + MIDDLE + MORE)
+end
+
+local function grownLines(D, r, one, X, Y)
+  local R, a, b, m = D.C.results, one.before, one.after, one.m
+  local kind = App.content.species[m.id]
+  window(D, R.window, X, Y)
+  D.name(m.name, X + 16, Y + 40, "left", 92)
+  D.part(R.badges, X + 112, Y + 41, R.stages + (kind.base and kind.base.stage or 0))
+  D.part(R.badges, X + 128, Y + 41, D.C.raceSigns[kind.race])
+  D.part(R.levelSign, X + 126, Y + 36)
+  D.number(b.level, X + 147, Y + 45, "right", 16)
+  local tick = math.floor(r.t / 8) % 3
+  D.part(R.more, X + 168, Y + 30, tick)
+  local sp = kind.walker and App.content.fieldSprite and App.content.fieldSprite(kind.walker)
+  if sp then
+    local cheers = r.t < UP and sp.anims and sp.anims[CHEER]
+    G.fieldSprite(sp, cheers and CHEER or STAND, r.t, X + 225, Y + 45, 1, nil, true)
+  end
+  local function value(s, key)
+    if key == "friendship" then return s.loyalty and s.loyalty .. "%" end
+    return s.stats[key]
+  end
+  for i, l in ipairs(LINES) do
+    local y, old, new = Y + 50 + 16 * i, value(a, l[1]), value(b, l[1])
+    if old and new then
+      local other = new ~= old
+      D.text(W(l[2]), X + 20, y)
+      digits(D, old, X + 128, y)
+      D.part(R.arrow, X + 135, y - 1, tick)
+      digits(D, new, X + 208, y, other and D.C.text.better)
+      if other then D.part(R.more, X + 212, y - 10, tick + (tonumber(new) and new < old and 3 or 0)) end
+    end
+  end
+  if one.learned then D.text(one.learned, X + 20, Y + 162, nil, "right", 188) end
+end
+
 local function grown(D, r, one, X, Y)
   local R = D.C.results
+  if R.one then
+    glass(D, R.won, 0, X, Y)
+    return grownLines(D, r, one, X, Y)
+  end
   glass(D, R.level, 2, X, Y)
   values(D, one.m, one.before, X + 16, Y + 48, r.t / 60)
   values(D, one.m, one.after, X + 136, Y + 48, r.t / 60)
@@ -154,7 +226,14 @@ function M.draw(D, r, at, wide)
     won(D, r, LX, LY)
   end
   if r:runs() then
-    D.part(D.C.results.skip, LX + (wide and 264 or 184), LY + (wide and 16 or 0), math.floor(r.t / 16) % 2)
+    local own = D.C.results.skipAt or { 184, 0 }
+    local beside = wide and not D.C.results.one
+    D.part(
+      D.C.results.skip,
+      LX + (beside and 264 or own[1]),
+      LY + (beside and 16 or own[2]),
+      math.floor(r.t / 16) % (D.C.results.one and 1 or 2)
+    )
   end
 end
 

@@ -15,6 +15,8 @@ local Library = require("src.library")
 local Archive = require("src.archive")
 local Saves = require("src.saves")
 local Slots = require("src.ui.slots")
+local History = require("src.ui.history")
+local Version = require("src.version")
 local List = require("src.ui.list")
 local Pick = require("src.ui.filepick")
 local lg = love.graphics
@@ -26,7 +28,7 @@ local D = require("src.ui.launch")
 local C, color, mix, vivid, hexagon, dashed, button = D.C, D.color, D.mix, D.vivid, D.hexagon, D.dashed, D.button
 
 function Title.new(opts)
-  local self = setmetatable({ opts = opts or {}, t = 0, row = 1, col = 1, games = {}, spots = {} }, Title)
+  local self = setmetatable({ opts = opts or {}, t = 0, row = 1, col = 1, head = 2, games = {}, spots = {} }, Title)
   for _, path in ipairs(require("data.games.init")) do
     self.games[#self.games + 1] = { game = require(path) }
   end
@@ -34,6 +36,23 @@ function Title.new(opts)
     { label = "launch.importrom", act = function() self:askRom() end },
     { label = "launch.importsave", act = function() self:askSave() end },
     { label = "launch.demo", act = function() self:demo() end },
+  }
+  local version = Version.now()
+  self.heads = { -- the buttons at the top right; narrow, wide: their width in such a view
+    {
+      label = function(wide)
+        return not version and T("history.open") or wide and T("history.version", version) or version
+      end,
+      act = function() self:openHistory() end,
+      narrow = 92,
+      wide = 146,
+    },
+    {
+      label = function() return T("language.name") end,
+      act = function() self:askLanguage() end,
+      narrow = 62,
+      wide = 90,
+    },
   }
   return self
 end
@@ -402,8 +421,8 @@ function Title:ask(title, text, rows)
   self:say(nil)
 end
 
--- The language of the words, the same setting as on the system page
-function Title:askLanguage()
+-- The language of the words and the names of Digimon, the same settings as on the system page. at: the row of the cursor
+function Title:askLanguage(at)
   local rows = {}
   for _, l in ipairs(Lang.list()) do
     rows[#rows + 1] = {
@@ -412,7 +431,20 @@ function Title:askLanguage()
       act = function() Settings.set("language", l[1]) end,
     }
   end
+  for _, item in ipairs(Settings.list) do
+    if item.key == "names" then
+      rows[#rows + 1] = {
+        label = T(item.label),
+        right = Settings.label(item),
+        act = function()
+          Settings.cycle(item)
+          self:askLanguage(#rows - 1)
+        end,
+      }
+    end
+  end
   self:ask(T("setting.language"), nil, rows)
+  if at then self.box.list.sel = at end
 end
 
 -- The saves of a game
@@ -420,6 +452,11 @@ function Title:open(g, slot)
   if g.state ~= "ready" then return self:askRom() end
   if self.slots then self.slots:close() end
   self.box, self.slots = nil, Slots.new(self, g, slot)
+end
+
+function Title:openHistory()
+  if self.slots then self.slots:close() end
+  self.box, self.slots = nil, History.new(self)
 end
 
 -- Input -----------------------------------------------------------------------
@@ -462,16 +499,19 @@ function Title:pressed(a)
     return
   end
   if self.slots then return self.slots:pressed(a) end
-  if a == "left" or a == "right" then
-    self.col = (self.col - 1 + (a == "left" and -1 or 1)) % 3 + 1
+  if self.row == 0 and (a == "left" or a == "right") then
+    self.head = a == "left" and 1 or 2
+  elseif a == "left" or a == "right" then
+    self.col = (self.col - 1 + (a == "left" and -1 or 1)) % (self.row == 1 and #self.games or #self.buttons) + 1
   elseif a == "up" then
     self.row = math.max(0, self.row - 1)
   elseif a == "down" then
     self.row = math.min(2, self.row + 1)
+    if self.row == 2 then self.col = math.min(self.col, #self.buttons) end
   elseif a == "primary" then
     self:say(nil)
     if self.row == 0 then
-      self:askLanguage()
+      self.heads[self.head].act()
     elseif self.row == 1 then
       self:open(self.games[self.col])
     else
@@ -491,7 +531,8 @@ function Title:pointer(x, y)
   if self.slots then return self.slots:pointer(x, y) end
   for _, s in ipairs(self.spots) do
     if x >= s[1] and x < s[1] + s[3] and y >= s[2] and y < s[2] + s[4] then
-      self.row, self.col = s.row, s.col
+      self.row, self.col, self.head = s.row, s.col or self.col, s.head or self.head
+      if s.part then return end -- it comes into view first
       return self:pressed("primary")
     end
   end
@@ -576,7 +617,8 @@ function Title:drawCard(i, x, y, w, h)
   lg.setColor(0.05, 0.06, 0.1)
   lg.printf(i, x + 10, y + 17, 25, "center")
   local s = STATUS[g.state] or STATUS.none
-  lg.setFont(App.fonts.big)
+  local _, lines = App.fonts.big:getWrap(g.game.title, w - 20)
+  lg.setFont(#lines > 2 and App.fonts.talk or App.fonts.big) -- there is room for two
   lg.setColor(0, 0, 0, 0.5)
   lg.printf(g.game.title, x + 13, y + 43, w - 20)
   color(C.text)
@@ -688,14 +730,37 @@ function Title:drawHead(W)
   end
 end
 
--- The three games beside each other, below them the buttons for files; both can be tapped
-function Title:drawGames(short, top, left, gap, cw)
-  for i = 1, #self.games do
-    local cx = left + (i - 1) * (cw + gap)
-    self.spots[#self.spots + 1] = { cx, top, cw, 176, row = 1, col = i }
-    self:drawCard(i, cx, top, cw, 176)
+-- The buttons in the strip, from x on
+function Title:drawHeads(x, wide)
+  for i, b in ipairs(self.heads) do
+    local w = wide and b.wide or b.narrow
+    self.spots[#self.spots + 1] = { x, 6, w, 30, row = 0, head = i }
+    button(b.label(wide), x, 11, w, 20, self.row == 0 and self.head == i)
+    x = x + w + 8
   end
-  local zw = 3 * cw + 2 * gap
+end
+
+-- The games beside each other, below them the buttons for files; both can be tapped. Games that do not fit look in at the
+-- edge, the chosen one is always whole. zw: width of all of it
+local NARROW = 138 -- a card is never narrower
+function Title:drawGames(short, top, left, gap, zw)
+  local count = #self.games
+  local seen = Layout.clamp(math.floor((zw + gap) / (NARROW + gap)), 1, count)
+  local cw = math.floor((zw - (seen - 1) * gap - (seen < count and gap + 14 or 0)) / seen)
+  if self.row == 1 then self.first = Layout.clamp(self.first or 1, self.col - seen + 1, self.col) end
+  local whole = count * (cw + gap) - gap
+  local shift = math.min(((self.first or 1) - 1) * (cw + gap), whole - zw)
+  if seen < count then View.scissor(left - 6, top - 6, zw + 12, 188) end
+  for i = 1, count do
+    local cx = left + (i - 1) * (cw + gap) - shift
+    local from, to = math.max(cx, left), math.min(cx + cw, left + zw)
+    if to > from then
+      self.spots[#self.spots + 1] = { from, top, to - from, 176, row = 1, col = i, part = to - from < cw }
+      self:drawCard(i, cx, top, cw, 176)
+    end
+  end
+  View.scissor()
+  cw = math.floor((zw - 2 * gap) / 3)
   if not short then -- a field to drop files on
     lg.setColor(0.03, 0.08, 0.17, 0.7)
     lg.rectangle("fill", left, top + 190, zw, 64)
@@ -719,27 +784,33 @@ function Title:draw()
   self:drawHead(W)
   local text, tone = self:message()
   local short = H < 352 -- a phone: messages stand in the head, and there is nothing to drop
+  local wide, hx = W >= 600, W - 6 -- where the buttons in the head begin
+  for _, b in ipairs(self.heads) do
+    hx = hx - 8 - (wide and b.wide or b.narrow)
+  end
+  local room = (self.slots and W or hx) - 62 -- for the line under the name
   lg.setFont(App.fonts.small)
   color(C.mute)
   if short and text and not self.slots then
     color(tone)
-    lg.print((Layout.fit(text, W - 200, App.fonts.small)), 54, 25)
+    lg.print((Layout.fit(text, room, App.fonts.small)), 54, 25)
   else
-    lg.print(T("launch.about"), 54, 25)
+    local about, font = Layout.fit(T("launch.about"), room, App.fonts.small, App.fonts.tiny)
+    lg.setFont(font)
+    lg.print(about, 54, 25)
   end
   if self.slots then
     self.slots:draw(43, H - 43)
     if self.box then self:drawBox() end
     return lg.setColor(1, 1, 1)
   end
-  self.spots = { { W - 126, 10, 112, 22, row = 0, col = self.col } }
-  button(Lang.text("language.name"), W - 126, 11, 112, 20, self.row == 0)
+  self.spots = {}
+  self:drawHeads(hx, wide)
   local top = short and 48 or 56 + math.floor((H - 360) * 0.4)
   local gap = 12
-  local cw = math.min(250, math.floor((W - 32 - 2 * gap) / 3))
-  local zw = 3 * cw + 2 * gap
+  local zw = math.min(250 * #self.games + gap * (#self.games - 1), W - 32)
   local left = math.floor((W - zw) / 2)
-  self:drawGames(short, top, left, gap, cw)
+  self:drawGames(short, top, left, gap, zw)
   lg.setFont(App.fonts.small)
   if short then -- it stands in the head
   elseif text then

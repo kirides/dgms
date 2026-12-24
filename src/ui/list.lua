@@ -153,10 +153,8 @@ function L:draw(x, y, w, h, active)
         lg.setColor(1, 1, 1)
       end
       if r.mark ~= nil then at = at + 10 end
-      if r.right then
-        label, lf = Layout.fit(label, w - at - 11 - f:getWidth(r.right), f, App.fonts.tiny)
-        lg.setFont(lf)
-      end
+      label, lf = Layout.fit(label, w - at - (r.right and 11 + f:getWidth(r.right) or 5), f, App.fonts.tiny)
+      lg.setFont(lf)
       lg.print(label, x + at, ry + (lf == f and down or Layout.middle(0, row - 1, lf)))
       lg.setFont(f)
       if r.right then lg.printf(r.right, x, ry + down, w - 5, "right") end

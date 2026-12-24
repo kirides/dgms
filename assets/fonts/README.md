@@ -12,3 +12,7 @@ Oxanium-Bold.ttf is Oxanium by The Oxanium Project Authors (https://github.com/s
 The command wheel of battles, its cards and the theme "Cyber Sleuth" use it.
 
 NotoSans-Bold.ttf is the bold weight of the same Noto Sans (OFL.txt), made by tools/bold.py in the same way. The theme "Time Stranger" uses it.
+
+NotoSansJP-Kana.ttf is Noto Sans JP by The Noto Project Authors (https://github.com/notofonts/noto-cjk), under the SIL Open Font
+License (OFL.txt), made with fontTools: the regular weight out of the variable font, only kana, full-width signs and the few kanji the
+Japanese Lost Evolution uses. The other fonts fall back on it.

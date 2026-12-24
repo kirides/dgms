@@ -304,9 +304,9 @@ local function result(lines, title, done)
     end
     Balloon.picture(p, b.at[1], b.at[2] + cut + more, w, h - cut, b.pic[1], b.pic[2] + cut)
   else
-    lg.setColor(b.edge)
+    lg.setColor(t.edge or b.edge)
     lg.rectangle("fill", b.x, b.y, b.w, b.h + more, b.round)
-    lg.setColor(b.fill)
+    lg.setColor(t.fill or b.fill)
     lg.rectangle("fill", b.x + 1, b.y + 1, b.w - 4, b.h + more - 4, b.round - 1)
   end
   for i, r in ipairs(rows) do
@@ -338,12 +338,18 @@ local function over(self, balloon)
   local s = content.game.farm.screen
   local parts = s and content.battleParts
   if parts then
-    local swap = {}
-    for i = self.clock(s.clock.parts), s.clock.parts - 1 do
+    local swap, box = {}, s.clock.box
+    for i = box and s.clock.parts or self.clock(s.clock.parts), s.clock.parts - 1 do
       swap[s.clock.first + i] = s.clock.first + i + s.clock.dark
     end
     local p = parts.panel(s.panel, nil, swap)
-    if p then Balloon.picture(p, 0, 0, U.w, U.h) end
+    if p then
+      Balloon.picture(p, 0, 0, U.w, U.h)
+      if box then -- what is left of the day is dark, from above
+        local dark = math.floor(box[4] * (1 - self.clock(s.clock.parts) / s.clock.parts))
+        if dark > 0 then Balloon.picture(p, box[1], box[2], box[3], dark, U.w + box[1], box[2]) end
+      end
+    end
   end
   if not s then return balloon and balloon() end
   local sign = self.sign and content.menuSprite and content.menuSprite(s.sign[1])

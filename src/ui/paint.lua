@@ -12,6 +12,11 @@ local MOST = 160 -- pictures kept; a window that is being resized makes many
 
 -- Pictures --------------------------------------------------------------------
 local kept, count, scale = {}, 0, nil
+-- For new colours
+function P.forget()
+  kept, count = {}, 0
+end
+
 -- The picture `name`, w x h px of the view, painted by paint() around its middle the first time
 function P.picture(name, w, h, paint)
   local k = View.density()

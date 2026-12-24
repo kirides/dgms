@@ -11,6 +11,8 @@ local U = require("data.ui.dialog")
 local Settings = require("src.settings")
 local Balloon = require("src.ui.balloon")
 local Marked = require("src.ui.marked")
+local Strip = require("src.ui.strip")
+local Parts = require("src.ui.parts")
 local Layout = require("src.ui.layout")
 
 local D = {}
@@ -54,7 +56,7 @@ end
 
 -- Where the balloon stands, in its pixels: X, Y, tail, up. nil: no balloon
 function D:balloon()
-  if not (self.who and self.text and App.fonts and Balloon.has()) then return nil end
+  if not (self.who and not self.who.strip and self.text and App.fonts and Balloon.has()) then return nil end
   local z = zoom()
   if View.w < 200 * z then return nil end
   local top = self.who.top and self.who.top / z
@@ -80,13 +82,18 @@ function D:pages()
   if balloon then
     f, w = classic and "game" or App.fonts.big, App.content.game.talk.text.w * zoom()
   end
+  local strip = not balloon and Strip.has()
+  if strip then
+    local _, _, _, _, text = Strip.box(self.who and self.who.strip)
+    w = text[3] * Strip.zoom()
+  end
   if self.laid and self.laid.key == f and self.laid.w == w then return self.laid end
   local _, lines, rows
   local out = { key = f, w = w }
   if f == "game" then
     lines, rows = Balloon.wrap(self.text), App.content.game.talk.text.lines
   else
-    for _, o in ipairs(balloon and U.balloon.fonts or {}) do
+    for _, o in ipairs((balloon or strip) and U.balloon.fonts or {}) do
       if not lines or #lines > rows then
         out.font, rows = App.fonts[o[1]], o[2]
         _, lines = out.font:getWrap(self.text, w)
@@ -148,6 +155,7 @@ function D:pressed(a)
     return self.cursor - 1
   end
   local _, rows = rowOf()
+  if Strip.has() then rows = #self:boxes() end
   self.top = Layout.clamp(self.top, self.cursor - rows, self.cursor - 1)
 end
 
@@ -156,8 +164,45 @@ local function box()
   return (View.w - w) / 2, View.h - U.height - U.margin, w, U.height
 end
 
+-- The options over the whole width of the strip, one box for each, as the original has them where the talk stands on a
+-- strip: { x, y, w, h, option }. They fill the room above or below the question; font: of all of them.
+local GAP = U.strip.gap
+function D:boxes()
+  local x, y, wide, sh = Strip.box(self.text and self.who and self.who.strip)
+  local z, from, to = Strip.zoom(), 6, View.h - 6
+  if self.text then
+    if y + sh * z / 2 < View.h / 2 then
+      from = y + sh * z + 4
+    else
+      to = y - 4
+    end
+  end
+  local lines, font, least = 1, nil, nil
+  for _, o in ipairs(self.options) do
+    lines = math.max(lines, select(2, o:gsub("\n", "")) + 1)
+  end
+  -- the largest one with which all of them can be seen, else a middle one
+  for _, name in ipairs({ "big", "talk", "normal", "talk" }) do
+    font = App.fonts[name]
+    least = math.max(U.strip.least, lines * font:getHeight() + 14)
+    local fits = (least + GAP) * #self.options - GAP <= to - from
+    for _, o in ipairs(self.options) do
+      fits = fits and font:getWidth(o) <= wide * z - 24
+    end
+    if fits then break end
+  end
+  local n = Layout.clamp(math.floor((to - from + GAP) / (least + GAP)), 1, #self.options)
+  local high = math.min(math.max(least, (lines > 1 and 45 or 31) * z), (to - from + GAP) / n - GAP)
+  local out = { font = font, tall = lines > 1 }
+  local top = from + (to - from - n * (high + GAP) + GAP) / 2
+  for row = 1, n do
+    out[row] = { x, math.floor(top + (row - 1) * (high + GAP)), wide * z, math.floor(high), self.top + row }
+  end
+  return out
+end
+
 function D:list()
-  local x, y, w = box()
+  local x, y, w, high = box()
   local f, cw = App.fonts.talk, U.choiceWidth
   for _, o in ipairs(self.options) do
     cw = math.max(cw, f:getWidth(o) + 28)
@@ -177,11 +222,18 @@ function D:list()
     local lx = View.w - right >= left and right + 4 or left - cw - 4
     return lx, Layout.clamp((Y + 8 + t.h / 2) * z - h / 2, 4, View.h - h - 4), cw, h
   end
+  if y - h - 4 < 0 then return x + w - cw, y + high + 4, cw, h end
   return x + w - cw, y - h - 4, cw, h
 end
 
 function D:pointer(px, py)
   if not self.options then return confirm(self) end
+  if Strip.has() then
+    for _, b in ipairs(self:boxes()) do
+      if Layout.holds(b, px, py) and self.options[b[5]] then return b[5] - 1 end
+    end
+    return
+  end
   local x, y, w = self:list()
   local high, rows = rowOf()
   local row = math.floor((py - y - 4) / high) + 1
@@ -189,9 +241,9 @@ function D:pointer(px, py)
   if self.options[self.top + row] then return self.top + row - 1 end
 end
 
-local function arrow(x, y, up)
+local function arrow(x, y, up, colour)
   local d = up and -4 or 4
-  love.graphics.setColor(U.nameColor)
+  love.graphics.setColor(colour or U.nameColor)
   love.graphics.polygon("fill", x - 5, y, x + 5, y, x, y + d * 1.5)
 end
 
@@ -233,12 +285,77 @@ function D:drawBalloon(X, Y, tail, up)
   end
 end
 
+function D:drawStrip()
+  local kind = self.who and self.who.strip
+  local x, y, _, _, box = Strip.box(kind)
+  local z = Strip.zoom()
+  Strip.draw(kind, self.name, self.who and self.who.face)
+  local pages, text, before = self:pages(), self:part()
+  if self:typing() then text = first(text, self.shown) end
+  local f, look = pages.font, Balloon.look()
+  local colours = {}
+  for i, m in ipairs(look.marks) do
+    colours[i] = m.sharp
+  end
+  local whole = self:part()
+  local _, breaks = whole:gsub("\n", "\n")
+  local top = math.max(0, box[4] * z - (breaks + 1) * f:getHeight()) / 2
+  love.graphics.setFont(f)
+  love.graphics.setColor(self.marks and { 1, 1, 1 } or U.strip.ink)
+  local left, ty = x + box[1] * z, math.floor(y + box[2] * z + top)
+  if (kind or Strip.kind(12)).k.centred and not self.marks then
+    local all = (whole .. "\n"):gmatch("(.-)\n")
+    for l in (text .. "\n"):gmatch("(.-)\n") do
+      love.graphics.print(l, math.floor(left + (box[3] * z - f:getWidth(all() or l)) / 2), ty)
+      ty = ty + f:getHeight()
+    end
+  else
+    love.graphics.print(Marked.print(text, self.marks, before, U.strip.ink, colours), left, ty)
+  end
+  if self.shown and not self:typing() then
+    local c = App.content
+    local own = c and c.menuSprite and c.game.classic and c.game.classic.talk
+    local sp = own and c.menuSprite(self.page < #pages and own.more or own.last)
+    if sp then -- the signs of the game: one for more to come, one for the end
+      local n = math.floor(self.t / own.ticks) % sp.count
+      return G.frame(sp, n, x + (box[1] + box[3]) * z - sp.w + 4, y + (box[2] + box[4]) * z - sp.h + 2)
+    end
+    arrow(
+      x + (box[1] + box[3]) * z,
+      y + (box[2] + box[4] - 3) * z + math.floor(self.t / 16) % 2 * 2,
+      false,
+      U.strip.arrow
+    )
+  end
+end
+
+function D:drawBoxes()
+  local lg, boxes, z = love.graphics, self:boxes(), Strip.zoom()
+  local f = boxes.font
+  for _, b in ipairs(boxes) do
+    local part = "choice" .. (boxes.tall and ".tall" or "") .. (b[5] == self.cursor and ".on" or "")
+    local image = Parts.image(part, math.floor(b[3] / z), math.floor(b[4] / z))
+    lg.setColor(1, 1, 1)
+    if image then lg.draw(image, b[1], b[2], 0, z) end
+    local text = self.options[b[5]]:gsub("^%s+", ""):gsub("%s*\n%s*", "\n")
+    local _, breaks = text:gsub("\n", "")
+    lg.setFont(f)
+    lg.setColor(Balloon.look().ink)
+    lg.printf(text, b[1], math.floor(b[2] + (b[4] - (breaks + 1) * f:getHeight()) / 2), b[3], "center")
+  end
+  local first, last = boxes[1], boxes[#boxes]
+  if self.top > 0 then arrow(first[1] + first[3] - 16, first[2] + 14, true, U.strip.arrow) end
+  if last[5] < #self.options then arrow(last[1] + last[3] - 16, last[2] + last[4] - 14, false, U.strip.arrow) end
+end
+
 function D:draw()
   local x, y, w, h = box()
   local f = App.fonts.talk
   local X, Y, tail, up = self:balloon()
   if X then
     self:drawBalloon(X, Y, tail, up)
+  elseif self.text and Strip.has() then
+    self:drawStrip()
   elseif self.text then
     G.panel(x, y, w, h, 0.94)
     if self.name then
@@ -250,7 +367,9 @@ function D:draw()
     G.text(Marked.print(text, self.marks, before, { 1, 1, 1 }, U.marks), x + U.pad, y + U.pad, nil, f)
     if self.shown and not self:typing() then arrow(x + w - 16, y + h - 14 + math.floor(self.t / 16) % 2 * 2) end
   end
-  if self.options then
+  if self.options and Strip.has() then
+    self:drawBoxes()
+  elseif self.options then
     local lx, ly, lw, lh = self:list()
     G.panel(lx, ly, lw, lh, 0.97)
     local high, rows = rowOf()
@@ -265,7 +384,8 @@ function D:draw()
           love.graphics.rectangle("fill", lx + 4, ly + 4 + (row - 1) * high, lw - 8, high, 4, 4)
         end
       end
-      G.text(self.options[i], lx + 12, ly + 5 + (row - 1) * high + (high - U.row) / 2, nil, f)
+      local tx, ty = lx + 12, ly + 5 + (row - 1) * high + (high - U.row) / 2
+      G.text(self.options[i], tx, ty, nil, f)
     end
     if self.top > 0 then arrow(lx + lw - 12, ly + 12, true) end
     if self.top + rows < #self.options then arrow(lx + lw - 12, ly + lh - 12) end

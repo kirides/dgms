@@ -25,6 +25,7 @@ end
 -- value(code, x, y) of a letter there is; free(code): is it only a block? Returns { [code] = { [y * w + x] = value } }
 -- of the letters made, and removes the others from f.code.
 local function complete(f, value, free)
+  local given = f.edge
   local made, w, h = {}, f.w, f.h
   local function edge(v) return v == 0 or v == f.edge end
   -- What is one of the two values: the edge is beside every line, so find the places beside a pixel that are never
@@ -60,6 +61,7 @@ local function complete(f, value, free)
       end
     end
     if values < 2 then f.edge = nil end
+    f.edge = given or f.edge
     if f.edge then
       for dy = -1, 1 do
         for dx = -1, 1 do
@@ -140,6 +142,27 @@ local function complete(f, value, free)
   return made
 end
 
+-- The font with letters made for the free places, and its picture; value(code, x, y) of what is there
+local function drawn(f, value, free)
+  local w, h = f.w, f.h
+  f.width, f.height = M.cols * w, math.ceil(f.count / M.cols) * h
+  local made = complete(f, value, free)
+  function f.rgba(colours)
+    local clear, c, out = string.char(0, 0, 0, 0), {}, {}
+    for v, p in pairs(colours) do
+      c[v] = string.char(math.floor(p[1] * 255 + 0.5), math.floor(p[2] * 255 + 0.5), math.floor(p[3] * 255 + 0.5), 255)
+    end
+    for y = 0, f.height - 1 do
+      for x = 0, f.width - 1 do
+        local i, X, Y = math.floor(y / h) * M.cols + math.floor(x / w), x % w, y % h
+        out[#out + 1] = i < f.count and c[made[i] and (made[i][Y * w + X] or 0) or value(i, X, Y)] or clear
+      end
+    end
+    return table.concat(out)
+  end
+  return f
+end
+
 -- Returns { w, h (of a cell), count, advance = { [code] = pixels }, code = { [text] = code }, rgba(colours) -> pixels,
 -- width, height }. colours: value -> { r, g, b }, 0 to 1; values without one stay clear. The picture has 32 cells in a
 -- row.
@@ -154,10 +177,7 @@ function M.load(s, charset)
   for code, text in pairs(charset or {}) do
     if code < f.count and (not f.code[text] or code < f.code[text]) then f.code[text] = code end
   end
-  f.width, f.height = M.cols * w, math.ceil(f.count / M.cols) * h
-  local made = {}
   local function value(i, x, y)
-    if made[i] then return made[i][y * w + x] or 0 end
     local b = r:u8(
       8 + i * size + 2 + (math.floor(y / 8) * (w / 8) + math.floor(x / 8)) * 32 + (y % 8) * 4 + math.floor(x % 8 / 2)
     )
@@ -170,24 +190,83 @@ function M.load(s, charset)
     local s = look(i)
     times[s] = (times[s] or 0) + 1
   end
-  made = complete(f, value, function(i)
+  return drawn(f, value, function(i)
     local s = look(i)
     return times[s] >= 4 and s:find("[^%z]") ~= nil
   end)
-  function f.rgba(colours)
-    local clear, c, out = string.char(0, 0, 0, 0), {}, {}
-    for v, p in pairs(colours) do
-      c[v] = string.char(math.floor(p[1] * 255 + 0.5), math.floor(p[2] * 255 + 0.5), math.floor(p[3] * 255 + 0.5), 255)
+end
+
+-- A font of Nintendo's own format (NFTR), as Digimon Story: Lost Evolution has them; the same table as load answers. A
+-- letter's picture is only as wide as its ink: blocks CGLP (pictures), CWDH (space before, width, advance), CMAP (which
+-- code has which picture). decode(bytes of a Shift-JIS letter) -> text. Letters with a mark are made as in load;
+-- edge: the value of the edge, where a letter has more than two.
+function M.nftr(s, decode, edge)
+  local r = Bytes.new(s)
+  local cell, widths, map = r:u32(0x20) - 8, r:u32(0x24) - 8, r:u32(0x28)
+  local w, h, size, bits = r:u8(cell + 8), r:u8(cell + 9), r:u16(cell + 10), r:u8(cell + 14)
+  local count = math.floor((r:u32(cell + 4) - 16) / size)
+  local f = { w = w + 2, h = h, count = count, edge = edge, advance = {}, code = {} }
+  local left = {}
+  while widths > 0 do
+    for i = r:u16(widths + 8), math.min(r:u16(widths + 10), count - 1) do
+      local at = widths + 16 + 3 * (i - r:u16(widths + 8))
+      left[i], f.advance[i] = r:s8(at), r:u8(at + 2)
     end
-    for y = 0, f.height - 1 do
-      for x = 0, f.width - 1 do
-        local i, X, Y = math.floor(y / h) * M.cols + math.floor(x / w), x % w, y % h
-        out[#out + 1] = i < f.count and c[value(i, X, Y)] or clear
+    local after = r:u32(widths + 12)
+    widths = after > 0 and after - 8 or 0
+  end
+  for i = 0, count - 1 do
+    left[i], f.advance[i] = left[i] or 0, f.advance[i] or w
+  end
+  local function has(code, i)
+    if i >= count then return end
+    local bytes = code < 256 and string.char(code) or string.char(math.floor(code / 256), code % 256)
+    local ok, text = pcall(decode, bytes)
+    if ok and text and text ~= "" and not f.code[text] then f.code[text] = i end
+  end
+  while map > 0 do
+    local at = map - 8
+    local first, last, kind = r:u16(at + 8), r:u16(at + 10), r:u16(at + 12)
+    if kind == 0 then
+      for c = first, last do
+        has(c, r:u16(at + 20) + c - first)
+      end
+    elseif kind == 1 then
+      for c = first, last do
+        has(c, r:u16(at + 20 + 2 * (c - first)))
+      end
+    else
+      for k = 0, r:u16(at + 20) - 1 do
+        has(r:u16(at + 22 + 4 * k), r:u16(at + 24 + 4 * k))
       end
     end
-    return table.concat(out)
+    map = r:u32(at + 16)
   end
-  return f
+  -- the Japanese ones have only the wide forms of our letters and digits, U+FF01 on
+  for c = 0x21, 0x7E do
+    local o, ch = c - 0x20, string.char(c)
+    local wide = "\239" .. string.char(o < 64 and 0xBC or 0xBD, 0x80 + o % 64)
+    f.code[ch] = f.code[ch] or f.code[wide]
+  end
+  f.code[" "] = f.code[" "] or f.code["\227\128\128"]
+  local function value(i, x, y)
+    x = x - left[i]
+    if i >= count or x < 0 or x >= w or i == f.code[" "] then return 0 end -- some have a block for the space
+    local at = (y * w + x) * bits
+    local o, shift = cell + 16 + i * size + math.floor(at / 8), 16 - bits - at % 8 -- a pixel may lie in two bytes
+    return bit.band(bit.rshift(r:u8(o) * 256 + (o + 1 < r.n and r:u8(o + 1) or 0), shift), 2 ^ bits - 1)
+  end
+  local function free(letter)
+    if not f.code[letter] then
+      f.code[letter], left[f.count], f.advance[f.count] = f.count, 0, w
+      f.count = f.count + 1
+    end
+  end
+  free("\195\159")
+  for letter in pairs(MARKED) do
+    free(letter)
+  end
+  return drawn(f, value, function(i) return i >= count end)
 end
 
 -- Colours, dat/font/<name>.ntp: u32 size, then 16 colours. Returns them by pixel value, without 0.

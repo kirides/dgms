@@ -5,8 +5,10 @@ local T = require("src.lang").text
 local Scenes = require("src.core.scenes")
 local App = require("src.app")
 local Dialog = require("src.ui.dialog")
+local Strip = require("src.ui.strip")
 local Upper = require("src.ui.upperscene")
 local Credits = require("src.scenes.credits")
+local Saves = require("src.saves")
 local Gate = require("src.ui.gate")
 local WorldMap = require("src.ui.worldmap")
 local Balloon = require("src.ui.balloon")
@@ -20,6 +22,8 @@ local Sound = require("src.sound")
 local Union = require("src.union")
 
 local Rules = require("data.rules")
+
+local STILL = 150 -- so long the window stays over a picture in which nothing moves
 
 local E = {}
 E.__index = E
@@ -57,6 +61,10 @@ function E:go(answer)
   if not self.script then return end
   local q = self.script:resume(answer)
   self.request, self.busy = q, q.type ~= "idle" and q.type ~= "stop"
+  local ending = App.content and App.content.game.maps and App.content.game.maps.ending
+  if ending and q.type == "stop" and App.state.map == ending.map then
+    return Scenes.switch(require("src.scenes.title").new())
+  end
   -- it would stand in the way of the player
   if self.upper and not self.busy and not self.script:directs() then self.upper = nil end
   if q.type == "say" then
@@ -64,7 +72,7 @@ function E:go(answer)
   elseif q.areas and #q.areas > 0 then
     self.dialog = (WorldMap.fits(q.areas) and WorldMap or Gate).new(q.areas)
   elseif q.type == "choice" then
-    self.dialog = Dialog.choice(q.options, self.dialog)
+    self.dialog = Dialog.choice(q.options, q.question and Dialog.say(q.question) or self.dialog)
   else
     self.dialog = nil
     if q.type == "wait" then
@@ -135,7 +143,7 @@ function E:screen(q)
     shop = require("src.scenes.farm").new(App.state.shown, done)
   end
   if q.union and App.content.union then
-    shop = require("src.scenes.union").new(Union.counter(App.content, q.union), done)
+    shop = require("src.scenes.union").new(Union.of(App.content).counter(App.content, q.union), done)
   end
   if q.lab and App.content.lab then shop = require("src.scenes.lab").new(done) end
   if q.name then shop = self:naming(q.name, done) end
@@ -166,11 +174,13 @@ function E:naming(what, done)
         and Naming.new({
           title = T("name.password"),
           max = p.digits,
-          digits = true,
+          digits = not p.letters,
           exact = true,
           back = true,
           done = function(text)
-            if text and p.flags[text] then st.flags[p.flags[text]] = true end
+            if text and p.flags and p.flags[text] then st.flags[p.flags[text]] = true end
+            -- Lost Evolution: the script wants its number, 0 without an answer
+            st.vars.password = text and (p.numbers and p.numbers[text:upper()] or -1) or 0
             done()
           end,
         })
@@ -197,6 +207,9 @@ function E:naming(what, done)
           title = T("name.island"),
           max = Rules.names.farm,
           text = f.name or "",
+          default = function()
+            return Naming.cut(Farm.name({ farms = { { type = f.type } } }, content, 1), Rules.names.farm)
+          end,
           back = true,
           done = function(name)
             f.name = name or f.name
@@ -210,7 +223,8 @@ function E:naming(what, done)
       and Naming.new({
         title = T("name.digimon", content.species[m.id].name),
         max = Rules.names.digimon,
-        text = #m.name <= Rules.names.digimon and m.name or "",
+        text = Naming.cut(m.name, Rules.names.digimon),
+        default = Naming.cut(content.species[m.id].name, Rules.names.digimon),
         back = true,
         done = function(name)
           if name then St.rename(content, m, name) end
@@ -220,7 +234,12 @@ function E:naming(what, done)
     or nil
 end
 
+-- won: true, or false when the script goes on after a defeat. wild: against those that live here
 function E:battle(q)
+  if q.wild then
+    self.field:wild(function(won) self.result = won and "win" or "lose" end)
+    return
+  end
   local wild = {
     slots = { { rate = 1, members = q.members, places = q.places } },
     fixed = true,
@@ -240,6 +259,9 @@ end
 
 -- Who says it, for the balloon: what he covers of the view, or one of the fixed places (numbers from -1 down)
 function E:speaker(q)
+  if q.strip and Strip.has() then
+    return { strip = Strip.kind(q.strip[1], q.strip[2], self.upper and self.window), face = q.face }
+  end
   local f = self.field
   if not App.content.game.talk or not q.slot or not f.camera then return nil end
   local face = q.face or q.mon and Balloon.face(q.mon)
@@ -265,6 +287,7 @@ end
 function E:arrived(q)
   if q.top then return not self.upper or self.upper:arrived({ slot = q.slot, route = q.route, effect = q.effect }) end
   if q.effect then return self:effectOver(q.effect) end
+  if q.pose then return self:posed(q.pose) end
   return not (q.route and self.routes[q.slot] or self.moves[q.slot])
 end
 
@@ -307,7 +330,12 @@ end
 function E:tick()
   if self.dialog then self.dialog:tick() end
   if self.upper then self.upper:tick() end
-  if self.window then self.window:tick(self.upper) end
+  local upper = self.upper
+  if upper and upper.still then -- only a picture, like the sky: gone after a while when nothing moves in it
+    upper.still = #upper.effects > 0 and 0 or upper.still + 1
+    if upper.still > STILL then upper = nil end
+  end
+  if self.window then self.window:tick(upper) end
   self:walkRoutes()
   for key, m in pairs(self.moves) do
     local o = m.who
@@ -333,8 +361,9 @@ function E:tick()
     end
   end
   if self.dark ~= self.darkTo then
-    self.dark = self.dark < self.darkTo and math.min(self.darkTo, self.dark + 0.1)
-      or math.max(self.darkTo, self.dark - 0.1)
+    local by = self.darkBy or 0.1
+    self.dark = self.dark < self.darkTo and math.min(self.darkTo, self.dark + by)
+      or math.max(self.darkTo, self.dark - by)
   end
   for _, s in pairs(self.shades or {}) do
     s.at = s.at + 1
@@ -345,7 +374,10 @@ function E:tick()
   end
   for _, o in pairs(self.field.slots) do
     if o.glow then o.glow.at = o.glow.at + 1 end
+    if o.pose then o.pose.at = o.pose.at + 1 end
   end
+  local hero = self.field.p
+  if hero and hero.pose then hero.pose.at = hero.pose.at + 1 end
   for i = #self.effects, 1, -1 do
     local p = self.effects[i]
     local o = p.with and who(self, p.with)
@@ -532,10 +564,66 @@ function E:music(n)
 end
 
 function E:sound(n) Sound.effect(n) end
--- colour: { r, g, b }, black without one. Coming back it keeps the one it went to.
-function E:fade(out, colour)
+function E:soundLeft(n) return Sound.left(n) end
+function E:hush(n) Sound.stop(n) end
+-- Lost Evolution: the story is over. Saves the game so that it goes on at home; `maps.ending` of the game says where.
+function E:cleared()
+  local st, home = App.state, App.content.game.maps.ending
+  local map, pos, behind = st.map, st.pos, st.behind
+  st.map, st.pos, st.behind = home.home, { App.content.maps.arrival(home.home, home.trigger) }, nil
+  Saves.write(st, App.content)
+  st.map, st.pos, st.behind = map, pos, behind
+end
+-- colour: { r, g, b }, black without one. Coming back it keeps the one it went to. ticks: how long it takes, 10 without.
+function E:fade(out, colour, ticks)
   if out then self.shade = colour end
-  self.darkTo = out and 1 or 0
+  self.darkTo, self.darkBy = out and 1 or 0, ticks and 1 / math.max(1, ticks)
+  if ticks == 0 then self.dark = self.darkTo end
+end
+
+-- Lost Evolution: movements of a sprite beside standing and walking, at 100 and more of its pictures. It plays `times`
+-- times and stays on the last picture, for ever without a number; nil ends it.
+function E:pose(slot, anim, times)
+  local o = who(self, slot)
+  if o then o.pose = anim and { anim = 100 + anim, times = times, at = 0 } end
+end
+
+function E:posed(slot)
+  local o = who(self, slot)
+  local p, sp = o and o.pose, o and (o.sprite or self.field:heroSprite())
+  local list = p and p.times and type(sp) == "table" and sp.anims[p.anim]
+  if not list then return true end
+  local all = 0
+  for _, f in ipairs(list) do
+    all = all + math.max(1, f.ticks)
+  end
+  return p.at >= all * p.times
+end
+
+function E:looks(slot)
+  if slot == 0 then return self.field.dir end
+  return self.field.slots[slot] and self.field.slots[slot].dir
+end
+function E:toward(slot, dx, dy) self:face(slot, self.field.direction(dx, dy, true)) end
+-- Another look for the player or somebody, nil: the usual one of the player
+function E:look(slot, sprite, dir)
+  if slot == 0 then
+    self.field.p.look, self.field.p.pose = sprite, nil
+    self:face(0, dir)
+  elseif sprite then
+    self:sprite(slot, sprite)
+    self:face(slot, dir)
+  end
+end
+
+function E:clear() -- everybody but the player leaves
+  local slots = {}
+  for slot in pairs(self.field.slots) do
+    slots[#slots + 1] = slot
+  end
+  for _, slot in ipairs(slots) do
+    self:remove(slot)
+  end
 end
 
 -- Pictures of scenes: lights, explosions. key: any table that names it for the other calls. map: x, y on the map, else
@@ -582,6 +670,11 @@ function E:effectMove(key, ticks, x0, y0, x1, y1, fromHere, toHere)
     return
   end
   p.move = { from = { p.x, p.y }, by = { x0, y0 }, to = { x1, y1 }, ticks = ticks, at = 0 }
+end
+
+function E:effectHide(key, on)
+  local p = find(self, key)
+  if p then p.hidden = on end
 end
 
 function E:effectWith(key, slot) -- stays beside a person from now on; nil: no longer
@@ -639,9 +732,9 @@ function E:farmDay() self.field:day() end
 -- A quest of the unions begins, or without a number the one that is on is finished
 function E:quest(n)
   if n then
-    Union.begin(App.state, App.content, n)
+    Union.of(App.content).begin(App.state, App.content, n)
   else
-    Union.finish(App.state, App.content)
+    Union.of(App.content).finish(App.state, App.content)
   end
 end
 
@@ -651,9 +744,12 @@ function E:heal()
 end
 
 function E:rookies() St.rookies(App.state, App.content, App.content.game.maps.keeps) end
-function E:join(species)
-  self.joined = St.join(App.state, App.content, species)
+function E:join(species, level)
+  self.joined = St.join(App.state, App.content, species, level)
   App.state.newest = self.joined
+end
+function E:alone()
+  App.state.party, App.state.reserve = {}, {}
 end
 
 function E:befriend(n)
@@ -661,7 +757,11 @@ function E:befriend(n)
   if m then m.loyalty = math.max(0, math.min(100, m.loyalty + n)) end
 end
 
-function E:item(id) Items.add(App.state, App.content, id) end
+function E:item(id, _, n)
+  for _ = 1, n or 1 do
+    Items.add(App.state, App.content, id)
+  end
+end
 function E:money(n) Items.pay(App.state, n) end
 function E:points(n) Items.points(App.state, n) end
 function E:promote()
@@ -684,12 +784,27 @@ end
 function E:count(what, of) return St.count(App.state, App.content, what, of) end
 function E:followers() self.field:followers() end
 function E:hero() return not self.scene end -- is slot 0 the player?
-function E:lose(id) Items.remove(App.state, id) end
+function E:lose(id) Items.lose(App.state, App.content, id) end
+-- What only this game asks for: the functions of game.special
+function E:own(what, ...) return require(App.content.game.special)[what](App.state, App.content, ...) end
 function E:carries(id) return App.state.items[id] or 0 end
 -- Dawn and Dusk play some scenes on the upper screen, with a picture and people of their own. Here they play in a
 -- window at the top (src/ui/upperscene.lua) until they fade out. Told to such a scene: top(name, ...), the same names
 -- as above.
+-- n: number of a place, or a list of pictures of the size of a screen, from back to front (Lost Evolution)
 function E:stage(n)
+  if type(n) == "table" then
+    local layers = {}
+    for i, k in ipairs(n) do
+      layers[i] = App.content.maps.sheet(k)
+      layers[i].name = "a"
+    end
+    n = { layers = layers, w = 256, h = 192, cycles = {} }
+    if self.upper then
+      self.upper.field.map, self.upper.still = require("src.ui.layers").prepare(n), 0
+      return
+    end
+  end
   self.upper = setmetatable({
     moves = {},
     routes = {},
@@ -703,7 +818,24 @@ function E:stage(n)
     talk = 100,
     scene = true,
   }, E)
-  self.upper.field = self.field:scene(App.content.maps.picture(n), self.upper)
+  if type(n) == "table" then
+    self.upper.dark, self.upper.darkTo, self.upper.still = self.dark, self.dark, 0
+    self.upper.field = self.field:scene(n, self.upper)
+  else
+    self.upper.field = self.field:scene(App.content.maps.picture(n), self.upper)
+  end
+end
+
+E.dim = E.fade -- on the upper screen, where fade ends the scene
+-- A picture of the size of a screen over the map, nil takes it away
+function E:sheet(layer, n)
+  local list = self.field.sheets or {}
+  self.field.sheets = list
+  list[layer] = nil
+  if n then
+    local map = { layers = { App.content.maps.sheet(n) }, cycles = {} }
+    list[layer] = require("src.ui.layers").prepare(map).layers[1]
+  end
 end
 
 -- The same window with a picture of a DS screen (game.maps.panels: their names) instead of a map. Another one takes its

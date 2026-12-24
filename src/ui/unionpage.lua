@@ -4,7 +4,7 @@ local T = require("src.lang").text
 local G = require("src.gfx")
 local Skin = require("src.ui.skin")
 local App = require("src.app")
-local Union = require("src.union")
+local Union = function() return require("src.union").of(App.content) end
 local List = require("src.ui.list")
 local Icons = require("src.ui.icons")
 
@@ -17,7 +17,7 @@ function P.new(counter) return setmetatable({ list = List.new(nil, true), counte
 
 function P:refresh()
   local rows, last = {}, nil
-  for _, q in ipairs(Union.list(App.state, App.content, self.counter)) do
+  for _, q in ipairs(Union().list(App.state, App.content, self.counter)) do
     if q.state ~= last then
       rows[#rows + 1], last = { title = T(TITLES[q.state]) }, q.state
     end
@@ -47,7 +47,7 @@ function P:draw(x, y, w, h, active)
   local lw = math.min(250, math.floor(w * 0.42))
   self.list:draw(x, y, lw, h, active)
   local row, dx, small = self.list:current(), x + lw + 21, App.fonts.small
-  local n, all = Union.count(App.state, App.content)
+  local n, all = Union().count(App.state, App.content)
   local dw, yy = x + w - dx - 9, y + 7
   Skin.card("green", dx - 9, y, x + w - dx + 9, h)
   local function say(text, color, font)
@@ -69,16 +69,19 @@ function P:draw(x, y, w, h, active)
     say(q.title, nil, App.fonts.big)
     say(client(q) and T("quest.for", ("*"):rep(q.stars), client(q)) or ("*"):rep(q.stars), { 0.8, 0.9, 1 })
     if s.state == "wanting" then
-      part(T("quest.needed"), q.needs)
+      part(T("quest.needed"), Union().needs(q))
     else
       say(q.about)
       local out = {}
       if q.points > 0 then out[#out + 1] = T("points", q.points) end
       if q.money > 0 then out[#out + 1] = T("bit", q.money) end
-      if #out > 0 or q.item then part(T("quest.reward"), table.concat(out, ", ")) end
-      if q.item then yy = yy + Icons.line(q.item, dx, yy) end
+      local items = q.items or { { id = q.item } }
+      if #out > 0 or items[1] and items[1].id then part(T("quest.reward"), table.concat(out, ", ")) end
+      for _, r in ipairs(items) do
+        if r.id then yy = yy + Icons.line(r.id, dx, yy, nil, nil, r.n) end
+      end
       if s.state == "active" then
-        local steps, coming = Union.steps(App.state, q)
+        local steps, coming = Union().steps(App.state, q)
         if coming then part(T("quest.next"), coming) end
         if #steps > 0 then part(T("quest.sofar"), table.concat(steps, "\n")) end
         if s.ready and not self.counter then part(T("quest.isready"), T("quest.report")) end
@@ -87,7 +90,7 @@ function P:draw(x, y, w, h, active)
   else
     say(self.counter and T("quest.nomoment") or T("quest.noaccepted"), nil, App.fonts.normal)
   end
-  G.text(T("quest.count", n, all), dx, y + h - 18, { 0.8, 0.9, 1 }, small)
+  if yy <= y + h - 18 then G.text(T("quest.count", n, all), dx, y + h - 18, { 0.8, 0.9, 1 }, small) end
 end
 
 return P

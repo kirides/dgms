@@ -12,6 +12,7 @@ return {
   footer = 26,
   margin = 10,
   backAt = 2,
+  placeDown = 0,
   placeAt = 8, -- where the 14 px of the words at the bottom begin on the plates of the ROM
   bar = { 0.2, 0.94, 0.36 },
   plate = { 0, 0.29, 0.31 },

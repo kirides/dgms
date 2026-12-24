@@ -10,6 +10,9 @@ T.categories = {
   { "weapon", "items.weapon" },
   { "armor", "items.armor" },
   { "ring", "items.ring" },
+  { "goods", "items.goods" },
+  { "plate", "items.plate" },
+  { "bug", "items.bug" },
   { "key", "items.key" },
 }
 
@@ -54,6 +57,17 @@ end
 -- A list of lines.
 function T.lines(it)
   local game, out = App.content.game, {}
+  if it.text and it.text ~= "" then -- the game has a text for each
+    for l in it.text:gmatch("[^\n]+") do
+      out[#out + 1] = l
+    end
+    local who = {}
+    for r = 0, it.races and #game.races or -1 do
+      if math.floor(it.races / 2 ^ r) % 2 == 1 then who[#who + 1] = game.races[r] end
+    end
+    if #who > 0 then out[#out + 1] = W("item.only", table.concat(who, ", ")) end
+    return out
+  end
   if it.category == "use" then
     local text = (it.effect ~= "digivolve" or game.disk) and (it.effect ~= "gate" or game.gate) and EFFECT[it.effect]
     out[1] = text and W(text, it.percent and it.value .. "%" or it.value or "") or W("item.none")

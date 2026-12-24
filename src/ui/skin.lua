@@ -13,6 +13,7 @@ local lg = love and love.graphics
 
 -- The colours of the theme, in "classic" those of the game that runs; every page and card asks, since both can change.
 -- Returns the look of the theme (src/ui/look/), which draws the pieces its own way, nil in "classic".
+local Battle, Paint = require("data.ui.battle"), require("src.ui.paint")
 local Theme, dressed = require("src.ui.theme"), nil
 local function dress()
   local theme = Theme.get()
@@ -22,6 +23,10 @@ local function dress()
   if changes ~= dressed then
     dressed = changes
     Theme.apply(C, changes or nil)
+    local battle = not theme and App.content and App.content.game and App.content.game.battle or {}
+    Theme.apply(Battle.wheel.colours, battle.wheel)
+    Theme.apply(Battle.pieces, battle.pieces)
+    Paint.forget()
   end
   return Theme.look()
 end
@@ -89,7 +94,8 @@ function S.header(title, hint, note)
   local W, h = View.w, C.header
   local tw = App.fonts.big:getWidth(title)
   local px = math.max(100, tw + 24)
-  local own = Parts.draw("header", 0, 0, W)
+  if Parts.get("title") then px = tw + 76 end -- with the picture at its end
+  local own = Parts.draw("header", 0, 0, W, C.headerTall)
   if not own then
     lg.setColor(C.bar)
     lg.polygon("fill", 0, 0, W, 0, W, 9, W * 0.42, 9, W * 0.38, 5, 0, 5)
@@ -108,6 +114,7 @@ function S.header(title, hint, note)
       lg.circle("fill", i == 3 and 33 or 40, i == 3 and 19 or 27 - i, r)
     end
   end
+  Parts.draw("title", 0, 8, px - 8)
   S.fancy(title, 8, own and Layout.middle(9, 11, App.fonts.big) or 6, C.gold, App.fonts.big)
   S.twoLines(note or hint or "", px, 11, W - px - (Input.touchMode and 74 or 20), h - 14, note and C.note)
 end
@@ -121,8 +128,8 @@ function S.footer(name)
   local normal = App.fonts.normal
   if Parts.get("back") and Parts.get("place") then
     nx = nx - 20 -- the plate begins with a slope
-    Parts.draw("place", nx, y, W - nx)
-    Parts.draw("back", 0, y, nx)
+    Parts.draw("place", nx, y + C.placeDown, W - nx)
+    Parts.draw("back", 0, y, C.backWide or nx)
     S.fancy(T("menu.back"), 0, Layout.middle(y + C.backAt, 14, normal), C.back, normal, "center", 74)
     G.text(
       name,

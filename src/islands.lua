@@ -250,8 +250,8 @@ function I.turn(state, content, i, rng)
 end
 
 -- n field steps. Every period one Digimon on the island shown has its turn; what a battle has left over then is lost
--- (0x02287498). Returns true when the day is over, and the last deed.
-function I.pass(state, content, n, rng)
+-- (0x02287498). Returns true when the day is over, and the last deed. deeds: another I.turn
+function I.pass(state, content, n, rng, deeds)
   if not (content.farm and state.farms and #state.farms > 0) then return false end
   local c, before = cfg(content), state.dayTime or 0
   local last
@@ -259,7 +259,7 @@ function I.pass(state, content, n, rng)
   local turn = math.floor(state.dayTime / c.period)
   if turn > math.floor(before / c.period) then
     state.dayTime = turn * c.period
-    local d = I.turn(state, content, I.shown(state), rng or love.math.random)
+    local d = (deeds or I.turn)(state, content, I.shown(state), rng or love.math.random)
     if d then
       state.deeds = state.deeds or {}
       state.deeds[#state.deeds + 1] = d
@@ -272,19 +272,19 @@ end
 -- A day ends on every island (0x020CE5BC). Returns a report in the form of src/farm.lua, with deeds.
 function I.day(state, content)
   local c, report = cfg(content), { digimon = {}, goods = {}, deeds = state.deeds or {} }
-  report.eaten, report.yield = I.food(state, content)
+  report.eaten, report.yield = F.food(state, content)
   report.stored, report.hungry, report.farms = 0, false, {}
   state.farmDays = (state.farmDays or 0) + 1
   report.day = state.farmDays
   for i = 1, #state.farms do
-    local need, have = I.food(state, content, i)
+    local need, have = F.food(state, content, i)
     report.hungry = report.hungry or have < need
     report.farms[i] = F.fed(state, content, i, content.farm.needs)
     state.farms[i].warned = nil
   end
   for _, l in ipairs({ state.party, state.reserve, state.farm }) do
     for _, m in ipairs(l) do
-      local exp = m.farm and l == state.farm and I.exp(state, content, m.farm, race(content, m)) or {}
+      local exp = m.farm and l == state.farm and F.exp(state, content, m.farm, race(content, m)) or {}
       for r, n in pairs(m.gained or {}) do
         exp[r] = (exp[r] or 0) + n
       end
@@ -294,7 +294,7 @@ function I.day(state, content)
         m.alone = nil
       else
         m.alone = (m.alone or 0) + 1
-        if m.alone >= c.quiet.days then
+        if m.alone >= c.quiet.days and c.quiet.friendship ~= 0 then
           m.alone = nil
           row.changes[1] =
             F.change(state, content, m, { what = "loyalty", value = c.quiet.friendship, chance = 100 }, 100)

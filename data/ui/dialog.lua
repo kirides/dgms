@@ -8,6 +8,8 @@ return {
   row = 22,
   rows = 9, -- height of a choice, and how many fit before the list scrolls
   touch = { row = 32, rows = 6 }, -- the same on a phone
+  -- Lost Evolution: talk in thin grey letters on a strip, a box for each choice (gap between them, height at least)
+  strip = { ink = { 0.27, 0.27, 0.29 }, gap = 8, least = 30, arrow = { 0.06, 0.55, 0.6 } },
   choiceWidth = 120, -- at least; long choices make the list wider
   -- the balloon of the game (src/ui/balloon.lua): px of the view for each of its pixels; the sharp letters in it and
   -- how many lines of them, the first of these fonts that has room for the whole text, else the last

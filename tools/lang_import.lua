@@ -2,8 +2,8 @@
 -- the engine, where every text has the id of its place:
 --   lovec tools lang_import <ROM> <translations/ds or translations/dawn> [--lang=de] [--gz] [--report=<file>]
 --     [--identity=<save folder>]
--- writes lang/<lang>/<game>.txt, with --gz the packed <game>.txt.gz, into the save folder of the engine. The result
--- holds the texts of the game: it does not belong into the repo. The report lists what has no translation, short names
+-- writes lang/<lang>/<game>.txt, with --gz the packed <game>.txt.gz, into the save folder of the engine. What
+-- is finished comes with the game as lang/<lang>/<games>-texts.txt. The report lists what has no translation, short names
 -- and English words that have one translation for several meanings.
 local M = {}
 
@@ -308,7 +308,7 @@ function M.main(args)
   )
   if o.identity then love.filesystem.setIdentity(o.identity) end
   local path = "lang/" .. o.lang .. "/" .. content.game.id .. ".txt" .. (o.gz and ".gz" or "")
-  local bytes = "# Made by tools/lang_import.lua. Holds texts of the game: do not pass on.\n" .. M.write(texts)
+  local bytes = "# Made by tools/lang_import.lua\n" .. M.write(texts)
   if o.gz then bytes = love.data.compress("string", "gzip", bytes, 9) end
   assert(love.filesystem.createDirectory("lang/" .. o.lang))
   assert(love.filesystem.write(path, bytes))

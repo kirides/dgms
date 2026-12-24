@@ -68,6 +68,17 @@ function Cast:moved(layer)
   return x, y
 end
 
+-- How far down the ground is while it shakes; it swings to and fro and comes to rest
+function Cast:shaking()
+  for _, k in ipairs(self.line.shakes or {}) do
+    local t = self.t - k.at
+    if t >= 0 and t < k.ticks then
+      return (math.floor(t / 2) % 2 == 0 and 1 or -1) * math.ceil(k.by * (1 - t / k.ticks))
+    end
+  end
+  return 0
+end
+
 -- The frame of a sequence `ticks` after its start
 function Cast.frame(seq, ticks, times)
   if ticks < 0 or seq.ticks <= 0 or ticks >= seq.ticks * times then return nil end
@@ -81,14 +92,19 @@ end
 -- places: the middle of each target, { x, y }. A picture that comes once per target goes to one each; the others stand
 -- where the script puts them around the middle of all, up or down with the line the targets stand on. The original has
 -- fixed places for five on one height, here the targets stand closer or further apart.
-function Cast:draw(places, zoom)
+-- area: { x, y, w, h } that a picture as large as the screen fills, behind the others
+function Cast:draw(places, zoom, area)
   local mx, my = 0, 0
   for _, p in ipairs(places) do
     mx, my = mx + p[1] / #places, my + p[2] / #places
   end
   for _, s in ipairs(self.line.shows) do
+    if s.whole then self:fill(s, area) end
+  end
+  for _, s in ipairs(self.line.shows) do
     local w = s.sprite and 0 or 4 * (self.fx.sequence(s.id) or { w = 0 }).w -- half its width
-    if s.columns == 1 then
+    if s.whole then -- drawn already
+    elseif s.columns == 1 then
       self:show(s, mx, my + Cast.slope(places, (s.x + w - self.line.x) * zoom), zoom)
     elseif places[s.column] then
       local p = places[s.column]
@@ -104,6 +120,15 @@ function Cast.slope(places, dx)
   local wide = #places > 1 and b[1] - a[1] or 0
   if wide <= 0 then return 0 end
   return math.max(-0.5, math.min(0.5, dx / wide)) * (b[2] - a[2])
+end
+
+function Cast:fill(s, area)
+  local t = self.t - s.at
+  local f = area and Cast.frame(self.fx.sequence(s.id), t, s.times)
+  local im = f and picture(self.fx, s.id, f.n)
+  if not im then return end
+  lg.setColor(1, 1, 1, math.min(1, f.eva / 16))
+  lg.draw(im, area[1], area[2], 0, area[3] / im:getWidth(), area[4] / im:getHeight())
 end
 
 function Cast:show(s, x, y, zoom)

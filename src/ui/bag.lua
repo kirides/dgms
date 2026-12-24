@@ -57,6 +57,7 @@ end
 function Bag:refresh()
   local st = App.state
   self.list:set(Text.bag(st, App.content, nil, nil, function(id, it)
+    if it.plate then return false end
     if it.category ~= "use" then return true end
     if it.effect == "gate" then return not self:canGate() end
     for _, m in ipairs(everyone()) do
@@ -123,6 +124,10 @@ function Bag:pressed(a)
       end
     elseif row and App.content.items[row.id].category == "use" and #everyone() > 0 then
       self.aiming, self.note, self.who = true, nil, math.min(self.who, #everyone())
+    elseif row and App.content.items[row.id].plate then
+      local ok, what = require(App.content.game.special).clean(App.state, App.content, row.id)
+      self.note = ok and T("bag.cleaned", App.content.items[what].name) or T("bag.notool")
+      self:refresh()
     end
     return true
   end
@@ -193,23 +198,46 @@ end
 -- Equipment -------------------------------------------------------------------
 local Gear = {}
 Gear.__index = Gear
+local VALUES = { { "atk", "stat.atk" }, { "def", "stat.def" }, { "spirit", "stat.spirit" }, { "spd", "stat.spd" } }
 local SLOTS = { { "weapon", "gear.weapon" }, { "armor", "gear.armor" }, { "ring", "gear.ring" } }
 function Gear.new() return setmetatable({ who = 1, list = List.new(nil, true) }, Gear) end
 
 -- Three steps: choose who, then the slot, then the piece.
 function Gear:slots()
   local m, rows = everyone()[self.who], {}
-  for _, s in ipairs(SLOTS) do
+  local none = nil
+  if App.content.itemIcon then none = false end -- keeps the room of an icon
+  for i = 1, #(App.content.game.slots or SLOTS) do
+    local s = SLOTS[i]
     local id = m and m.equip and m.equip[s[1]]
     rows[#rows + 1] = {
       label = T(s[2]),
       right = id and App.content.items[id].name or "-",
       slot = s[1],
       id = id,
-      icon = Icons.item(id) or Icons.category(s[1]) or false,
+      icon = Icons.item(id) or Icons.category(s[1]) or none,
     }
   end
+  if App.content.game.autoGear then
+    rows[#rows + 1] = { label = T("gear.auto"), icon = none, all = "auto" }
+    rows[#rows + 1] =
+      { label = T("gear.clear"), icon = none, all = "clear", dim = not (m and m.equip and next(m.equip)) }
+  end
   return rows
+end
+
+-- Puts on the best there is, or takes everything off
+function Gear:whole(how)
+  local m, slots = everyone()[self.who], App.content.game.slots
+  if how == "auto" then
+    Items.strongest(App.state, App.content, m, slots, St.refresh)
+  else
+    for _, slot in ipairs(slots) do
+      Items.wear(App.state, App.content, m, slot, nil, St.refresh)
+    end
+  end
+  m.hp, m.sp = math.min(m.hp, m.stats.hp), math.min(m.sp, m.stats.sp)
+  self:enter(2)
 end
 
 function Gear:pieces()
@@ -255,8 +283,13 @@ function Gear:pressed(a)
     if not self.step then
       self:enter(2)
     elseif self.step == 2 then
-      self.slot = self.list:current().slot
-      self:enter(3)
+      local row = self.list:current()
+      if row.all then
+        self:whole(row.all)
+      else
+        self.slot = row.slot
+        self:enter(3)
+      end
     else
       local m = everyone()[self.who]
       Items.wear(App.state, App.content, m, self.slot, self.pick:current().id, St.refresh)
@@ -319,22 +352,15 @@ function Gear:draw(x, y, w, h)
   local m, dx = all[self.who], x + lw + 12
   local dw = x + w - dx
   if self.step ~= 3 then self.list:set(self:slots()) end
-  local slots = 3 * List.row() + 2 * List.FRAME
+  local slots = #self.list.rows * List.row() + 2 * List.FRAME
   self.list:draw(dx, y, dw, slots, self.step == 2)
   local yy, cell = y + slots + 6, math.floor(dw / 4)
-  for i, s in ipairs({
-    { "atk", T("stat.atk") },
-    { "def", T("stat.def") },
-    { "spirit", T("stat.spirit") },
-    { "spd", T("stat.spd") },
-  }) do
-    local tx = dx + 2 + (i - 1) * cell
-    Skin.label(s[2], tx, yy)
-    local more = m.gear and m.gear[s[1]] or 0
-    G.text(tostring((m.stats[s[1]] or 0) - more), tx + 28, yy, nil, App.fonts.small)
-    if more ~= 0 and cell >= 84 then G.text(("%+d"):format(more), tx + 52, yy, Skin.colours.bonus, App.fonts.small) end
+  if App.content.game.autoGear then
+    yy = self:compare(m, dx, yy, dw)
+  else
+    self:values(m, dx, yy, cell)
+    yy = yy + 19
   end
-  yy = yy + 19
   local shown, room = self.list:current(), y + h - yy
   if self.step == 3 then
     local ph = math.min(5 * List.row() + 2 * List.FRAME, math.floor(room * 0.5))
@@ -344,6 +370,38 @@ function Gear:draw(x, y, w, h)
   end
   local it = shown and shown.id and App.content.items[shown.id]
   if it then Text.card(it, dx, yy, dw, math.min(room, 130)) end
+end
+
+-- The values as they are, and as they would be with the piece the cursor is on
+function Gear:compare(m, x, y, w)
+  local small, own = App.fonts.small, App.known(VALUES)
+  local step, first = math.floor((w - 100) / #own), x + 100
+  local at = self.step == 3 and self.pick:current()
+  local new = at and Items.try(App.content, m, self.slot, at.id)
+  Skin.card("green", x, y, w, new and 58 or 42)
+  G.text(T("gear.now"), x + 9, y + 22, nil, small)
+  if new then G.text(T("gear.then"), x + 9, y + 38, nil, small) end
+  for i, s in ipairs(own) do
+    local rx, now = first + (i - 1) * step, m.stats[s[1]] or 0
+    local function right(text, ry, color) G.text(text, rx + step - 12 - small:getWidth(text), ry, color, small) end
+    right(T(s[2]), y + 6, Skin.colours.title)
+    right(tostring(now), y + 22)
+    if new then
+      local v = new[s[1]] or 0
+      right(tostring(v), y + 38, v > now and Skin.colours.bonus or v < now and Skin.colours.worse or nil)
+    end
+  end
+  return y + (new and 64 or 48)
+end
+
+function Gear:values(m, dx, yy, cell)
+  for i, s in ipairs(App.known(VALUES)) do
+    local tx = dx + 2 + (i - 1) * cell
+    Skin.label(T(s[2]), tx, yy)
+    local more = m.gear and m.gear[s[1]] or 0
+    G.text(tostring((m.stats[s[1]] or 0) - more), tx + 28, yy, nil, App.fonts.small)
+    if more ~= 0 and cell >= 84 then G.text(("%+d"):format(more), tx + 52, yy, Skin.colours.bonus, App.fonts.small) end
+  end
 end
 
 return { Bag = Bag, Gear = Gear }

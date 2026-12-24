@@ -11,13 +11,14 @@ import argparse, datetime, hashlib, io, json, os, pathlib, subprocess, zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 KEPT = ROOT / "build" / "release.json"
+LAST = ROOT / "build" / "version.json"                      # the version that was packed last
 GAME = ["main.lua", "conf.lua", "src", "data", "lang", "assets"]
 NEEDS = 1                                                   # the lowest WRAPPER (tools/android/loader/loader/versions.lua) this game runs on
 KEEP = 5                                                    # so many versions stay on the server
 
 
-def pack(root, names):
-    """A .love file: the same input gives the same bytes."""
+def pack(root, names, more={}):
+    """A .love file: the same input gives the same bytes. more: name -> bytes of files that are not in the folder."""
     files = []
     for name in names:
         p = root / name
@@ -29,6 +30,8 @@ def pack(root, names):
                 raise SystemExit(f"{f} is a game file and must not go into the package")
             info = zipfile.ZipInfo(f.relative_to(root).as_posix(), (2000, 1, 1, 0, 0, 0))
             z.writestr(info, f.read_bytes(), zipfile.ZIP_DEFLATED)
+        for name in sorted(more):
+            z.writestr(zipfile.ZipInfo(name, (2000, 1, 1, 0, 0, 0)), more[name], zipfile.ZIP_DEFLATED)
     return out.getvalue()
 
 
@@ -50,17 +53,29 @@ def commit():
     return done.stdout.decode(errors="replace").strip()[:400]
 
 
+def pack_game(now):
+    """The game as it is handed out: its bytes, code and version. version.txt in it holds the version, which the launcher shows. A game that
+    has not changed since it was last packed here keeps its version, for the app and the browser alike, so it is no update."""
+    digest = hashlib.sha256(pack(ROOT, GAME)).hexdigest()
+    last = json.loads(LAST.read_text("utf-8")) if LAST.exists() else {}
+    if last.get("game") != digest:
+        code, name = version(now)
+        last = {"game": digest, "code": code, "version": name}
+        LAST.parent.mkdir(exist_ok=True)
+        LAST.write_text(json.dumps(last), "utf-8")
+    return pack(ROOT, GAME, {"version.txt": last["version"].encode()}), last["code"], last["version"]
+
+
 def release(folder, now):
     folder.mkdir(parents=True, exist_ok=True)
     index = folder / "index.json"
     versions = json.loads(index.read_text("utf-8"))["versions"] if index.exists() else []
-    code, name = version(now)
-    if versions and versions[0]["code"] >= code:
-        raise SystemExit("There is a version of this minute already.")
-    data = pack(ROOT, GAME)
+    data, code, name = pack_game(now)
     digest = hashlib.sha256(data).hexdigest()
     if versions and versions[0]["sha256"] == digest:
         raise SystemExit(f"Nothing has changed since version {versions[0]['version']}.")
+    if versions and versions[0]["code"] >= code:
+        raise SystemExit("There is a version of this minute already, or a newer one.")
     file = f"digital-world-{name}.zip"
     versions.insert(0, {"version": name, "code": code, "url": file, "sha256": digest, "size": len(data), "wrapper": NEEDS, "notes": commit()})
     write(folder / file, data)                              # the index comes last: everything it names is there

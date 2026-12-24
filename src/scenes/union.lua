@@ -8,7 +8,7 @@ local G = require("src.gfx")
 local Skin = require("src.ui.skin")
 local Layout = require("src.ui.layout")
 local App = require("src.app")
-local Union = require("src.union")
+local Union = function() return require("src.union").of(App.content) end
 local Page = require("src.ui.unionpage")
 
 local C = {}
@@ -33,10 +33,10 @@ function C:act()
   if not row then return nil end
   if row.q.state == "active" then
     if row.q.ready then return "report" end
-    if Union.isMain(App.content, row.q.quest) then return nil, T("union.main") end
+    if Union().isMain(App.content, row.q.quest) then return nil, T("union.main") end
     return "cancel"
   elseif row.q.state == "open" then
-    if Union.active(App.state, App.content) then return nil, T("union.one") end
+    if Union().active(App.state, App.content) then return nil, T("union.one") end
     return "begin"
   end
   return nil, row.q.state == "done" and T("union.isdone") or T("union.nobody")
@@ -52,12 +52,12 @@ function C:confirm()
   if self.answer == 2 or not act then return end
   local st, content, q = App.state, App.content, self.page.list:current().q.quest
   if act == "begin" then
-    Union.begin(st, content, q.id)
+    Union().begin(st, content, q.id)
     self.note = T("union.accepted")
   elseif act == "cancel" then
-    Union.cancel(st, content)
+    Union().cancel(st, content)
     self.note = T("union.cancelled")
-  elseif Union.report(st, content) then
+  elseif Union().report(st, content) then
     self.note = T("union.complete")
   end
   self.page:refresh()

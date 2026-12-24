@@ -2,6 +2,7 @@
 local T = require("src.lang").text
 local Input = require("src.core.input")
 local Skin = require("src.ui.skin")
+local Theme = require("src.ui.theme")
 local Layout = require("src.ui.layout")
 local App = require("src.app")
 local G = require("src.gfx")
@@ -242,10 +243,25 @@ function P:draw(x, y, w, h)
   end
   Skin.fancy(T("system.info"), dx, yy, Skin.colours.gold, App.fonts.big)
   yy = yy + 28
-  nameplate(dx, yy, dw)
-  yy = yy + 30
+  local faces = not Theme.get() and content.menuSprite and content.game.classic and content.game.classic.tamers
+  local girl = content.game.maps and content.game.maps.hero and st.flags[content.game.maps.hero.girlFlag]
+  if faces then -- as on the tamer card of Lost Evolution
+    Skin.card("tray", dx, yy - 1, dw - 4, 36)
+    nameplate(dx + 6, yy + 6, dw - 76)
+    G.frame(content.menuSprite(faces[girl and 2 or 1]), 0, dx + dw - 68, yy - 30)
+    yy = yy + 41
+  else
+    nameplate(dx, yy, dw)
+    yy = yy + 30
+  end
+  local bottom = y + h - (row and row.action and 52 or 0)
   local function line(label, value)
-    G.text(label, dx + 4, yy, nil, small)
+    if yy + 15 > bottom then return end
+    if faces then
+      Skin.label(label, dx + 4, yy)
+    else
+      G.text(label, dx + 4, yy, nil, small)
+    end
     G.text(tostring(value), dx + dw - 10 - small:getWidth(tostring(value)), yy, { 0.85, 1, 0.92 }, small)
     love.graphics.setColor(Skin.colours.rule)
     love.graphics.rectangle("fill", dx, yy + 14, dw - 6, 1)
@@ -253,16 +269,32 @@ function P:draw(x, y, w, h)
   end
   local progress = content.game.progress
   if progress then
-    line(T("system.rank"), progress.ranks[st.rank or 0] or st.rank)
+    local rank = st.rank
+    for i, flag in ipairs(progress.flags or {}) do -- Lost Evolution: each won examination
+      if st.flags[flag] then rank = i end
+    end
+    line(T("system.rank"), progress.ranks[rank or 0] or rank)
     line(T("system.points"), st.points or 0)
-    local goal = progress.tiers[St.count(st, content, "tier") + 1]
+    local goal = progress.tiers and progress.tiers[St.count(st, content, "tier") + 1]
     if goal then line(T("system.next"), goal) end
+  end
+  if faces then
+    local gallery, _, had = Quests.gallery(st, content)
+    line(T("system.gender"), T(girl and "system.girl" or "system.boy"))
+    line(T("system.collected"), math.floor(100 * had / math.max(1, #gallery)) .. "%")
   end
   local t = math.floor(st.time or 0)
   line(T("system.time"), ("%d:%02d"):format(math.floor(t / 3600), math.floor(t / 60) % 60))
   line(T("system.digimon"), #st.party + #st.reserve + #st.farm)
   if content.quests then
-    line(T("system.quests"), content.union and (require("src.union").count(st, content)) or Quests.count(st, content))
+    line(
+      T("system.quests"),
+      content.union and (require("src.union").of(content).count(st, content)) or Quests.count(st, content)
+    )
+  end
+  if faces then
+    line(T("system.saves"), st.vars.saves or 0)
+    line(T("system.fled"), st.vars.fled or 0)
   end
   if row and row.action then
     yy = yy + 6

@@ -224,7 +224,13 @@ function L:draw()
       G.text(T("evolve.level", row.m.level, row.m.aptitude or 99), dx + 104, y + 70, PALE, small)
       G.text(T("lab.hpmp", s.hp, s.sp), dx + 104, y + 84, PALE, small)
       G.text(T("lab.atkdef", s.atk, s.def), dx + 104, y + 98, PALE, small)
-      G.text(T("lab.spispd", s.spirit, s.spd), dx + 104, y + 112, PALE, small)
+      G.text(
+        App.has("spirit") and T("lab.spispd", s.spirit, s.spd) or T("stat.spd") .. " " .. s.spd,
+        dx + 104,
+        y + 112,
+        PALE,
+        small
+      )
       say(
         match
             and (not match.m and T("lab.who") or match.m == row.m and T("lab.another", row.m.name) or T(

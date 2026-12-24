@@ -110,7 +110,7 @@ function Field:load(index, x, y, trigger)
   for _, o in ipairs(maps.objects and maps.objects(index, not maps.script and App.state.flags or nil) or {}) do
     self:put(o.slot, o)
   end
-  self.target = nil
+  self.target, self.sheets = nil, nil
   self.counter, self.ticks, self.late = 0, 0, 0
   self.inside = Walk.trigger(self.triggers, x, y) -- the rectangle we arrive in must be left before it fires
   self:remember()
@@ -139,13 +139,19 @@ function Field:put(slot, o)
     dir = o.dir or 7,
     sprite = sp,
     over = o.over,
+    layer = o.layer,
     depth = o.depth or 0,
     slot = slot,
     w = math.floor(f.bw / 2),
     h = f.bh,
+    pose = o.pose and { anim = o.pose, at = 0 },
   }
+  local body = sp.body
+  if body then
+    e.w, e.h = body.w / 2, body.h
+  end
   e.block = sp.outline and function(x, y) return sp.outline(x - math.floor(e.x) + f.ax, y - math.floor(e.y) + f.ay) end
-    or e.h > 0 and function(x, y) return x >= e.x - e.w and x < e.x + e.w and y >= e.y - e.h and y < e.y end
+    or e.h > 0 and not o.open and function(x, y) return x >= e.x - e.w and x < e.x + e.w and y >= e.y - e.h and y < e.y end
     or nil
   self.objects[#self.objects + 1] = e
   if slot then self.slots[slot] = e end
@@ -353,6 +359,15 @@ function Field:battle(force)
     g = id and App.content.groups[id]
   end
   if not g or #(g.pick or g.slots) == 0 or #App.state.party == 0 then return end
+  self:wild(defeatRule() and App.content.maps.script and function(won)
+    if not won then self:defeat() end
+  end)
+end
+
+-- done(won): who wants to know how it ended
+function Field:wild(done)
+  local g = self:group()
+  if not g then return done and done(true) end
   self.counter, self.target = 0, nil
   if not self.events.busy then Rest.mark(self) end
   self.walking = false
@@ -361,9 +376,7 @@ function Field:battle(force)
   end
   self:remember()
   self:fought()
-  Scenes.push(require("src.scenes.battle").new(g, defeatRule() and App.content.maps.script and function(won)
-    if not won then self:defeat() end
-  end, self.map.info and self.map.info.music, self:battlefield()))
+  Scenes.push(require("src.scenes.battle").new(g, done, self.map.info and self.map.info.music, self:battlefield()))
 end
 
 -- The number of the picture behind battles here: of the place, or of the wild ones that live here.
@@ -459,6 +472,7 @@ function Field:step()
     if self.toast.t <= 0 then self.toast = nil end
   end
   self.events:tick()
+  if not App.content then return true end -- the story is over: back at the list of games
   self:follow()
   self.farm:step(self.events.busy)
   if self.events.busy then
@@ -508,6 +522,12 @@ end
 -- The counter grows by a number that is rolled again every encounterRoll steps (0x02201594; Dawn 0x022049C4).
 function Field:encounter()
   local g = self:group()
+  if g and g.steps then -- after so many steps, rolled anew for every battle (Lost Evolution)
+    self.left = (self.left or love.math.random(g.steps[1], g.steps[2])) - 1
+    if self.left > 0 then return false end
+    self.left = nil
+    return self.events:fire(App.content.maps.wild)
+  end
   if not (g and g.step) then return false end
   local game = App.content.game
   for _ = 1, game.encounterSteps or 1 do -- Dawn and Dusk count each pixel, two in a field step
@@ -634,6 +654,20 @@ function Field:reflect(cx, cy, hero, walking)
   Water.draw(self.map, list, cx, cy, self.t)
 end
 
+function Field:heroSprite() return fieldSprite(self.p.look or St.hero(App.state, App.content)) end
+
+-- The animation of someone: a movement of its own (E:pose), else the usual ones; then its tick
+function Field:motion(o, usual)
+  local p, list = o.pose, o.pose and o.sprite and o.sprite.anims[o.pose.anim]
+  if not p then return usual, self.t * TICKS end
+  if not p.times then return p.anim, p.at end
+  local all = 0
+  for _, f in ipairs(list or {}) do
+    all = all + math.max(1, f.ticks)
+  end
+  return p.anim, math.min(p.at, math.max(0, all * p.times - 1))
+end
+
 -- Does the tamer have animation n? There are 16 for standing and walking, those above are poses for scenes.
 function Field:poses(n) -- luacheck: no self
   local sp = fieldSprite(St.hero(App.state, App.content))
@@ -645,10 +679,13 @@ function Field:drawPlayer(x, y, walking)
   if self.p.hidden then return end
   local lg = love.graphics
   local lead, hero = App.state.party[1], St.hero(App.state, App.content)
-  local sp = fieldSprite(hero or lead and App.content.species[lead.id].walker)
+  local sp = fieldSprite(self.p.look or hero or lead and App.content.species[lead.id].walker)
   if sp then
-    local anim = self.dir + (walking and self.dir < 8 and 8 or 0)
-    return G.fieldSprite(sp, anim, self.t * TICKS, x, y, self.p.ghost and self.events.alpha)
+    local anim, tick = self:motion(
+      { pose = self.p.pose, sprite = sp },
+      self.dir + (walking and self.dir < 8 and not self.p.fixed and 8 or 0)
+    )
+    return G.fieldSprite(sp, anim, tick, x, y, self.p.ghost and self.events.alpha)
   end
   if not lead then return end
   lg.setColor(0, 0, 0, 0.3)
@@ -660,7 +697,9 @@ end
 function Field:drawObject(o, cx, cy)
   if o.glow then G.lifted(o.glow) end
   local anim = o.dir + (o.walking and not o.fixed and o.dir < 8 and 8 or 0)
-  G.fieldSprite(o.sprite, anim, self.t * TICKS, o.x - cx, o.y - cy, o.ghost and self.events.alpha)
+  local tick
+  anim, tick = self:motion(o, anim)
+  G.fieldSprite(o.sprite, anim, tick, o.x - cx, o.y - cy, o.ghost and self.events.alpha)
   if o.glow then G.lifted() end
 end
 
@@ -684,7 +723,9 @@ function Field:drawEffects(cx, cy, zoom)
   local mx, my = math.floor(W / zoom / 2) - 128, math.floor(H / zoom / 2) - 96
   for _, p in ipairs(self.events.effects or {}) do
     local x, y = math.floor(p.x) + (p.map and -cx or mx), math.floor(p.y) + (p.map and -cy or my)
-    G.fieldSprite(p.sprite, p.anim, self.events.effectTick(p), x, y, p.ghost and self.events.alpha)
+    if not p.hidden then
+      G.fieldSprite(p.sprite, p.anim, self.events.effectTick(p), x, y, p.ghost and self.events.alpha)
+    end
   end
 end
 
@@ -693,6 +734,29 @@ end
 function Field:beyond(o)
   local c = self.look or self.p
   return math.abs(o.x - c.x) > 112 or math.abs(o.y - 24 - c.y) > 96
+end
+
+-- Where someone is among the layers: "over" all of them, "between" the ground and the rest, or like the player (nil).
+-- layer: 0 or 1 of Lost Evolution, whose things and people may differ from the player
+function Field:level(o)
+  if o.over then return "over" end
+  if o.layer == 0 and not self.map.spriteOver then return "over" end
+  return o.layer == 1 and self.map.spriteOver and "between" or nil
+end
+
+-- Those at such a level, from back to front
+function Field:drawLevel(level, cx, cy)
+  local list = {}
+  for i, o in ipairs(self.objects) do
+    if not o.hidden and self:level(o) == level then list[#list + 1] = { o = o, nr = i } end
+  end
+  table.sort(list, function(a, b)
+    if a.o.depth ~= b.o.depth then return a.o.depth < b.o.depth end
+    return a.nr < b.nr
+  end)
+  for _, e in ipairs(list) do
+    self:drawObject(e.o, cx, cy)
+  end
 end
 
 -- Everyone on the map, from back to front, and what belongs to them
@@ -708,7 +772,7 @@ function Field:drawCharacters(cx, cy, zoom)
   local function player() self:drawPlayer(self.p.x - cx, self.p.y - cy, walking) end
   local all = { { y = self.p.y, depth = self.p.depth or 0, nr = 1, draw = player } }
   for _, o in ipairs(self.objects) do
-    if not o.over and not o.hidden then
+    if not o.hidden and not self:level(o) then
       local function object() self:drawObject(o, cx, cy) end
       if self.events.shades and self:beyond(o) then
         function object()
@@ -747,7 +811,8 @@ function Field:drawMap()
     if self.events.shades then Layers.dim(dim) end
   end
   if dim > 0 then Layers.dim(dim) end
-  for _, l in ipairs(self.map.layers) do
+  for i, l in ipairs(self.map.layers) do
+    if i == 2 then self:drawLevel("between", cx, cy) end
     if not drawn and not Layers.below(self.map, l) then
       characters()
       drawn = true
@@ -756,9 +821,7 @@ function Field:drawMap()
   end
   if not drawn then characters() end
   if dim > 0 then Layers.dim() end
-  for _, o in ipairs(self.objects) do -- signs and the like, in front of every layer
-    if o.over then G.fieldSprite(o.sprite, o.dir, self.t * TICKS, o.x - cx, o.y - cy) end
-  end
+  self:drawLevel("over", cx, cy) -- signs and the like, in front of every layer
   lg.pop()
 end
 
@@ -803,6 +866,19 @@ function Field:drawDisplay()
   Input.drawPad()
 end
 
+-- Pictures over the map that a scene shows, in the middle of the view, layer 0 in front
+function Field:drawSheets(W, H)
+  local zoom = math.min(W / 256, H / 192)
+  love.graphics.setColor(1, 1, 1)
+  for i = 3, 0, -1 do
+    local l = self.sheets[i]
+    if l then
+      local part = love.graphics.newQuad(0, 0, 256, 192, l.w, l.h)
+      love.graphics.draw(l.image, part, (W - 256 * zoom) / 2, (H - 192 * zoom) / 2, 0, zoom)
+    end
+  end
+end
+
 function Field:draw()
   local lg = love.graphics
   local W, H = self:frame()
@@ -812,6 +888,7 @@ function Field:draw()
     lg.rectangle("fill", 0, 0, W, H)
   end
   self:drawMap()
+  if self.sheets and next(self.sheets) then self:drawSheets(W, H) end
   if self.events.dark > 0 then
     local c = self.events.shade or BLACK
     lg.setColor(c[1], c[2], c[3], self.events.dark)

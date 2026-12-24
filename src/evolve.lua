@@ -20,7 +20,7 @@ local function cfg(content) return content.game.evolve end
 function E.stage(content, id) return Quests.stage(content, id) end
 function E.step(content, id)
   local s = E.stage(content, id)
-  return s == 5 and 3 or s
+  return s == 5 and not content.game.ownStages and 3 or s
 end
 
 local function limit(v, max) return math.max(1, math.min(max, math.floor(v))) end
@@ -92,7 +92,7 @@ function E.need(state, content, m, n, kinds)
     for race, e in pairs(m.raceExp or {}) do
       if not c.race or race == c.race then have = have + e end
     end
-  elseif c.what == "aptitude" or c.what == "stress" then
+  elseif c.what == "aptitude" or c.what == "stress" or c.what == "degree" then
     have = m[c.what] or 0
   elseif c.what == "loyalty" then
     have = m.loyalty or Rules.loyalty
@@ -162,16 +162,43 @@ function E.decide(content, m, slot)
   if slot then E.teach(content, m, id, slot) end
 end
 
+-- Is a form next to the present one still hidden (cfg.near)? Things that are missing: plates of both, what lies between.
+local function hidden(state, content, from, to, path)
+  if not (cfg(content) and cfg(content).near) then return nil end
+  local plates = content.plates or {}
+  for _, things in ipairs({ plates[from] or {}, plates[to] or {}, path or {} }) do
+    for _, id in ipairs(things) do
+      if (state.items[id] or 0) == 0 then return true end
+    end
+  end
+end
+
+-- Where forms may be hidden, those come last.
+local function sorted(content, rows)
+  if not (cfg(content) and cfg(content).near) then return rows end
+  local out = {}
+  for k = 1, 2 do
+    for _, r in ipairs(rows) do
+      r.open = not r.unknown
+      if (k == 2) == (r.unknown or false) then out[#out + 1] = r end
+    end
+  end
+  return out
+end
+
 -- What m can become: { { id, known, ok, needs = { { type, value, ok, have, want }, ... } }, ... }. The first need is
--- always the level.
+-- always the level. unknown = true: it is not to be known yet, see above;
+-- open = true: it is, where that is a rule.
 function E.options(state, content, m)
   local out = {}
   for _, e in ipairs(content.species[m.id].evolutions or {}) do
     local row = E.check(state, content, m, { { type = 1, value = e.level }, unpack(e.needs) })
     row.id, row.known = e.target, E.known(state, e.target)
+    row.unknown = hidden(state, content, m.id, e.target, e.path)
+    row.ok = row.ok and not row.unknown
     out[#out + 1] = row
   end
-  return out
+  return sorted(content, out)
 end
 
 -- { ok = all are met, needs = { { type, value, ok, have, want }, ... } }
@@ -206,8 +233,13 @@ function E.learn(content, m, id, slot)
   return true
 end
 
--- m gets another form. percent: what remains of each of its stats; or made: its new stats
-local function become(state, content, m, id, percent, made)
+-- m gets another form. percent: what remains of each of its stats, with `floor` at least what is usual; or made: its new
+-- stats
+local function become(state, content, m, id, percent, made, floor)
+  if cfg(content) and cfg(content).degrees then
+    local far = math.abs(E.step(content, id) - E.step(content, m.id))
+    m.degree = math.min(cfg(content).degrees, (m.degree or 0) + far)
+  end
   local before, base = St.baseStats(content, m), content.species[id].base
   m.wants = nil
   m.id, m.level, m.exp, m.extra, m.stress, m.equip = id, base.level, 0, nil, 0, nil -- it takes off what it wears
@@ -215,7 +247,9 @@ local function become(state, content, m, id, percent, made)
   local usual = St.baseStats(content, m)
   m.extra = {}
   for _, k in ipairs(STATS) do
-    m.extra[k] = limit(made and made[k] or math.floor(before[k] * percent[k] / 100), LIMIT[k]) - usual[k]
+    local v = made and made[k] or math.floor(before[k] * percent[k] / 100)
+    if floor then v = math.max(v, usual[k]) end
+    m.extra[k] = limit(v, LIMIT[k]) - usual[k]
   end
   state.owned = state.owned or {}
   state.owned[id] = true
@@ -240,7 +274,7 @@ function E.turn(state, content, m, id)
   state.owned = state.owned or {}
   state.owned[m.id] = true
   local base = content.species[id].base
-  local left = become(state, content, m, id, content.evolve.up[base.statType])
+  local left = become(state, content, m, id, content.evolve.up[base.statType], nil, cfg(content).floor)
   m.forms[E.step(content, id)] = id
   if m.sees then
     m.sees, m.highest = cfg(content).sees.raised[m.highest], E.stage(content, id)
@@ -262,7 +296,8 @@ function E.back(state, content, m, id)
     percent[k] = v - 10 * (now - step - 1)
   end
   local left = become(state, content, m, id, percent)
-  for s = step + 1, 4 do
+  if cfg(content) and cfg(content).near then m.forms[step] = id end -- which need not be the one it was
+  for s = step + 1, 6 do
     m.forms[s] = nil
     if m.lost then m.lost[s] = nil end
   end
@@ -280,10 +315,21 @@ function E.digivolve(state, content, m, id)
 end
 
 -- The forms m can go back to, nearest first: { { id, aptitude = its new limit, ok, needs as in E.options }, ... }. In
--- Digimon World DS empty until the story allows it; in Dawn and Dusk only the one before, on conditions.
+-- Digimon World DS empty until the story allows it; in Dawn and Dusk only the one before, on conditions; in Lost
+-- Evolution all that become this one.
 function E.earlier(state, content, m)
   local out, now = {}, E.step(content, m.id)
   local one, sp = cfg(content).oneStep, content.species[m.id]
+  if cfg(content) and cfg(content).near then
+    for _, b in ipairs(sp.before or {}) do
+      local row = E.check(state, content, m, { { type = 1, value = b.level }, unpack(b.needs) })
+      row.id, row.aptitude, row.unknown =
+        b.id, E.backAptitude(content, m, b.id), hidden(state, content, m.id, b.id, b.path)
+      row.ok, row.back = row.ok and not row.unknown, true
+      out[#out + 1] = row
+    end
+    return sorted(content, out)
+  end
   if not one and not state.flags[cfg(content).downFlag] then return out end
   for step = now - 1, one and math.max(0, now - 1) or 0, -1 do
     local id = m.forms and m.forms[step]
@@ -327,6 +373,27 @@ function E.route(state, content, m)
   return out
 end
 
+-- E.columns where only the forms next to the present one are shown (cfg.near)
+local function near(state, content, m, trail)
+  local out = {}
+  local function column(forms)
+    if #forms == 0 then return end
+    local c = { forms = forms, at = 1 }
+    out[#out + 1] = c
+    for k, s in ipairs(forms) do
+      if s.id == trail[#out] then c.at = k end
+    end
+  end
+  column(E.earlier(state, content, m))
+  column({ { id = m.id, now = true, needs = {} } })
+  local later = E.options(state, content, m)
+  for _, o in ipairs(later) do
+    o.up = true
+  end
+  column(later)
+  return out
+end
+
 -- The tree of its forms, one column for each stage: { { forms = { row, ... }, at = index of the chosen one }, ... }. As
 -- in the original branches are open only around the column one is in: that and the next one, which holds what the
 -- chosen form can become, first the one it really took. All others hold one form. Rows are those of E.route; for a form
@@ -334,6 +401,7 @@ end
 -- own way. at: the column one is in; the tree goes one further than that, and along its own way always to the present
 -- form. Forms it does not know yet are left out (E.shown).
 function E.columns(state, content, m, trail, at)
+  if cfg(content) and cfg(content).near then return near(state, content, m, trail) end
   local line, options = {}, {}
   for _, s in ipairs(E.route(state, content, m)) do
     table.insert(s.up and options or line, s)
@@ -383,6 +451,12 @@ end
 -- scan data -------------------------------------------------------------------
 -- Percent of scan data for one defeated (0x0224D1EC). bonus: the best "scan" trait of the party.
 function E.scanGain(state, content, id, bonus)
+  local own = cfg(content) and cfg(content).scanned
+  if own then
+    local s = own[content.species[id].base.stage] or own[#own]
+    local i = (state.scan[id] or 0) < 100 and 1 or 3
+    return s[i] + math.random(0, s[i + 1]) + (bonus or 0)
+  end
   local v = (E.stage(content, id) - (state.rank or 0)) * 5 * (100 + (bonus or 0)) / 100
   return math.max(1, 15 - (v >= 0 and math.floor(v) or math.ceil(v)))
 end
@@ -427,7 +501,8 @@ function E.convert(state, content, id, farm)
     home = state.reserve
   end
   local g = content.evolve.scan[content.species[id].base.statType]
-  local left = math.max(0, scan - COUNTED)
+  local c = cfg(content)
+  local left = c.over and math.floor(math.min(scan - c.convertAt, c.over) * 100 / c.over) or math.max(0, scan - COUNTED)
   local function more(v, k) return math.floor(v * (100000 + left * g[k]) / 100000) end
   local usual = St.baseStats(content, m)
   m.extra = {}
@@ -435,7 +510,7 @@ function E.convert(state, content, id, farm)
     m.extra[k] = limit(more(usual[k], k), LIMIT[k]) - usual[k]
   end
   m.aptitude = limit(more(m.aptitude, "aptitude"), 99)
-  m.loyalty = Rules.loyalty
+  m.loyalty = St.friendship(content)
   St.refresh(content, m)
   m.hp, m.sp = m.stats.hp, m.stats.sp
   home[#home + 1] = m

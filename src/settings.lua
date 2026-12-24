@@ -17,6 +17,7 @@ local S = {
   font = "modern",
   theme = "classic",
   language = "en",
+  names = "language",
   uiScale = 1,
   mapScale = 1,
   farmScale = 1,
@@ -39,6 +40,11 @@ end
 -- key, label, choices { value, label }; the labels are ids of lang/, only a language and a size have their name there
 S.list = {
   { key = "language", label = "setting.language", choices = Lang.list() },
+  {
+    key = "names",
+    label = "setting.names",
+    choices = { { "language", "choice.names.language" }, { "official", "choice.names.official" } },
+  },
   { key = "theme", label = "setting.theme", choices = require("src.ui.theme").list },
   {
     key = "textSpeed",
@@ -74,8 +80,10 @@ if not require("src.web").on then
 end
 
 local function apply()
-  if Lang.code ~= S.language then
-    Lang.use(S.language)
+  local official = S.names == "official"
+  if Lang.code ~= S.language or Lang.official ~= official then
+    if Lang.code ~= S.language then Lang.use(S.language) end
+    if Lang.official ~= official then Lang.names(official) end
     local App = require("src.app")
     -- Digimon without a nickname are called after their species
     if App.state then require("src.state").names(App.state, App.content) end

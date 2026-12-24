@@ -5,6 +5,8 @@ local Rules = require("data.rules")
 local Fixes = require("src.fixes")
 local I = {}
 
+local GEAR = { weapon = true, armor = true, ring = true }
+
 local function lists(state) return { state.party, state.reserve or {}, state.farm or {} } end
 
 function I.count(state, id) return state.items[id] or 0 end
@@ -29,19 +31,17 @@ function I.free(state, id) return I.count(state, id) - #I.wearers(state, id) end
 function I.room(state, content, id)
   local it = content.items and content.items[id]
   if not it then return 0 end
-  if it.category == "use" or it.category == "key" then return math.max(0, Rules.carry.each - I.count(state, id)) end
+  if it.category == "use" or not GEAR[it.category] then return math.max(0, Rules.carry.each - I.count(state, id)) end
   local n, carry = 0, content.game.shops and content.game.shops.carry or Rules.carry
   for other, c in pairs(state.items) do
     local o = content.items[other]
-    if o and (o.category == it.category or carry.together and o.category ~= "use" and o.category ~= "key") then
-      n = n + c
-    end
+    if o and (o.category == it.category or carry.together and GEAR[o.category]) then n = n + c end
   end
   return math.max(0, carry.gear - n)
 end
 
 function I.add(state, content, id, n)
-  if content.farm and content.farm.asItems and id <= content.farm.asItems then -- farm goods count as things there
+  if content.farm and content.farm.asItems and id <= content.farm.asItems and content.farm.goods[id] then -- farm goods count as things there
     n = n or 1
     for k = 1, n do
       if not require("src.farm").gain(state, content, id) then return k - 1 end
@@ -50,12 +50,21 @@ function I.add(state, content, id, n)
   end
   n = math.min(n or 1, I.room(state, content, id))
   if n > 0 then state.items[id] = I.count(state, id) + n end
+  local it = content.items and content.items[id]
+  if it and it.flag then state.flags[it.flag] = true end -- things of the story that it knows by a flag
   return n
 end
 
 function I.remove(state, id, n)
   local left = I.count(state, id) - (n or 1)
   state.items[id] = left > 0 and left or nil
+end
+
+-- The story takes it away: all of it
+function I.lose(state, content, id)
+  local it = content.items and content.items[id]
+  I.remove(state, id, it and it.flag and I.count(state, id) or 1)
+  if it and it.flag then state.flags[it.flag] = nil end
 end
 
 function I.pay(state, n) state.money = math.max(0, math.min(Rules.maxMoney, (state.money or 0) + n)) end
@@ -124,9 +133,11 @@ end
 function I.stock(state, content, kind, rng)
   local shop = content.shops and content.shops[kind]
   if not shop then return nil end
-  if shop.type == "items" then return shop.items end
+  if shop.type == "items" and not shop.weapons then return shop.items end
   if shop.goods then return { goods = shop.goods } end
-  if shop.fixed then return { weapons = shop.weapons, armor = shop.armor, rings = shop.rings } end
+  if shop.fixed then
+    return { items = shop.items, weapons = shop.weapons, armor = shop.armor, rings = shop.rings or {} }
+  end
   if shop.type ~= "gear" and not (shop.type == "goods" and content.farm) then return nil end
   local flag = content.game.shops.stock.flag
   if not state.shops or not state.flags[flag] or not state.shops[kind] then
@@ -214,9 +225,11 @@ function I.canWear(content, m, id)
   if not it or not (it.category == "weapon" or it.category == "armor" or it.category == "ring") then
     return false, "item"
   end
-  if m.level < it.level then return false, "level" end
+  if m.level < (it.level or 0) then return false, "level" end
   local sp = content.species[m.id]
-  if it.race and it.race ~= (sp.base and sp.base.race or sp.race) then return false, "race" end
+  local race = sp.base and sp.base.race or sp.race
+  if it.race and it.race ~= race then return false, "race" end
+  if it.races and math.floor(it.races / 2 ^ race) % 2 == 0 then return false, "race" end
   return true
 end
 
@@ -233,6 +246,42 @@ function I.wear(state, content, m, slot, id, refresh)
   m.equip[slot] = id
   refresh(content, m)
   return true
+end
+
+-- What the values of m would be with item id (nil: nothing) in this slot: { atk, def, spirit, spd }
+function I.try(content, m, slot, id)
+  local worn, out = {}, {}
+  for k, v in pairs(m.equip or {}) do
+    worn[k] = v
+  end
+  worn[slot] = id
+  local now, new = I.bonus(content, m), I.bonus(content, setmetatable({ equip = worn }, { __index = m }))
+  for _, k in ipairs({ "atk", "def", "spirit", "spd" }) do
+    if m.stats[k] then out[k] = m.stats[k] - (now[k] or 0) + (new[k] or 0) end
+  end
+  return out
+end
+
+-- The strongest things nobody else wears, for the games that offer it: the weapon with the best attack, the armour with
+-- the best defence, then whatever adds more
+function I.strongest(state, content, m, slots, refresh)
+  for _, slot in ipairs(slots) do
+    local best, most = m.equip and m.equip[slot], nil
+    local function worth(id)
+      local v = I.try(content, m, slot, id)
+      return 1000 * (v[slot == "armor" and "def" or "atk"] or 0) + (v.atk or 0) + (v.def or 0) + (v.spd or 0)
+    end
+    most = worth(best)
+    for id, it in pairs(content.items) do
+      if it.category == slot and I.free(state, id) > 0 and I.canWear(content, m, id) then
+        local w = worth(id)
+        if w > most or w == most and best and id < best then
+          best, most = id, w
+        end
+      end
+    end
+    I.wear(state, content, m, slot, best, refresh)
+  end
 end
 
 -- Using -----------------------------------------------------------------------

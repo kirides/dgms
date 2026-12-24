@@ -93,4 +93,31 @@ assert(
     and not Battle.scan({ rules = { noReward = true }, party = {} }, { id = 1 })
 )
 E.scanGain, E.addScan = gain, add
+-- One page for all of them (Digimon Story: Lost Evolution)
+do
+  local Page = require("src.ui.battle.scanpage")
+  local page = require("data.games.lostevo.classic").scan.page
+  for _, both in ipairs({ false, true }) do
+    local asked, heard = {}, {}
+    local o = Page.new({ a, b }, function(m)
+      asked[#asked + 1] = m
+      return 7
+    end, both, false, page)
+    local there = o:look(b)
+    assert(there and o:onMap() and o:whiteness() == 0 and #asked == 0)
+    local white, over = 0, false
+    for _ = 1, 2000 do
+      local map = o:onMap()
+      over = o:update(0.01, function(name) heard[name] = (heard[name] or 0) + 1 end)
+      if map and not o:onMap() then white = o:whiteness() end
+      if o.t < o.at.frame - 0.02 then assert(#asked == 0, "no scan data before the page") end
+      if over then break end
+    end
+    assert(over and white > 0.99 and #asked == 2, "white in between, each asked for once")
+    for _, name in ipairs({ "flash", "words", "scan", "open", "found", "close" }) do
+      assert(heard[name] == 1, name)
+    end
+    assert(o:whiteness() == 0 and o.t > 4 and o.t < 5.5, "as long as in the recording")
+  end
+end
 print("opening tests passed")

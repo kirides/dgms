@@ -1,4 +1,4 @@
--- Wild battles of Dawn and Dusk. Their groups do not list whole formations; each battle is put together from single
+-- Wild battles of Dawn, Dusk and Lost Evolution. Their groups do not list whole formations; each battle is put together from single
 -- species (Dawn: arm9 0x02054304). A group is { step, pick = { { species, percent, when = {...}, loot = { list, rare }
 -- }, ... } }. rng(n) returns 1..n, as in the other rules.
 local M = {}
@@ -22,8 +22,41 @@ function M.count(group, area, rng)
   return rng(math.max(1, area and area.most or #group.pick))
 end
 
+-- Lost Evolution (0x020A0410, 0x020B3450): the place says how many come, a single one or exactly the most, and each is
+-- drawn on its own; percent is its weight among those that can come now.
+-- Here every one of the conditions has to hold (0x020B36E4).
+local function drawn(group, flags, rng)
+  local function comes(when)
+    for k = 1, 4 do
+      local c = when and when[k]
+      if c and (flags and flags[c[1]] or false) ~= c[2] then return false end
+    end
+    return true
+  end
+  local list, sum = {}, 0
+  for _, p in ipairs(group.pick) do
+    if comes(p.when) then
+      list[#list + 1], sum = p, sum + p.percent
+    end
+  end
+  if sum < 1 then
+    list, sum = { group.pick[1] }, 0
+  end
+  local out, free = { rate = 1, members = {}, places = {}, loot = {} }, { 1, 2, 3, 4, 5 }
+  for k = 1, rng(100) - 1 < group.area.one and 1 or math.min(#free, math.max(1, group.area.most)) do
+    local roll, p = sum > 0 and rng(sum) or 0, nil
+    for _, one in ipairs(list) do
+      p, roll = one, roll - one.percent
+      if roll <= 0 then break end
+    end
+    out.members[k], out.places[k], out.loot[k] = p.species, table.remove(free, rng(#free)), p.loot
+  end
+  return out
+end
+
 -- A formation as src/scenes/battle.lua takes it: { rate, members, places, loot }
 function M.formation(group, area, flags, rng)
+  if group.area then return drawn(group, flags, rng) end
   local n, list = M.count(group, area, rng), group.pick
   local kinds, taken, room = {}, {}, M.maxData
   local i = rng(#list)

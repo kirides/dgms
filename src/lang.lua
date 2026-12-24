@@ -5,7 +5,8 @@
 --   Lang.say("msg/3/17", original, insert)   a text of the game when it is needed; original: a function that reads it
 --     from the ROM
 -- What a language does not have is shown in English, for words of the game as the ROM has them.
-local L = { code = "en", game = nil }
+local Names = require("src.names")
+local L = { code = "en", game = nil, official = false } -- official: Digimon have their official names
 local own, base = {}, {} -- our words in the language and in English
 -- The words of the games in the language, by game: the one that is played, and those a mod takes something from
 -- (Lang.guest). now: the one that Lang.bind and Lang.say mean
@@ -45,14 +46,25 @@ function L.parse(text, into)
 end
 
 -- game: nil reads the files with our own words, else those named after it (dwds.txt, dwds-quests.txt). Files can be
--- packed with gzip (dwds.txt.gz). The packed ones are read first, so that what stands in a plain one counts.
-local GAMES = { dwds = true, dawn = true, dusk = true }
+-- packed with gzip (dwds.txt.gz). The packed ones are read first, so that what stands in a plain one counts. A name
+-- can begin with several games (dawn-dusk-texts.txt).
+local GAMES = { dwds = true, dawn = true, dusk = true, lostevo = true }
+local function belongs(name, game)
+  local any = false
+  for word in name:gmatch("%w+") do
+    if not GAMES[word] then break end
+    any = true
+    if word == game then return true end
+  end
+  return not game and not any
+end
+
 local function load(code, game)
   local out, all = {}, names("lang/" .. code)
   for _, ending in ipairs({ "%.txt%.gz$", "%.txt$" }) do
     for _, name in ipairs(all) do
-      local of = name:match("^(%w+)[%w_%-]*" .. ending)
-      if of and (game and of == game or not game and not GAMES[of]) then
+      local stem = name:match("^(%w[%w_%-]*)" .. ending)
+      if stem and belongs(stem, game) then
         local text = read("lang/" .. code .. "/" .. name)
         if text and ending:find("gz", 1, true) then
           local ok, plain = pcall(love.data.decompress, "string", "gzip", text)
@@ -64,6 +76,21 @@ local function load(code, game)
     end
   end
   return out
+end
+
+-- The words of a game. What the language lacks is there in English, if the engine has it: not every ROM is English.
+local function ofGame(code, game)
+  local out = load(code, game)
+  return code == "en" and out or setmetatable(out, { __index = load("en", game) })
+end
+
+-- The bytes of a packed file with something else than words, lang/<code>/<name>: that of the language or the English
+-- one, nil when there is none
+function L.file(name)
+  if not (love and love.data) then return nil end
+  local s = read("lang/" .. L.code .. "/" .. name) or read("lang/en/" .. name)
+  local ok, plain = pcall(love.data.decompress, "string", "gzip", s or "")
+  return s and ok and plain or nil
 end
 
 -- { { code, name }, ... } of all languages there are, English first. The name is the word "language.name" in it.
@@ -100,6 +127,12 @@ function L.has(id) return (own[id] or base[id]) ~= nil end
 
 local function word(id, game) return (words[game or now] or {})[id] end
 
+-- A text of the game with the names of Digimon the player wants
+function L.named(id, text, game)
+  if not L.official or not text then return text end
+  return Names.put(Names.of(game or now, read, L.parse), id, text)
+end
+
 -- shape: a function for what becomes of a translation before it is stored, when only a part of the text is wanted.
 -- Control codes are left out.
 local function put(b)
@@ -108,7 +141,7 @@ local function put(b)
     s = s:gsub("{%w+}", "")
     if b[5] then s = b[5](s) end
   end
-  b[1][b[2]] = s or b[4]
+  b[1][b[2]] = L.named(b[3], s or b[4], b[6])
 end
 
 function L.bind(t, key, id, shape)
@@ -130,7 +163,7 @@ end
 -- f(...) with the words of another game than the one that is played: for reading it, and for what it says later
 function L.guest(game, f, ...)
   local was = now
-  words[game], now = words[game] or load(L.code, game), game
+  words[game], now = words[game] or ofGame(L.code, game), game
   local out = { pcall(f, ...) }
   now = was
   if not out[1] then error(out[2], 0) end
@@ -144,14 +177,16 @@ function L.original(t, key)
 end
 
 -- One text of the game now. insert(code): what stands for a control code of the ROM. A translation writes {player},
--- {digimon} (the first of the team), {0} to {7} (what the script puts in), and any other code by its number, {FFEE}.
+-- {digimon} (the first of the team), {0} to {8} (what the script puts in), and any other code by its number, {FFEE}, or
+-- by a name that only insert knows, {item}.
 local CODES = { player = 0xFFED, digimon = 0xFFEC }
 function L.say(id, original, insert)
   local s = word(id)
-  if not s then return type(original) == "function" and original() or original end
+  if not s then return L.named(id, type(original) == "function" and original() or original) end
+  s = L.named(id, s)
   return (
     s:gsub("{(%w+)}", function(c)
-      local code = CODES[c] or #c == 1 and tonumber(c) and 0xFFF0 + tonumber(c) or tonumber(c, 16)
+      local code = CODES[c] or #c == 1 and tonumber(c) and 0xFFF0 + tonumber(c) or tonumber(c, 16) or c
       return code and insert and insert(code) or ""
     end)
   )
@@ -183,7 +218,7 @@ function L.begin(game)
     b[1][b[2]] = b[4]
   end -- lists of data/games are shared by the games, so they get their originals back
   bound, L.game, now = {}, game.id, game.id
-  index, words = setmetatable({}, { __mode = "k" }), { [now] = load(L.code, now) }
+  index, words = setmetatable({}, { __mode = "k" }), { [now] = ofGame(L.code, now) }
   L.bind(game, "playerName", "player")
   for _, e in ipairs(TABLES) do
     local t = game
@@ -210,8 +245,14 @@ function L.use(code)
   base = load("en")
   own = code == "en" and base or load(code)
   for game in pairs(words) do
-    words[game] = game ~= "" and load(code, game) or {}
+    words[game] = game ~= "" and ofGame(code, game) or {}
   end
+  apply()
+end
+
+-- Digimon by their official names (Dukemon) or by those the language has (Gallantmon), at once
+function L.names(official)
+  L.official = official
   apply()
 end
 

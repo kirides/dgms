@@ -1,7 +1,7 @@
 -- Enter a name or a password: with the arrows or a stick on the keys, by tapping them, or by typing.
 -- def = { title, max = letters, text = what stands there first, digits = only numbers, exact = all letters are needed,
--- back = may be left
---   without an answer, done = function(text or nil) }
+-- default = what the key "Default" of the original's keyboard writes, or a function that returns it; else the text that stands there first,
+-- back = may be left without an answer, start = of a new game (its ground lies behind), done = function(text or nil) }
 local T = require("src.lang").text
 local utf8 = require("utf8")
 local View = require("src.core.view")
@@ -11,6 +11,7 @@ local G = require("src.gfx")
 local App = require("src.app")
 local Skin = require("src.ui.skin")
 local Layout = require("src.ui.layout")
+local Keyboard = require("src.ui.keyboard")
 local U = require("data.ui.naming")
 
 local N = { overlay = true }
@@ -18,6 +19,12 @@ N.__index = N
 
 function N.new(def)
   local self = setmetatable({ def = def, text = def.text or "", row = 1, col = 1, t = 0 }, N)
+  if Keyboard.get() then -- the one of the original
+    self:turn(def.digits and "digits" or "capitals")
+    self.row = self:ready() and #self.rows or 1
+    self.col = self:ready() and #self.rows[self.row] or 1
+    return self
+  end
   self.rows = {}
   for i, line in ipairs(def.digits and U.digits or U.rows) do
     self.rows[i] = {}
@@ -36,15 +43,22 @@ function N.new(def)
   return self
 end
 
+-- The first letters of a name, as many as fit
+function N.cut(text, max)
+  local at = utf8.offset(text, max + 1)
+  return at and text:sub(1, at - 1) or text
+end
+
 -- A name for Digimon m, new or in a new form. The name it goes by stands there; left like that, nothing changes. done()
 -- in the end.
 function N.digimon(m, done)
   local own, max = App.content.species[m.id].name, require("data.rules").names.digimon
-  local text = (m.nick or own):sub(1, max)
+  local text = N.cut(m.nick or own, max)
   Scenes.push(N.new({
     title = T("begin.nickname", own),
     max = max,
     text = text,
+    default = N.cut(own, max),
     back = true,
     done = function(name)
       if name and name ~= text then require("src.state").rename(App.content, m, name) end
@@ -65,6 +79,20 @@ local function trim(s) return s:match("^%s*(.-)%s*$") end
 function N:ready()
   local n = length(self.def.digits and self.text or trim(self.text))
   return n > 0 and (not self.def.exact or n == self.def.max)
+end
+
+function N:room() return length(self.text) < self.def.max end
+
+-- Another page of the keyboard of the original
+function N:turn(page)
+  self.page, self.rows = page, Keyboard.rows(page)
+end
+function N:capitals() self:turn("capitals") end
+function N:small() self:turn("small") end
+function N:clear() self.text = "" end
+function N:default()
+  local own = self.def.default or self.def.text or ""
+  self.text = type(own) == "function" and own() or own
 end
 
 function N:add(c)
@@ -97,6 +125,9 @@ end
 -- A key of the real keyboard; Return then means "done" until the arrows are used again. Only what the game's own
 -- keyboard has.
 function N:typed(c)
+  if self.page == "capitals" and c:match("%l") or self.page == "small" and c:match("%u") then
+    self:turn(c:match("%l") and "small" or "capitals")
+  end
   for _, r in ipairs(self.rows) do
     for _, k in ipairs(r) do
       if k.char == c then
@@ -117,7 +148,8 @@ function N:pressed(a, isRepeat)
   elseif a == "up" or a == "down" then
     local to = (self.row - 1 + (a == "up" and -1 or 1)) % #self.rows + 1
     -- the key above or below
-    self.col = Layout.clamp(math.floor((self.col - 0.5) / #r * #self.rows[to]) + 1, 1, #self.rows[to])
+    self.col = self.page and Keyboard.nearest(self.rows[to], r[self.col])
+      or Layout.clamp(math.floor((self.col - 0.5) / #r * #self.rows[to]) + 1, 1, #self.rows[to])
     self.row = to
   elseif a == "delete" then
     self:delete()
@@ -158,6 +190,10 @@ function N:update(dt) self.t = self.t + dt end
 
 function N:draw()
   local lg, W, H, size, step = love.graphics, View.w, View.h, U.key, U.key + U.gap
+  if self.page then
+    self.keys, self.cross = Keyboard.draw(self)
+    return
+  end
   local look, C = Skin.dress(), Skin.colours
   lg.setColor(0, 0, 0, 0.55)
   lg.rectangle("fill", 0, 0, W, H)

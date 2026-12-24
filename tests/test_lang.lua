@@ -33,8 +33,36 @@ assert(
   Lang.say("msg/3/17", "x", insert) == "Kim hat 3!"
     and Lang.say("msg/3/18", function() return "original" end) == "original"
 )
+Lang.set({}, {}, { ["msg/3/19"] = "Take {item}, {9}" })
+assert(Lang.say("msg/3/19", "x", function(c) return c == "item" and "this" or nil end) == "Take this, ")
 Lang.begin({ id = "dawn" })
 assert(races[0] == "Dragon" and sp.name == "Agumon", "another game starts from the originals")
+
+-- Digimon by their official names: whole names and those within a sentence, in every language and by id only
+do
+  local Names = require("src.names")
+  local list = {
+    ["species/1/name"] = "Dukemon",
+    ["msg/3/17"] = "Gallantmon Crimson Mode > Dukemon Crimson Mode; Cherubimon (Good) > Cherubimon (Virtue); Gallantmon > Dukemon",
+  }
+  assert(Names.put(list, "msg/3/17", "Gallantmon, ChaosGallantmon") == "Dukemon, ChaosGallantmon", "whole words only")
+  assert(Names.put(list, "msg/3/17", "Gallantmon\nCrimson Mode") == "Dukemon Crimson Mode")
+  assert(Names.put(list, "msg/3/17", "Gallantmons Karte: Gallantmon-Karte") == "Dukemons Karte: Dukemon-Karte")
+  assert(Names.put(list, "msg/3/17", "ein Cherubimon (Good)!") == "ein Cherubimon (Virtue)!")
+  assert(Names.put(list, "msg/3/18", "Gallantmon") == "Gallantmon", "another text")
+
+  local of, digimon = Names.of, { name = "Gallantmon" }
+  Names.of = function() return list end
+  Lang.begin({ id = "dwds" })
+  Lang.bind(digimon, "name", "species/1/name")
+  Lang.set({}, {}, { ["msg/3/17"] = "{player} ruft Gallantmon!" })
+  Lang.names(true)
+  assert(digimon.name == "Dukemon" and Lang.original(digimon, "name") == "Gallantmon")
+  assert(Lang.say("msg/3/17", "x", function() return "Gallantmon" end) == "Gallantmon ruft Dukemon!", "not the player")
+  Lang.names(false)
+  assert(digimon.name == "Gallantmon" and Lang.say("msg/3/17", "x", insert) == "Kim ruft Gallantmon!")
+  Names.of = of
+end
 
 -- packed files, and plain ones that count more
 do
@@ -43,6 +71,8 @@ do
     ["lang/xx/ui.txt.gz"] = "GZ:a = packed\nb = packed\nlanguage.name = X",
     ["lang/xx/ui.txt"] = "a = plain",
     ["lang/xx/dwds.txt.gz"] = "GZ:item/0/name = I",
+    ["lang/xx/dawn-dusk-texts.txt"] = "item/0/name = Both\nitem/1/name = Both",
+    ["lang/xx/dusk.txt"] = "item/1/name = Dusk",
   }
   local was = love
   love = {
@@ -75,6 +105,16 @@ do
   assert(it.name == "I")
   Lang.use("en")
   assert(it.name == "Thing" and Lang.text("b") == "b")
+  -- a file for two games, corrected for one of them
+  for game, second in pairs({ dawn = "Both", dusk = "Dusk", dwds = "2" }) do
+    local a, b = { name = "1" }, { name = "2" }
+    Lang.use("xx")
+    Lang.begin({ id = game })
+    Lang.bind(a, "name", "item/0/name")
+    Lang.bind(b, "name", "item/1/name")
+    assert(a.name == (game == "dwds" and "I" or "Both") and b.name == second and not Lang.has("item/0/name"))
+  end
+  Lang.use("en")
   love = was
 end
 
@@ -120,6 +160,24 @@ for _, id in ipairs({ "digimon", "items", "equip", "quests", "digifarm", "digide
   assert(en["menu." .. id])
 end
 
+-- The lists of official names say what words.txt says
+do
+  local folder = "data/names/official/"
+  local words = {}
+  for name, official in file(folder .. "words.txt"):gmatch("%f[^\n]([^#\n][^\n]-) = ([^\n]+)") do
+    words[name] = official
+  end
+  assert(words.Gallantmon == "Dukemon")
+  for _, name in ipairs({ "dwds", "dawn-dusk", "lostevo" }) do
+    for id, value in pairs(Lang.parse(file(folder .. name .. ".txt"))) do
+      for old, new in value:gmatch("([^;>]-) > ([^;]+)") do
+        old = old:gsub("^%s+", "")
+        if words[old] ~= new then complain(name, id .. ": not in words.txt: " .. old .. " > " .. new) end
+      end
+    end
+  end
+end
+
 -- The other languages: only known ids, and the same values as in English
 local function values(s)
   local out = {}
@@ -161,5 +219,31 @@ for code in dirs:lines() do
     )
   end
 end
+
+-- The texts of the games: every line can be read, no id twice, only values the games know
+local named = { player = true, digimon = true, item = true, n = true, b = true } -- the last three: Lost Evolution
+local texts = io.popen("ls lang/*/*-texts.txt")
+for path in texts:lines() do
+  local seen, count = {}, 0
+  for line in file(path):gmatch("[^\n]+") do
+    if line:sub(1, 1) ~= "#" then
+      local id, text = next(Lang.parse(line))
+      if not id or not id:find("^%l+/") then
+        complain(path, "not a text: " .. line)
+      elseif seen[id] then
+        complain(path, "twice: " .. id)
+      else
+        seen[id], count = true, count + 1
+        for code in text:gmatch("{([^}]*)}?") do
+          if not (code:find("^[0-8]$") or code:find("^FF[E-F]%x$") or named[code]) then
+            complain(path, id .. ": unknown value {" .. code .. "}")
+          end
+        end
+      end
+    end
+  end
+  print(("%s: %d texts"):format(path, count))
+end
+texts:close()
 assert(wrong == 0, wrong .. " wrong words")
 print("language tests passed")

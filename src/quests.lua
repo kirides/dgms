@@ -33,6 +33,7 @@ end
 
 function Q.stage(content, species)
   local sp = content.species and content.species[species]
+  if content.game.ownStages then return sp and sp.base and sp.base.stage or 0 end -- each species says it itself
   if sp and sp.stage then return sp.stage end -- one that a mod added
   for _, s in ipairs(content.game.stages or cfg(content) and cfg(content).stages or {}) do
     if species < s[1] then return s[2] end

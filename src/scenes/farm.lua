@@ -159,6 +159,15 @@ function F:main()
     end
   end
   rows[#rows + 1] = { title = T("farm.title") }
+  local team = Farm.team(st, content)
+  if team then
+    rows[#rows + 1] = {
+      label = T("farm.team"),
+      right = T("farm.of", #team, content.game.farm.expedition.team),
+      lines = { T("farm.teamtext") },
+      act = function() self:open(self.team) end,
+    }
+  end
   if content.game.evolve and content.evolve then
     rows[#rows + 1] = {
       label = T("farm.create"),
@@ -217,11 +226,14 @@ function F:one(m)
     rows[#rows + 1] = { label = label, act = act, m = m, dim = dim, right = right }
   end
   local island = content.farm.music ~= nil -- there is no stress there
+  local drills = content.game.farm.trainings_a_day -- 0: nobody trains in this game
   add(T("farm.talk"), function() self:talk(m) end, false, self:wants(m) and "!" or nil)
   local trainings = Farm.trainings(st, content, self.i)
-  add(T("farm.train"), function()
-    self:open(function() return self:training(m) end)
-  end, #trainings == 0, tostring(#trainings))
+  if drills ~= 0 then
+    add(T("farm.train"), function()
+      self:open(function() return self:training(m) end)
+    end, #trainings == 0, tostring(#trainings))
+  end
   if content.game.evolve and content.evolve then
     add(m.egg and T("farm.hatch") or T("farm.change"), function() Scenes.push(require("src.scenes.evolve").new(m)) end)
   end
@@ -236,14 +248,22 @@ function F:one(m)
       function(name) St.rename(content, m, name) end
     )
   end)
+  if Farm.team(st, content) and not m.egg then
+    add(T("farm.send"), function()
+      self:say(Farm.send(st, content, m, true) and T("farm.sent", m.name) or T("farm.teamfull"))
+      self:home()
+    end)
+  end
   if #st.farms > 1 then add(T("farm.moveone"), function()
     self:open(function() return self:move(m) end)
   end) end
   for _, r in ipairs(rows) do
     r.lines = {
       T("farm.level", m.level, m.aptitude or 99, m.stats.hp, m.stats.sp),
-      T("farm.values", m.stats.atk, m.stats.def, m.stats.spirit or 0, m.stats.spd),
-      island and T("farm.friendtrain", m.loyalty or Rules.loyalty, m.trained or 0, content.game.farm.trainings_a_day)
+      App.has("spirit") and T("farm.values", m.stats.atk, m.stats.def, m.stats.spirit or 0, m.stats.spd)
+        or T("farm.valuesshort", m.stats.atk, m.stats.def, m.stats.spd),
+      drills == 0 and T("farm.friendonly", m.loyalty or Rules.loyalty)
+        or island and T("farm.friendtrain", m.loyalty or Rules.loyalty, m.trained or 0, drills)
         or T("farm.stressfriend", m.stress or 0, m.loyalty or 33),
       m.favor and T("farm.favor") or nil,
     }
@@ -384,7 +404,7 @@ function F:bring()
   for _, m in ipairs(others) do
     rows[#rows + 1] = {
       label = m.name,
-      right = m.farm and T("farm.number", m.farm) or T("farm.waiting"),
+      right = m.farm and T("farm.number", m.farm) or m.away and T("farm.team") or T("farm.waiting"),
       act = function()
         if Farm.place(st, content, m, self.i) then
           self:home()
@@ -397,21 +417,100 @@ function F:bring()
   return T("farm.whocomes"), rows
 end
 
-function F:oneGood(g)
-  local content = App.content
-  return content.farm.goods[g.kind].name,
-    {
-      {
-        label = T("farm.store"),
-        good = g,
-        place = g.place,
-        lines = Text.goods(g.kind, g.level, g.left),
-        act = function()
-          Farm.take(g)
-          self:home()
-        end,
-      },
+-- The Expedition Team: who is in it, and who could join from this farm
+function F:team()
+  local st, content, rows = App.state, App.content, {}
+  local team = Farm.team(st, content)
+  local full = #team >= content.game.farm.expedition.team
+  rows[1] = { title = T("farm.team"), right = T("farm.of", #team, content.game.farm.expedition.team) }
+  for _, m in ipairs(team) do
+    rows[#rows + 1] = {
+      label = m.name,
+      right = T("lv", m.level),
+      m = m,
+      lines = { T("farm.callback") },
+      act = function()
+        self:say(Farm.send(st, content, m, false) and T("farm.isback", m.name) or T("farm.full"))
+        self:refresh()
+      end,
     }
+  end
+  rows[#rows + 1] = { title = T("farm.whogoes") }
+  for _, m in ipairs(Farm.digimon(st, self.i)) do
+    if not m.egg then
+      rows[#rows + 1] = {
+        label = m.name,
+        right = T("lv", m.level),
+        m = m,
+        dim = full,
+        lines = { T("farm.teamtext") },
+        act = function()
+          if not Farm.send(st, content, m, true) then self:say(T("farm.teamfull")) end
+          self:refresh()
+        end,
+      }
+    end
+  end
+  return T("farm.team"), rows
+end
+
+-- Who is to work in the workshop g, with the chance that something comes of it
+function F:work(g)
+  local st, content, rows = App.state, App.content, {}
+  local now = Farm.worker(st, content, g)
+  for _, m in ipairs(Farm.digimon(st, self.i)) do
+    if not m.egg then
+      rows[#rows + 1] = {
+        label = m.name,
+        right = Farm.chance(st, content, g, m) .. "%",
+        m = m,
+        lines = { m == now and T("farm.works") or m.job and T("farm.worksat", m.job) or T("farm.worktext") },
+        act = function()
+          Farm.assign(st, content, g, m)
+          self:back()
+        end,
+      }
+    end
+  end
+  if now then
+    rows[#rows + 1] = {
+      label = T("farm.nowork"),
+      act = function()
+        Farm.assign(st, content, g, nil)
+        self:back()
+      end,
+    }
+  end
+  if #rows == 0 then rows[1] = { label = T("report.growthnone"), dim = true } end
+  return T("farm.work"), rows
+end
+
+function F:oneGood(g)
+  local st, content, rows = App.state, App.content, {}
+  if Farm.workshop(st, content, g) then
+    local m = Farm.worker(st, content, g)
+    rows[1] = {
+      label = T("farm.work"),
+      right = m and m.name or "-",
+      good = g,
+      place = g.place,
+      lines = { T("farm.worktext") },
+      act = function()
+        self:open(function() return self:work(g) end)
+      end,
+    }
+  end
+  rows[#rows + 1] = {
+    label = T("farm.store"),
+    good = g,
+    place = g.place,
+    lines = Text.goods(g.kind, g.level, g.left),
+    act = function()
+      Farm.take(g)
+      self:home()
+    end,
+  }
+  return content.farm.goods[g.kind].name, rows
 end
 
 -- What to put up at place k
@@ -425,7 +524,7 @@ function F:putUp(k)
       dim = big and true or nil,
       label = content.farm.goods[g.kind].name,
       icon = Icons.good(g.kind, g.level),
-      right = content.farm.music and T("farm.memory", content.farm.goods[g.kind].size) or T("lv", g.level),
+      right = size and T("farm.memory", size) or not content.farm.music and T("lv", g.level) or nil,
       lines = big and { big } or Text.goods(g.kind, g.level, g.left),
       place = k,
       try = g,
@@ -490,7 +589,8 @@ end
 function F:talk(m)
   local st, content = App.state, App.content
   self.talker, self.spoke = m, false
-  self.script = Quests.talk(st, content, m, {})
+  local union = content.union and require("src.union").of(content)
+  self.script = Quests.talk(st, content, m, {}) or union and union.talk and union.talk(st, content, m)
   if self.script then return self:go() end
   self:chat()
 end
@@ -524,6 +624,8 @@ function F:go(answer)
     self.dialog = Dialog.choice(q.options, self.dialog)
   elseif q.type == "wait" then
     self.ticks = q.ticks
+  elseif q.type ~= "stop" and q.type ~= "idle" then
+    return self:go() -- nothing to see here
   else
     local got = self.script.got
     self.script, self.dialog = nil, nil
@@ -742,7 +844,11 @@ end
 function F:drawHeader(free)
   local st, content = App.state, App.content
   local food, short = Text.food(st, content)
-  local text = T("farm.nextday", food, math.ceil(math.max(0, content.game.farm.day - (st.dayTime or 0)) / 3600))
+  local text = T(
+    food and "farm.nextday" or "farm.nextonly",
+    food or "",
+    math.ceil(math.max(0, content.game.farm.day - (st.dayTime or 0)) / 3600)
+  )
   -- the arrows stand in the way: below them
   local under = #st.farms > 1 and 16 + App.fonts.small:getWidth(text) > free - 64
   Skin.card("green", 8, 8, free - 12, under and 44 or 38)

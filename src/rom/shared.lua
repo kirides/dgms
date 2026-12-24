@@ -84,7 +84,9 @@ function M.pictures(rom, content)
   -- content.film(n): the films shown while a Digimon changes its form
   if game.films then content.film = require("src.rom.film").rom(game.films, rom.files, rom.read) end
   -- parts of the original battle screens and menus; content.menuPart(name): names of game.menu
-  if game.classic then content.battleParts = require("src.rom.battleparts").new(dat, game.charset) end
+  if game.classic and not content.battleParts then
+    content.battleParts = require("src.rom.battleparts").new(dat, game.charset)
+  end
   if game.menu then
     content.menuPart =
       require("src.rom.menuparts").new(game.menu, content.battleParts.panel, content.menuSprite, skinColours(game))
@@ -97,7 +99,8 @@ function M.pictures(rom, content)
   -- music and effects
   local sounds = game.sounds
   if sounds and rom.files[sounds.file] then
-    content.sound = require("src.rom.sdat").lazy(function() return nds.open(rom.r, rom.files, sounds.file) end)
+    local function read() return nds.open(rom.r, rom.files, sounds.file) end
+    content.sound = require("src.rom.sdat").lazy(read, sounds.tunes)
   end
 end
 

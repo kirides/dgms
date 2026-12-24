@@ -240,6 +240,16 @@ function C.change(m, steps, battle, rng)
   return true
 end
 
+-- When a fight begins: C.prepare may still change where the enemies stand, C.begin makes everyone ready.
+function C.prepare() end
+function C.begin(content, units)
+  C.clear(units)
+  for _, m in ipairs(units) do
+    m.lends, m.statusStays = C.lends(content, m), content.game.statusStays
+  end
+  C.steps(units)
+end
+
 function C.clear(units)
   for _, m in ipairs(units) do
     m.clock, m.step, m.status, m.mods, m.guarding, m.protects, m.support, m.lends =

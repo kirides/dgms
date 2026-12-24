@@ -23,13 +23,29 @@ decimal. `{1|day|days}` takes the first word for 1 and the second for every othe
 
 ## Texts of the games
 
-The engine ships no text of the games. Without a translation it shows what the ROM says. Files named `dwds.txt`, `dawn.txt`, `dusk.txt`
-(or `dwds-quests.txt` and so on) replace those texts. Their ids are the places in the ROM:
+The German of Digimon World DS, Dawn and Dusk comes with the engine: `de/dwds-texts.txt` and `de/dawn-dusk-texts.txt`.
+
+The English of Digimon Story: Lost Evolution comes with the engine, since its ROM is Japanese: `en/lostevo-texts.txt`, and
+`en/lostevo.pictures` with its letters and the pictures that have words in them, both taken from the fan translation "Operation
+Decoded"; Digimon names are written out in full there. The German of that game (`de/lostevo-texts.txt`) is a machine translation of it that
+nobody has read through; corrections are welcome. A language shows the English where it has nothing of its own. `lovec tools lang_rom <ROM> <file>` writes the texts of
+that game to begin a translation with.
+
+Without a translation the engine shows what the ROM says. Files named `dwds.txt`, `dawn.txt`, `dusk.txt` (or `dwds-quests.txt` and so on) replace those texts; a name that begins
+with several games, `dawn-dusk-texts.txt`, counts for each of them. Files are read in the order of their names and the last one counts, so
+a small `dwds.txt` in the save folder corrects single lines of `dwds-texts.txt`. The ids are the places in the ROM:
 
     species/12/name = ...        entry 12 of the table with the names; so also item/, skill/, trait/, place/, good/, training/
     msg/3/17 = ...               text 17 of message file 3; in Digimon World DS the files have names, msg/stxt_bronz/22
 
 `{player}` is the name of the player, `{digimon}` that of the first Digimon of the team, `{0}` to `{7}` are what the game puts in there
 (an item, a number). `{FFEE}` and the like are other control codes. Their place in the sentence is up to you.
+
+## Names of Digimon
+
+Write them as the English texts of the game do (Gallantmon), also within sentences. With the setting "Digimon names: official" the
+engine puts the official ones there (Dukemon), in every language. Which text names whom stands in `data/names/official/` by id; the names
+themselves are in its `words.txt`. After a change there, or when a translation names a Digimon in another text than the ROM does, make the
+lists anew with `tools/official_names.lua`.
 
 `luajit tests/test_lang.lua` tells what is missing or does not fit.

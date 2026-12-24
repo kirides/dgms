@@ -49,6 +49,12 @@ return {
       { id = "item", label = "battle.item", dir = "left", angle = 180 },
       { id = "run", label = "battle.run", dir = "down", angle = 90 },
     },
+    -- over the wheel, in games that have them (game.autoAndChange): how far up their upper edge is from its middle
+    more = {
+      { id = "change", label = "battle.swap", key = "tab_prev" },
+      { id = "auto", label = "battle.auto", key = "tab_next" },
+    },
+    small = { w = 62, h = 20, gap = 4, up = 98, left = 27 }, -- left: clear of the one who stands there
   },
   -- skill list; touch: height of a row for a finger; the offset is its lower left corner
   skills = { anchor = { 0, 1 }, offset = { 183, -52 }, width = 210, row = 17, touch = 28 },

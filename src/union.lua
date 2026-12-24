@@ -205,4 +205,13 @@ function N.steps(state, q)
   return out
 end
 
+-- What it takes to be offered, in the words of the game
+function N.needs(q) return q.needs end
+
+-- The rules of the quests of a game: these, or its own with the same functions
+function N.of(content)
+  local rules = content.game.union and content.game.union.rules
+  return rules and require(rules) or N
+end
+
 return N

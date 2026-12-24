@@ -15,6 +15,7 @@ local SHOW, UNKNOWN = Frames.scan, Frames.digits.unknown
 local W, H = 256, 192 -- a screen of the DS
 -- The frame grows without larger letters: column BODY is the same all the way down, column RIGHT in the rows above TOP
 -- (left and right of "Scanning"), and the rows from REPEAT on repeat every two.
+-- `rows` of the game says other rows than these.
 local BODY, RIGHT, TITLE, TOP, REPEAT, ROWS = 74, 200, { 77, 181 }, 24, 102, 26
 -- over what lies behind the frame, measured in the running original
 local WASH = { 96 / 255, 98 / 255, 104 / 255, 0.63 }
@@ -22,7 +23,8 @@ local OK = 100 -- from so many percent on it can be converted: 0x022304B8 in Daw
 
 -- What a frame of w x h px (at least a screen of the DS) is put together from: { x, y, w, h in the picture, x, y, w, h
 -- where it goes }
-function Scan.pieces(w, h)
+function Scan.pieces(w, h, own)
+  local REPEAT, ROWS = own and own[1] or REPEAT, own and own[2] or ROWS
   w, h = math.max(W, math.floor(w)), math.max(H, math.floor(h / 2) * 2)
   local out, dx, dy = {}, w - W, h - H
   local function add(sx, sy, sw, sh, x, y, tw)
@@ -75,8 +77,8 @@ local function find()
   if not (what and c.battleParts and c.menuSprite and c.skillFx) then return nil end
   local frame, sprite, digits =
     c.battleParts.panel(what.frame, what.colours), c.menuSprite(what.sprite), c.menuSprite(c.game.classic.digits.damage)
-  local line = c.skillFx.timeline(math.floor(what.sight / 2), what.sight % 2 == 1)
-  local show = line and line.shows[1]
+  local line = not what.sequence and c.skillFx.timeline(math.floor(what.sight / 2), what.sight % 2 == 1)
+  local show = what.sequence and { id = what.sequence } or line and line.shows[1]
   if not (frame and sprite and sprite.anims[SHOW.pulse] and digits and show and c.skillFx.sequence(show.id)) then
     return nil
   end
@@ -84,6 +86,7 @@ local function find()
   image:setFilter("nearest", "nearest")
   parts = {
     image = image,
+    what = what,
     w = frame.w,
     h = frame.h,
     sprite = sprite,
@@ -133,13 +136,13 @@ function Scan.frame(w, h, state)
   local list
   if p.of ~= w .. "x" .. h then
     p.of = w .. "x" .. h
-    p.list, p.fullW, p.fullH = Scan.pieces(w, h)
+    p.list, p.fullW, p.fullH = Scan.pieces(w, h, p.what.rows)
     p.quads = {}
   end
   list = p.list
-  lg.setColor(WASH)
+  lg.setColor(p.what.wash or WASH)
   lg.rectangle("fill", 0, 0, w, h)
-  lg.setColor(1, 1, 1)
+  lg.setColor(1, 1, 1, p.what.alpha or 1)
   for i, q in ipairs(list) do
     p.quads[i] = p.quads[i] or lg.newQuad(q[1], q[2], q[3], q[4], p.w, p.h)
     lg.draw(p.image, p.quads[i], q[5], q[6], 0, q[7] / q[3], 1)
@@ -148,6 +151,14 @@ function Scan.frame(w, h, state)
   sprite(p, SHOW.sweep, t, 192 + right, 48)
   sprite(p, SHOW.pulse, t, 184 + right, 64)
   if state.name then state.name(16, 30, 112 + right) end
+  if state.rows then -- a page with all of them, see src/ui/battle/scanpage.lua
+    for i, row in ipairs(state.rows) do
+      state.write(row[1], 13, 15 + 16 * i, 84 + right, "left")
+      if row[2] then state.write(row[2], 88 + right, 15 + 16 * i, 36, "right") end
+    end
+    if state.rolls then return sprite(p, SHOW.rolling, t, 120 + right, 176 + low) end
+    return sprite(p, state.fine and SHOW.fineGrows or SHOW.lowGrows, 0, (state.fine and 208 or 152) + right, 168 + low)
+  end
   if state.number then
     local digits = Scan.digits(state.number)
     for i, d in ipairs(digits) do

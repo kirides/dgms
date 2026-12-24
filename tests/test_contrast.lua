@@ -27,6 +27,7 @@ for _, skin in ipairs({
   "classic",
   "data.games.dawn.skin",
   "data.games.dusk.skin",
+  "data.games.lostevo.skin",
   "data.themes.cyber",
   "data.themes.stranger",
 }) do

@@ -27,6 +27,50 @@ two entries), how the start of a battle was changed on purpose and how hard late
   and the turn is gone (seen in melonDS). Ours dims such items and refuses them, so no turn is lost. *Assumed:* that is the kinder way and stays;
   Dawn and Dusk were not tried.
 
+## Digimon Story: Lost Evolution (2026-12-24, first version)
+
+An automatic player has gone from the start of free play to the ending and on into the time after it. Its team was level 60 and its enemies
+had 1 HP, it jumped to doors and people instead of walking, and it was given the tamer points for the last examinations. So the order of the
+story is proven, how hard it is is not. That every door can be walked to was worked out for all maps separately.
+
+The first battles were compared with the original in melonDS, 18 there and 24 here at Heritage Cape with the Agumon one has at the start of
+free play: damage, EXP, MP, level-ups and the number of enemies agree. The original won all 15 that were followed to their end, the rebuild
+23 of 24. Later places, bosses and tournaments were not compared.
+
+Missing:
+
+- **DigiEggs by matching.** The original does that only between two consoles. Whether anybody in the story hands out an egg was not seen. The
+  page "DigiEgg Gallery" (behind the DigiDex) therefore always says that none was made. Under "Born Digimon" it names those of the egg that
+  one has met, which is ours; the original most likely names only what hatched.
+- **The page "Owned Digimon"** of its own. The groups of the page DigiFarm (all, party, each farm, DigiBank, Expedition Team) hold the same.
+- **A title screen** of its own.
+
+*Assumed*, because the code did not say it clearly:
+
+- **"Change"** in battle, which brings in somebody from the reserve, costs the turn of the one who leaves.
+- **Effects of skills.** The shaking of the picture is taken from operation 10 of the effect scripts. Which sound belongs to which effect is
+  read from the ROM, but nobody has listened to it.
+- **Badges of the families** on the Digimon pages were matched to their pictures by eye.
+- **Layers of maps.** Which of two layers lies above people is read from the map's header and seen right on six maps, not on all.
+- **Legend Tamer.** The examination asks for 127,500 tamer points, all 48 quests give about 95,000, the rest came from link battles. The fix
+  "Legend Tamer without wireless" (on at first) lets one with 48 finished quests take it.
+- **Page of the forms** (settled): one step back and one on, forms that lack a plate or a thing on the way are green shapes without a name
+  and out of reach, going back has conditions as well. Read from the code (0x0210C354, 0x020F4DD0), agrees with pictures from melonDS.
+- **Plates** count as set into their tree as soon as one owns them. The small game that repairs a dirty Bug Plate is a use of the tool in the bag.
+- **DigiPort** is a plain list of places instead of the picture with buttons.
+- **Farm.** How often the islands give something and who gets a turn is taken from Dawn. Of the two lists of prices the dearer one is that of
+  the terrain boards.
+- **Work on the farm.** The tables for trainings, workshops and the Expedition Team are read from the ROM. Assumed: a Digimon has five trainings a
+  day, it stays at its workshop until it is called away, and what it makes is decided when the day ends. The original's program mixes up machine and
+  water Digimon when it doubles the EXP of a training; here its texts count.
+- **Battle rules.** Effects that change the defence are read but were not seen to do anything in the formula; an enemy that fills several places is hit once for
+  each; sleep does not end by a hit; effect number 20 is unknown and does nothing.
+- **Steps between wild battles** (70 to 220 for most places) are counted for each step of the field, 60 a second. Not measured in melonDS.
+- **Music.** Tunes of places, wild and story battles are from the ROM. That number 4 is the one for a victory and 43 the one for shops was
+  concluded from the code around it, nobody has listened to it.
+- **Under water** the player is not to be seen. It is unknown whether the original shows a shadow.
+- **English texts** of Ether and Medicine name other amounts than the ROM's numbers. The numbers count.
+
 ## Not found in the ROM yet
 
 - **Music and sounds.** The sound archive is Nintendo's usual format; tunes and effects are synthesized from the ROM's own notes, instruments

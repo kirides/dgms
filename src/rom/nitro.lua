@@ -32,13 +32,15 @@ local SHAPES = {
   ["2,3"] = { 32, 64 },
 }
 
+local function colour(c) return { band(c, 31) / 31, band(rshift(c, 5), 31) / 31, band(rshift(c, 10), 31) / 31 } end
+
 function M.palette(pl)
   local t = M.sections(pl).TTLP
   local poff, pal = t:u32(12), {}
   local i = poff
   while i + 1 < t.n do
     local c = t:u16(i)
-    pal[#pal + 1] = { band(c, 31) / 31, band(rshift(c, 5), 31) / 31, band(rshift(c, 10), 31) / 31 }
+    pal[#pal + 1] = colour(c)
     i = i + 2
   end
   return pal
@@ -55,6 +57,16 @@ local function open(cg, pl, ce)
     pal = M.palette(pl),
     cells = M.sections(ce).KBEC,
   }
+end
+
+-- Where the tiles of a cell begin, in bytes. Some sprites of Lost Evolution have a table for that: the console keeps
+-- only the tiles of the cell that is shown (the number at 12 is where the table is; from u32 size, u32 offset on, then
+-- u32 from, u32 length for each cell).
+local function firstTile(k, cell)
+  local at = k.n >= 16 and k:u32(12) or 0
+  if at == 0 or at + 8 > k.n then return 0 end
+  local list = at + k:u32(at + 4) + 8 * cell
+  return list + 4 <= k.n and k:u32(list) or 0
 end
 
 -- One cell: pixels px[(y*W+x)+1] = {r,g,b} or nil, W, H, and where its upper left corner is, seen from the sprite's own
@@ -100,7 +112,8 @@ local function draw(sp, cell)
   local tb = bpp4 and 32 or 64
   for oi = #oams, 1, -1 do
     local o = oams[oi]
-    local start, tw = sp.first + (o.tile - sp.first / unit) % 1024 * unit, o.w / 8 -- numbers of tiles have 10 bits
+    -- numbers of tiles have 10 bits
+    local start, tw = (sp.moved or 0) + sp.first + (o.tile - sp.first / unit) % 1024 * unit, o.w / 8
     for ty = 0, o.h / 8 - 1 do
       for tx = 0, tw - 1 do
         local tt = start + (ty * tw + tx) * tb
@@ -200,11 +213,19 @@ function M.fighter(head, cg, pl, ce)
   return sp
 end
 
+-- Whether a picture of an animation is mirrored, as figures that look to the right are. a, at: what the picture shows;
+-- kind 0: u16 cell, 1: cell, u16 turn, s32 scale across and down, s16 place, 2: cell and place
+function M.mirrored(kind, a, at)
+  if kind ~= 1 then return false end
+  return (type(a) == "string" and Bytes.new(a) or a):u32(at + 4) >= 0x80000000
+end
+
 -- All cells with their animations, in the form of src/rom/fieldsprites.lua: { w, h, count, rgba, anims }.
 function M.animated(cg, pl, ce, an)
   local sp, cells = open(cg, pl, ce), {}
   local x0, y0, x1, y1 = 0, 0, 1, 1
   for i = 0, sp.cells:u16(0) - 1 do
+    sp.moved = firstTile(sp.cells, i)
     local px, W, H, x, y = draw(sp, i)
     cells[i] = px and { px = px, w = W, h = H, x = x, y = y } or false
     if px then
@@ -241,15 +262,18 @@ function M.animated(cg, pl, ce, an)
   local seqs, frames, data = a:u32(4), a:u32(8), a:u32(12)
   for i = 0, a:u16(0) - 1 do
     local list, first = { length = 0 }, frames + a:u32(seqs + 16 * i + 12)
+    local kind = a:u16(seqs + 16 * i + 4)
     for f = 0, a:u16(seqs + 16 * i) - 1 do
+      local what = data + a:u32(first + 8 * f)
+      local flip = M.mirrored(kind, a, what)
       list.length = list.length + a:u16(first + 8 * f + 4)
       list[#list + 1] = {
-        ax = -x0,
+        ax = flip and out.w + x0 or -x0,
         ay = -y0,
         bw = out.w,
         bh = out.h,
-        flip = false,
-        frame = a:u16(data + a:u32(first + 8 * f)),
+        flip = flip,
+        frame = a:u16(what),
         ticks = a:u16(first + 8 * f + 4),
       }
     end
@@ -279,8 +303,31 @@ end
 function M.screen(cg, pl, sc, w, h, more)
   local rh, ns = M.sections(cg).RAHC, M.sections(sc).NRCS
   local size, toff = rh:u32(16), rh:u32(20)
-  local bpp4, D, pal = rh:u32(4) == 3, Bytes.new(rh:slice(toff, math.min(rh.n, toff + size))), M.palette(pl)
-  local cols, start = ns:u16(0) / 8, 12
+  local D = Bytes.new(rh:slice(toff, math.min(rh.n, toff + size)))
+  return M.compose(rh:u32(4) == 3, D, M.palette(pl), ns, ns:u16(0) / 8, 12, w, h, more)
+end
+
+-- The same out of the bare parts without heads, a screen of just w x h tiles
+function M.bare(tiles, colours, screen, w, h)
+  local p, pal = Bytes.new(colours), {}
+  for i = 0, p.n - 2, 2 do
+    pal[#pal + 1] = colour(p:u16(i))
+  end
+  return M.compose(
+    true,
+    Bytes.new(tiles),
+    pal,
+    Bytes.new(screen),
+    w,
+    0,
+    w,
+    h,
+    { cell = function(x, y) return y * w + x end }
+  )
+end
+
+-- D: the tiles, ns: a screen of `cols` tiles in a row from byte `start` on; the rest as above
+function M.compose(bpp4, D, pal, ns, cols, start, w, h, more)
   local clear, colours = string.char(0, 0, 0, 0), {}
   for i, c in ipairs(pal) do
     colours[i - 1] =

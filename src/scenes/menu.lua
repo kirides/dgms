@@ -7,6 +7,7 @@ local Sound = require("src.sound")
 local Scenes = require("src.core.scenes")
 local G = require("src.gfx")
 local Skin = require("src.ui.skin")
+local Parts = require("src.ui.parts")
 local Layout = require("src.ui.layout")
 local Theme = require("src.ui.theme")
 local Digimon = require("src.ui.digimonpage")
@@ -49,11 +50,12 @@ function Menu.new(place, field)
   self.pages = {
     items = Pages.Bag.new(field),
     equip = Pages.Gear.new(),
-    digifarm = require("src.ui.farmpage").new(),
+    digifarm = require(App.content.game.farm and App.content.game.farm.page or "src.ui.farmpage").new(),
     quests = (App.content.union and require("src.ui.unionpage") or require("src.ui.questlog")).new(),
     system = require("src.ui.systempage").new(),
   }
   self.dex = List.new(nil, true)
+  self.eggs = App.content.gallery and require("src.ui.eggpage").new() -- the second page of the DigiDex
   return self
 end
 
@@ -92,7 +94,13 @@ function Menu:open()
   local page = self.pages[TABS[self.tab]]
   if page and page.refresh then page:refresh() end
   if TABS[self.tab] == "digidex" then self:fillDex() end
-  self.way = nil
+  self.way, self.gallery = nil, false
+end
+
+-- Turns between the DigiDex and the gallery of the DigiEggs.
+function Menu:turnDex()
+  self.gallery = not self.gallery
+  Sound.answer("turn")
 end
 
 -- The way of the chosen Digimon through its forms, for the page "Digivolution".
@@ -154,6 +162,11 @@ function Menu:pressed(a, isRepeat)
   if self.tab == 1 and self:arranging(a) then return end
   local page = self.pages[TABS[self.tab]]
   if a ~= "tab_prev" and a ~= "tab_next" and page and page:pressed(a) then return end
+  if self.gallery and a == "secondary" then return self:turnDex() end
+  if self.gallery and self.eggs:pressed(a) then return end
+  if self.eggs and TABS[self.tab] == "digidex" and (a == "primary" or a == "left" or a == "right") then
+    return self:turnDex()
+  end
   if a == "secondary" then
     self:back()
   elseif a == "menu" then
@@ -319,7 +332,11 @@ function Menu:pointer(x, y)
   end
   local page = self.pages[TABS[self.tab]]
   if page then return page:pointer(x, y) end
-  if self.tab > 1 then return self.dex:click(x, y) end
+  if self.gallery then return self.eggs:pointer(x, y) end
+  if self.tab > 1 then
+    if self.turnRect and Layout.holds(self.turnRect, x, y) then return self:turnDex() end
+    return self.dex:click(x, y)
+  end
   for i, r in ipairs(self.subRects or {}) do
     if on(r) then
       self.sub = i
@@ -447,17 +464,22 @@ function Menu:drawMain()
   for i, m in ipairs(st.party) do
     local y = short and 36 + (i - 1) * 40 or 40 + (i - 1) * (42 + step)
     self.teamRects[i] = { x, y, pw, 40, m = m }
-    lg.setColor(C.strip)
-    lg.polygon("fill", x + 16, y, x + pw - 12, y, x + pw, y + 38, x + 16, y + 38)
-    lg.setColor(C.rule)
-    lg.rectangle("fill", x + 14, y + 38, pw - 14, 1.5)
-    Skin.face(m.id, x + 19, y + 19, 19, m.hp > 0)
+    local own = Parts.draw("member", x, y, pw)
+    if not own then
+      lg.setColor(C.strip)
+      lg.polygon("fill", x + 16, y, x + pw - 12, y, x + pw, y + 38, x + 16, y + 38)
+      lg.setColor(C.rule)
+      lg.rectangle("fill", x + 14, y + 38, pw - 14, 1.5)
+    end
+    Skin.face(m.id, x + 19, y + 19, own and 15 or 19, m.hp > 0)
+    local up = own and 2 or 0 -- its numbers stay inside the card
     G.text(m.name, x + 44, y + 3, nil, App.fonts.normal)
     local level = T("lv", m.level)
     G.text(level, x + pw - 16 - small:getWidth(level), y + 4, { 0.75, 0.95, 1 }, small)
+    require("src.ui.badges").draw("race", m.id, x + pw - 35 - small:getWidth(level), y + 2)
     local gw = (pw - 72) / 2
-    Skin.gauge(T("stat.hp"), m.hp, m.stats.hp, x + 44, y + 19, gw, C.hp)
-    Skin.gauge(T("stat.sp"), m.sp, m.stats.sp, x + 54 + gw, y + 19, gw, C.mp)
+    Skin.gauge(T("stat.hp"), m.hp, m.stats.hp, x + 44, y + 19 - up, gw, C.hp)
+    Skin.gauge(T("stat.sp"), m.sp, m.stats.sp, x + 54 + gw, y + 19 - up, gw, C.mp)
   end
 
   local rx, rw = x + pw + 14, math.floor((W - pw - 44) * 0.46)
@@ -541,6 +563,7 @@ end
 function Menu:hint()
   local page = self.pages[TABS[self.tab]]
   if page then return page.hint and page:hint() or T(HINTS[self.tab]), page.note end
+  if self.gallery then return self.eggs:hint() end
   if self.tab > 1 then return self.counts end
   if self.held then return T("menu.hint.trade") .. "\n" .. Skin.keys("primary", "trade", "secondary", "cancel") end
   local way = self:route()
@@ -552,7 +575,8 @@ function Menu:draw()
   if self.tab == 0 then return self:drawMain() end
   local name = TABS[self.tab]
   local hint, note = self:hint()
-  local x, y, w, h, back = Skin.page(T("menu." .. name), hint, note, T("menu." .. name), self.t)
+  local title = self.gallery and T("eggs.title") or T("menu." .. name)
+  local x, y, w, h, back = Skin.page(title, hint, note, title, self.t)
   self.backRect = back
   if self.pages[name] then return self.pages[name]:draw(x, y, w, h) end
   if self.tab == 1 then
@@ -569,8 +593,13 @@ function Menu:draw()
     if self.asking then self:drawAsking() end
     return
   end
+  if self.gallery then return self.eggs:draw(x, y, w, h) end
   local lw, row = math.max(150, math.floor(w * 0.3)), self.dex:current()
-  self.dex:draw(x, y, lw, h)
+  if self.eggs then
+    self.turnRect = { x, y + h - 24, lw, 24 }
+    Skin.button(T("eggs.title"), x, y + h - 24, lw, false)
+  end
+  self.dex:draw(x, y, lw, h - (self.eggs and 30 or 0))
   if row then
     Digimon.species(row.id, x + lw + 12, y, w - lw - 12, h, self.known)
   else

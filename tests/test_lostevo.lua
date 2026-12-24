@@ -1,0 +1,690 @@
+-- Digimon Story: Lost Evolution: script machine, trees, items, quests, farm and battle rules, with records made up here.
+package.path = "./?.lua;" .. package.path
+local Bytes = require("src.rom.bytes")
+local floor = math.floor
+local function le(v, n)
+  local s = ""
+  v = v % 256 ^ n
+  for _ = 1, n do
+    s = s .. string.char(v % 256)
+    v = floor(v / 256)
+  end
+  return s
+end
+local function pack(n, ...)
+  local s = ""
+  for _, v in ipairs({ ... }) do
+    s = s .. le(v, n)
+  end
+  return s
+end
+local function u32(...) return pack(4, ...) end
+local function s16(...) return pack(2, ...) end
+local function u8(...) return pack(1, ...) end
+
+-- archives: one file as it is, one packed file of literals
+do
+  local lzss = u32(4) .. "\255abcd"
+  local pak = u32(2) .. "2.01" .. ("\0"):rep(8)
+  pak = pak .. u32(48, 5, 5, 0x80000000) .. u32(53, 4, #lzss, 0) .. "hello" .. lzss
+  local p = require("src.rom.lepak").open(Bytes.new("??" .. pak), 2)
+  assert(p.count == 2 and p.read(0) == "hello" and p.read(2) == nil)
+  assert(p.read(1) == "abcd", p.read(1))
+end
+
+-- pictures in another language: what differs from the ROM, and only for the file it was made from
+do
+  local delta = require("src.rom.delta")
+  local old = ("abcdefghijklmnopqrstuvwxyz"):rep(4)
+  local new = old:sub(1, 30) .. "new words" .. old:sub(20, 90)
+  local s = delta.pack({ { "SPR", 3, old, new }, { "SPR", 7, old, "short" }, { "FONT", 3, "x", old } })
+  local change = delta.open(s)
+  assert(change("SPR", 3, old) == new and change("SPR", 7, old) == "short" and change("FONT", 3, "x") == old)
+  assert(change("SPR", 3, new) == new and change("SPR", 4, old) == old and change("BG", 3, old) == old)
+  assert(change("SPR", 9, nil) == nil)
+end
+
+-- scripts: flags, locals, tests, zones beyond 100, what a team can do, questions about the player
+do
+  local lescript = require("src.rom.lescript")
+  local code, at = "", {}
+  local function op(...) code = code .. u32(...) end
+  local LOCAL = 0x80000000
+  op(0, 0) -- never at 0: a script does not jump there
+  local start = #code
+  op(136, 4, 0) -- the first that can dig
+  op(19, 1, LOCAL)
+  op(45, 500)
+  op(133, 5, 2, 0xFFFFFFFF) -- finished quests
+  op(47, 0, 500, 0) -- not set? then go on, else to the place filled in below
+  at.jump = #code - 12
+  op(45, 501)
+  at.over = #code
+  op(116, 3, 0) -- the ports
+  op(119, 4)
+  op(0)
+  code = code:sub(1, at.jump) .. u32(at.over) .. code:sub(at.jump + 5)
+  local flags = { [300] = true, [302] = true, [361] = true, [362] = true }
+  local asked = {}
+  local host = {
+    own = function(_, what, a)
+      asked[#asked + 1] = what .. a
+      return what == "able" and 88 or 7
+    end,
+  }
+  local vm = lescript.new({
+    code = Bytes.new(code),
+    start = start,
+    flags = flags,
+    vars = {},
+    items = {},
+    points = {},
+    zones = {},
+    host = host,
+    portName = function(i) return "port " .. i end,
+    place = 1,
+  })
+  local r = vm:resume()
+  assert(r.type == "choice" and #r.options == 3, r.type)
+  assert(r.options[1] == "port 53" and r.options[2] == "port 55" and r.question == "port 0")
+  assert(vm.locals[0] == 88 and vm.locals[1] == 88 and vm.locals[2] == 7)
+  assert(flags[500] and not flags[501], "a test that fails jumps")
+  assert(table.concat(asked, " ") == "able4 query5")
+  r = vm:resume(1)
+  assert(vm.locals[3] == 2, "the number of the port, not of the row")
+  assert(r.type == "choice" and r.options[2] == "port 2")
+  vm:resume(2) -- back
+  assert(vm.locals[4] == -1)
+  vm.areas[800], vm.talks[3] = 4, 8
+  assert(vm:answers(800) and vm:answers(vm.TALK + 3) and not vm:answers(vm.TALK + 4))
+end
+
+-- who joins: commands 0x8F, 0x9C, 0x91 and 0x9D speak of the new Digimon, not of the one before; people have a depth and
+-- a layer; the player leaves the map while others play him
+do
+  local lescript = require("src.rom.lescript")
+  local code = u32(0, 0)
+  local start = #code
+  code = code .. u32(143, 80, 1) .. u32(156) .. u32(157, 100) .. u32(143, 82, 1) .. u32(145) .. u32(84)
+  code = code .. u32(53, 5, 0, 9, 1, 3, 2, 12, 1, 0, 0, 0) .. u32(0)
+  local told = {}
+  local host = setmetatable({
+    own = function(_, what, a) told[#told + 1] = what .. (a or "") end,
+    show = function(_, slot, on) told[#told + 1] = "show" .. slot .. tostring(on) end,
+    remove = function(_, slot) told[#told + 1] = "gone" .. slot end,
+    place = function(_, slot, o) told[#told + 1] = ("%d:%d,%d,%d"):format(slot, o.depth, o.layer, o.pose) end,
+  }, {
+    __index = function()
+      return function() end
+    end,
+  })
+  lescript
+    .new({
+      code = Bytes.new(code),
+      start = start,
+      flags = {},
+      vars = {},
+      items = {},
+      points = { [5] = { 1, 2 } },
+      zones = {},
+      person = function() return { sprite = 1 } end,
+      host = host,
+      place = 1,
+    })
+    :resume()
+  told = table.concat(told, " ")
+  assert(told == "fresh80 settle friendship100 fresh82 join show0false gone1 gone2 gone3 9:-5,1,103", told)
+end
+
+-- scripts: one at the side reads and writes the numbers of the main one, sounds are waited for, a battle tells who won
+do
+  local lescript = require("src.rom.lescript")
+  local code = u32(0, 0)
+  local kid = #code
+  code = code .. u32(29, 2, 5) .. u32(28, 3, 9) .. u32(0)
+  local start = #code
+  code = code
+    .. u32(19, 2, 7)
+    .. u32(22, 0, kid)
+    .. u32(27, 0)
+    .. u32(11, 5)
+    .. u32(43, 131)
+    .. u32(44, 131)
+    .. u32(43, 10131)
+  code = code .. u32(96) .. u32(181, 4) .. u32(0)
+  local told, flags, vars = {}, { [101] = true }, {}
+  local host = {
+    sound = function(_, n) told[#told + 1] = n end,
+    hush = function(_, n) told[#told + 1] = -n end,
+    soundLeft = function() return 0.5 end,
+  }
+  local vm = lescript.new({
+    code = Bytes.new(code),
+    start = start,
+    flags = flags,
+    vars = vars,
+    items = {},
+    points = {},
+    zones = {},
+    host = host,
+  })
+  local r, waited = vm:resume(), 0
+  local side = vm.slots[0]
+  while r.type == "wait" do
+    waited = waited + r.ticks
+    r = vm:resume()
+  end
+  assert(side.locals[5] == 7 and vm.locals[3] == 9)
+  assert(waited == 35, waited)
+  assert(told[1] == 131 and told[2] == -131)
+  assert(r.type == "battle", r.type)
+  r = vm:resume("win")
+  assert(flags[100] and not flags[101])
+  assert(r.name == "password")
+  vars.password = 3
+  vm:resume()
+  assert(vm.locals[4] == 3 and not vars.password)
+end
+
+-- walls: words of 32 pixels, the highest bit is the leftmost
+do
+  local blocked, w, h = require("src.rom.lemaps").mask(u32(32, 2, 32, 8, 0x80000001, 0x40000000))
+  assert(w == 32 and h == 2)
+  assert(blocked(0, 0) and blocked(31, 0) and not blocked(1, 0) and not blocked(0, 1) and blocked(1, 1))
+  assert(blocked(-1, 0) and blocked(0, 2))
+end
+
+-- wild ones: a condition 0 is none
+do
+  local rec = s16(5, 0, 1216, 0, 0xFFFF, 0xFFFF, 0, 0, 0, 0, 60, 0, 3, 0)
+  local g = require("src.rom.lemaps").group(u32(60, 90, 1, 16) .. rec, { [14] = 3, [15] = 20 }, 100)
+  local p = g.pick[1]
+  assert(p.species == 105 and p.percent == 60 and p.loot.list == 3)
+  assert(p.when[1][1] == 1216 and p.when[1][2] and not p.when[2] and not p.when[3])
+end
+
+-- items ---------------------------------------------------------------------------------------------------------------
+local function named(i) return "thing " .. i, "id/" .. i end
+local items
+do
+  local base = 0
+  local records = {
+    [0] = { 1000, 10 },
+    { 1100, 34 },
+    { 1200, 34 },
+    { 1300, 22 },
+    { 1400, 4 },
+    { 1500, 4 },
+    { 1600, 4 },
+  }
+  local rows = {
+    { 0, 1, 50, 0 }, -- a bandage
+    { 1, 2, 200, 0 }, -- a weapon for one race
+    { 3, 1, 0, 0 },
+    { 5, 0, 30, 0 }, -- a dirty plate
+    { 4, 0, 0, 0 },
+    { 6, 0, 0, 0 },
+  }
+  local list = ""
+  for i, r in ipairs(rows) do
+    list = list .. u8(r[1], 0) .. s16(r[2], i, i) .. u32(r[3], r[4])
+  end
+  local mem = list .. ("\0"):rep(1000 - #list)
+  mem = mem .. u8(0, 1) .. s16(3, 1, 600, 4 * 2048)
+  mem = mem .. ("\0"):rep(1100 - #mem) .. s16(7, 2, 55, 15, 0, 0, 0, 0, 0, 0, 0, 0, 100, 0, 0, 0, 0)
+  mem = mem .. ("\0"):rep(1500 - #mem) .. s16(4, 0)
+  mem = mem .. ("\0"):rep(1600 - #mem) .. s16(2540, 0) .. ("\0"):rep(40)
+  local cfg = { items = base, count = 6, records = records }
+  items = require("src.rom.leitems").items(
+    Bytes.new(mem),
+    cfg,
+    named,
+    function(i) return "help " .. i, "help/" .. i end
+  )
+  assert(items[0].effect == "hp" and items[0].value == 300 and not items[0].percent and items[0].targets == 4)
+  assert(items[0].price == 50 and items[0].sell == 25 and items[0].battle)
+  assert(items[1].category == "weapon" and items[1].races == 2 and items[1].bonus.atk == 55)
+  assert(items[3].category == "bug" and items[3].plate == 4 and items[4].category == "plate")
+  assert(items[5].category == "key" and items[5].flag == 2540)
+end
+
+-- the player ----------------------------------------------------------------------------------------------------------
+local Items = require("src.items")
+local species = {
+  [77] = { name = "A", base = { race = 1, stage = 2, ability = 4 } },
+  [78] = { name = "B", base = { race = 3, stage = 5, ability = 0 } },
+}
+local function player()
+  return {
+    items = {},
+    flags = {},
+    vars = {},
+    party = {},
+    reserve = {},
+    farm = {},
+    farms = {},
+    goods = {},
+    money = 0,
+    points = 0,
+  }
+end
+local content = {
+  game = {
+    shops = { carry = { gear = 99 }, tools = { 5, 5 } },
+    special = "src.leworld",
+    union = { rules = "src.lequests" },
+    evolve = require("data.games.lostevo.evolve"),
+    races = { [0] = "none", "one", "two", "three" },
+  },
+  items = items,
+  species = species,
+  union = {},
+}
+do
+  local World = require("src.leworld")
+  local st = player()
+  Items.add(st, content, 3, 1)
+  assert(not World.clean(st, content, 3), "nothing to clean it with")
+  Items.add(st, content, 5, 1)
+  assert(st.flags[2540], "things of the story set their flag")
+  local ok, what = World.clean(st, content, 3)
+  assert(ok and what == 4 and Items.count(st, 3) == 0 and Items.count(st, 4) == 1)
+  assert(World.query(st, content, 6, 3) == 1 and World.query(st, content, 2, 4) == 1)
+  st.party, st.reserve = { { id = 78 } }, { { id = 77 } }
+  assert(World.able(st, content, 4) == 77 and World.able(st, content, 5) == -1)
+  Items.lose(st, content, 5)
+  assert(not st.flags[2540])
+end
+
+-- quests --------------------------------------------------------------------------------------------------------------
+do
+  local Q = require("src.lequests")
+  for id = 0, 51 do
+    content.union[id] = {
+      id = id,
+      flags = { started = 1000 + 10 * id, met = 1001 + 10 * id, done = 1005 + 10 * id },
+      listed = 900,
+      after = {},
+      done = id == 1 and 1 or 0,
+      steps = {
+        { step = 1, flag = 1001 + 10 * id, text = "talk" },
+        { step = 2, flag = 1002 + 10 * id, text = "one" },
+        { step = 2, flag = 1003 + 10 * id, text = "other" },
+      },
+      last = 2,
+      clears = { 1004 + 10 * id },
+      takes = {},
+      items = { { id = 0, n = 2 } },
+      money = 100,
+      points = 3,
+      client = id == 1 and 77 or nil,
+      personality = 2,
+    }
+  end
+  local st, q = player(), content.union[0]
+  assert(#Q.list(st, content, 0) == 0, "nobody has asked yet")
+  st.flags[900] = true
+  assert(select(2, Q.offered(st, content, content.union[1])) == "count")
+  assert(Q.begin(st, content, 0) and not Q.begin(st, content, 2), "one at a time")
+  assert(Q.state(st, q) == "talk")
+  st.flags[1001] = true
+  assert(Q.state(st, q) == "work")
+  st.flags[1002] = true
+  assert(Q.state(st, q) == "work", "both parts of a step are needed")
+  st.flags[1003], st.flags[1004] = true, true
+  assert(Q.state(st, q) == "report")
+  Q.finish(st, content)
+  assert(st.money == 100 and st.points == 3 and Items.count(st, 0) == 2)
+  assert(st.flags[1005] and not st.flags[1000] and not st.flags[1003] and not st.flags[1004])
+  assert(select(2, Q.offered(st, content, content.union[1])) == "client")
+  st.party[1] = { id = 77, personality = 1 }
+  assert(not Q.offered(st, content, content.union[1]), "another personality")
+  st.party[1].personality = 2
+  assert(Q.offered(st, content, content.union[1]) and Q.begin(st, content, 1) and st.party[1].favor)
+  assert(Q.cancel(st, content) and not st.party[1].favor and not Q.active(st, content))
+  assert(Q.count(st, content) == 1)
+end
+
+-- farm ----------------------------------------------------------------------------------------------------------------
+do
+  local cfg = {
+    rules = "src.leislands",
+    goods = { address = 0, count = 2, first = 0 },
+    boards = 2,
+    levels = 10,
+    terrain = { list = 0, exp = 100, prices = 600 },
+    music = { list = 40, exp = 1000, prices = 1500 },
+    spots = { address = 1700, digimon = 8, goods = 6, firstGood = 9 },
+    max = 2,
+    price = 300,
+    carry = 9,
+    start = { digimon = 8, goods = 6 },
+    day = 80,
+    period = 10,
+    quiet = { days = 3, friendship = 0 },
+  }
+  local function table_(first, step)
+    local out = {}
+    for i = 0, 19 do
+      for r = 0, 8 do
+        out[#out + 1] = first + step * i + r
+      end
+    end
+    return s16(unpack(out))
+  end
+  local code = s16(2, 0, 10, 7, 1, 11)
+  local function to(n) code = code .. ("\0"):rep(n - #code) end
+  to(40)
+  code = code .. s16(54, 0, 20, 0, 55, 0, 21, 0)
+  to(100)
+  code = code .. table_(100, 10)
+  to(600)
+  local prices = {}
+  for i = 1, 20 do
+    prices[i] = 100 * i
+  end
+  code = code .. u32(unpack(prices))
+  to(1000)
+  code = code .. table_(0, 1)
+  to(1500)
+  code = code .. u32(unpack(prices))
+  to(1700)
+  for i = 0, 21 do
+    code = code .. s16(i, 100 + i)
+  end
+  local goods = u8(0, 0, 0, 0, 100, 0, 100, 0) .. s16(1, 4, 12, 3000, 648, 0, 0)
+  goods = goods .. u8(0, 0, 0, 0, 100, 0, 100, 0) .. s16(9, 30, 60, 0xFFFF, 649, 0, 0)
+  local own = { [0] = { id = 0, name = "Scales", price = 2000, sell = 1000 }, { id = 1, name = "Stump" } }
+  local farm = require("src.rom.lefarm").load(
+    Bytes.new(goods),
+    Bytes.new(code),
+    0,
+    cfg,
+    named,
+    own,
+    function(i) return i end
+  )
+  assert(farm.types[11].name == "thing 11" and farm.types[11].level == 2 and farm.types[11].price == 1200)
+  assert(farm.types[11].picture[1] == 7 and farm.types[11].exp[3] == 100 + 110 + 3 and farm.music[10].tune == 55)
+  assert(farm.maps[2].digimon[1][2] == 100 and farm.maps[2].goods[1][1] == 14 and farm.maps[2].goods[6][1] == 9)
+  assert(farm.goods[0].levels[1].effect.what == "hp" and farm.goods[0].levels[1].effect.max == 3000)
+  local e = farm.goods[1].levels[1].effect
+  assert(e.what == "exp" and e.race == 3 and not e.max)
+
+  content.farm, content.game.farm = farm, cfg
+  local F, st = require("src.farm"), player()
+  assert(F.add(st, content, 1) == 1 and st.farms[1].type == 10)
+  assert(Items.add(st, content, 1, 1) == 1 and #st.goods == 1, "goods are kept apart from the bag")
+  assert(F.put(st, content, st.goods[1], 1, 4) and st.goods[1].place == 4)
+  local a, b = { id = 77, farm = 1 }, { id = 78, farm = 1 }
+  st.farm = { a, b }
+  local I = require("src.leislands")
+  local one = I.turn(st, content, 1, function() return 1 end)
+  assert(one.m == a and a.gained[0] == 30, "30 EXP for everybody")
+  local n = 0
+  I.turn(st, content, 1, function(k)
+    n = n + 1
+    return n == 1 and k or 1
+  end)
+  assert(b.gained[0] == 60, "and more for its own race")
+  assert(F.exp(st, content, 1, 1)[0] == 100 + 100 + 1)
+  assert(not F.renovate(st, content, 1, "music", 10), "it costs something")
+  st.money = 5000
+  assert(F.renovate(st, content, 1, "music", 10) and st.money == 5000 - 1100)
+  assert(F.exp(st, content, 1, 1)[0] == 201 + 11)
+  assert(not F.renovate(st, content, 1, "terrain", 12), "one level after the other")
+  assert(F.renovate(st, content, 1, "terrain", 11) and st.farms[1].type == 11)
+  -- workshops, trainings and the Expedition Team
+  do
+    local race = content.species[a.id].base.race
+    a.level, b.level = 5, 5
+    local makes = {}
+    for q = 1, 3 do
+      makes[q] = { [race] = 70 + q }
+    end
+    content.items = content.items or {}
+    content.farm.workshops = {
+      stages = {},
+      levels = {},
+      [0] = {
+        chance = 50,
+        stat = "atk",
+        max = 999,
+        gain = { 3, 2, 1 },
+        makes = makes,
+        needs = {
+          { { "luck", 50 }, { "level", 1 } },
+          { { "luck", 20 }, { "level", 1 } },
+          { { "level", 1 }, { "loyalty", 0 } },
+        },
+      },
+    }
+    content.farm.goods[1].workshop = 0
+    local g = { kind = 1, level = 1, farm = 1, place = 5 }
+    st.goods[#st.goods + 1] = g
+    F.assign(st, content, g, a)
+    assert(F.worker(st, content, g) == a and F.chance(st, content, g, a) == 50)
+    F.assign(st, content, g, b)
+    assert(F.worker(st, content, g) == b and not a.job, "one works at a time")
+    F.assign(st, content, g, nil)
+    assert(not F.worker(st, content, g))
+    st.goods[#st.goods] = nil
+    cfg.expedition = { count = 2, stages = 6, team = 1, least = 10, of = 120 }
+    assert(F.send(st, content, a, true) and a.away and not a.farm and #F.team(st, content) == 1)
+    assert(not F.send(st, content, b, true), "the team is full")
+    assert(F.send(st, content, a, false, 1) and a.farm == 1 and not a.away)
+    local t = { id = 0, effect = { what = "exp", race = race, weights = { 0, 0, 100, 0 }, values = { 0, 0, 25, 50 } } }
+    content.farm.trainings[0], content.farm.goods[0].levels[1].training = t, 0
+    cfg.trainings_a_day = 1
+    st.goods[#st.goods + 1] = { kind = 0, level = 1, farm = 1, place = 4 }
+    a.gained, a.trained = nil, nil
+    assert(F.train(st, content, a, 0, function() return 1 end) and a.gained[0] == 50, "twice for its race")
+    assert(select(2, F.train(st, content, a, 0, function() return 1 end)) == "stress")
+    st.goods[#st.goods], a.gained, a.trained = nil, nil, nil
+  end
+  local offers = F.offers(st, content)
+  assert(#offers == 2 and F.buy(st, content, offers[1]) and #st.farms == 2 and #F.offers(st, content) == 0)
+end
+
+-- scan data and what more of it than needed is worth ----------------------------------------------------------------------
+do
+  local E = require("src.evolve")
+  local st = { scan = {} }
+  for _ = 1, 20 do
+    local n = E.scanGain(st, content, 77, 0)
+    assert(n >= 15 and n <= 20)
+    n = E.scanGain(st, content, 78, 3)
+    assert(n >= 7 and n <= 11)
+  end
+  st.scan[77] = 100
+  for _ = 1, 20 do
+    assert(E.scanGain(st, content, 77, 0) <= 2)
+  end
+end
+
+-- battle --------------------------------------------------------------------------------------------------------------
+do
+  local L = require("src.lecombat")
+  local function unit(id, spd, enemy)
+    return {
+      id = id,
+      hp = 100,
+      level = 10,
+      loyalty = 100,
+      enemy = enemy,
+      stats = { hp = 100, spd = spd, atk = 1, def = 1 },
+    }
+  end
+  local a, b, c = unit(77, 30), unit(78, 20), unit(78, 25, true)
+  local units = { a, b, c }
+  L.begin(content, units)
+  local slow = function(n) return n end -- never twice in a row
+  assert(L.next(units, slow) == a and L.next(units, slow) == c and L.next(units, slow) == b, "the fastest first")
+  local soon = L.preview(units, 4)
+  assert(soon[1] == a and soon[2] == c and soon[3] == b and soon[4] == a)
+  b.hp = 0
+  L.next(units, slow)
+  assert(L.next(units, slow) == c and L.next(units, slow) == a, "who fell is left out")
+  a.status = { id = require("src.combat").POISON, turns = 1 }
+  assert(L.endTurn(a) == 10 and a.hp == 90 and not a.status)
+  a.stunned = true
+  assert(L.beginTurn(a, slow) == "stunned" and not L.beginTurn(a, slow))
+  a.loyalty = 10
+  assert(L.beginTurn(a, function() return 1 end) == "disobeys")
+end
+do -- a wild battle: a single one or the most of the place, each by its weight, only those that can come now
+  local Encounter, seen = require("src.encounter"), {}
+  local group = {
+    area = { most = 2, one = 25 },
+    pick = {
+      { species = 1, percent = 90 },
+      { species = 2, percent = 10 },
+      { species = 3, percent = 50, when = { { 7, true }, false, { 8, false } } },
+    },
+  }
+  local single = 0
+  for _ = 1, 2000 do
+    local f = Encounter.formation(group, nil, {}, math.random)
+    assert(#f.members <= 2 and f.places[1] ~= f.places[2])
+    if #f.members == 1 then single = single + 1 end
+    for _, id in ipairs(f.members) do
+      seen[id] = (seen[id] or 0) + 1
+    end
+  end
+  assert(single > 380 and single < 620, single)
+  assert(not seen[3] and seen[1] > 6 * seen[2] and seen[2] > 200)
+  group.area.one, group.pick = 0, { group.pick[3] }
+  assert(#Encounter.formation(group, nil, { [7] = true }, math.random).members == 2)
+  group.pick[2] = { species = 1, percent = 1 }
+  for _ = 1, 50 do
+    assert(Encounter.formation(group, nil, { [7] = true, [8] = true }, math.random).members[1] == 1, "all have to hold")
+  end
+end
+do -- strips of a talk: which edge, and that a scene's window at the top sends them down
+  local Strip = require("src.ui.strip")
+  local top, low = Strip.kind(0), Strip.kind(1)
+  assert(not top.below and low.below and top.k == low.k and top.k.face == "right")
+  assert(Strip.kind(2).k.face == "left" and Strip.kind(0, nil, true).below and Strip.kind(2, nil, true).k.over)
+  assert(not Strip.kind(12, 0).below and Strip.kind(12, 18).below and Strip.kind(12, 9).middle)
+end
+do -- friendship after a battle, and what weakness is called
+  local L = require("src.lecombat")
+  local a, b = { hp = 10, loyalty = 40, stats = {} }, { hp = 0, loyalty = 3, stats = {} }
+  local at = { stats = { atk = 100, def = 50, spd = 10 }, level = 5, hp = 9 }
+  local to = { stats = { atk = 1, def = 5, spd = 10 }, level = 5, hp = 9, resist = { [4] = 400, [5] = 600 } }
+  local function one() return 1 end
+  local s4, s5, s1 = { element = 4, crit = 0 }, { element = 5, crit = 0 }, { element = 1, crit = 0 }
+  local weak, _, m4 = L.damage(at, to, s4, 10, one)
+  local less, _, m5 = L.damage(at, to, s5, 10, one)
+  local usual, _, m1 = L.damage(at, to, s1, 10, one)
+  assert(m4 == "weak" and m5 == "resist" and m1 == nil and weak > usual and usual > less)
+  -- a battle that begins changes nothing of that; who comes from the reserve waits for the next round
+  local c, d =
+    { id = 1, hp = 5, loyalty = 7, stats = { spd = 9 } }, { id = 1, hp = 0, loyalty = 8, stats = { spd = 8 } }
+  local foe = { id = 1, enemy = true, hp = 5, level = 1, stats = { spd = 1 } }
+  local content = { species = { {} }, game = {} }
+  local units = { c, foe }
+  L.begin(content, units)
+  assert(c.loyalty == 7 and L.next(units) == c)
+  d.hp = 3
+  L.replace(content, units, c, d)
+  assert(units[1] == d and d.loyalty == 8 and L.next(units) == foe and L.next(units) == d)
+  local law = require("src.lecombat").clear
+  law({ a, b })
+  assert(a.loyalty == 41 and b.loyalty == 1 and b.hp == 1)
+end
+do -- the cross of the menu: every way leads to a sign there is, every sign can be reached
+  local menu, there, reached = require("data.games.lostevo.classic").menu, {}, { skill = true }
+  for _, b in ipairs(menu) do
+    there[b.id] = true
+  end
+  for _ = 1, #menu do
+    for from in pairs(reached) do
+      for _, ways in ipairs({ menu.cross[from] or {}, menu.cross.after[from] or {} }) do
+        for _, to in pairs(ways) do
+          assert(there[to], to)
+          there[to] = "seen"
+        end
+      end
+    end
+    for id, seen in pairs(there) do
+      if seen == "seen" then reached[id] = true end
+    end
+  end
+  for id in pairs(there) do
+    assert(reached[id], id)
+  end
+end
+-- A figure that looks to the right is the one that looks to the left, mirrored by a scale below zero
+do
+  local nitro = require("src.rom.nitro")
+  local function u16(...)
+    local out = {}
+    for i, v in ipairs({ ... }) do
+      out[i] = string.char(v % 256, math.floor(v / 256) % 256)
+    end
+    return table.concat(out)
+  end
+  assert(nitro.mirrored and nitro.mirrored(1, u16(3, 0, 0xF000, 0xFFFF, 0x1000, 0), 0))
+  assert(not nitro.mirrored(1, u16(3, 0, 0x1000, 0, 0x1000, 0), 0) and not nitro.mirrored(0, u16(3), 0))
+end
+-- The page of the forms: one step back and one on; what lacks a plate is only a shape and comes last
+do
+  local Evolve = require("src.evolve")
+  local function sp(name, stage, more)
+    more.name, more.stage = name, stage
+    more.base = { level = 1, stage = stage, aptitude = 10, statType = 1 }
+    return more
+  end
+  local content = {
+    game = { evolve = { near = true, oneStep = true }, conditions = {}, ownStages = true },
+    evolve = {
+      aptitude = setmetatable({}, {
+        __index = function()
+          return setmetatable({}, { __index = function() return 0 end })
+        end,
+      }),
+    },
+    plates = { [4] = { 900 } },
+    species = {
+      sp("a", 0, { evolutions = { { target = 3, level = 1, needs = {}, path = {} } } }),
+      sp("b", 0, { evolutions = { { target = 3, level = 1, needs = {}, path = {} } } }),
+      sp("c", 1, {
+        evolutions = {
+          { target = 4, level = 5, needs = {}, path = {} },
+          { target = 5, level = 9, needs = {}, path = {} },
+          { target = 6, level = 5, needs = {}, path = { 901 } },
+        },
+        before = { { id = 1, level = 5, needs = {}, path = {} }, { id = 2, level = 9, needs = {}, path = {} } },
+      }),
+      sp("d", 2, { evolutions = { { target = 7, level = 1, needs = {}, path = {} } } }),
+      sp("e", 2, { evolutions = {} }),
+      sp("f", 2, { evolutions = {} }),
+      sp("g", 3, { evolutions = {} }),
+    },
+  }
+  local m = { id = 3, level = 6, aptitude = 10, forms = { [0] = 1, [1] = 3 } }
+  local state = { items = {}, party = { m }, flags = {} }
+  local c = Evolve.columns(state, content, m, {}, 2)
+  assert(#c == 3 and #c[1].forms == 2 and c[2].forms[1].now and #c[3].forms == 3, "one step each way")
+  assert(c[1].forms[1].ok and not c[1].forms[2].ok, "going back has conditions")
+  local first, second, third = unpack(c[3].forms)
+  assert(first.id == 5 and first.open and not first.ok, "known, but its level is missing")
+  assert(second.id == 4 and second.unknown and not second.ok and third.id == 6 and third.unknown)
+  state.items[900] = 1
+  c = Evolve.columns(state, content, m, { [3] = 5 }, 3)
+  assert(c[3].forms[1].id == 4 and c[3].forms[1].ok and c[3].at == 2 and c[3].forms[3].unknown)
+end
+
+-- The gallery of the DigiEggs: texts and what hatches, FFFF ends the list
+do
+  local function u16(n) return string.char(n % 256, math.floor(n / 256)) end
+  local rec = "\0\0" .. u16(9999) .. u16(1) .. u16(2079) .. u16(2133) .. u16(2187) .. ("\0"):rep(8)
+  rec = rec .. u16(55) .. u16(40) .. u16(64) .. u16(60) .. u16(0xFFFF) .. ("\0"):rep(14)
+  local kinds = require("src.rom.leeggs").load(require("src.rom.bytes").new("??" .. rec .. rec), 2, 2).kinds
+  local e = kinds[2]
+  assert(#rec == 44 and #kinds == 2 and e.hidden == 2079 and e.criteria == 2133 and e.hatch == 2187)
+  assert(#e.born == 2 and e.born[1] == 55 and e.born[2] == 64)
+end
+
+print("Lost Evolution tests passed")

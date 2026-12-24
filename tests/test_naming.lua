@@ -103,4 +103,27 @@ do
   assert(App.state.farms[2].name == "Isle")
   App.state, App.content = state, content
 end
+-- The keyboard of Lost Evolution: two pages of letters, moving by where the keys lie
+do
+  local App = require("src.app")
+  local content = App.content
+  App.content = { battleParts = {}, game = { start = require("data.games.lostevo.start"), playerName = "Kazuma" } }
+  local n = open({ title = "?", max = 6, default = function() return "Kazuma" end, back = true })
+  assert(n.page == "capitals" and n.rows[2][1].char == "A" and #n.rows == 6)
+  do_(n, "down", "primary", "down", "down", "primary") -- A, then U: the key for capitals stands left of it
+  assert(n.text == "AU" and n.rows[n.row][n.col].char == "U")
+  do_(n, "left", "down", "primary")
+  assert(n.page == "small" and n.rows[2][1].char == "a", "the key below turns to small letters")
+  n:typed("B")
+  n:typed("c")
+  assert(n.text == "AUBc" and n.page == "small")
+  n:clear()
+  n:default()
+  assert(n.text == "Kazuma" and not n:room())
+  do_(n, "finish")
+  n = open({ title = "?", max = 2, digits = true, exact = true, back = true })
+  assert(n.page == "digits" and n.rows[1][10].char == "0" and #n.rows == 3)
+  n:close("x")
+  App.content = content
+end
 print("naming tests passed")

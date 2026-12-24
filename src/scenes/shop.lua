@@ -49,6 +49,10 @@ function Shop:refresh()
     end
   end
   if self.stock.weapons then
+    if self.stock.items then
+      rows[#rows + 1] = { title = T("items.use") }
+      add(self.stock.items)
+    end
     for _, p in ipairs({ { "weapons", T("items.weapon") }, { "armor", T("items.armor") }, { "rings", T("items.ring") } }) do
       if #self.stock[p[1]] > 0 then
         rows[#rows + 1] = { title = p[2] }
@@ -63,7 +67,7 @@ function Shop:refresh()
     Text.bag(
       st,
       content,
-      { use = true, weapon = true, armor = true, ring = true },
+      { use = true, weapon = true, armor = true, ring = true, bug = true, plate = true },
       function(id, it) return ("x%d   %d"):format(Items.free(st, id), it.sell or 0) end,
       function(id) return Items.free(st, id) < 1 end
     )

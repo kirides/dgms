@@ -67,12 +67,22 @@ function W.velocity(dx, dy, speed)
   return sx * speed, sy * speed / 2
 end
 
--- Rectangles are numbered; the lowest one that holds the cell of pixel x, y counts (inclusive, 8x8 cells).
+-- Rectangles are numbered; the lowest one that holds the cell of pixel x, y counts (inclusive, 8x8 cells). Those of Lost
+-- Evolution have slanting sides: holds(x, y).
 function W.trigger(triggers, x, y)
   local cx, cy = floor(x / 8), floor(y / 8)
   local best
   for k, t in pairs(triggers) do
-    if cx >= t.x1 and cx <= t.x2 and cy >= t.y1 and cy <= t.y2 and (not best or k < best) then best = k end
+    if
+      cx >= t.x1
+      and cx <= t.x2
+      and cy >= t.y1
+      and cy <= t.y2
+      and (not best or k < best)
+      and (not t.holds or t.holds(x, y))
+    then
+      best = k
+    end
   end
   return best
 end

@@ -30,6 +30,9 @@ function R:refresh()
   self.species, self.menu, self.sure, self.view = self.m.id, nil, nil, nil
   self:layout()
   self.at = #self.columns -- the present form is the last one
+  for i, c in ipairs(self.columns) do
+    if c.forms[c.at].now then self.at = i end
+  end
   self:layout()
   local c = self.columns[self.at + 1]
   if c and c.forms[c.at].ok then self:go(self.at + 1) end -- the first it can become now
@@ -59,6 +62,8 @@ function R:open()
   self.on, self.note = true, nil
 end
 
+local function nameOf(s) return s.unknown and Page.UNKNOWN or App.content.species[s.id].name end
+
 function R:stop()
   local c = self.columns[self.at]
   return c.forms[c.at]
@@ -67,7 +72,9 @@ end
 -- Can line i of the menu be used on the chosen form?
 function R:can(i)
   local s = self:stop()
-  if i == 2 then
+  if i == 1 then
+    return not s.unknown
+  elseif i == 2 then
     return s.up and s.ok or false
   elseif i == 3 then
     return s.back and s.ok or false
@@ -90,6 +97,7 @@ end
 function R:why(i)
   local s = self:stop()
   if s.now then return T("route.already") end
+  if s.unknown then return T("route.hidden") end
   if s.side then return i == 2 and T("route.side", App.content.species[s.from].name) or T("route.never") end
   if i == 2 and s.back then return T("route.earlier") end
   if i == 3 and s.up then return T("route.later") end
@@ -187,7 +195,7 @@ function R:pointer(x, y)
 end
 
 function R:hint()
-  local name = App.content.species[self:stop().id].name
+  local name = nameOf(self:stop())
   if self.view then return T("route.about", name) .. "\n" .. Skin.keys("secondary", "back") end
   if self.sure then
     local gear = self.m.equip and next(self.m.equip)
@@ -217,8 +225,8 @@ end
 -- The chosen form: its name and what it takes, a golden star for what is met
 function R:drawCard(x, y, w, h)
   local s, content, small = self:stop(), App.content, App.fonts.small
-  Skin.card("blue", x, y, w, h, content.species[s.id].name)
-  local known = s.now or s.back or Evolve.known(App.state, s.id)
+  Skin.card(Skin.colours.cards.route and "route" or "blue", x, y, w, h, nameOf(s))
+  local known = s.now or not s.unknown and (s.back or s.open or Evolve.known(App.state, s.id))
   local pw = w > 190 and 64 or 0
   if pw > 0 then
     if known then
@@ -246,6 +254,7 @@ function R:drawCard(x, y, w, h)
       yy = yy + 13
     end
   end
+  if s.unknown then return line(T("route.hidden")) end
   for _, n in ipairs(s.needs or {}) do
     local text = conditionText(n)
     if n.have and not n.ok then text = T("route.now", text, n.have) end

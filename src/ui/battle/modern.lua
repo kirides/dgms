@@ -44,6 +44,17 @@ local function around()
   return out
 end
 
+-- Lost Evolution: two more commands on small plates over the wheel, each with a key of its own
+local function more(x, y)
+  local cx, cy = anchor(L.wheel)
+  for i, b in ipairs(App.content.game.autoAndChange and L.wheel.more or {}) do
+    local m = L.wheel.small
+    b.x, b.y, b.w, b.h = cx - m.left + (i - 1.5) * (m.w + m.gap) - m.w / 2, cy - m.up, m.w, m.h
+    if x and Layout.holds({ b.x, b.y, b.w, b.h }, x, y) then return b end
+  end
+  return not x and App.content.game.autoAndChange and L.wheel.more or nil
+end
+
 -- The directions pick a command on the wheel, the same one again uses it, the opposite one goes back to the middle.
 function M.pressed(self, a)
   if a == "left" or a == "right" or a == "up" or a == "down" then
@@ -57,6 +68,10 @@ function M.pressed(self, a)
     self:command(self.choice or L.wheel.center.id)
   elseif a == "secondary" then
     self.choice = nil
+  else
+    for _, b in ipairs(more() or {}) do
+      if b.key == a then return self:command(b.id) end
+    end
   end
 end
 
@@ -65,6 +80,8 @@ function M.pointer(self, x, y)
     self:pressed("primary")
   elseif self.phase == "command" then
     local cx, cy = anchor(L.wheel)
+    local small = more(x, y)
+    if small then return self:command(small.id) end
     local b = piece("wheel").at(around(), x - cx, y - cy)
     if b then
       self.choice = Input.device ~= "touch" and b.dir and b.id or nil
@@ -440,6 +457,19 @@ end
 function M.drawWheel(self)
   local cx, cy = anchor(L.wheel)
   piece("wheel").draw(cx, cy, around(), self.choice, self.phase == "command", self.t)
+  for _, b in ipairs(self.phase == "command" and more() or {}) do
+    local c, key = self:cannot(b.id) and 0.5 or 1, Input.hint(b.key)
+    piece("frame")(b.x, b.y, b.w, b.h)
+    lg.setFont(App.fonts.small)
+    lg.setColor(1, 1, 1, c)
+    local room = key and Input.device ~= "touch" and 12 or 0
+    lg.printf(T(b.label), b.x + 2 + room, b.y + (b.h - App.fonts.small:getHeight()) / 2, b.w - 4 - room, "center")
+    if room > 0 then
+      lg.setFont(App.fonts.tiny)
+      lg.setColor(1, 0.86, 0.36, c)
+      lg.print(key, b.x + 5, b.y + (b.h - App.fonts.tiny:getHeight()) / 2)
+    end
+  end
 end
 
 -- Where the cards are stacked at the right (M.drawParty), lists stay to the left of them.
@@ -532,6 +562,7 @@ function M.drawTarget(self)
 end
 
 function M.draw(self)
+  require("src.ui.skin").dress() -- the colours of the game that runs
   M.layoutUnits(self)
   M.drawBackdrop(self)
   if self.phase == "cast" then
@@ -587,7 +618,7 @@ function M.draw(self)
       places[i] = { x, y - M.height(Combat.body(m)) / 2 }
     end
     table.sort(places, function(a, b) return a[1] < b[1] end)
-    self.cast:draw(places, L.fxZoom)
+    self.cast:draw(places, L.fxZoom, { 0, 0, View.w, View.h })
   end
   M.drawEnemyHp(self)
   if self.phase == "move" then M.drawSupport(self) end

@@ -55,4 +55,7 @@ end
 assert(W.go(three, "run", "up") == nil and W.go(three, "item", "up") == nil and W.go(three, "item", "down") == "run")
 local id, again = W.go(four, "item", "left")
 assert(id == "item" and again)
+-- the small plates over it touch neither the wheel nor the edge
+local w, up = 2 * U.small.w + U.small.gap, U.small.up - U.small.h
+assert(U.offset[1] - w / 2 >= 0 and up >= U.reach[2] + U.plate.out + U.plate.h / 2)
 print("wheel tests passed")

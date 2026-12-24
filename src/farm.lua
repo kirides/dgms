@@ -56,7 +56,7 @@ function F.place(state, content, m, i)
   for k = i or 1, i or #state.farms do
     if m.farm == k then return true end
     if F.room(state, content, k) > 0 then
-      m.farm = k
+      m.farm, m.away, m.job = k, nil, nil
       require("src.chat").arrived(state, content, m, k)
       return true
     end
@@ -77,7 +77,7 @@ function F.prepare(state, content)
   end
   for _, m in ipairs(state.farm) do
     if m.farm and not state.farms[m.farm] then m.farm = nil end
-    if not m.farm then F.place(state, content, m) end
+    if not m.farm and not m.away then F.place(state, content, m) end
   end
 end
 
@@ -676,6 +676,12 @@ for _, name in ipairs({
   "name",
   "show",
   "visit",
+  "workshop",
+  "worker",
+  "assign",
+  "chance",
+  "team",
+  "send",
 }) do
   local plain = F[name] or function() end
   F[name] = function(state, content, ...)

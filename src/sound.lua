@@ -13,6 +13,7 @@ local source, song, tune -- the music that plays
 local level = 1 -- 0 to 1: a tune that fades out
 local effects, order = {}, {} -- decoded effects by number
 local last
+local lengths, began = {}, {} -- of effects: seconds, and when they were asked for
 
 function Sound.start() on = love.audio ~= nil end
 
@@ -67,9 +68,10 @@ end
 -- How loud the tune that plays still is, 0 to 1; the next Sound.music() or Sound.scene() is as loud as always again.
 function Sound.fade(v) level = v end
 -- One of data/games/<id>/game.lua `sounds`: "battle", "win", "title", "page" (main menu), "counter" (shops), "farm".
--- Without one the tune goes on.
+-- A list of tunes: one of them by chance. Without one the tune goes on.
 function Sound.scene(name)
   local n = sounds()[name]
+  if type(n) == "table" then n = n[love.math.random(#n)] end
   if n then Sound.music(n) end
 end
 
@@ -106,6 +108,7 @@ function Sound.reset()
   if source then source:stop() end
   if last then last:stop() end
   source, song, tune, last, effects, order, Sound.own, level = nil, nil, nil, nil, {}, {}, nil, 1
+  lengths, began = {}, {}
 end
 
 -- Keeps the music going; call it every frame.
@@ -127,38 +130,44 @@ function Sound.update()
   if not source:isPlaying() and source:getFreeBufferCount() < BLOCKS then source:play() end
 end
 
+-- Makes effect n ready to be heard and remembers how long it takes, `lengths` in seconds
+local function decode(a, n)
+  if effects[n] ~= nil then return end
+  local def = a.effect(n)
+  effects[n] = false
+  if def then
+    local s = Synth.new(a, def)
+    local parts, size = {}, 0
+    while not s.done and size < LONGEST * Synth.RATE do
+      parts[#parts + 1] = block(s, BLOCK)
+      size = size + BLOCK
+    end
+    local all = love.sound.newSoundData(size, Synth.RATE, 16, 2)
+    for i, p in ipairs(parts) do
+      for k = 0, BLOCK - 1 do
+        for c = 1, 2 do
+          all:setSample((i - 1) * BLOCK + k, c, p:getSample(k, c))
+        end
+      end
+    end
+    lengths[n] = size / Synth.RATE
+    local ok, made = pcall(love.audio.newSource, all)
+    effects[n] = ok and made or false
+    order[#order + 1] = n
+    if #order > 40 then effects[table.remove(order, 1)] = nil end
+  end
+end
+
 -- n: number of the effect, nil: stop the last one.
 function Sound.effect(n)
   if not n then
     if last then last:stop() end
     return
   end
+  began[n] = love.timer.getTime()
   local a = Settings.effects > 0 and archive()
   if not a then return end
-  if effects[n] == nil then
-    local def = a.effect(n)
-    effects[n] = false
-    if def then
-      local s = Synth.new(a, def)
-      local parts, size = {}, 0
-      while not s.done and size < LONGEST * Synth.RATE do
-        parts[#parts + 1] = block(s, BLOCK)
-        size = size + BLOCK
-      end
-      local all = love.sound.newSoundData(size, Synth.RATE, 16, 2)
-      for i, p in ipairs(parts) do
-        for k = 0, BLOCK - 1 do
-          for c = 1, 2 do
-            all:setSample((i - 1) * BLOCK + k, c, p:getSample(k, c))
-          end
-        end
-      end
-      local ok, made = pcall(love.audio.newSource, all)
-      effects[n] = ok and made or false
-      order[#order + 1] = n
-      if #order > 40 then effects[table.remove(order, 1)] = nil end
-    end
-  end
+  decode(a, n)
   local s = effects[n]
   if not s then return end
   s:stop()
@@ -191,6 +200,21 @@ function Sound.release()
   local kind = pending
   pending = nil
   if kind then Sound.menu(kind) end
+end
+
+-- Seconds until effect n is over: scripts wait for that, also when nobody hears it.
+function Sound.left(n)
+  local a = began[n] and archive()
+  if not a then return 0 end
+  decode(a, n)
+  return math.max(0, (lengths[n] or 0) - (love.timer.getTime() - began[n]))
+end
+
+-- Effect n stops, if it is still heard
+function Sound.stop(n)
+  local s = effects[n]
+  if s then s:stop() end
+  began[n] = nil
 end
 
 return Sound

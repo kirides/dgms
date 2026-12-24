@@ -108,16 +108,16 @@ function M.instrument(r, program, key)
 end
 
 -- content.sound: the archive of the game, opened when the first sound is played. read() returns the file, or a reader
--- of it.
-function M.lazy(read)
+-- of it. first: number of its first tune, in a game that keeps its effects as tunes in front of that.
+function M.lazy(read, first)
   local archive
   return function()
-    archive = archive or M.open(read())
+    archive = archive or M.open(read(), first)
     return archive
   end
 end
 
-function M.open(s)
+function M.open(s, first)
   local r = type(s) == "string" and Bytes.new(s) or s
   local info, fat = r:u32(0x18), r:u32(0x20)
   local cache = {}
@@ -136,18 +136,20 @@ function M.open(s)
   end
   local function count(kind) return r:u32(info + r:u32(info + 8 + 4 * kind)) end
   -- count: of tunes, effect archives, instrument banks, sample archives, players, groups, stream players and streams
-  local A = { tunes = count(0), effects = 0, count = count }
-  local fx = entry(1, 0)
+  local A = { tunes = count(0) - (first or 0), effects = first or 0, count = count }
+  local fx = not first and entry(1, 0)
   if fx then A.effects = file(r:u16(fx)):u32(0x1C) end
 
-  function A.tune(n)
+  local function sequence(n)
     local e = entry(0, n)
     if not e then return nil end
     local code = file(r:u16(e))
     return { code = code, base = code:u32(0x18), start = code:u32(0x18), bank = r:u16(e + 4), volume = r:u8(e + 6) }
   end
+  function A.tune(n) return n >= 0 and sequence((first or 0) + n) or nil end
   function A.effect(n)
     if n < 0 or n >= A.effects then return nil end
+    if first then return sequence(n) end
     local code = file(r:u16(fx))
     local e, base = 0x20 + 12 * n, code:u32(0x18)
     if code:u32(e) == 0xFFFFFFFF then return nil end

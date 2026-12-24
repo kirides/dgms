@@ -9,6 +9,7 @@ local TOUCH = { tiny = 9, small = 11, normal = 13 } -- on a phone
 -- these come from the game in "classic"; the number: size of letters it does not have
 local GAMES = { small = 10, normal = 10, talk = 12 }
 local SIGNS = "assets/fonts/signs.ttf" -- star, note, heart, arrows (tools/signs.py)
+local KANA = "assets/fonts/NotoSansJP-Kana.ttf" -- what a Japanese ROM writes with
 local made, now = {}, nil
 local larger = {} -- the same for parts of the screen that are drawn larger or smaller, by their scale
 
@@ -39,7 +40,11 @@ function F.make(k, game)
     local how = View.sharp and "normal" or "mono"
     local f = love.graphics.newFont(F.FILE, size, how, k)
     -- for signs it does not have
-    f:setFallbacks(love.graphics.newFont(SIGNS, size, how, k), love.graphics.newFont(size, how, k))
+    f:setFallbacks(
+      love.graphics.newFont(SIGNS, size, how, k),
+      love.graphics.newFont(KANA, size, how, k),
+      love.graphics.newFont(size, how, k)
+    )
     if View.sharp then
       f:setFilter("linear", "linear")
     else

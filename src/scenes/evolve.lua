@@ -19,6 +19,7 @@ local Film = require("src.rom.film")
 local Quests = require("src.quests")
 local Rules = require("data.rules")
 local conditionText = require("src.ui.conditions")
+local UNKNOWN = require("src.ui.digimonpage").UNKNOWN
 
 local S = {}
 S.__index = S
@@ -64,7 +65,7 @@ function S:refresh()
     if #list > 0 then rows[#rows + 1] = { title = title } end
     for _, o in ipairs(list) do
       rows[#rows + 1] = {
-        label = content.species[o.id].name,
+        label = o.unknown and UNKNOWN or content.species[o.id].name,
         right = o.needs[1] and o.ok and T("digimon.ready") or nil,
         dim = not o.ok,
         o = o,
@@ -357,8 +358,9 @@ function S:drawChange(x, y, w, h)
     )
   end
   if c.film then band(x, y + h - 82, w, 82) end
-  local cw = math.floor((w - 28) / #STATS)
-  for i, s in ipairs(STATS) do
+  local stats = App.known(STATS)
+  local cw = math.floor((w - 28) / #stats)
+  for i, s in ipairs(stats) do
     local sx, old, now = x + 14 + (i - 1) * cw, c.before[s[1]], m.stats[s[1]]
     G.text(T(s[2]), sx, y + h - 72, GOLD, App.fonts.small)
     G.text(old .. " > " .. now, sx, y + h - 58, now >= old and { 0.6, 1, 0.7 } or { 1, 0.7, 0.6 }, App.fonts.small)
@@ -379,7 +381,7 @@ function S:drawForm(row, x, y, w)
   local st, content, small = App.state, App.content, App.fonts.small
   local o = row.o
   local id = o.id
-  local known = Evolve.known(st, id) or row.back or o.stays or o.egg
+  local known = not o.unknown and (Evolve.known(st, id) or row.back or o.open or o.stays or o.egg)
   local kinds = o.egg and content.game.eggs.conditions
   if known then
     G.digimon(content, id, x + 60, y + 100, 96)
@@ -387,7 +389,7 @@ function S:drawForm(row, x, y, w)
     G.shape(content, id, x + 60, y + 100, 96, Skin.colours.form)
   end
   local name, font = Layout.fit(
-    o.egg and self.m.name or row.partner and not known and "?" or content.species[id].name,
+    o.egg and self.m.name or o.unknown and UNKNOWN or row.partner and not known and "?" or content.species[id].name,
     w - 116,
     App.fonts.big,
     App.fonts.talk,
@@ -396,7 +398,9 @@ function S:drawForm(row, x, y, w)
   )
   G.text(name, x + 124, y + 4, nil, font)
   local yy = y + 32
-  if o.needs[1] then
+  if o.unknown then
+    G.text(T("route.hidden"), x + 116, y + 44, PALE, small)
+  elseif o.needs[1] then
     for _, n in ipairs(o.needs) do
       local text = conditionText(n, kinds)
       if n.have and not n.ok then
@@ -468,7 +472,8 @@ function S:draw()
   G.digimon(content, m.id, x + 40, y + 66, 56)
   G.text(m.egg and m.name or content.species[m.id].name, x + 80, y + 12, nil, App.fonts.big)
   G.text(
-    T("evolve.info", m.level, m.aptitude or 99, m.stress or 0, m.loyalty or Rules.loyalty),
+    App.has("stress") and T("evolve.info", m.level, m.aptitude or 99, m.stress or 0, m.loyalty or Rules.loyalty)
+      or T("evolve.infoshort", m.level, m.aptitude or 99, m.loyalty or Rules.loyalty),
     x + 80,
     y + 38,
     PALE,

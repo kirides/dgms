@@ -11,7 +11,9 @@ return function(need, kinds)
   if not c or not c.text then return T("condition.unknown", need.type, need.value) end
   local v = need.value * (c.scale or 1)
   if c.ref == "item" then
-    v = game.items[need.value] or App.content.itemName and App.content.itemName(need.value) or ("item " .. need.value)
+    v = game.items and game.items[need.value]
+      or App.content.itemName and App.content.itemName(need.value)
+      or ("item " .. need.value)
   elseif c.ref == "species" then
     local sp = App.content.species[need.value]
     v = sp and sp.name or ("species " .. need.value)

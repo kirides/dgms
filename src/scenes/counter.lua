@@ -133,7 +133,7 @@ local WHY = { money = "counter.money", room = "noroom", best = "counter.best", p
 function C.goods(kind, done)
   local st, content = App.state, App.content
   local stock = Items.stock(st, content, kind, love.math.random)
-  return C.new({
+  local def = {
     name = content.shops[kind].name,
     done = done,
     tabs = {
@@ -183,9 +183,17 @@ function C.goods(kind, done)
         end,
       },
     },
-  })
+  }
+  if content.game.farm.service then -- one shop for all of it
+    for i, t in ipairs(C.service(kind).tabs) do
+      def.tabs[#def.tabs + 1] = t
+      if i == 2 then t.name = T("counter.island") end
+    end
+  end
+  return C.new(def)
 end
 
+-- Without done only what it has
 function C.service(kind, done)
   local st, content = App.state, App.content
   local KIND = {
@@ -299,7 +307,7 @@ function C.service(kind, done)
     },
   }
   if content.farm.music then table.remove(def.tabs) end -- nobody buys an island back
-  return C.new(def)
+  return done and C.new(def) or def
 end
 
 -- Renovating a farm island: more room, and boards for the ground and the music
@@ -317,7 +325,7 @@ function C.boards(farmName, kinds, units)
       end
       before = o.kind
       rows[#rows + 1] = {
-        label = o.name or kinds[o.kind],
+        label = o.name and o.level and o.name .. " " .. T("lv", o.level) or o.name or kinds[o.kind],
         right = o.set and T("counter.inuse") or o.own and T("counter.yours") or o.price and tostring(o.price) or T(
           "counter.isbest"
         ),
@@ -329,7 +337,9 @@ function C.boards(farmName, kinds, units)
             lines = Text.farm(o.id, f)
             table.insert(lines, 1, farmName(i))
           elseif o.kind == "music" then
-            lines[2] = T("effect.growth", Text.rates(content.farm.music[o.id].rate, "%+d%%"))
+            local board = content.farm.music[o.id]
+            lines[2] = board.exp and T("effect.expday", Text.rates(board.exp, "%d"))
+              or T("effect.growth", Text.rates(board.rate, "%+d%%"))
           else
             lines[2] = T(units[o.kind], o.now[o.kind] .. (o.next and " > " .. o.next[o.kind] or ""))
           end

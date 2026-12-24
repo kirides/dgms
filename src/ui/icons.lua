@@ -58,11 +58,12 @@ function I.framed(p, x, y)
   return n + 8
 end
 
--- An item with its name in one line; returns the height.
-function I.line(id, x, y, color, font)
+-- An item with its name in one line, n: how many; returns the height.
+function I.line(id, x, y, color, font, n)
   local p = I.item(id)
   if p then I.draw(p, x, y, 16) end
-  G.text(App.content.itemName(id), x + (p and 20 or 0), y + (p and 2 or 0), color, font or App.fonts.small)
+  local name = App.content.itemName(id) .. ((n or 1) > 1 and " x" .. n or "")
+  G.text(name, x + (p and 20 or 0), y + (p and 2 or 0), color, font or App.fonts.small)
   return p and 18 or 14
 end
 

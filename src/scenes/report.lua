@@ -13,13 +13,16 @@ local Parts = require("src.ui.parts")
 local Icons = require("src.ui.icons")
 local List = require("src.ui.list")
 local Text = require("src.ui.farmtext")
+local ItemText = require("src.ui.itemtext")
 local U = require("data.ui.report")
 local Theme = require("src.ui.theme")
 local lg = love.graphics
 
 local R = {}
 R.__index = R
-R.PAGES = { "growth", "events", "goods", "food" }
+local PAGES = { "growth", "events", "goods", "food" } -- or those of the game: content.game.farm.report
+local function pages() return App.content.game.farm.report or PAGES end
+local function last() return #pages() - (App.content.farm.foodless and pages() == PAGES and 1 or 0) end
 local OUTCOME = { "bad", [3] = "good", [4] = "good" } -- else four small circles
 
 function R.new(report, onClose, farm)
@@ -32,16 +35,22 @@ end
 
 function R:refresh()
   local r, st, content, rows = self.report, App.state, App.content, {}
-  local page = R.PAGES[self.page]
+  local page = pages()[self.page]
   if page == "growth" then
     for _, d in ipairs(r.digimon) do
-      if (d.farm or 1) == self.farm then rows[#rows + 1] = { d = d, label = d.m.name } end
+      if (d.farm or d.m.away and 0 or 1) == self.farm then rows[#rows + 1] = { d = d, label = d.m.name } end
     end
   elseif page == "events" then
     for _, d in ipairs(r.deeds or {}) do
       if (d.farm or 1) == self.farm then
         local g = d.good and content.farm.goods[d.good]
         rows[#rows + 1] = { deed = d, label = g and g.name or "", right = d.m.name }
+      end
+    end
+  elseif page == "work" or page == "search" then -- what was made on this farm, what the Expedition Team found
+    for _, d in ipairs(page == "work" and r.made or page == "search" and r.found or {}) do
+      if not d.farm or d.farm == self.farm then
+        rows[#rows + 1] = { got = d, label = content.items[d.item].name, right = d.m.name }
       end
     end
   elseif page == "goods" then
@@ -58,7 +67,7 @@ end
 
 function R:turn(by) -- the page; after the last one it is over
   local to = self.page + by
-  if to < 1 or to > #R.PAGES then return self:close() end
+  if to < 1 or to > last() then return self:close() end
   self.page = to
   self:refresh()
 end
@@ -178,7 +187,7 @@ local function values(d, x, y, w, was)
   row(T("report.level"), s.level, was and was.level, y)
   row(T("stat.hp"), s.stats.hp, was and was.stats.hp, y + 16)
   row(T("stat.sp"), s.stats.sp, was and was.stats.sp, y + 32)
-  for i, v in ipairs(VALUES) do
+  for i, v in ipairs(App.known(VALUES)) do
     row(T(v[2]), s.stats[v[1]] or 0, was and (was.stats[v[1]] or 0), y + 32 + 16 * i)
   end
   if s.aptitude then row(T("digimon.aptitude"), s.aptitude, was and was.aptitude, y + 112) end
@@ -224,6 +233,16 @@ function detail.goods(row, x, y, w)
   local below = lines(Text.goods(g.kind, g.level, g.left), x, y + 62, w)
   if row.from then lines({ { text = T("farm.lvfrom", row.from, g.level) } }, x, below + 4, w) end
 end
+
+-- A thing somebody made or found
+function detail.work(row, x, y, w)
+  local it = App.content.items[row.got.item]
+  put(T("report." .. (row.got.farm and "made" or "found")), x, y, U.good)
+  put(it.name, x, y + 18, U.name, App.fonts.normal)
+  if Icons.item(it.id) then Icons.draw(Icons.itemPicture(it.id) or Icons.item(it.id), x + w - 40, y, 36) end
+  lines(ItemText.lines(it), x, y + 46, w)
+end
+detail.search = detail.work
 
 -- The food: all of it, and what this farm gave and took
 function R:food(x, y, w, h, x2, w2)
@@ -284,14 +303,14 @@ function R:drawStrip(page, top)
     if not Parts.draw("calumon.strip", 0, top, W) then
       lg.setColor(U.band)
       lg.rectangle("fill", 0, top, W, U.strip - 2)
-      lg.setColor(U.board)
+      lg.setColor(U.plate)
       lg.rectangle("fill", W - 118, top + 6, 84, 14, 5, 5)
     end
     if
       not (
         title == U.titles[page]
         and Parts.get("calumon." .. page .. ".title")
-        and Parts.draw("calumon." .. page .. ".title", m + 4, top + 6)
+        and Parts.draw("calumon." .. page .. ".title", U.titleAt[1], top + U.titleAt[2])
       )
     then
       Skin.fancy(title, m + 4, Layout.middle(top + 3, U.strip - 4, fonts.big), U.gold, fonts.big)
@@ -318,7 +337,17 @@ function R:drawRow(r, x, ry, room, rh)
     Icons.draw(Icons.good(r.good.kind, r.good.level), x, ry + 1, 16)
     x, room = x + 20, room - 20
   end
-  if r.d then
+  if r.got then
+    if Icons.item(r.got.item) then
+      Icons.draw(Icons.item(r.got.item), x, ry + 1, 16)
+      x, room = x + 20, room - 20
+    end
+    local half = math.floor(room * 0.56)
+    local a, fa = Layout.fit(r.label, half, fonts.small, fonts.tiny)
+    local b, fb = Layout.fit(r.right, room - half - 6, fonts.small, fonts.tiny)
+    put(a, x, Layout.middle(ry, rh, fa), U.name, fa)
+    put(b, x + half + 6, Layout.middle(ry, rh, fb), U.ink, fb)
+  elseif r.d then
     put(r.label, x, ty, U.name)
     put(
       T("lv", r.d.now and r.d.now.level or r.d.m.level),
@@ -392,33 +421,45 @@ function R:drawFoot()
     look.panel(-6, fy + 1, W + 12, U.foot + 6, 0.95)
   elseif not Parts.draw("calumon.foot", 0, fy, W) then
     lg.setColor(U.wood)
-    lg.rectangle("fill", 0, H - 16, W, 16)
-    lg.rectangle("fill", 0, fy + 6, 124, 42, 4, 4)
+    if U.today then
+      lg.rectangle("fill", 0, H - 16, W, 16)
+      lg.rectangle("fill", 0, fy + 6, 124, 42, 4, 4)
+    end
     lg.setColor(U.flag)
-    lg.rectangle("fill", 66, fy + 4, 50, 22)
+    lg.rectangle("fill", U.daysAt - 4, fy + 4, 50, 22, U.today and 0 or 4)
   end
   if self.report.day then
     local text, df = Layout.fit(T("report.day", self.report.day), 42, fonts.small, fonts.tiny)
-    put(text, 70, Layout.middle(fy + 5, 20, df), U.days, df, "center", 42)
+    put(text, U.daysAt, Layout.middle(fy + 5, 20, df), U.days, df, "center", 42)
   end
+  if not U.today then return self:drawWays(fy) end
   local today = T("report.today")
   if not (today == U.titles.today and Parts.get("calumon.today") and Parts.draw("calumon.today", W - 128, fy + 25)) then
     Skin.fancy(today, 0, H - 21, U.today, fonts.big, "right", W - 8)
   end
+  self:drawWays(fy)
+end
+
+function R:drawWays(fy)
+  local W, fonts = View.w, App.fonts
   local function way(id, x, style, act) -- one of the words to press; returns where the next one ends
     local text = T(id)
     local w = Skin.fancy(text, x, fy + 3, style, fonts.normal, "right", 0)
     self:press(x - w - 8, fy - 2, w + 16, 26, act)
     return x - w - 18
   end
-  local x = way(self.page < #R.PAGES and "report.next" or "report.close", W - 10, U.next, function() self:turn(1) end)
+  local x = way(self.page < last() and "report.next" or "report.close", W - 10, U.next, function() self:turn(1) end)
   if self.page > 1 then way("report.back", x, U.back, function() self:turn(-1) end) end
 end
 
 function R:draw()
   R.now, look = self.t, Skin.dress()
-  Theme.apply(U, look and Theme.get().report or nil)
-  local W, H, page = View.w, View.h, R.PAGES[self.page]
+  if look then
+    Theme.apply(U, Theme.get().report or nil)
+  else
+    Theme.apply(U, App.content.game.report) -- a game may have its own colours
+  end
+  local W, H, page = View.w, View.h, pages()[self.page]
   local m, top = U.margin, 6
   self.rects = {}
   ground(W, H)

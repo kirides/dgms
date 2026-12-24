@@ -8,6 +8,7 @@ local Combat = require("src.combat")
 local Skin = require("src.ui.skin")
 local Layout = require("src.ui.layout")
 local Parts = require("src.ui.parts")
+local Table = require("src.ui.tablepages")
 local conditionText = require("src.ui.conditions")
 local C = Skin.colours
 local D = {}
@@ -25,6 +26,7 @@ end
 
 -- Name, level, HP, MP and values of m, with what equipment and traits add in red. 118 px high
 function D.card(m, x, y, w)
+  if C.table then return Table.card(m, x, y, w) end
   local level = T("lv", m.level)
   Skin.card("blue", x, y, w, 118, m.name, nil, App.fonts.small:getWidth(level) + 8)
   right(level, x, y + 4, w - 8)
@@ -32,7 +34,7 @@ function D.card(m, x, y, w)
   Skin.gauge(T("stat.hp"), m.hp, m.stats.hp, x + 7, y + 23, half, C.hp)
   Skin.gauge(T("stat.sp"), m.sp, m.stats.sp, x + 13 + half, y + 23, half, C.mp)
   local yy = y + 43
-  for _, s in ipairs(STATS) do
+  for _, s in ipairs(App.known(STATS)) do
     Skin.label(T(s[2]), x + 8, yy)
     local more = m.gear and m.gear[s[1]] or 0
     right(tostring((m.stats[s[1]] or 0) - more), x, yy, w - 46) -- as the original: without what is added
@@ -57,7 +59,9 @@ pages[1] = function(m, x, y, w, h)
   add(T("digimon.stattype"), game.statTypes and game.statTypes[base.statType])
   add(T("digimon.growth"), game.growths and game.growths[base.growth])
   add(T("digimon.friendship"), m.loyalty or Rules.loyalty)
-  if not (App.content.farm and App.content.farm.music) then add(T("digimon.stress"), m.stress or 0) end
+  if App.has("stress") and not (App.content.farm and App.content.farm.music) then
+    add(T("digimon.stress"), m.stress or 0)
+  end
   local cw = math.floor((w - 12) / 2)
   for i, r in ipairs(rows) do
     local cx, cy = x + (i - 1) % 2 * (cw + 12), y + math.floor((i - 1) / 2) * 17
@@ -131,6 +135,8 @@ pages[3] = function(m, x, y, w, h)
   for _, id in ipairs(m.traits or {}) do
     rows[#rows + 1] = App.content.traits and App.content.traits[id]
   end
+  local own = App.content.species[m.id]
+  rows[#rows + 1] = App.content.abilities and own and App.content.abilities[own.base.ability]
   local font, line, gap = App.fonts.small, 12, 5
   local function lines(t) return wrap(((t.text or ""):gsub("%s*\n%s*", " ")), w - nw, font) end
   local function height()
@@ -282,7 +288,7 @@ function D.route(columns, x, y, w, h, at, rows)
     if row <= from or row > from + rows then return end
     return x + lefts[k] + 26, top + (row - from) * rh - 9
   end
-  local function own(s) lg.setColor((s.up or s.side) and C.branch or C.way) end
+  local function own(s) lg.setColor((s.up or s.side) and not s.open and C.branch or C.way) end
   for k = 1, fit do
     local c = columns[first + k - 1]
     local tx, ty = place(k, c.at)
@@ -323,14 +329,9 @@ function D.route(columns, x, y, w, h, at, rows)
           chosen = column == at and row == columns[column].at,
         }
         rects[#rects + 1] = r
+        local stand = s.now and "stand.now" or s.ok and "stand.ok" or s.open and "stand.now" or "stand"
         if r.chosen then Skin.chosen(r[1], r[2] + 1, r[3], rh - 1) end
-        if
-          not Parts.draw(
-            s.now and "stand.now" or s.ok and "stand.ok" or "stand",
-            cx - (s.now and 21 or 20),
-            cy - (s.now and 7 or 8)
-          )
-        then
+        if not Parts.draw(stand, cx - math.floor(((Parts.get(stand) or {}).w or 0) / 2), cy - (s.now and 7 or 8)) then
           lg.setColor(0.03, 0.12, 0.2)
           lg.ellipse("fill", cx, cy + 2, 20, 7)
           lg.setColor(s.now and { 1, 0.65, 0.15 } or s.ok and { 1, 0.93, 0.35 } or { 0.2, 0.9, 0.55 })
@@ -348,7 +349,7 @@ function D.route(columns, x, y, w, h, at, rows)
           end
         end
         if s.unknown then
-          G.filled(C.unknown, figure)
+          G.filled(s.open == false and { 0.25, 0.52, 0.27 } or C.unknown, figure) -- green in Lost Evolution
         else
           figure()
         end
@@ -359,7 +360,7 @@ function D.route(columns, x, y, w, h, at, rows)
           G.text(l, tx, yy, s.now and C.note or nil, tiny)
           yy = yy + 9
         end
-        local text = s.bare and ""
+        local text = (s.bare or s.unknown and s.needs) and ""
           or s.now and T("digimon.now")
           or s.ok and T("digimon.ready")
           or s.text
@@ -376,6 +377,10 @@ function D.route(columns, x, y, w, h, at, rows)
   return rects
 end
 pages[5] = function(m, x, y, w, h, route) route:draw(x, y, w, h) end
+
+local function show(page, ...) return (C.table and Table.pages[page] or pages[page])(...) end
+-- The card a page lies on
+local function kind(page) return page == 5 and "grid" or C.table and Table.kinds[page] or "green" end
 
 -- The tabs of the pages beside each other. Returns their places.
 local function tabs(page, x, y, w, h, gap)
@@ -404,10 +409,23 @@ function D.draw(m, page, x, y, w, h, route)
     G.digimon(App.content, m.id, x + cw + free / 2, y + 116, math.min(116, free - 8))
   end
   local rects = tabs(page, x, y + 125, w, 19, 5)
-  Skin.card(page == 5 and "grid" or "green", x, y + 151, w, h - 151)
-  pages[page](m, x + 9, y + 158, w - 18, h - 164, route)
+  Skin.card(kind(page), x, y + 151, w, h - 151)
+  show(page, m, x + 9, y + 158, w - 18, h - 164, route)
   if page == 5 then route:drawMenu(x, w, y + h) end
   return rects
+end
+
+-- Card, picture and, where there is room, the first page without its tabs
+function D.brief(m, x, y, w, h)
+  local cw = math.min(190, math.floor(w * 0.6))
+  D.card(m, x, y, cw)
+  local mid = x + cw + (w - cw) / 2
+  love.graphics.setColor(0, 0, 0, 0.3)
+  love.graphics.ellipse("fill", mid, y + 113, math.min(50, (w - cw) * 0.36), 7)
+  G.digimon(App.content, m.id, mid, y + 116, math.min(116, w - cw - 8))
+  if h < 200 then return end
+  Skin.card("green", x, y + 125, w, h - 125)
+  show(1, m, x + 9, y + 132, w - 18, h - 138)
 end
 
 -- The same on a phone, where there is more width than height: the page stands at the right of the card
@@ -423,8 +441,8 @@ function D.beside(m, page, x, y, w, h, route)
   end
   x, w = x + cw + 10, w - cw - 10
   local rects = tabs(page, x, y, w, 26, 4)
-  Skin.card(page == 5 and "grid" or "green", x, y + top, w, h - top)
-  pages[page](m, x + 9, y + top + 7, w - 18, h - top - 13, route)
+  Skin.card(kind(page), x, y + top, w, h - top)
+  show(page, m, x + 9, y + top + 7, w - 18, h - top - 13, route)
   if page == 5 then route:drawMenu(x, w, y + h) end
   return rects
 end

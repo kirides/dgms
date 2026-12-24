@@ -250,4 +250,18 @@ function G.fieldSprite(sp, anim, ticks, x, y, alpha, image, bare)
   end
 end
 
+-- Picture n of a sheet { w, h, count, rgba }, its upper left corner at x, y
+local cut = setmetatable({}, { __mode = "k" })
+function G.frame(sp, n, x, y, k)
+  if not sp or n >= sp.count then return end
+  cut[sp] = cut[sp] or {}
+  local size = sp.w * sp.h * 4
+  local f = cut[sp][n] or { w = sp.w, h = sp.h, rgba = sp.rgba:sub(n * size + 1, (n + 1) * size) }
+  cut[sp][n] = f
+  local image = G.picture(f)
+  image:setFilter("nearest", "nearest")
+  love.graphics.setColor(1, 1, 1)
+  love.graphics.draw(image, x, y, 0, k or 1)
+end
+
 return G

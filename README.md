@@ -1,6 +1,6 @@
 # Digimon World engine (prototype)
 
-A data-driven, single-screen engine for Digimon World DS, Dawn and Dusk on LÖVE 12.0. It ships no game files:
+A data-driven, single-screen engine for Digimon World DS, Dawn, Dusk and Digimon Story: Lost Evolution on LÖVE 12.0. It ships no game files:
 names, digivolutions, encounters, dex text and battle sprites are read from **your own ROM**, once.
 
 ## Run
@@ -15,7 +15,7 @@ A save of the original (`.sav`, `.dsv`) can be imported the same way. Choosing a
 last ten backups in `backups/`. An export is a `.dwsave` file (all this engine knows), a `.sav` for the original game (flash cards and emulators such as
 melonDS: give it the name of the ROM file and put it next to it), or a `.zip` with both; of a `.zip` the import takes the `.dwsave`. Saving from the menu makes a backup of what was in the slot.
 
-`--game=dawn` (or `dusk`, `dwds`) starts an imported game at once, `--rom=PATH` runs from a ROM without importing it, `--demo` runs with
+`--game=dawn` (or `dusk`, `dwds`, `lostevo`) starts an imported game at once, `--rom=PATH` runs from a ROM without importing it, `--demo` runs with
 placeholder data and no ROM.
 
 Controls are actions (primary, secondary, menu, ...) bound in `data/input.lua`; a `bindings.lua` in the save folder overrides them.
@@ -93,12 +93,13 @@ of `data/input.lua` appear.
 | `src/core/` | View (fixed 360 px height, width follows the window from 4:3 to 21:9), input, scene stack |
 | `src/library.lua`, `src/store.lua` | Imported games: which parts are there, how they are written and read |
 | `src/rom/dwds.lua`, `src/rom/dwpak.lua`, `src/rom/shared.lua` | The readers of World DS and of Dawn and Dusk, and what both share |
+| `src/rom/lostevo.lua`, `src/rom/le*.lua`, `src/le*.lua` | Lost Evolution: its reader with archives, maps, scripts, items and farm; its rules for battles, quests, islands and what its scripts ask for |
 | `src/rom/romfile.lua` | A ROM that stays in its file: only the pieces that are used are read |
 | `src/scenes/` | Launcher (`title.lua`), field, battle, menu |
 | `tools/android/`, `tools/release.py` | The Android app: LÖVE, the loader, icon, publishing |
 | `src/rom/pack.lua` | A ROM in compressed blocks, kept instead of a plain copy in the browser |
 | `src/web.lua`, `tools/web/` | The browser version: how the game talks to its page, the page, the build script |
-| `data/games/<id>/` | One folder per game (dwds, dawn, dusk): where that game keeps what (ROM addresses, tables, charset, item names, starters) |
+| `data/games/<id>/` | One folder per game (dwds, dawn, dusk, lostevo): where that game keeps what (ROM addresses, tables, charset, item names, starters) |
 | `data/areas/demo.lua` | Hand-made map, only for `--demo` |
 | `data/ui/field.lua` | How much of the map is in view, walking speed, minimap size |
 | `data/themes/`, `src/ui/look/` | The themes of the UI, "Cyber Sleuth" and "Time Stranger"; `src/ui/look/README.md` says how to add one |
@@ -107,6 +108,7 @@ of `data/input.lua` appear.
 | `data/games/<id>/sprites.lua` | The menu sprites of a game by name; Dusk takes those of Dawn. `data/games/frames.lua`: which picture of a sheet shows what |
 | `data/games/<id>/classic.lua` | Parts of the original battle screens: menu sprites, panels, fonts and their places |
 | `data/mods/`, `src/mods.lua` | Mods: additions to a game that can be switched off again; `data/mods/README.md` says how to write one |
+| `data/versions.lua` | The version history of the launcher (texts: `history.<id>.<n>` in `lang/<code>/ui.txt`). The version is the date and time a package was made, `2026.12.24-1045`; a checkout has none |
 | `data/rules.lua` | Stats, damage, EXP, scan and run formulas |
 | `tests/` | `luajit tests/test_rom.lua` checks the ROM readers on a synthetic image; `tests/check_maps.lua`, `tests/check_store.lua`, `tests/check_offline.lua` (what can be had without wireless; all three `DWDS_ROM`), `tests/check_mods.lua` (also `DAWN_ROM`) and `tests/check_content.lua` need a ROM |
 
@@ -120,20 +122,23 @@ The game is picked by the code in the ROM header. Scenes only use the content a 
 
 ## Decoded vs placeholder
 
-| | DS | Dawn / Dusk |
-|---|---|---|
-| Names, digivolutions, battle sprites | yes | yes |
-| Stats, growth, skills, traits, wild Digimon and what they leave, dex text | yes | yes |
-| Field maps, exits, people, dialogue, story fights, wild zones | yes | yes |
-| Beginning of the story, first team | yes | yes |
-| Items, equipment, shops | yes | yes |
-| Quests | yes | yes |
-| Coliseum | yes | the four rank exams; link play is left out |
-| DigiLab: DNA and armor digivolution | - | yes |
-| DigiEggs: two Digimon make one, it grows on a farm and hatches | - | yes |
-| Farm | yes | yes: islands, goods, food, training, shops |
-| Music, effects of menus and battles | yes | yes |
-| Pictures and sounds of single skills | yes | yes |
+| | DS | Dawn / Dusk | Lost Evolution |
+|---|---|---|---|
+| Names, digivolutions, battle sprites | yes | yes | yes |
+| Stats, growth, skills, traits, wild Digimon and what they leave, dex text | yes | yes | yes |
+| Field maps, exits, people, dialogue, story fights, wild zones | yes | yes | yes |
+| Beginning of the story, first team | yes | yes | yes |
+| Items, equipment, shops | yes | yes | yes |
+| Quests | yes | yes | yes, and DigiPlates, field skills, passwords |
+| Coliseum | yes | the four rank exams; link play is left out | the championship of the story; link play is left out |
+| DigiLab: DNA and armor digivolution | - | yes | - |
+| DigiEggs: two Digimon make one, it grows on a farm and hatches | - | yes | no: matching needs link play there |
+| Farm | yes | yes: islands, goods, food, training, shops | yes: islands, goods, shops; without training, as in the original |
+| Music, effects of menus and battles | yes | yes | yes |
+| Pictures and sounds of single skills | yes | yes | no |
+
+Both Lost Evolution ROMs are read: the Japanese one and the English fan translation "Operation Decoded". Both play in the language
+of the settings: the texts and pictures of that translation come with the engine (`lang/README.md`).
 
 Digimon World DS in detail:
 

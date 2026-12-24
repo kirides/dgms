@@ -29,6 +29,32 @@ assert(select(2, at(8, 0)) == 255 and select(4, at(16, 0)) == 0, "the second cha
 local colours = Font.palette(w(32, 0) .. w(0, 0x001F, 0x03E0) .. ("\0"):rep(26))
 assert(colours[1][1] == 1 and colours[1][2] == 0 and colours[2][2] == 1)
 
+-- a font of Nintendo's format: 3 bits for each pixel, so that one lies in two bytes; one letter, "A", 1 px in from the
+-- left, and "8" only in its wide form
+do
+  local function d(...)
+    local o = {}
+    for _, v in ipairs({ ... }) do
+      o[#o + 1] = w(v % 65536, math.floor(v / 65536))
+    end
+    return table.concat(o)
+  end
+  local cells = "\4\1" .. w(2) .. "\0\0\3\0" -- 4 x 1 px in 2 bytes, 3 bits
+  local bits = "\41\192" .. "\0\0" -- 001 010 011 100 0000
+  local cglp = "PLGC" .. d(16 + 4) .. cells .. bits
+  local cwdh = "HDWC" .. d(24) .. w(0, 1) .. d(0) .. "\1\4\6" .. "\0\4\5\0\0"
+  local cmap = "PAMC" .. d(32) .. w(0x41, 0x8257, 2, 0) .. d(0) .. w(2, 0x41, 0, 0x8257, 1, 0)
+  local head = ("\0"):rep(16) .. "FNIF" .. d(28) .. ("\0"):rep(8)
+  local at = #head + 12
+  local file = head .. d(at + 8, at + #cglp + 8, at + #cglp + #cwdh + 8) .. cglp .. cwdh .. cmap
+  local own = Font.nftr(file, require("src.rom.shiftjis").decode, 1)
+  assert(own.code.A == 0 and own.code["8"] == 1 and own.advance[0] == 6 and own.advance[1] == 5)
+  local px = own.rgba({ { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, { 1, 1, 0 } })
+  local function dot(x) return px:sub(x * 4 + 1, x * 4 + 4) end
+  assert(dot(0) == "\0\0\0\0" and dot(1) == "\255\0\0\255" and dot(2) == "\0\255\0\255")
+  assert(dot(3) == "\0\0\255\255" and dot(4) == "\255\255\0\255", "a pixel in two bytes")
+end
+
 -- panels and fonts are read once; what is missing is nil, not an error
 local reads = 0
 local parts = require("src.rom.battleparts").new(function(n)

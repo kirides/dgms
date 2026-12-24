@@ -59,7 +59,9 @@ function P:draw(x, y, w, h)
   local top = Skin.card("green", dx, y, dw, math.min(168, h - 72), Farm.name(st, content, row.i))
   Text.lines(Text.farm(st.farms[row.i].type, st.farms[row.i]), dx + 9, top, dw - 18)
   top = Skin.card("green", dx, y + math.min(178, h - 62), dw, 62, T("farmpage.all"))
-  Text.lines({ (Text.food(st, content)), T("farmpage.goods", #Farm.goods(st)) }, dx + 9, top, dw - 18)
+  local all, food = { T("farmpage.goods", #Farm.goods(st)) }, Text.food(st, content)
+  if food then table.insert(all, 1, food) end
+  Text.lines(all, dx + 9, top, dw - 18)
 end
 
 return P

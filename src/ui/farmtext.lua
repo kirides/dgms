@@ -99,12 +99,25 @@ function T.flow(s) return (s:gsub("([/-])\n", "%1"):gsub("%s*\n%s*", " ")) end
 function T.goods(kind, level, left)
   local g = App.content.farm.goods[kind]
   local l, out = g.levels[level], {}
-  if g.size then -- goods for a farm island
+  if App.content.farm.music then -- goods for a farm island
     local e = l.effect
-    out[1] = W("effect.takes", g.size)
-    out[2] =
+    out[1] = g.size and W("effect.takes", g.size)
+    if g.workshop then
+      local w = App.content.farm.workshops[g.workshop]
+      out[1] = { text = W("farm.worktext"), color = { 0.6, 1, 0.7 } }
+      for q = #w.needs, 1, -1 do
+        local words = {}
+        for _, n in ipairs(w.needs[q]) do
+          if n[1] == "level" then words[#words + 1] = W("farm.need.level", n[2]) end
+          if n[1] == "loyalty" then words[#words + 1] = W("farm.need.loyalty", n[2]) end
+        end
+        out[#out + 1] = W("farm.quality", #w.needs + 1 - q, table.concat(words, ", "))
+      end
+      return out
+    end
+    out[#out + 1] =
       { text = W(e.what == "food" and "effect.everyday" or "effect.whenused", T.effect(e)), color = { 0.6, 1, 0.7 } }
-    if e.what ~= "food" then out[3] = W("effect.success", e.weights[3], e.weights[4], e.values[4]) end
+    if e.what ~= "food" then out[#out + 1] = W("effect.success", e.weights[3], e.weights[4], e.values[4]) end
     if l.training then
       local t = App.content.farm.trainings[l.training]
       out[#out + 1] = { text = W("effect.training", t.name, T.effect(t.effect)), color = { 0.6, 1, 0.7 } }
@@ -126,7 +139,7 @@ end
 -- A number for each race
 function T.rates(rates, form)
   local out = {}
-  for r = 0, 7 do
+  for r = 0, #App.content.game.races do
     if (rates[r] or 0) ~= 0 then out[#out + 1] = ("%s " .. form):format(T.race(r), rates[r]) end
   end
   return #out > 0 and table.concat(out, ", ") or W("effect.same")
@@ -134,6 +147,7 @@ end
 
 -- What there is to eat, for a line at the top
 function T.food(st, content)
+  if content.farm.foodless then return nil end
   local eat, yield = Farm.food(st, content)
   if content.farm.music then return W("effect.islandfood", yield, eat), yield < eat end
   return W("effect.farmfood", st.food or 0, yield - eat), eat > yield + (st.food or 0)
@@ -142,6 +156,13 @@ end
 -- A type of farm, with the levels of f (a farm of the player) or as new
 function T.farm(t, f)
   local board = App.content.farm.types[t]
+  if board.board then -- one with levels
+    return {
+      W("lv", board.level),
+      W("effect.room", board.digimon[1], board.goods[1]),
+      W("effect.expday", T.rates(board.exp, "%d")),
+    }
+  end
   if not board.food then -- a farm island
     return {
       W(
@@ -157,7 +178,7 @@ function T.farm(t, f)
   local type_, out, rates = App.content.farm.types[t], {}, {}
   out[1] = W("effect.room", type_.digimon[f.digimon], type_.goods[f.goods])
   out[2] = W("effect.farmday", type_.exp[f.exp], T.race(type_.race), type_.food[f.food])
-  for r = 0, 7 do
+  for r = 0, #App.content.game.races do
     rates[#rates + 1] = ("%s %d%%"):format(T.race(r), type_.rate[r])
   end
   out[3] = W("effect.growth", table.concat(rates, ", "))

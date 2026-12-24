@@ -6,10 +6,12 @@
 
 love.js (LÖVE 11.5 for browsers, https://github.com/Davidobot/love.js, MIT) is fetched once, at a fixed version, into build/lovejs.
 """
-import argparse, functools, hashlib, http.server, json, pathlib, shutil, urllib.request, zipfile
+import argparse, datetime, functools, hashlib, http.server, json, pathlib, shutil, sys, urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+from release import pack_game
 OUT, KEPT = ROOT / "build" / "web", ROOT / "build" / "lovejs"
 COMMIT = "c4f04e185033a7c9fbefa9be3bec88c41a90421b"
 URL = f"https://raw.githubusercontent.com/Davidobot/love.js/{COMMIT}/"
@@ -19,7 +21,6 @@ LOVE = {
     "src/compat/love.wasm": "8e955d3ca1db20c2c3509313c0093cf81826fc391f509194f85562ac57c601fa",
     "LICENSE": None,
 }
-GAME = ["main.lua", "conf.lua", "src", "data", "lang", "assets"]
 # page.js stores the save folder itself, right after a change. love.js only did it when the page closes, too late for a whole ROM.
 PATCH = (
     'FS.syncfs(true,function(err){if(err){Module["printErr"](err)}else{Module.removeRunDependency("IDBFS_sync")}});'
@@ -41,19 +42,8 @@ def love(name):
     return path.read_bytes()
 
 
-def pack_game(target):
-    files = []
-    for name in GAME:
-        p = ROOT / name
-        files += [p] if p.is_file() else [f for f in p.rglob("*") if f.is_file()]
-    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
-        for f in sorted(files, key=lambda f: f.relative_to(ROOT).as_posix()):
-            info = zipfile.ZipInfo(f.relative_to(ROOT).as_posix(), (2000, 1, 1, 0, 0, 0))     # the same input gives the same file
-            info.compress_type = zipfile.ZIP_DEFLATED
-            z.writestr(info, f.read_bytes())
-
-
 def build():
+    game, _, version = pack_game(datetime.datetime.now(datetime.timezone.utc))
     script = love("src/compat/love.js").decode()
     if script.count(PATCH[0]) != 1:
         raise SystemExit("love.js has changed: PATCH does not fit any more")
@@ -62,7 +52,7 @@ def build():
     (OUT / "love.js").write_text(script.replace(*PATCH), encoding="utf-8", newline="\n")
     (OUT / "love.wasm").write_bytes(love("src/compat/love.wasm"))
     (OUT / "love.js-LICENSE.txt").write_bytes(love("LICENSE"))
-    pack_game(OUT / "game.love")
+    (OUT / "game.love").write_bytes(game)
     for name in ["index.html", "page.js", "manifest.webmanifest"]:
         shutil.copyfile(HERE / name, OUT / name)
     for f in (HERE / "icons").glob("*.png"):
@@ -75,7 +65,7 @@ def build():
     names = ["./"] + [f.relative_to(OUT).as_posix() for f in files if f.name not in ("index.html", "love.js-LICENSE.txt")]
     worker = worker.replace("@VERSION@", digest.hexdigest()[:12]).replace("/*FILES*/", ", ".join(map(json.dumps, names)))
     (OUT / "sw.js").write_text(worker, encoding="utf-8", newline="\n")
-    print(f"{OUT}: {sum(f.stat().st_size for f in OUT.rglob('*') if f.is_file()) / 2**20:.1f} MB")
+    print(f"{OUT}: version {version}, {sum(f.stat().st_size for f in OUT.rglob('*') if f.is_file()) / 2**20:.1f} MB")
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):

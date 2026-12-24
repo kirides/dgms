@@ -17,6 +17,12 @@ function St.personality(sp)
   return list[(love and love.math and love.math.random or math.random)(#list)]
 end
 
+-- How much of a friend a new one is; in Lost Evolution by chance
+function St.friendship(content)
+  local f = content.game.friendship
+  return f and (love and love.math and love.math.random or math.random)(f[1], f[2]) or Rules.loyalty
+end
+
 function St.newMon(content, id, level)
   local sp = content.species[id]
   -- Without a level, use the one the game gives this species when it joins.
@@ -52,7 +58,7 @@ function St.newWild(content, id, levels, rng)
       s[key] = s[key] + (g[key] or 0)
     end
   end
-  s.spd = Rules.wildSpeed(s.spd, rng)
+  if not content.game.law then s.spd = Rules.wildSpeed(s.spd, rng) end
   return {
     id = id,
     level = sp.wild.level,
@@ -170,7 +176,7 @@ function St.new(content, quick, level)
       s.flags[f] = on
     end
     s.money = story.money or 0
-    if content.union then require("src.union").new(s, content) end
+    if content.union then require("src.union").of(content).new(s, content) end
     s.farms = {} -- the story gives the first one
     Farm().prepare(s, content)
     return s
@@ -252,11 +258,14 @@ end
 
 -- A Digimon joins (0x020A10D4): to the first free place while fewer than three fight, else to the reserve, else to the
 -- farm. Returns it and where it went ("party", "reserve", "farm"), or nil when the player owns as many as possible.
-function St.join(s, content, id)
+-- m: one that was made before; without it, a new one of species id
+function St.join(s, content, id, level, m)
   local size = Rules.partySize
   if #s.party + #s.reserve + #s.farm >= size.all then return nil end
-  local m = St.newMon(content, id)
-  m.loyalty = Rules.loyalty
+  if not m then
+    m = St.newMon(content, id, level)
+    m.loyalty = St.friendship(content)
+  end
   if #s.party < size.front then
     local taken = {}
     for _, o in ipairs(s.party) do
@@ -311,7 +320,7 @@ function St.swap(s, a, b, to, content)
     table.remove(s[la], ia)
     a.place = nil
     if to ~= "farm" then
-      a.farm = nil
+      a.farm, a.away, a.job = nil, nil, nil
     else
       undress(content, a)
     end
@@ -331,6 +340,8 @@ function St.swap(s, a, b, to, content)
     s[la][ia], s[lb][ib] = b, a
     a.place, b.place = b.place, a.place
     a.farm, b.farm = b.farm, a.farm
+    a.away, b.away = b.away, a.away
+    a.job, b.job = b.job, a.job
     for _, x in ipairs({ { a, la, lb }, { b, lb, la } }) do
       if x[3] == "farm" then undress(content, x[1]) end
       if x[3] == "farm" and x[2] ~= "farm" and x[1].farm and s.farms and content then
@@ -525,6 +536,8 @@ function St.copy(s)
         favor = m.favor,
         favorQuest = m.favorQuest,
         farm = m.farm,
+        away = m.away,
+        job = m.job,
         resistOwn = m.resistOwn,
         talked = m.talked,
         trained = m.trained,
@@ -539,7 +552,10 @@ function St.copy(s)
   return copy
 end
 
-function St.save(s, content) return love.filesystem.write(saveName(content), St.text(St.copy(s))) end
+function St.save(s, content)
+  if s.vars then s.vars.saves = (s.vars.saves or 0) + 1 end -- the tamer card of Lost Evolution counts them
+  return love.filesystem.write(saveName(content), St.text(St.copy(s)))
+end
 
 function St.load(content)
   local name = saveName(content)
@@ -577,7 +593,7 @@ function St.restore(data, content)
   for i, f in ipairs(content.game.progress and content.game.progress.rankFlags or {}) do
     if data.flags[f] then data.rank = math.max(data.rank, i) end
   end
-  if content.union then require("src.union").repair(data, content) end
+  if content.union then require("src.union").of(content).repair(data, content) end
   Farm().prepare(data, content)
   return data
 end

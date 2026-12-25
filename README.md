@@ -25,14 +25,14 @@ This is a prototype. [What works](docs/status.md), [open questions](OPEN_QUESTIO
 
 | Platform | How | Needs |
 |---|---|---|
-| Windows | Download `digital-world.love` from the [releases](https://github.com/kirides/dgms/releases) and open it with `love.exe` | LÖVE 12 |
+| Windows (64 bit) | Download [digital-world-windows-x64.zip](https://github.com/kirides/dgms/releases/latest/download/digital-world-windows-x64.zip), unpack it and start `Digital World.exe` | |
 | Android (arm64) | [Build the APK](docs/android.md) and install it | |
-| PS Vita | [Build the VPK](docs/vita.md) and install it with VitaShell | homebrew, `libshacccg.suprx` |
+| PS Vita | Download [digital-world.vpk](https://github.com/kirides/dgms/releases/latest/download/digital-world.vpk) and install it with VitaShell ([details](docs/vita.md)) | homebrew, `libshacccg.suprx` |
+| Linux, macOS | Download [digital-world.love](https://github.com/kirides/dgms/releases/latest/download/digital-world.love) and open it with LÖVE; not tested regularly | LÖVE 12 |
 | Browser | `python tools/web/build.py --serve`, then open http://localhost:8000 ([hosting it](docs/web.md)) | Python |
 | From source | `love .` in this folder, or `love . --demo` to try it without a ROM | LÖVE 12 |
 
-LÖVE 12 has no stable release yet. Take a build from [LÖVE's GitHub Actions](https://github.com/love2d/love/actions), which needs a GitHub login.
-Linux and macOS should work like Windows, but are not tested regularly.
+The Windows zip and the VPK bring LÖVE along. Elsewhere, LÖVE 12 has no stable release yet: take a build from [LÖVE's GitHub Actions](https://github.com/love2d/love/actions), which needs a GitHub login.
 
 On the first start, choose your `.nds` file in the launcher or drop it on the window. It is needed only once.
 

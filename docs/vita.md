@@ -7,7 +7,13 @@ The app is LÖVE 11.5 from [love-vita](https://github.com/L0Wigh/love-vita), dra
 - A console that runs homebrew.
 - Sony's shader compiler at `ur0:/data/libshacccg.suprx`. Vita3K needs it as well.
 
+## Installing
+
+Download [digital-world.vpk](https://github.com/kirides/dgms/releases/latest/download/digital-world.vpk) and install it with VitaShell.
+
 ## Building
+
+The workflow "Release" builds the VPK for every release (`.github/workflows/packages.yml`). By hand:
 
 1. Build the engine with VitaSDK. The packages it needs are listed at the top of the script:
 
@@ -19,7 +25,7 @@ The app is LÖVE 11.5 from [love-vita](https://github.com/L0Wigh/love-vita), dra
 
        python tools/vita/package.py
 
-3. Install `build/vita/digital-world.vpk` with VitaShell.
+   This makes `build/vita/digital-world.vpk`.
 
 ## Using it
 

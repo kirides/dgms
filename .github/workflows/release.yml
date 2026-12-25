@@ -25,11 +25,20 @@ concurrency:
 env:
   GH_TOKEN: ${{ github.token }}
   INDEX: info/index.json
+  TZ: Europe/Berlin                                        # of the date and time in the version, as in a build at home
 
 jobs:
+  packages:
+    if: github.event_name == 'workflow_dispatch' || (github.event.action == 'published' && !github.event.release.prerelease)
+    uses: ./.github/workflows/packages.yml
+    permissions:
+      contents: read
+
   release:
+    needs: packages
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    # A deleted release needs no packages
+    if: ${{ !cancelled() && (needs.packages.result == 'success' || (github.event.action == 'deleted' && !github.event.release.prerelease)) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -42,6 +51,20 @@ jobs:
           cd info
           git switch -q update-info 2>/dev/null || { git switch -q --orphan update-info; }
 
+      - name: Fetch the engine for Windows
+        if: github.event.action != 'deleted'
+        uses: actions/download-artifact@v8
+        with:
+          name: engine-windows
+          path: build/windows
+
+      - name: Fetch the engine for the PS Vita
+        if: github.event.action != 'deleted'
+        uses: actions/download-artifact@v8
+        with:
+          name: engine-vita
+          path: build/vita
+
       - name: Pack the game
         if: github.event.action != 'deleted'
         env:
@@ -50,6 +73,8 @@ jobs:
           NOTES: ${{ inputs.notes }}
         run: |
           python3 tools/release.py --github "$GITHUB_REPOSITORY" --index "$INDEX" --to dist --tag "$TAG" --notes "${NOTES:-$TITLE}"
+          python3 tools/windows/package.py --to dist/digital-world-windows-x64.zip
+          python3 tools/vita/package.py --to dist/digital-world.vpk
 
       - name: Upload it
         if: github.event.action != 'deleted'
@@ -59,8 +84,14 @@ jobs:
             {
               jq -r '.versions[0].notes' "$INDEX"
               echo
-              echo 'The apps on Android, the PS Vita and the PC fetch this version by themselves.'
-              echo 'On a PC, `digital-world.love` starts with [LÖVE 12](https://github.com/love2d/love) and keeps itself up to date. It holds no game files: import your own ROM.'
+              echo '| Download | For |'
+              echo '|---|---|'
+              echo '| `digital-world-windows-x64.zip` | Windows: unpack it and start `Digital World.exe` |'
+              echo '| `digital-world.vpk` | PS Vita: install it with VitaShell, see [what it needs](https://github.com/kirides/dgms/blob/main/docs/vita.md) |'
+              echo '| `digital-world.love` | Linux and macOS, with [LÖVE 12](https://github.com/love2d/love) |'
+              echo '| `digital-world-<version>.zip` | fetched by installed apps, not needed by hand |'
+              echo
+              echo 'Installed apps, also on Android, fetch this version by themselves. No ROM is included: import your own.'
             } > notes.md
             gh release create "$tag" dist/* --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --title "$tag" --notes-file notes.md
           else

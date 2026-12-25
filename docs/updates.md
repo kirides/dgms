@@ -18,6 +18,10 @@ Whoever controls the channel decides what runs on the device. Use `https` and on
 Run the workflow "Release" from the Actions tab (`.github/workflows/release.yml`). It packs `main`, creates the release and writes `index.json` to the branch
 `update-info`, which is what the apps read. Releases published by hand are added as well, deleted ones are removed, and pre-releases are ignored.
 
+Each release holds the Windows zip, the VPK, `digital-world.love` and the zip that installed apps fetch. The APK is missing, because it needs the signing key.
+`.github/workflows/packages.yml` builds the engines for Windows and the Vita. They are kept between releases; when they have to be built again, a release takes
+some minutes longer.
+
 ## Publishing to a web server or folder
 
     python tools/release.py --to X:\www\digitalworld
@@ -30,7 +34,7 @@ The last 15 versions are kept (`KEEP` in `tools/release.py`). `index.json` may n
 - At each start the app looks for a newer version, checks its checksum and starts it. Without a connection it starts the version it has.
 - A version that stops with an error in its first 5 seconds is dropped, and the one before starts again.
 - In the settings of the app the player can stay on one version, also an older one.
-- The PC app `digital-world.love` uses the same save folder as a checkout, so both share games and saves.
+- The PC app (the Windows zip and `digital-world.love`) uses the same save folder as a checkout, so both share games and saves.
 
 The browser version updates from its own web server, see [web.md](web.md).
 

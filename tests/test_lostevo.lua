@@ -663,7 +663,15 @@ do -- a hit ends a sleep; on several places it hurts at each, but the rest happe
   foe.parts = { [4] = setmetatable({ main = foe, place = 4, parts = false }, { __index = foe }) }
   L.begin(content, { a, foe })
   local lower = { type = 6, value = -50 }
-  local hit = { element = 1, acc = 200, crit = 0, kind = 0, targets = 6, turns = 3, effects = { { type = 1, value = 30 }, lower } }
+  local hit = {
+    element = 1,
+    acc = 200,
+    crit = 0,
+    kind = 0,
+    targets = 6,
+    turns = 3,
+    effects = { { type = 1, value = 30 }, lower },
+  }
   foe.status = { id = C.SLEEP, turns = 3 }
   local function one() return 1 end
   local r = L.use(a, hit, C.reach({ foe }, hit, foe), one)

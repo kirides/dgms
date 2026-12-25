@@ -40,7 +40,14 @@ local function cell(i, name, value, x, y, w, h, split, more)
   if value then
     local room = more and 34 or 8
     local v, vf = Layout.fit(tostring(value), w - split - (more and room or 4) - 2, small, App.fonts.tiny)
-    right(v, x, vf == small and yy or Layout.middle(y, h - 1, vf), w - (vf == small and room or more and room or 4), nil, vf)
+    right(
+      v,
+      x,
+      vf == small and yy or Layout.middle(y, h - 1, vf),
+      w - (vf == small and room or more and room or 4),
+      nil,
+      vf
+    )
   end
   if more and more ~= 0 then right(("%+d"):format(more), x, yy, w - 6, C.bonus) end
 end

@@ -216,7 +216,12 @@ do -- Lost Evolution has them in files of its own (src/rom/leeffects.lua)
     bytes[#bytes + 1] = w(r[1], r[2], r[3], r[4])
   end
   local script = table.concat(bytes) .. w(-1, 0, 0, 0)
-  local fx = Le.new(u32(8) .. u32(8) .. script, function(i) return i == 0 and file or nil end, function() end, { [0] = 7, 21 })
+  local fx = Le.new(
+    u32(8) .. u32(8) .. script,
+    function(i) return i == 0 and file or nil end,
+    function() end,
+    { [0] = 7, 21 }
+  )
   local t = fx.timeline(0, true)
   assert(
     t.dims[1].ticks == 8 and t.shows[1].at == 9 and t.shows[1].x == 96 and not t.shows[1].whole and t.shows[2].whole

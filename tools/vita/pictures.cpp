@@ -562,7 +562,7 @@ void work(Job *j)
 
 int crew(void *)
 {
-	threads::settle();
+	threads::settle(180); // after the sound (mixer.cpp) and all else
 	mutex.lock();
 	for (;;)
 	{
@@ -582,7 +582,7 @@ bool ableToHelp()
 	{
 		running = 0;
 		for (int i = threads::count(); i > 0; i--)
-			running += threads::start(crew);
+			running += threads::start(crew, "pictures");
 	}
 	return running > 0;
 }

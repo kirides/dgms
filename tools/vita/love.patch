@@ -45,26 +45,27 @@ index 593759c..49c34a4 100644
  
 +#ifdef __vita__
 +extern "C" int luaopen_vita_memory(lua_State *L); // tools/vita/vita.cpp
-+extern "C" int luaopen_vita_synth(lua_State *L); // tools/vita/mixer.cpp
++extern "C" int luaopen_dgms_synth(lua_State *L); // tools/vita/mixer.cpp
 +extern "C" int luaopen_dgms_pictures(lua_State *L); // tools/vita/pictures.cpp
 +#endif
 +
  static int love_preload(lua_State *L, lua_CFunction f, const char *name)
  {
  	lua_getglobal(L, "package");
-@@ -204,6 +211,11 @@ static DoneAction runlove(int argc, char **argv, int &retval)
+@@ -204,6 +211,12 @@ static DoneAction runlove(int argc, char **argv, int &retval)
  	// get_app_arguments because that loads external library code. This is also
  	// loaded inside love's Lua threads. Note that it doesn't use the love table.
  	love_preload(L, luaopen_love_jitsetup, "love.jitsetup");
 +#ifdef __vita__
 +	love_preload(L, luaopen_vita_memory, "vita.memory");
-+	love_preload(L, luaopen_vita_synth, "vita.synth");
++	love_preload(L, luaopen_dgms_synth, "dgms.synth");
++	love_preload(L, luaopen_dgms_synth, "vita.synth"); // as older versions of the game call it
 +	love_preload(L, luaopen_dgms_pictures, "dgms.pictures");
 +#endif
  	lua_getglobal(L, "require");
  	lua_pushstring(L, "love.jitsetup");
  	lua_call(L, 1, 0);
-@@ -306,8 +318,20 @@ static DoneAction runlove(int argc, char **argv, int &retval)
+@@ -306,8 +319,20 @@ static DoneAction runlove(int argc, char **argv, int &retval)
  	return done;
  }
  

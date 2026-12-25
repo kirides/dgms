@@ -16,6 +16,8 @@ local ORDER = { 4, 5, 6, 7, 2, 0, 3, 1, 8, 9, 10, 11, 14, 12, 15, 13 }
 local CHANNELS = { sample = ORDER, pulse = { 8, 9, 10, 11, 12, 13 }, noise = { 14, 15 } }
 local PRIORITY, RELEASED = 64, 1 -- of a track unless it says otherwise; of a note that fades away
 local LOUDNESS = 0.8 -- of one voice at full volume, so that a few together do not clip
+-- More than any tune has (the DS itself ends at a step of 32). Broken files would keep it busy for ever.
+local FASTEST, HIGHEST = 32767, 1024 -- tempo, and samples of a wave for one that is heard
 
 -- Loudness in tenths of a decibel, as the envelopes count it.
 local LEVEL = { [0] = -723 }
@@ -335,7 +337,7 @@ function S:command(t)
     if c == 0xE0 then
       t.modDelay = v
     elseif c == 0xE1 then
-      self.tempo = v
+      self.tempo = min(FASTEST, v)
     else
       t.sweep = v
     end
@@ -436,7 +438,7 @@ function S:shape(v)
   pan = max(0, min(127, pan + 64)) / 127
   v.l, v.r = g * (1 - pan), g * pan
   local rate = v.wave and v.wave.rate or 16756991 / 8006
-  v.step = rate * 2 ^ (pitch / 768) / self.rate
+  v.step = min(HIGHEST, rate * 2 ^ (pitch / 768) / self.rate)
   return true
 end
 

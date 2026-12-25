@@ -1,18 +1,17 @@
 // The synthesizer of synth.cpp on a thread of its own, for src/mixer.lua:
-//   job = require("vita.synth")(code, start, base, volume, bank, wave1, wave2, wave3, wave4, ahead, most)
+//   job = require("dgms.synth")(code, start, base, volume, bank, wave1, wave2, wave3, wave4, ahead, most)
 //     files as strings, a wave can be false; ahead: how many blocks it keeps ready, most: how many it makes in all, 0: until the song ends
 //   job:take(pointer) -> true and copies the next 1024 samples there, or false: none is ready
 //   job:ready([count, ms]) -> blocks that are ready, whether these are the last, voices. Waits up to ms for count blocks.
 //   job:close()
 #include <string.h>
 #include <algorithm>
+#include <chrono>
 #include <deque>
 #include <vector>
 #include <lua.hpp>
-#include <SDL.h>
-#include <psp2/kernel/cpu.h>
-#include <psp2/kernel/threadmgr.h>
 #include "synth.h"
+#include "threads.h"
 
 namespace
 {
@@ -30,23 +29,23 @@ struct Job
 	bool over = false;
 };
 
-SDL_mutex *mutex;
-SDL_cond *changed; // work for the thread, or something it has made
-std::vector<Job *> jobs;
+// Never destroyed: the thread uses them until the program ends
+threads::Mutex &mutex = *new threads::Mutex;
+threads::Condition &changed = *new threads::Condition; // work for the thread, or something it has made
+std::vector<Job *> &jobs = *new std::vector<Job *>;
+bool running;
 Job *busy; // the thread works on it without the mutex
 Block fresh;
 
 struct Lock
 {
-	Lock() { SDL_LockMutex(mutex); }
-	~Lock() { SDL_UnlockMutex(mutex); }
+	Lock() { mutex.lock(); }
+	~Lock() { mutex.unlock(); }
 };
 
 int work(void *)
 {
-	// Not on the core where the game usually runs, and after everything that is in a hurry, such as the thread that feeds the loudspeaker
-	sceKernelChangeThreadCpuAffinityMask(sceKernelGetThreadId(), SCE_KERNEL_CPU_MASK_USER_1 | SCE_KERNEL_CPU_MASK_USER_2);
-	sceKernelChangeThreadPriority(sceKernelGetThreadId(), 170);
+	threads::settle(170); // after everything that is in a hurry, such as the thread that feeds the loudspeaker
 	Lock lock;
 	for (;;)
 	{
@@ -56,24 +55,24 @@ int work(void *)
 				next = j;
 		if (!next)
 		{
-			SDL_CondWait(changed, mutex);
+			changed.wait(mutex);
 			continue;
 		}
 		busy = next;
-		SDL_UnlockMutex(mutex);
+		mutex.unlock();
 		next->song.render(fresh.samples, BLOCK);
-		SDL_LockMutex(mutex);
+		mutex.lock();
 		busy = nullptr;
 		next->ready.push_back(fresh);
 		next->made++;
 		next->voices = next->song.voices();
 		next->over = next->song.done() || (next->most && next->made >= next->most);
-		SDL_CondBroadcast(changed);
+		changed.all();
 	}
 	return 0;
 }
 
-Job *&place(lua_State *L) { return *(Job **) luaL_checkudata(L, 1, "vita.synth"); }
+Job *&place(lua_State *L) { return *(Job **) luaL_checkudata(L, 1, "dgms.synth"); }
 
 int close(lua_State *L)
 {
@@ -83,7 +82,7 @@ int close(lua_State *L)
 	{
 		Lock lock;
 		while (busy == job)
-			SDL_CondWait(changed, mutex);
+			changed.wait(mutex);
 		jobs.erase(std::find(jobs.begin(), jobs.end(), job));
 	}
 	delete job;
@@ -94,8 +93,9 @@ int close(lua_State *L)
 int take(lua_State *L)
 {
 	Job *job = place(L);
-	void *to = lua_touserdata(L, 2);
-	luaL_argcheck(L, to, 2, "pointer expected");
+	const int CDATA = 10; // of LuaJIT: an array of the FFI, which tests/test_mixer.lua uses
+	luaL_argcheck(L, lua_type(L, 2) == LUA_TLIGHTUSERDATA || lua_type(L, 2) == CDATA, 2, "pointer expected");
+	void *to = (void *) lua_topointer(L, 2);
 	bool found = false;
 	if (job)
 	{
@@ -105,7 +105,7 @@ int take(lua_State *L)
 		{
 			memcpy(to, job->ready.front().samples, sizeof(Block));
 			job->ready.pop_front();
-			SDL_CondBroadcast(changed);
+			changed.all();
 		}
 	}
 	lua_pushboolean(L, found);
@@ -116,7 +116,8 @@ int ready(lua_State *L)
 {
 	Job *job = place(L);
 	size_t count = (size_t) luaL_optinteger(L, 2, 0);
-	Uint32 until = SDL_GetTicks() + (Uint32) luaL_optinteger(L, 3, 0);
+	typedef std::chrono::steady_clock Clock;
+	const Clock::time_point until = Clock::now() + std::chrono::milliseconds((int) luaL_optinteger(L, 3, 0));
 	size_t n = 0;
 	bool over = true;
 	int voices = 0;
@@ -125,10 +126,10 @@ int ready(lua_State *L)
 		Lock lock;
 		while (job->ready.size() < count && !job->over)
 		{
-			int left = (int) (until - SDL_GetTicks());
+			int left = (int) std::chrono::duration_cast<std::chrono::milliseconds>(until - Clock::now()).count();
 			if (left <= 0)
 				break;
-			SDL_CondWaitTimeout(changed, mutex, left);
+			changed.wait(mutex, left);
 		}
 		n = job->ready.size();
 		over = job->over;
@@ -153,22 +154,13 @@ int create(lua_State *L)
 	d.base = luaL_checkinteger(L, 3);
 	d.volume = luaL_checkinteger(L, 4);
 	int ahead = luaL_checkinteger(L, 10), most = luaL_optinteger(L, 11, 0);
-	if (!mutex)
-	{
-		mutex = SDL_CreateMutex();
-		changed = SDL_CreateCond();
-		SDL_Thread *thread = SDL_CreateThreadWithStackSize(work, "synthesizer", 128 * 1024, nullptr);
-		if (!thread)
-		{
-			SDL_DestroyMutex(mutex);
-			mutex = nullptr;
-			return luaL_error(L, "no thread for the sound: %s", SDL_GetError());
-		}
-		SDL_DetachThread(thread);
-	}
+	if (!running)
+		running = threads::start(work, "synthesizer");
+	if (!running)
+		return luaL_error(L, "no thread for the sound");
 	Job **job = (Job **) lua_newuserdata(L, sizeof(Job *));
 	*job = nullptr;
-	luaL_getmetatable(L, "vita.synth");
+	luaL_getmetatable(L, "dgms.synth");
 	lua_setmetatable(L, -2);
 	lua_createtable(L, 6, 0); // the strings have to stay as long as the job
 	for (int i = 0; i < 6; i++)
@@ -182,16 +174,16 @@ int create(lua_State *L)
 	(*job)->most = most;
 	Lock lock;
 	jobs.push_back(*job);
-	SDL_CondBroadcast(changed);
+	changed.all();
 	return 1;
 }
 
 } // namespace
 
-extern "C" int luaopen_vita_synth(lua_State *L)
+extern "C" int luaopen_dgms_synth(lua_State *L)
 {
 	static const luaL_Reg methods[] = {{"take", take}, {"ready", ready}, {"close", close}, {"__gc", close}, {nullptr, nullptr}};
-	luaL_newmetatable(L, "vita.synth");
+	luaL_newmetatable(L, "dgms.synth");
 	lua_pushvalue(L, -1);
 	lua_setfield(L, -2, "__index");
 	luaL_setfuncs(L, methods, 0);

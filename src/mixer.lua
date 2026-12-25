@@ -1,7 +1,8 @@
--- The synthesizer of the PS Vita, in C++ and on a core of its own (tools/vita/mixer.cpp). It makes the same sound as
--- src/synth.lua, but a whole block of BLOCK samples at a time, and before somebody asks for it. Elsewhere there is none.
-local ok, native = pcall(require, "vita.synth")
-local M = { BLOCK = 1024, there = ok and type(native) == "function" }
+-- The synthesizer in C++ and on a core of its own (tools/vita/mixer.cpp), where it is there (src/cpp.lua). It makes the
+-- same sound as src/synth.lua, but a whole block of BLOCK samples at a time, and before somebody asks for it.
+local Cpp = require("src.cpp")
+local native = Cpp.find("dgms.synth") or Cpp.find("vita.synth") -- the second in older apps of the Vita
+local M = { BLOCK = 1024, there = type(native) == "function" }
 M.__index = M
 
 -- A song of an archive (src/rom/sdat.lua). ahead: how many blocks are kept ready; most: how many there will be at
@@ -12,7 +13,9 @@ function M.new(archive, song, ahead, most)
   local bank, waves = archive.files(song.bank)
   if not bank then return nil end
   local w = waves
-  local job = native(song.code.s, song.start, song.base, song.volume, bank, w[1], w[2], w[3], w[4], ahead, most)
+  local ok, job =
+    pcall(native, song.code.s, song.start, song.base, song.volume, bank, w[1], w[2], w[3], w[4], ahead, most)
+  if not ok then return nil end -- no thread for it
   return setmetatable({ job = job, blocks = true, done = false }, M)
 end
 

@@ -1,14 +1,11 @@
--- Work with many px that the engine does in C++ if it has the module dgms.pictures, as those of the PS Vita and of Android
--- have (tools/vita/pictures.cpp, which lists it). Elsewhere, and with an older engine, the Lua code beside each call does
--- the same: whoever changes one has to change the other, tests/test_native.lua compares them.
+-- Work with many px that is done in C++ where the module dgms.pictures is there (src/cpp.lua; tools/vita/pictures.cpp
+-- lists what it can do). Elsewhere the Lua code beside each call does the same: whoever changes one has to change the
+-- other, tests/test_native.lua compares them.
 --   if Native.there then return Native.call("lz", s) end
 -- In a task (Native.task) others go on while a call is worked on by another core.
 local VERSION = 1
-local ok, engine = pcall(require, "dgms.pictures")
-if not ok and love ~= nil and love._os == "Android" then
-  ok, engine = pcall(require, "lib-dgms.pictures") -- its name as a file, see tools/android/pictures/
-end
-local N = { engine = ok and type(engine) == "table" and engine.version == VERSION and engine or nil }
+local engine = require("src.cpp").find("dgms.pictures")
+local N = { engine = type(engine) == "table" and engine.version == VERSION and engine or nil }
 N.there = N.engine ~= nil
 local tasks = setmetatable({}, { __mode = "k" }) -- the coroutines of N.task
 

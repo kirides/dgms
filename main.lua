@@ -29,6 +29,7 @@ local Rest = require("src.rest")
 local Log = require("src.log")
 local Cache = require("src.cache")
 local Memory = require("src.memory")
+local Labels = require("src.core.labels")
 local Report = require("src.report")
 local List = require("src.ui.list")
 local Skin = require("src.ui.skin")
@@ -156,6 +157,7 @@ function love.load(args)
   Settings.load()
   View.sharp = Settings.font == "modern"
   Batch.install()
+  require("src.core.measure").install(love.graphics.getFont())
   Slow.install()
   View.resize()
   Fonts.refresh()
@@ -264,6 +266,7 @@ function prepare()
   List.begin()
   Skin.close = nil
   Scenes.prepare()
+  Labels.prepare()
   if not View.direct then picture() end
 end
 

@@ -37,32 +37,35 @@ local function wire(W, y, steps, width)
 end
 
 -- Deep blue at the left, light to the upper right, and between them the edge of a large ring
+local function sky()
+  local W, H = View.w, View.h
+  lg.translate(-W / 2, -H / 2)
+  local v = {}
+  for i, c in ipairs(U.sky) do -- one colour per corner, clockwise from the upper left
+    v[i] = { (i == 2 or i == 3) and W or 0, i > 2 and H or 0, 0, 0, c[1], c[2], c[3], 1 }
+  end
+  lg.setColor(1, 1, 1)
+  lg.draw(lg.newMesh(v, "fan", "static"))
+  lg.push()
+  lg.translate(-W * 0.12, H * 0.5)
+  local r = W * 0.62
+  Paint.arc(r, 20, -1.2, 1.2, C.glow, 0.13)
+  Paint.arc(r + 10, 1.4, -1.2, 1.2, C.cyan, 0.45)
+  Paint.arc(r - 10, 0.8, -1.2, 1.2, C.cyan, 0.3)
+  Paint.arc(r + 26, 0.8, -1.2, 1.2, C.cyan, 0.2)
+  for i = 0, 4 do
+    Paint.arc(r + 4, 7, -0.62 + i * 0.27, -0.48 + i * 0.27, C.cyan, 0.13)
+  end
+  lg.pop()
+  wire(W, 48, { { 0.24, 5 }, { 0.58, -6 }, { 0.83, 4 } }, 1)
+  wire(W, H - 31, { { 0.3, -4 }, { 0.52, 4 }, { 0.9, -4 } }, 1)
+  fill(0, H * 0.5, W * 0.34, 2.2, C.gold, 0.5)
+  fill(W * 0.34, H * 0.5 + 0.7, W * 0.66, 0.9, C.gold, 0.22)
+end
+
 function M.background(t)
   local W, H = View.w, View.h
-  local ground = Paint.ground("cs.ground:" .. W .. ":" .. H, W, H, function()
-    lg.translate(-W / 2, -H / 2)
-    local v = {}
-    for i, c in ipairs(U.sky) do -- one colour per corner, clockwise from the upper left
-      v[i] = { (i == 2 or i == 3) and W or 0, i > 2 and H or 0, 0, 0, c[1], c[2], c[3], 1 }
-    end
-    lg.setColor(1, 1, 1)
-    lg.draw(lg.newMesh(v, "fan", "static"))
-    lg.push()
-    lg.translate(-W * 0.12, H * 0.5)
-    local r = W * 0.62
-    Paint.arc(r, 20, -1.2, 1.2, C.glow, 0.13)
-    Paint.arc(r + 10, 1.4, -1.2, 1.2, C.cyan, 0.45)
-    Paint.arc(r - 10, 0.8, -1.2, 1.2, C.cyan, 0.3)
-    Paint.arc(r + 26, 0.8, -1.2, 1.2, C.cyan, 0.2)
-    for i = 0, 4 do
-      Paint.arc(r + 4, 7, -0.62 + i * 0.27, -0.48 + i * 0.27, C.cyan, 0.13)
-    end
-    lg.pop()
-    wire(W, 48, { { 0.24, 5 }, { 0.58, -6 }, { 0.83, 4 } }, 1)
-    wire(W, H - 31, { { 0.3, -4 }, { 0.52, 4 }, { 0.9, -4 } }, 1)
-    fill(0, H * 0.5, W * 0.34, 2.2, C.gold, 0.5)
-    fill(W * 0.34, H * 0.5 + 0.7, W * 0.66, 0.9, C.gold, 0.22)
-  end)
+  local ground = Paint.ground("cs.ground:" .. W .. ":" .. H, W, H, sky)
   put(ground, W / 2, H / 2)
   for i = 1, 9 do -- small squares that drift upwards
     local k = (t * (0.012 + 0.004 * (i % 3)) + i * 0.381) % 1

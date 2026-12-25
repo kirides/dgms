@@ -10,6 +10,8 @@
 -- SpriteBatch, a stencil) is drawn at once, after all that was noted before it.
 if jit then jit.off(true, true) end -- many short loops of changing length: compiling them costs more than it saves
 local Words = require("src.core.words")
+local Labels = require("src.core.labels")
+local Late = require("src.core.late")
 local B = { grouped = true, noted = 0, hidden = 0 }
 local lg = love and love.graphics
 local real = {} -- the functions of LÖVE
@@ -721,7 +723,7 @@ local function outlined(op)
   real.print(text, begins(s, x, y))
 end
 
--- The object of src/core/words.lua for a text, and where it is drawn; nil: there is none
+-- What src/core/words.lua knows of a text, and the px of the screen where it begins; nil: it is drawn letter by letter
 local function word(text, x, y, around, font, r, g, b, a, edge, alpha)
   if not Words.there or text == "" then return nil end
   local sx, sy = zoom()
@@ -734,8 +736,7 @@ local function word(text, x, y, around, font, r, g, b, a, edge, alpha)
     ny = Words.pack(ny, floor(Y + sy * around[i + 1]) - py)
     if not nx or not ny then return nil end
   end
-  local it = Words.get(font, text, sx, sy, nx, ny, r, g, b, a, edge[1], edge[2], edge[3], alpha)
-  if it then return it, real.inverseTransformPoint(px, py) end
+  return Words.get(font, text, sx, sy, nx, ny, r, g, b, a, edge[1], edge[2], edge[3], alpha), px, py
 end
 
 -- Letters with an outline or a shadow, as one piece: first in the colour `edge` ({ r, g, b, a }, times alpha) at each
@@ -748,10 +749,9 @@ function B.outlined(text, x, y, around, far, edge, alpha, font, c, strong)
   if not noting then
     if type(text) ~= "table" then
       text = tostring(text)
-      local it, wx, wy = word(text, x, y, around, font, r, g, b, a, edge, alpha)
-      if it then
-        lg.setColor(1, 1, 1, 1) -- it has its own colours
-        real.draw(it, wx, wy)
+      local look, px, py = word(text, x, y, around, font, r, g, b, a, edge, alpha)
+      if look then
+        Late.word(look, px, py)
         return lg.setColor(r, g, b, a)
       end
     end
@@ -770,6 +770,17 @@ function B.outlined(text, x, y, around, far, edge, alpha, font, c, strong)
   local w, h = measure(font, text)
   if text:find("\n", 1, true) then h = h * (1 + select(2, text:gsub("\n", ""))) * max(1, font:getLineHeight()) end
   note(op, x - far, y - far, w + 2 * far, h + 2 * far, 2)
+end
+
+-- A label in two colours from src/core/labels.lua, cut: where the upper one ends. false: draw it letter by letter. The
+-- font stays set.
+function B.label(text, x, y, font, top, bottom, edge, cut)
+  if noting then return false end
+  local sx, sy = zoom()
+  if not sx or not Labels.draw(text, x, y, font, top, bottom, edge, cut, sx, sy) then return false end
+  lg.setFont(font)
+  lg.setColor(top)
+  return true
 end
 
 -- A mesh that nobody needs any more once it is drawn; x0 to y1: where its points are
@@ -974,6 +985,7 @@ local UNKNOWN = { "applyTransform", "replaceTransform", "shear", "intersectSciss
 -- Takes the place of the functions of LÖVE, once
 function B.install()
   if real.draw then return end
+  Late.install()
   lg = love.graphics
   Words.install(lg)
   for name, f in pairs(lg) do
@@ -1042,6 +1054,7 @@ end
 
 -- After an error: nothing of the unfinished picture is wanted
 function B.drop()
+  Late.drop()
   asked = false
   active, noting = false, false
   clear()

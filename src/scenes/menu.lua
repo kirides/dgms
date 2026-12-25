@@ -211,15 +211,21 @@ end
 -- battle places, up and down choose another one or a free row, and primary trades with that. Primary on itself or
 -- secondary puts it down. The farm has its own screen.
 
--- The rows of the list: { m = Digimon or nil for a free row, list = "party" or "reserve" }.
+-- The rows of the list: { m = Digimon or nil for a free row, list = "party" or "reserve" }. The same list
+-- each time, filled anew.
 function Menu:members()
-  local rows = {}
+  local rows = Reuse.clear(self.memberRows)
+  self.memberRows = rows
   for _, g in ipairs(GROUPS) do
-    local list = App.state[g.list] or {}
-    for _, m in ipairs(list) do
-      rows[#rows + 1] = { m = m, list = g.list }
+    local list = App.state[g.list]
+    for i = 1, list and #list or 0 do
+      local row = Reuse.add(rows)
+      row.m, row.list = list[i], g.list
     end
-    if #list < Rules.partySize[g.size] then rows[#rows + 1] = { list = g.list } end
+    if not list or #list < Rules.partySize[g.size] then
+      local row = Reuse.add(rows)
+      row.m, row.list = nil, g.list
+    end
   end
   return rows
 end

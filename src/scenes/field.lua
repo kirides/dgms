@@ -659,16 +659,17 @@ function Field:makeRoom(o, h, need)
   if head + h * zoom / 2 > high / 2 then self.raise = math.max(0, math.ceil((need - head) / zoom)) end
 end
 
+local function axis(p, view, size)
+  if size <= view then return (size - view) / 2 end
+  return Layout.clamp(p - view / 2, 0, size - view)
+end
+local function snap(v, fine) return math.floor(v * fine + 0.5) / fine end
+
 -- Top left corner of the view in map pixels, and px of the view for one of the map; small maps are centred. goal: where
 -- it will be once it has made room for a balloon
 function Field:camera(goal)
   local w, h, zoom, fine = self:frame()
   local vw, vh = w / zoom, h / zoom
-  local function axis(p, view, size)
-    if size <= view then return (size - view) / 2 end
-    return Layout.clamp(p - view / 2, 0, size - view)
-  end
-  local function snap(v) return math.floor(v * fine + 0.5) / fine end
   local c = self.look or self.p
   local x = axis(c.x, vw, self.map.w)
   if self.beside then -- the player must not be behind that window
@@ -676,7 +677,7 @@ function Field:camera(goal)
   end
   local y, raise = axis(c.y - U.lift, vh, self.map.h), goal and self.raise or self.raised
   if raise > 0 then y = math.max(math.min(y, 0), y - raise) end -- not beyond the upper edge of the map
-  return snap(x), snap(y), zoom
+  return snap(x, fine), snap(y, fine), zoom
 end
 
 -- An arrow at the outer corner of every exit one can walk through, for maps without arrows of their own.
@@ -706,28 +707,33 @@ function Field:drawExits(cx, cy)
   end
 end
 
+local function loadAgain(field)
+  local maps = App.content.maps
+  local again = maps.load(field.index)
+  if field.map.things then maps.things = field.map.things end -- those of the map one walks on
+  return again
+end
+
+-- o seen in the water
+local function mirror(list, o, s, pose, ticks)
+  if s and not o.hidden and not o.ghost then
+    local r = Reuse.add(list)
+    r.x, r.y, r.sprite, r.pose, r.ticks = o.x, o.y, s, pose, ticks
+  end
+end
+
 -- The player and the team in the water
 function Field:reflect(cx, cy, hero, walking)
-  Water.switch(self.map, function()
-    local maps = App.content.maps
-    local again = maps.load(self.index)
-    if self.map.things then maps.things = self.map.things end -- those of the map one walks on
-    return again
-  end)
+  Water.switch(self.map, loadAgain, self)
   if not self.map.water then return end
   if not Settings.reflections then return end
   local list = Reuse.clear(self.mirrored)
-  local function add(o, s, pose)
-    if s and not o.hidden and not o.ghost then
-      local r = Reuse.add(list)
-      r.x, r.y, r.sprite, r.pose, r.ticks = o.x, o.y, s, pose, self.t * TICKS
-    end
-  end
+  local ticks = self.t * TICKS
   for i = 3, 1, -1 do
     local o = self.slots[i]
-    if o and o.behind then add(o, o.sprite, o.dir + (o.walking and o.dir < 8 and 8 or 0)) end
+    if o and o.behind then mirror(list, o, o.sprite, o.dir + (o.walking and o.dir < 8 and 8 or 0), ticks) end
   end
-  add(self.p, fieldSprite(hero), self.dir + (walking and self.dir < 8 and 8 or 0))
+  mirror(list, self.p, fieldSprite(hero), self.dir + (walking and self.dir < 8 and 8 or 0), ticks)
   Water.draw(self.map, list, cx, cy, self.t)
 end
 
@@ -882,6 +888,13 @@ function Field:drawCharacters(cx, cy, zoom)
   self:drawEffects(cx, cy, zoom)
 end
 
+-- dim: how dark the map around them is
+local function characters(self, cx, cy, zoom, dim)
+  if self.events.shades then Layers.dim(self.events:shaded("people")) end
+  self:drawCharacters(cx, cy, zoom)
+  if self.events.shades then Layers.dim(dim) end
+end
+
 -- The layers of the map, the characters among them
 function Field:drawMap()
   local lg = love.graphics
@@ -890,21 +903,16 @@ function Field:drawMap()
   lg.scale(zoom)
   Layers.turn(self.map, self.t * TICKS)
   local drawn, dim = false, self.events.shades and self.events:shaded("back") or 0
-  local function characters()
-    if self.events.shades then Layers.dim(self.events:shaded("people")) end
-    self:drawCharacters(cx, cy, zoom)
-    if self.events.shades then Layers.dim(dim) end
-  end
   if dim > 0 then Layers.dim(dim) end
   for i, l in ipairs(self.map.layers) do
     if i == 2 then self:drawLevel("between", cx, cy) end
     if not drawn and not Layers.below(self.map, l) then
-      characters()
+      characters(self, cx, cy, zoom, dim)
       drawn = true
     end
     Layers.draw(l, -cx, -cy)
   end
-  if not drawn then characters() end
+  if not drawn then characters(self, cx, cy, zoom, dim) end
   if dim > 0 then Layers.dim() end
   self:drawLevel("over", cx, cy) -- signs and the like, in front of every layer
   lg.pop()

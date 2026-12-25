@@ -209,10 +209,22 @@ function P:selector(x, y, w)
   )
 end
 
+-- The map and the places of island i, read from the ROM only when another island is chosen
+function P:land(i)
+  local n = Picture.number(i)
+  if not self.seen or self.seen.n ~= n then
+    if self.seen and self.seen.map then Picture.free(self.seen.map) end
+    local map, places = Picture.load(n)
+    self.seen = { n = n, map = map, places = places }
+  end
+  return self.seen.map, self.seen.places
+end
+
 -- The picture of island i in a frame
 function P:picture(i, x, y, w, h)
-  local map, places = Picture.load(Picture.number(i))
-  if not map or h < 40 then return end
+  if h < 40 then return end
+  local map, places = self:land(i)
+  if not map then return end
   Skin.card("list", x, y, w, h)
   local ix, iy, iw, ih = x + 5, y + 5, w - 10, h - 10
   local spots = places and Picture.spots(i, places) or {}

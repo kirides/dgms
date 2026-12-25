@@ -1,0 +1,16 @@
+{
+ "name": "Digital World",
+ "versions": [
+  {
+   "version": "2026.12.25-0859",
+   "code": 516059,
+   "url": "https://github.com/kirides/dgms/releases/download/2026.12.25-0859/digital-world-2026.12.25-0859.zip",
+   "sha256": "9eb38a194537130ab3a71629d21b400fd4d3e094effa04d2a0e84c5548d0718e",
+   "size": 2927173,
+   "wrapper": 1,
+   "vita": 1,
+   "notes": "Initial automated release",
+   "tag": "2026.12.25-0859"
+  }
+ ]
+}

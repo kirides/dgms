@@ -92,6 +92,8 @@ jobs:
             {
               jq -r '.versions[0].notes' "$INDEX"
               echo
+              echo '## Quick install'
+              echo
               echo '| Download | For |'
               echo '|---|---|'
               echo '| `digital-world-windows-x64.zip` | Windows: unpack it and start `Digital World.exe` |'
@@ -101,7 +103,8 @@ jobs:
               echo
               echo 'Installed apps, also on Android, fetch this version by themselves. No ROM is included: import your own.'
             } > notes.md
-            gh release create "$tag" dist/* --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --title "$tag" --notes-file notes.md
+            # GitHub adds the merged pull requests since the last release, and a link to all changes
+            gh release create "$tag" dist/* --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --title "$tag" --notes-file notes.md --generate-notes
           else
             gh release upload "$tag" dist/* --repo "$GITHUB_REPOSITORY" --clobber
           fi

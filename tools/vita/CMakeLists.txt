@@ -33,8 +33,8 @@ target_include_directories(love PRIVATE ${S} ${S}/modules ${S}/libraries ${S}/li
   ${INC}/SDL2 ${INC}/freetype2 ${INC}/luajit-2.1 ${INC}/AL ${INC}/libmodplug)
 target_compile_definitions(love PRIVATE HAS_SOCKLEN_T LOVE_BUILD_EXE)
 target_compile_options(love PRIVATE -w -mcpu=cortex-a9 -mfpu=neon -fno-strict-aliasing)
-# glslang only checks each shader once, but with -O3 it takes this compiler a third of the whole build, one file alone more than two minutes.
-# EXR pictures are not used at all.
+# glslang only checks each shader once, but with -O3 it keeps this compiler busy for minutes, one file alone for more than two. The game
+# has no EXR pictures.
 file(GLOB_RECURSE SLOW ${S}/libraries/glslang/*.cpp)
 set_source_files_properties(${SLOW} ${S}/modules/image/magpie/EXRHandler.cpp PROPERTIES COMPILE_OPTIONS -O1)
 target_link_libraries(love

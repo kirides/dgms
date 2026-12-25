@@ -48,7 +48,7 @@ export LINK='-Brepro -PDBALTPATH:%_PDB%'
 export CFLAGS="-d1trimfile:$(cygpath -w "$WORK")" CXXFLAGS="-d1trimfile:$(cygpath -w "$WORK")"
 CACHE=
 if command -v ccache >/dev/null; then                      # compile only what has changed
-  CACHE="-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
+  CACHE="-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON"      # it can't keep what uses those
 fi
 cat > "$WORK/build.bat" <<BAT
 @call "$VS\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1

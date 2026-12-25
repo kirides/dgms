@@ -3,8 +3,9 @@
 Points that analysis has not settled, each with what the engine assumes until the owner decides or checks.
 Add new ones at the top of their section. Move settled ones to the end with the answer.
 
-Count in round 16: 9 entries are open. 5 are for the owner. The 4 others cannot be settled from the ROMs, the code or melonDS: music by ear (all games,
-two entries), how the start of a battle was changed on purpose and how hard late fights are (World DS).
+Count in round 16: 6 entries are for the owner and 6 are under "Not found in the ROM yet": music by ear (two entries), the start of a battle that was
+changed on purpose, how hard late fights are (World DS), where the view stands in the opening (World DS) and the second scene (Dawn and Dusk).
+Lost Evolution has a list of its own, most of it assumptions that nobody has compared with the original yet.
 
 ## For the owner to decide or try
 

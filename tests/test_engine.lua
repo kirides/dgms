@@ -52,7 +52,9 @@ package.preload["love.filesystem"] = function() return true end
 package.preload["love.data"] = function() return true end
 package.preload["loader.channel"] = function() return require("src.channel") end
 package.preload["src.lang"] = function() return {} end
-package.preload["src.log"] = function() return { info = function() end, warn = function() end } end
+package.preload["src.log"] = function()
+  return { info = function() end, warn = function() end }
+end
 package.preload["https"] = function()
   return { request = function(url) return served[url] and 200 or 404, served[url] end }
 end
@@ -81,7 +83,9 @@ local LEFT = {}
 local function start(app)
   package.loaded["src.engine"], package.loaded["vita.app"] = nil, nil
   package.preload["vita.app"] = app
-    and function() return { id = app, exec = function(path) error({ LEFT, path }, 0) end } end
+    and function()
+      return { id = app, exec = function(path) error({ LEFT, path }, 0) end }
+    end
   files["app/state.lua"] = files["app/state.lua"] or ("return { address = %q }"):format(ROOT)
   local V = require("loader.versions")
   V.starting(V.load(), 9) -- as the loader does before each start of the game

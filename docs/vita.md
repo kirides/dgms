@@ -49,6 +49,7 @@ It replaces its own program, too, with a way back; [how](updates.md#the-c-of-the
 - Unpacking, tiles, sprites, water, BC1 and what goes into the picture cache are done in C++ (`convert.cpp`, `pictures.cpp`, called through
   `src/native.lua`), for "Prepare pictures" on all three cores. The Lua code beside each call does the same on the other platforms.
   Whoever changes one has to change the other; `tests/test_native.lua` compares them. An engine without this part still works, only slower.
+  `simd.h` has the loops that use NEON, see [performance.md](performance.md#c-and-simd).
 - The app has its own TLS 1.3 (OpenSSL, `https.cpp`) and root certificates (`roots.bin`, made by `package.py`), so an old system needs no plugin.
 - `src/code.lua` keeps compiled Lua in `code.bin` in the save folder, so later starts are faster. The line `start:` in `log.txt` shows the times.
 - `require("vita.memory")()` returns how much memory is in use and free.

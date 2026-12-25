@@ -109,7 +109,9 @@ function E.look()
   -- installed an older app since, perhaps because it did not run.
   if state.kept then skip[state.kept] = true end
   if app then skip[app.id] = true end
-  love.thread.newThread("src/enginework.lua"):start(answers, V.address(V.channel(V.load())), version, E.FOLDER .. NEW, skip)
+  love.thread
+    .newThread("src/enginework.lua")
+    :start(answers, V.address(V.channel(V.load())), version, E.FOLDER .. NEW, skip)
 end
 
 local function came(id)

@@ -74,7 +74,8 @@ jobs:
 
       - name: Build it
         run: |
-          sudo apt-get update -q && sudo apt-get install -qy g++-mingw-w64-x86-64-win32 libluajit-5.1-dev luajit
+          sudo apt-get update -q && sudo apt-get install -qy g++-mingw-w64-x86-64-win32 libluajit-5.1-dev luajit \
+            g++-aarch64-linux-gnu g++-arm-linux-gnueabihf qemu-user
           tools/native/library.sh windows linux android
 
       - name: Compare it with the Lua code
@@ -82,6 +83,9 @@ jobs:
           luajit tests/test_native.lua "$PWD/build/native/dgms.so"
           luajit tests/test_fill.lua "$PWD/build/native/dgms.so"
           luajit tests/test_mixer.lua "$PWD/build/native/dgms.so"
+
+      - name: Compare SSE2, NEON and plain C++
+        run: sh tests/native_simd.sh
 
       - uses: actions/upload-artifact@v7
         with:

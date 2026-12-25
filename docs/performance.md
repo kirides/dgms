@@ -28,3 +28,12 @@ The last columns of `perf.txt` say what the slowest frame of a row was busy with
 - **Graphics memory for past places**: how much is kept of the places left behind (`src/places.lua`).
 
 When writing a scene, draw canvases that change every frame in `prepare` (`src/core/scenes.lua`), not in `draw`.
+
+## C++ and SIMD
+
+Pictures and sound are made in C++ where the engine has it (`tools/vita/convert.cpp`, `synth.cpp`). Loops that gain from it work on several px or samples
+at once (`simd.h`): with SSE2 on PCs, with NEON on ARM phones and the Vita. `sh tests/native_simd.sh` checks that all of them give the same bytes as the
+plain code, `sh tests/native_simd.sh time` shows what they save on this computer.
+
+There is no version for AVX2. Compiled for it, BC1 took 2.9 instead of 4.2 ms for 1024 x 1024 px, on a thread beside the game, and the rest gained nothing
+worth it. It would have to be chosen while the program runs, as not every PC has it.

@@ -686,9 +686,7 @@ function Title:update(dt)
   end
   if self.t > 3 then Engine.look() end -- by then the loader has mostly had its answer
   local id, wrong = Engine.said()
-  if id then
-    self:say(T(id), wrong)
-  end
+  if id then self:say(T(id), wrong) end
   local w = self.work
   if w then
     w.wait = w.wait - 1

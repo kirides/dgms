@@ -88,7 +88,7 @@ end
 
 local lines, weak = {}, 0
 for n, a in ipairs(list) do
-  local own, codes, data = addresses[a], {}, {}
+  local own, codes, data, names = addresses[a], {}, {}, nil
   for k = 1, math.min(REFS, #(loads[a] or {})) do
     local words, i = loads[a][k][1].words, loads[a][k][2]
     local had = 0
@@ -98,6 +98,7 @@ for n, a in ipairs(list) do
   end
   for _, region in ipairs(regions) do
     if region[1] == (own.overlay or MAIN) then
+      names = L.names(region[2], a - region[3])
       local stop = math.min(FAR, (list[n + 1] or a + FAR) - a, region[3] + #region[2] - a)
       local first = -(a - region[3]) % 4
       local step, had = math.max(4 * L.SIZE, math.floor(stop / PIECES / 4) * 4), 0
@@ -111,9 +112,10 @@ for n, a in ipairs(list) do
   if #codes == 0 then weak = weak + 1 end
   assert(#codes + #data > 0, own.path .. ": nothing to find it by")
   if #codes == 0 then print(("%s %08X: no code, %d pieces of data"):format(own.path, a, #data / 3)) end
-  lines[#lines + 1] = ("    [0x%08X] = { %scode = { %s }, data = { %s } },"):format(
+  lines[#lines + 1] = ("    [0x%08X] = { %s%scode = { %s }, data = { %s } },"):format(
     a,
     own.overlay and "overlay = " .. own.overlay .. ", " or "",
+    names and "names = " .. names .. ", " or "",
     table.concat(codes, ", "),
     table.concat(data, ", ")
   )

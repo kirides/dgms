@@ -75,9 +75,34 @@ assert(#missing == 0 and moves[was[2]] == RAM + #second - 256 or moves[was[2]] =
 second = second:sub(1, #second - 256)
 moves, missing = find(second)
 assert(#missing == 0 and moves[was[2]] == at[2], "from its neighbours")
--- the last one has no neighbour behind it
-moves, missing = find((program(0x340, { tables[1], tables[2], tables[3], noise(64) }, 1)))
-assert(#missing == 1 and missing[1] == was[4] and not moves[was[4]])
+-- the last one has no neighbour behind it, but it goes on with a row of tables of one size
+local unread = { tables[1], tables[2], tables[3], noise(64) }
+second, at = program(0x340, unread, 1)
+moves, missing = find(second)
+assert(#missing == 0 and moves[was[4]] == at[4], "a row")
+list[was[4] + 4], list[was[4]] = list[was[4]], nil
+moves, missing = find(second)
+assert(#missing == 1 and missing[1] == was[4] + 4 and not moves[was[4] + 4])
+list[was[4]], list[was[4] + 4] = list[was[4] + 4], nil
+
+-- a table of names is known by how it is built, when there is only one with so many
+local function u16(v) return u32(v):sub(1, 2) end
+local function names(n, letter)
+  local head, body = "", ""
+  for i = 1, n do
+    head = head .. u32(4 * n + #body)
+    body = body .. u16(letter):rep(i % 3) .. u16(0xFFFF)
+  end
+  local s = head .. body
+  return s .. ("\0"):rep(-#s % 4)
+end
+assert(L.names(names(30, 7), 0) == 30 and L.names(noise(64), 0) == nil and L.names("", 0) == nil)
+local far = was[4] + 0x1000
+list[far] = { code = {}, data = {}, names = 30 }
+moves, missing = find(second .. names(29, 5) .. names(30, 6))
+assert(#missing == 0 and moves[far] == RAM + #second + #names(29, 5))
+assert(#select(2, find(second .. names(30, 5) .. names(30, 6))) == 1, "two of them: nobody can tell")
+list[far] = nil
 assert(#select(2, find(noise(300))) == 4, "another program")
 
 -- the tables of a game: only the changed ones are new, the game itself stays as it is

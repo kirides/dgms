@@ -18,6 +18,8 @@ local Bytes = require("src.rom.bytes")
 local Lang = require("src.lang")
 local lescript = require("src.rom.lescript")
 local nitro = require("src.rom.nitro")
+local Maps = require("src.rom.maps")
+local Native = require("src.native")
 local Words = require("src.rom.words")
 local band, rshift = bit.band, bit.rshift
 local char, floor = string.char, math.floor
@@ -85,6 +87,18 @@ local function place(tx, ty, w, h)
   return by * w + bx * bh + (ty - by) * bw + tx - bx
 end
 
+-- The entries of all tiles from left to right, row by row
+local function rows(ns, w, h)
+  local out = {}
+  for ty = 0, h - 1 do
+    for tx = 0, w - 1, 32 do
+      local at = 12 + 2 * place(tx, ty, w, h)
+      out[#out + 1] = ns:slice(at, at + 2 * math.min(32, w - tx))
+    end
+  end
+  return table.concat(out)
+end
+
 -- moving: { [colour] = true }, see maps.picture in src/rom/maps.lua
 function M.layer(cells, tiles, colours, moving)
   local ns, rh = nitro.sections(cells).NRCS, nitro.sections(tiles).RAHC
@@ -96,6 +110,10 @@ function M.layer(cells, tiles, colours, moving)
     pal[i - 1] = char(floor(c[1] * 255 + 0.5), floor(c[2] * 255 + 0.5), floor(c[3] * 255 + 0.5), 255)
   end
   pal[0] = char(0, 0, 0, 0) -- never seen, also not among the moving colours of src/ui/layers.lua
+  if Native.there and w % 1 == 0 and h % 1 == 0 then
+    local index, seen = Native.call("cells", rows(ns, w, h), w, h, rh.s, from, bpp4)
+    return { w = w * 8, h = h * 8, index = index, palette = pal, moves = Maps.uses(seen, moving, 0) }
+  end
   local function paint()
     local cache = {}
     local function tile(e)
@@ -213,6 +231,7 @@ end
 function M.open(layers)
   local a, b = layers[1], layers[2]
   if b and (a.w ~= b.w or a.h ~= b.h) then b = nil end
+  if Native.there then return Native.call("holes", a.index, b and b.index) / #a.index end
   local n, at = 0, a.index:find("\0", 1, true)
   while at do
     if not b or b.index:byte(at) == 0 then n = n + 1 end

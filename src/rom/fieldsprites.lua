@@ -10,7 +10,9 @@
 -- Animations 0..7 stand and 8..15 walk, one per direction (see DIRS).
 local Bytes = require("src.rom.bytes")
 local Cache = require("src.cache")
+local Native = require("src.native")
 local band, rshift = bit.band, bit.rshift
+local Maps = require("src.rom.maps")
 local char, floor = string.char, math.floor
 local M = {}
 
@@ -62,6 +64,17 @@ function M.decode(a, c, p)
     pal[i] = char(c8(0), c8(5), c8(10), 255)
   end
   local bytes, tw, rows = C:u32(4), sp.w / 8, {}
+  if Native.there and bytes % 32 == 0 then
+    local cells, each = {}, sp.w * sp.h / 64
+    for f = 0, sp.count - 1 do
+      for i = 0, each - 1 do -- the number of a tile has 10 bits, more of it follows from bit 16 on
+        local n = f * bytes / 32 + i
+        cells[#cells + 1] = n % 1024 + floor(n / 1024) * 65536
+      end
+    end
+    sp.rgba = Native.call("cells", cells, tw, sp.count * sp.h / 8, c, 8, true, Maps.strip(pal))
+    return sp
+  end
   for f = 0, sp.count - 1 do
     for y = 0, sp.h - 1 do
       local row = {}
@@ -88,6 +101,50 @@ function M.outline(h)
     local i = y * w + x
     return floor(H:u8(8 + floor(i / 8)) / 2 ^ (i % 8)) % 2 == 1
   end
+end
+
+-- What picture n of a large sprite is made of (.pieces, .cells of M.animated in src/rom/nitro.lua): one after the other
+-- w, h, first line of the piece, x, y in the box, mirrored, upside down. The later ones cover those before.
+function M.parts(sp, n)
+  local c, i = sp.cells[n] or {}, -5
+  return function()
+    i = i + 6
+    if c[i] then return c[i], c[i + 1], c[i + 2], c[i + 3], c[i + 4], c[i + 5] % 2 == 1, c[i + 5] >= 2 end
+  end
+end
+
+-- The bytes of the piece that is w px wide, h high and begins at line `top` of those
+function M.piece(sp, w, h, top) return sp.pieces[w]:sub(4 * w * top + 1, 4 * w * (top + h)) end
+
+-- The bytes of picture n, in the box all pictures of the sprite share
+function M.box(sp, n)
+  local size = sp.w * sp.h
+  if not sp.pieces then return sp.rgba:sub(4 * size * n + 1, 4 * size * (n + 1)) end
+  local px = {}
+  for i = 1, size do
+    px[i] = "\0\0\0\0"
+  end
+  for w, h, top, x, y, across, down in M.parts(sp, n) do
+    local rgba = M.piece(sp, w, h, top)
+    for v = 0, h - 1 do
+      local row = (y + (down and h - 1 - v or v)) * sp.w + x + 1
+      for u = 0, w - 1 do
+        local at = 4 * (v * w + u)
+        if rgba:byte(at + 4) > 0 then px[row + (across and w - 1 - u or u)] = rgba:sub(at + 1, at + 4) end
+      end
+    end
+  end
+  return table.concat(px)
+end
+
+-- All boxes below each other
+function M.sheet(sp)
+  if not sp.pieces then return sp.rgba end
+  local out = {}
+  for n = 0, sp.count - 1 do
+    out[n + 1] = M.box(sp, n)
+  end
+  return table.concat(out)
 end
 
 -- The picture of an animation after `ticks` sixtieths of a second.
@@ -122,8 +179,7 @@ function M.height(sp, f)
   sp.tops = sp.tops or {}
   local top = sp.tops[f.frame]
   if not top then
-    local at = f.frame * sp.w * sp.h * 4
-    local seen = sp.rgba:sub(at + 1, at + sp.w * sp.h * 4):gsub("...(.)", "%1"):find("[^%z]")
+    local seen = M.box(sp, f.frame):gsub("...(.)", "%1"):find("[^%z]")
     top = seen and floor((seen - 1) / sp.w) or 0
     sp.tops[f.frame] = top
   end

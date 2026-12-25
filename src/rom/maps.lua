@@ -31,6 +31,7 @@ local nds = require("src.rom.nds")
 local lz = require("src.rom.lz")
 local mapscript = require("src.rom.mapscript")
 local Words = require("src.rom.words")
+local Native = require("src.native")
 local band, rshift = bit.band, bit.rshift
 local char, floor = string.char, math.floor
 
@@ -100,6 +101,14 @@ function M.colours(pal, cycles, frames)
   return table.concat(out, "", 0, 255)
 end
 
+-- Whether one of the moving colours is among those that Native.call("cells") has seen, from colour `first` on
+function M.uses(seen, moving, first)
+  for v in pairs(moving or {}) do
+    if v >= first and seen:byte(v + 1) == 1 then return true end
+  end
+  return false
+end
+
 -- A picture in 256 colours: { w, h, index, palette, moves }. index: one byte for each px, the number of its colour (0 =
 -- empty); that is a quarter of what the colours themselves take. moving: { [colour] = true }, moves: uses one of them
 function M.picture(c, p, s, moving)
@@ -156,7 +165,8 @@ function M.picture(c, p, s, moving)
         if not t then
           t, count = count, count + 1
           known[e] = t
-          local first, across, down = 4 + band(e, 0x3FF) * 32, band(e, 0x400) ~= 0 and 7 or 0, band(e, 0x800) ~= 0 and 7 or 0
+          local first, across, down =
+            4 + band(e, 0x3FF) * 32, band(e, 0x400) ~= 0 and 7 or 0, band(e, 0x800) ~= 0 and 7 or 0
           local bank = rshift(e, 12) * 16
           for i = 0, 63 do
             local q = first + rshift(i, 1)
@@ -179,8 +189,21 @@ function M.picture(c, p, s, moving)
     return ffi.string(out, w * h)
   end
   local whole = w % 8 == 0 and h % 8 == 0 and S.n >= 4 + 2 * tw * th
+  if Native.there and whole then
+    local index, seen = Native.call("cells", s:sub(5), tw, th, c, 4, true)
+    return { w = w, h = h, index = index, palette = M.palette(P), moves = M.uses(seen, moving, 1) }
+  end
   local index = M.memory and whole and quick() or paint()
   return { w = w, h = h, index = index, palette = M.palette(P), moves = used }
+end
+
+-- The 256 colours as one string, the first one empty
+function M.strip(pal)
+  local out = {}
+  for i = 0, 255 do
+    out[i + 1] = i > 0 and pal[i] or char(0, 0, 0, 0)
+  end
+  return table.concat(out)
 end
 
 -- The bytes of its colours
@@ -189,6 +212,7 @@ function M.rgba(pic)
   for i = 0, 255 do
     of[char(i)] = i > 0 and pic.palette[i] or clear
   end
+  if Native.there then return Native.call("paint", pic.index, M.strip(pic.palette)) end
   return (pic.index:gsub("[%z\1-\255]", of))
 end
 

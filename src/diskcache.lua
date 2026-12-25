@@ -7,6 +7,7 @@
 -- "<name> <first byte> <bytes>" for each, a later one counts; the line "#" says that there are no files of their own
 -- beside it, as older versions made them. The folder may be deleted at any time.
 local Log = require("src.log")
+local Native = require("src.native")
 local function settings() return require("src.settings") end -- not needed by tests without a game
 local Disk = {}
 local DIR = "cache"
@@ -211,7 +212,10 @@ local function read(folder, name)
   local s = bytes(folder, book, name)
   local ok, v, there = true, nil, clock()
   if s then
-    ok, v = pcall(function() return Disk.unpack(love.data.decompress("string", "lz4", s)) end)
+    ok, v = pcall(function()
+      if Native.there then return Native.engine.run("unbake", s) end
+      return Disk.unpack(love.data.decompress("string", "lz4", s))
+    end)
   end
   Disk.reading, Disk.unpacking = Disk.reading + clock() - start, Disk.unpacking + clock() - there
   if not s then return nil end
@@ -225,9 +229,15 @@ end
 
 local function write(folder, name, v)
   local start = clock()
-  local s = Disk.pack(v)
+  local s
+  if Native.there then
+    s = Native.call("bake", v)
+  else
+    s = Disk.pack(v)
+    s = s and love.data.compress("string", "lz4", s, 1) -- 9 takes ten times as long
+  end
   if not s then return end
-  add(folder, open(folder), name, love.data.compress("string", "lz4", s, 1)) -- 9 takes ten times as long
+  add(folder, open(folder), name, s)
   Disk.writes = Disk.writes + 1
   Disk.writing = Disk.writing + clock() - start
 end

@@ -93,6 +93,9 @@ function P.ground(name, w, h, paint)
     local data = grounds(key, function() end)
     if data then return shrunk(name, data, pw, ph) end
     job = { key = key, work = Bc1.new(px, pw, ph) }
+    for _, old in pairs(jobs) do
+      old.work:close()
+    end
     jobs = { [name] = job } -- one that was left early goes: it holds the whole picture
   end
   local start = love.timer.getTime()
@@ -100,7 +103,7 @@ function P.ground(name, w, h, paint)
     if job.work:row() then
       return shrunk(name, grounds(job.key, function() return job.work:data() end), pw, ph)
     end
-  until love.timer.getTime() - start > SLICE
+  until job.work.apart or love.timer.getTime() - start > SLICE
   return image
 end
 

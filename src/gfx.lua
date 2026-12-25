@@ -2,6 +2,7 @@
 local Num = require("src.num")
 local Cache = require("src.cache")
 local Batch = require("src.core.batch")
+local Native = require("src.native")
 local hasFFI, ffi = pcall(require, "ffi")
 local G = { cache = Cache.new(120) } -- { image, top, columns } of a species, and { image, dx, dy } of its poses
 
@@ -28,8 +29,11 @@ end
 function G.compact(data)
   local w, h = data:getDimensions()
   local small = love.image.newImageData(w, h, "rgb5a1")
-  local from = hasFFI and data:getFormat() == "rgba8" and data:getFFIPointer()
-  if from then
+  local plain = data:getFormat() == "rgba8"
+  local from = hasFFI and plain and data:getFFIPointer()
+  if Native.there and plain then
+    Native.call("shorten", data:getPointer(), small:getPointer(), w * h)
+  elseif from then
     shorten(ffi.cast("const int32_t*", from), ffi.cast("uint16_t*", small:getFFIPointer()), w * h)
   else
     small:paste(data, 0, 0, 0, 0, w, h)
@@ -40,7 +44,11 @@ end
 local function made(sp)
   local data = sp.rgba and love.image.newImageData(sp.w, sp.h, "rgba8", sp.rgba) or love.image.newImageData(sp.w, sp.h)
   local top, columns = sp.h, {}
-  for y = 0, sp.h - 1 do
+  local quick = Native.there and sp.rgba and not sp.px
+  if quick then
+    top, columns = Native.call("columns", sp.rgba, sp.w, sp.h)
+  end
+  for y = 0, quick and -1 or sp.h - 1 do
     for x = 0, sp.w - 1 do
       local at = y * sp.w + x + 1
       local c = sp.px and sp.px[at]
@@ -261,6 +269,48 @@ function G.darker(by)
   love.graphics.setShader(dim)
 end
 
+-- Picture n of a large sprite, for G.fieldSprite. Images are made when they are first seen.
+local TALL = 4096 -- lines, what every graphics card takes
+local function image(im, key, w, h, rgba)
+  if not im[key] then
+    im[key] = G.compact(love.image.newImageData(w, h, "rgba8", rgba))
+    im[key]:setFilter("nearest", "nearest")
+  end
+  return im[key]
+end
+local function single(sp, im, n, f, x, y, alpha)
+  if n < 0 or n >= sp.count then return end
+  x, y = x - f.ax, y - f.ay
+  love.graphics.setColor(1, 1, 1, alpha or 1)
+  -- half seen, one would see where pieces cover each other; what an older version has kept has no pieces
+  if not sp.pieces or (alpha or 1) < 1 then
+    local whole = im[n] or image(im, n, sp.w, sp.h, Sprites().box(sp, n))
+    return love.graphics.draw(whole, x + (f.flip and sp.w or 0), y, 0, f.flip and -1 or 1, 1)
+  end
+  -- Where the middle of a px of the window falls on the border of two px of the picture, rounding would decide for each
+  -- piece on its own, with gaps between them: 1/64 px of the window beside it there is nothing to round.
+  local x0, y0 = love.graphics.transformPoint(0, 0)
+  local x1, y1 = love.graphics.transformPoint(1, 1)
+  if x1 ~= x0 and y1 ~= y0 then
+    x, y = x + 1 / 64 / (x1 - x0), y + 1 / 64 / (y1 - y0)
+  end
+  for w, h, top, left, up, across, down in Sprites().parts(sp, n) do
+    local key = w .. "," .. h .. "," .. top
+    local piece = im[key] or image(im, key, w, h, Sprites().piece(sp, w, h, top))
+    if f.flip then
+      left, across = sp.w - left - w, not across
+    end
+    love.graphics.draw(
+      piece,
+      x + left + (across and w or 0),
+      y + up + (down and h or 0),
+      0,
+      across and -1 or 1,
+      down and -1 or 1
+    )
+  end
+end
+
 -- Draw a decoded field sprite (src/rom/fieldsprites.lua) with its feet at (x, y), `ticks` sixtieths of a second into an
 -- animation. image: this one instead of what the animation shows; bare: no shadow
 function G.fieldSprite(sp, anim, ticks, x, y, alpha, image, bare)
@@ -268,7 +318,10 @@ function G.fieldSprite(sp, anim, ticks, x, y, alpha, image, bare)
   if not f then return end
   if sp.below and not bare then G.fieldSprite(sp.below, 0, 0, x, y, alpha) end -- its shadow
   local im = images[sp]
-  if not im then
+  if not im and (sp.pieces or sp.h * sp.count > TALL) then
+    im = { single = {}, quads = {} }
+    images[sp] = im
+  elseif not im then
     im = { image = G.compact(love.image.newImageData(sp.w, sp.h * sp.count, "rgba8", sp.rgba)), quads = {} }
     im.image:setFilter("nearest", "nearest")
     for i = 0, sp.count - 1 do
@@ -276,6 +329,7 @@ function G.fieldSprite(sp, anim, ticks, x, y, alpha, image, bare)
     end
     images[sp] = im
   end
+  if im.single then return single(sp, im, image and image < sp.count and image or f.frame, f, x, y, alpha) end
   local n = image and im.quads[image] and image or f.frame
   if im.quads[n] then
     love.graphics.setColor(1, 1, 1, alpha or 1)
@@ -283,13 +337,12 @@ function G.fieldSprite(sp, anim, ticks, x, y, alpha, image, bare)
   end
 end
 
--- Picture n of a sheet { w, h, count, rgba }, its upper left corner at x, y
+-- Picture n of a sprite, its upper left corner at x, y
 local cut = setmetatable({}, { __mode = "k" })
 function G.frame(sp, n, x, y, k)
   if not sp or n >= sp.count then return end
   cut[sp] = cut[sp] or {}
-  local size = sp.w * sp.h * 4
-  local f = cut[sp][n] or { w = sp.w, h = sp.h, rgba = sp.rgba:sub(n * size + 1, (n + 1) * size) }
+  local f = cut[sp][n] or { w = sp.w, h = sp.h, rgba = Sprites().box(sp, n) }
   cut[sp][n] = f
   local image = G.picture(f)
   image:setFilter("nearest", "nearest")

@@ -4,13 +4,18 @@
 -- itself, which needs its exact colours.
 --   local job = Bc1.new(rgba, w, h)   job:row() -> true when it was the last row of blocks   job:data() -> bytes
 --   Bc1.dds(data, w, h) -> the same as a file that LÖVE loads
+local Native = require("src.native")
 local Bc1 = {}
 Bc1.__index = Bc1
 local floor, min, max = math.floor, math.min, math.max
 local CODE = { [0] = 1, 3, 2, 0 } -- from the first colour of the line to the last
 local R, G, B = {}, {}, {} -- of the 16 px of a block
 
-function Bc1.new(rgba, w, h) return setmetatable({ px = rgba, w = w, h = h, y = 0, out = {} }, Bc1) end
+-- .apart: another core does it, and :row() only tells whether it is ready
+function Bc1.new(rgba, w, h)
+  local job = Native.there and Native.engine.start("bc1", rgba, w, h) or nil
+  return setmetatable({ px = rgba, w = w, h = h, y = 0, out = {}, apart = job }, Bc1)
+end
 
 -- Lowest and highest value of a channel in the block; the other way round if it falls where green rises
 local function ends(c, green)
@@ -51,6 +56,7 @@ local function block()
 end
 
 function Bc1:row()
+  if self.apart then return self.apart:done() end
   local px, w, y = self.px, self.w, self.y
   for bx = 0, w - 1, 4 do
     for i = 0, 15 do -- past the edge the last px again
@@ -63,7 +69,15 @@ function Bc1:row()
   return self.y >= self.h
 end
 
-function Bc1:data() return table.concat(self.out) end
+function Bc1:data()
+  if self.apart then return (self.apart:finish()) end
+  return table.concat(self.out)
+end
+
+-- For one that is not wanted any more
+function Bc1:close()
+  if self.apart then self.apart:close() end
+end
 
 local function u32(...)
   local out = {}

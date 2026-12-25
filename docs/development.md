@@ -76,6 +76,7 @@ and leaves nothing for Lua to clean up. `src/cpp.lua` finds the C++, `src/native
 
 `tools/native/library.sh` builds `dgms.dll` and `dgms.so` on Linux in a few seconds. A checkout has neither: copy the one for your system beside `main.lua` and
 start LÖVE in that folder. The line `in C++:` in `log.txt` says what is used.
+A library that lies there is also used by tests and scripts that only want the Lua code.
 
 ## Command line switches
 

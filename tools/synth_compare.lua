@@ -1,5 +1,5 @@
 -- Compares the synthesizer of the PS Vita (tools/vita/synth.cpp) with src/synth.lua, on every tune and effect of a ROM:
---   clang++ -O2 -std=c++11 -shared -DSYNTH_LIBRARY -o <library> tools/vita/synth.cpp
+--   clang++ -O2 -std=c++14 -shared -DSYNTH_LIBRARY -o <library> tools/vita/synth.cpp
 --   lovec tools synth_compare <ROM> <library> [--seconds=20] [--part=1/4]
 -- One line for each that differs by more than --most=2 of 32767, then a summary with the time both took.
 local ffi = require("ffi")

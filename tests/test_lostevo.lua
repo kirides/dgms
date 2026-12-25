@@ -650,6 +650,50 @@ do -- friendship after a battle, and what weakness is called
   law({ a, b })
   assert(a.loyalty == 41 and b.loyalty == 1 and b.hp == 1)
 end
+do -- a hit ends a sleep; on several places it hurts at each, but the rest happens once; a changed defence with the fix
+  local L, C = require("src.lecombat"), require("src.combat")
+  local fixed = require("src.fixes")
+  local game = require("data.games.lostevo.game")
+  local function mon(enemy)
+    local stats = { hp = 5000, atk = 60, def = 40, spd = 9 }
+    return { id = 1, hp = 5000, level = 10, place = 3, enemy = enemy, stats = stats, resist = {} }
+  end
+  local content = { species = { { base = { stage = 3 } } }, game = game }
+  local a, foe = mon(), mon(true)
+  foe.parts = { [4] = setmetatable({ main = foe, place = 4, parts = false }, { __index = foe }) }
+  L.begin(content, { a, foe })
+  local lower = { type = 6, value = -50 }
+  local hit = {
+    element = 1,
+    acc = 200,
+    crit = 0,
+    kind = 0,
+    targets = 6,
+    turns = 3,
+    effects = { { type = 1, value = 30 }, lower },
+  }
+  foe.status = { id = C.SLEEP, turns = 3 }
+  local function one() return 1 end
+  local r = L.use(a, hit, C.reach({ foe }, hit, foe), one)
+  local hurts, mods = 0, 0
+  for _, x in ipairs(r) do
+    hurts, mods = hurts + (x.damage and 1 or 0), mods + (x.mod and 1 or 0)
+  end
+  assert(hurts == 2 and mods == 1 and foe.mods.def.add == -20 and not foe.status, "awake")
+  local open = L.damage(a, foe, hit, 30, one)
+  fixed.set(game, "defence", false)
+  L.begin(content, { a, foe })
+  foe.mods = { def = { add = -20, turns = 3 } }
+  local as = L.damage(a, foe, hit, 30, one)
+  foe.mods = nil
+  assert(open > as and as == L.damage(a, foe, hit, 30, one), "the original does not ask for it")
+  fixed.set(game, "defence", true)
+  hit.effects[2] = { type = 0x0E, value = 1000 }
+  L.use(a, hit, C.reach({ foe }, hit, foe), one)
+  assert(foe.status.id == C.SLEEP, "the second place does not wake it")
+  L.use(a, hit, C.reach({ foe }, hit, foe), one)
+  assert(not foe.status, "it had that one, so it wakes and stays awake")
+end
 do -- the cross of the menu: every way leads to a sign there is, every sign can be reached
   local menu, there, reached = require("data.games.lostevo.classic").menu, {}, { skill = true }
   for _, b in ipairs(menu) do

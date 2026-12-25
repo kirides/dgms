@@ -148,7 +148,7 @@ struct Picture : Work
 	}
 };
 
-// objects({ x, y, w, h, start, row, across, down, ... }, tiles, four, colours, w, h, trim) -> rgba, and with trim x, y, w, h of what is left,
+// objects({ x, y, w, h, start, colour, across, down, ... }, tiles, four, colours, w, h, trim) -> rgba, and with trim x, y, w, h of what is left,
 // or nothing
 struct Figure : Work
 {
@@ -174,7 +174,7 @@ struct Figure : Work
 				v[k] = field(L, 2, 8 * i + k + 1);
 			list[i] = {(int) v[0], (int) v[1], (int) v[2], (int) v[3], (int64_t) v[4], (int) v[5], v[6] != 0, v[7] != 0};
 			const Object &o = list[i];
-			luaL_argcheck(L, o.x >= 0 && o.y >= 0 && o.w >= 8 && o.h >= 8 && o.w <= w - o.x && o.h <= h - o.y && o.row >= 0, 2, "outside");
+			luaL_argcheck(L, o.x >= 0 && o.y >= 0 && o.w >= 8 && o.h >= 8 && o.w <= w - o.x && o.h <= h - o.y && o.colour >= 0, 2, "outside");
 		}
 		return (size_t) w * h * 4 + tiles.size;
 	}

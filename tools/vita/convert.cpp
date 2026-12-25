@@ -202,8 +202,9 @@ void objects(const std::vector<Object> &list, Bytes tiles, bool four, Bytes colo
 						v = x & 1 ? v >> 4 : v & 15;
 					if (!v)
 						continue;
+					v += o.colour;
 					if (four)
-						v = (o.row * 16 + v) % count;
+						v %= count;
 					if (v < count)
 						memcpy(row + 4 * (o.across ? o.w - 1 - (tx * 8 + x) : tx * 8 + x), colours.data + 4 * v, 4);
 				}

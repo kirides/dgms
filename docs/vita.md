@@ -13,7 +13,7 @@ Download [digital-world.vpk](https://github.com/kirides/dgms/releases/latest/dow
 
 ## Building
 
-The workflow "Release" builds the VPK for every release (`.github/workflows/packages.yml`). By hand:
+The workflow "Release" builds the VPK for every release (`.github/workflows/engines.yml`). By hand:
 
 1. Build the engine with VitaSDK. The packages it needs are listed at the top of the script:
 

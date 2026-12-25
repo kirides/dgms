@@ -3,9 +3,10 @@
 Points that analysis has not settled, each with what the engine assumes until the owner decides or checks.
 Add new ones at the top of their section. Move settled ones to the end with the answer.
 
-Count after round 18: 4 entries are for the owner and 6 are under "Not found in the ROM yet": music by ear (two entries), the start of a battle that was
+Count after round 19: 4 entries are for the owner and 6 are under "Not found in the ROM yet": music by ear (two entries), the start of a battle that was
 changed on purpose, how hard late fights are (World DS), where the view stands in the opening (World DS) and the second scene (Dawn and Dusk).
-Lost Evolution has a list of its own, most of it assumptions. Round 18 settled its farm, its DigiPorts and the scene of a digivolution.
+Lost Evolution has a short list of its own: what ours does its own way on purpose, one assumption about the farm, sounds by ear, and later fights that
+nobody compared.
 
 ## For the owner to decide or try
 
@@ -31,33 +32,22 @@ The first battles were compared with the original in melonDS, 18 there and 24 he
 free play: damage, EXP, MP, level-ups and the number of enemies agree. The original won all 15 that were followed to their end, the rebuild
 23 of 24. Later places, bosses and tournaments were not compared.
 
-Missing:
+Different on purpose, or assumed:
 
-- **DigiEggs by matching.** The original does that only between two consoles. Whether anybody in the story hands out an egg was not seen. The
-  page "DigiEgg Gallery" (behind the DigiDex) therefore always says that none was made. Under "Born Digimon" it names those of the egg that
-  one has met, which is ours; the original most likely names only what hatched.
-- **The page "Owned Digimon"** of its own. The groups of the page DigiFarm (all, party, each farm, DigiBank, Expedition Team) hold the same.
-- **A title screen** of its own.
-
-*Assumed*, because the code did not say it clearly:
-
-- **Effects of skills.** The shaking of the picture is taken from operation 10 of the effect scripts. Which sound belongs to which effect is
-  read from the ROM, but nobody has listened to it.
-- **Badges of the families** on the Digimon pages were matched to their pictures by eye.
+- **Title screen.** The launcher stands for those of all four games: a new game, the saves and the import are there, the pictures of the originals
+  are not shown.
+- **Skills by ear.** Which sound belongs to an effect is read from the program (see Settled); nobody has listened to them next to the original.
 - **Layers of maps.** Which of two layers lies above people is read from the map's header. Compared with melonDS on twelve places of all four
   kinds and right on each; the other two-layer maps (182 pictures) follow the same two numbers.
 - **Legend Tamer.** The examination asks for 127,500 tamer points, all 48 quests give about 95,000, the rest came from link battles. The fix
   "Legend Tamer without wireless" (on at first) lets one with 48 finished quests take it.
 - **Page of the forms** (settled): one step back and one on, forms that lack a plate or a thing on the way are green shapes without a name
   and out of reach, going back has conditions as well. Read from the code (0x0210C354, 0x020F4DD0), agrees with pictures from melonDS.
-- **Plates** count as set into their tree as soon as one owns them. The small game that repairs a dirty Bug Plate is a use of the tool in the bag.
+- **Plates** count as set into their tree as soon as one owns them; in the DigiLab one can look at the trees (see Settled). The small game that
+  repairs a dirty Bug Plate is a use of the tool in the bag.
 - **DigiPort:** the choice of the part of the world is a plain list; the original has three pictures for it (sprites 156 to 159).
 - **Work on the farm.** Assumed: a Digimon stays at its workshop until it is called away, and what it makes is decided when the day ends. The
   original's program mixes up machine and water Digimon when it doubles the EXP of a training; here its texts count.
-- **Battle rules.** Effects that change the defence are read but were not seen to do anything in the formula; an enemy that fills several places is hit once for
-  each; sleep does not end by a hit; effect number 20 is unknown and does nothing.
-- **Tune 43** is asked for by two scenes of the program (0x020F00B0, 0x020F09B8) that have not been seen yet; ours never plays it.
-- **Shadows.** The program can put somebody on a map without a shadow (bit 0 of its flags). Whether a script does so was not looked at.
 - **English texts** of Ether and Medicine name other amounts than the ROM's numbers. The numbers count.
 
 ## Not found in the ROM yet
@@ -95,6 +85,21 @@ Missing:
 
 ## Settled
 
+- **Lost Evolution, round 19** (all settled, read from the code; what was seen in melonDS is marked):
+  - *Battle rules.* Damage ends a sleep (0x0225C8F0). One on several places is hurt at each place a skill covers, but a change of stats or a status
+    happens to it once (0x0225A324, 0x0225A6B8). The damage (0x02251478) takes the attack as skills changed it, but the defence one came with
+    (+0x94, not +0x88), so skills that change the defence do nothing there. That looks like a mistake: the fix "Skills change the defence" (on at first)
+    lets them count. There is no effect 20: the battle (0x02258C14) knows 0 to 16, and no skill has another.
+  - *Sounds of skills.* Operation 6 of the effect scripts (0x0208ED34) gives a place in a table of 85 sounds (0x0213F800), not the sound itself; ours
+    played wrong ones until then. Operation 10 does not shake anything: a sine wave runs through the picture that fills the screen, 120 lines long and 4 px wide.
+  - *Evolution Trees.* 35 trees (0x0215AB08) can be looked at in the DigiLab, with tune 43. A line shines when what lies at both its ends is there, by the rule at
+    0x0210AD3C; a frame shines when a shining line touches it. Colours and places agree with melonDS.
+  - *Badges.* Race k is animation k of sprite 55, a stage 24 + k (tables 0x02143FAC, 0x02143F2C). Exactly the ones ours had.
+  - *Shadows.* No creator of people and no script command sets the bit, so everybody has one.
+  - *DigiEggs.* No script of the story makes one (command 143 with a species below 54 does not occur), and the program makes them only in a match of two consoles.
+    So the gallery of eggs stays at none, as in the original for one who plays alone.
+  - *Owned Digimon.* The page behind Tamer Info (seen in melonDS) lists all Digimon by group and sorts them by group, level, species (the family) or name; equal ones
+    stay as they were. The lists of our page DigiFarm do the same now, and Digimon can be moved there as well.
 - **View size** (settled, round 18): the owner finds the maps right as they are now, at least 288 x 216 map pixels with a size from 50 to 200 %.
 - **Items without effect in a battle** (settled, round 18): the owner keeps ours. Such an item is dimmed and refused, no turn is lost. In World DS it
   shows MISS and the turn is gone, in Dawn the turn is gone and the item stays in the bag (both seen in melonDS).

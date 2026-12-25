@@ -38,7 +38,7 @@ struct Object
 {
 	int x, y, w, h;
 	int64_t start; // byte of the tiles
-	int row;       // of the palette
+	int colour;    // the first one of its palette
 	bool across, down; // mirrored
 };
 void objects(const std::vector<Object> &list, Bytes tiles, bool four, Bytes colours, int w, int h, std::string &out);

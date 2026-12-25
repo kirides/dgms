@@ -43,7 +43,6 @@ local SLIDE = 0.13 -- the cards of a side come and go
 function M.landings() return Slide.landings() end -- when the cards of the turn order land after the scan
 function M.turn(self) self.turned = 0 end -- a new turn: they move on, steps since then
 function M.screens() return wide() and 1 or 2 end
-M.shakes = true -- only its field does
 M.rests = "middle" -- where the menu begins after "Auto"
 function M.view()
   if wide() then return 480, 360 end
@@ -821,7 +820,6 @@ function M.drawField(self, at)
   View.scissor(L.x, L.y, L.w, L.h)
   local p = picture(self)
   local dx, dy = L.x - math.floor((self.camera or 108) + 0.5), L.y - math.floor((self.up or 60) + 0.5)
-  if self.phase == "cast" then dy = dy + self.cast:shaking() end
   if p then
     lg.setColor(1, 1, 1)
     G.battlefield(p, dx, dy, 1, self.t * 60)

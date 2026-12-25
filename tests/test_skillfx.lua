@@ -209,19 +209,24 @@ do -- Lost Evolution has them in files of its own (src/rom/leeffects.lua)
   file = file .. part("NCLD", w(0, 31))
   local s = Le.sequence(file)
   assert(s.w == 1 and s.h == 1 and s.ticks == 6 and s.frames[2].n == 2 and #s.screens == 2 and s.frames[2].eva == 8)
-  local rows = { { 0, -8, 0, 0 }, { 1, 0, 0, 0 }, { 5, 0, 12, 8 }, { 8, 0, 0, 0 }, { 6, 21, 0, 0 }, { 7, 0, 0, 0 } }
+  local rows = { { 0, -8, 0, 0 }, { 1, 0, 0, 0 }, { 5, 0, 12, 8 }, { 8, 0, 0, 0 }, { 6, 1, 0, 0 }, { 7, 0, 0, 0 } }
   table.insert(rows, { 10, 1, 4, 20 })
   local bytes = {}
   for _, r in ipairs(rows) do
     bytes[#bytes + 1] = w(r[1], r[2], r[3], r[4])
   end
   local script = table.concat(bytes) .. w(-1, 0, 0, 0)
-  local fx = Le.new(u32(8) .. u32(8) .. script, function(i) return i == 0 and file or nil end, function() end)
+  local fx = Le.new(
+    u32(8) .. u32(8) .. script,
+    function(i) return i == 0 and file or nil end,
+    function() end,
+    { [0] = 7, 21 }
+  )
   local t = fx.timeline(0, true)
   assert(
     t.dims[1].ticks == 8 and t.shows[1].at == 9 and t.shows[1].x == 96 and not t.shows[1].whole and t.shows[2].whole
   )
-  assert(t.effects[1].n == 21 and t.shakes[1].at == 16 and t.y == 160 and fx.timeline(9) == nil)
+  assert(t.effects[1].n == 21 and t.wave.at == 16 and t.wave.speed == 2 and t.y == 160 and fx.timeline(9) == nil)
   local a, b = fx.picture(0, 1), fx.picture(0, 2)
   assert(a.rgba:byte(4) == 0 and b.rgba:byte(1) == 255 and b.rgba:byte(4) == 255 and b.w == 8)
 end

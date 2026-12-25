@@ -7,11 +7,11 @@
 Like the apps it starts with the loader (tools/android/loader), which fetches newer versions from the update channel. Needs only Python, and
 build/windows/engine.zip, which tools/windows/engine.sh makes.
 """
-import argparse, datetime, pathlib, sys, zipfile
+import argparse, pathlib, sys, zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
-from release import loader, pack_game
+from release import clock, loader, pack_game, write_zip
 
 OUT = ROOT / "build" / "windows"
 FOLDER = "Digital World"                                     # in the zip
@@ -32,15 +32,13 @@ The game runs on LÖVE 12 (https://love2d.org), see license-love.txt.
 def build(engine, target, server):
     if not engine.exists():
         raise SystemExit(f"{engine} is missing: make it with tools/windows/engine.sh")
-    game = _, _, name = pack_game(datetime.datetime.now(datetime.timezone.utc))
+    game = _, _, name = pack_game(clock())
     with zipfile.ZipFile(engine) as z:
         files = {n: z.read(n) for n in z.namelist()}
     files["Digital World.exe"] = files.pop("love.exe") + loader(server, game)     # how LÖVE finds a game in itself ("fused")
     files["README.txt"] = README.replace("\n", "\r\n").encode("utf-8-sig")
     target.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
-        for path in sorted(files):
-            z.writestr(zipfile.ZipInfo(f"{FOLDER}/{path}", (2000, 1, 1, 0, 0, 0)), files[path], zipfile.ZIP_DEFLATED)
+    write_zip(target, [(f"{FOLDER}/{path}", files[path]) for path in sorted(files)])
     return name
 
 

@@ -13,7 +13,7 @@ The folder is plain files; any web server can show it, and on the same PC the ap
 which leaves the files to upload in FOLDER, the zip and digital-world.love (the app for a PC), and names their addresses at the release in
 index.json. Needs only Python. The app starts a new version only when its checksum fits, and goes back to the last one when it does not run.
 """
-import argparse, datetime, gzip, hashlib, io, json, os, pathlib, subprocess, urllib.parse, zipfile
+import argparse, datetime, gzip, hashlib, io, json, os, pathlib, subprocess, time, urllib.parse, zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 KEPT = ROOT / "build" / "release.json"
@@ -24,6 +24,20 @@ GAME = ["main.lua", "conf.lua", "src", "data", "lang", "assets"]
 NEEDS = 1                                                   # the lowest WRAPPER (tools/android/loader/loader/versions.lua) this game runs on
 NEEDS_VITA = 1                                              # the same for the app of the PS Vita, which has the same loader
 KEEP = 15                                                   # so many versions stay on the server
+
+
+def clock():
+    """The time a version is named after. SOURCE_DATE_EPOCH sets it, to make a version again exactly as it was (docs/reproducible.md)."""
+    return datetime.datetime.fromtimestamp(int(os.environ.get("SOURCE_DATE_EPOCH") or time.time()), datetime.timezone.utc)
+
+
+def write_zip(target, files):
+    """files: pairs of name and bytes. The same input gives the same bytes, on every system."""
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, data in files:
+            info = zipfile.ZipInfo(name, (2000, 1, 1, 0, 0, 0))
+            info.create_system = 3                          # otherwise it says whether Windows made it
+            z.writestr(info, data, zipfile.ZIP_DEFLATED)
 
 
 def packed(name, data):
@@ -39,17 +53,16 @@ def pack(root, names, more={}):
     for name in names:
         p = root / name
         files += [p] if p.is_file() else [f for f in p.rglob("*") if f.is_file()]
+    inside = {}
+    for f in sorted(files, key=lambda f: f.relative_to(root).as_posix()):
+        if f.suffix.lower() in (".nds", ".sav", ".dsv"):
+            raise SystemExit(f"{f} is a game file and must not go into the package")
+        name, data = packed(f.relative_to(root).as_posix(), f.read_bytes())
+        if name in inside:
+            raise SystemExit(f"{name} would be there twice, plain and packed")
+        inside[name] = data
     out = io.BytesIO()
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        for f in sorted(files, key=lambda f: f.relative_to(root).as_posix()):
-            if f.suffix.lower() in (".nds", ".sav", ".dsv"):
-                raise SystemExit(f"{f} is a game file and must not go into the package")
-            name, data = packed(f.relative_to(root).as_posix(), f.read_bytes())
-            if name in z.namelist():
-                raise SystemExit(f"{name} would be there twice, plain and packed")
-            z.writestr(zipfile.ZipInfo(name, (2000, 1, 1, 0, 0, 0)), data, zipfile.ZIP_DEFLATED)
-        for name in sorted(more):
-            z.writestr(zipfile.ZipInfo(name, (2000, 1, 1, 0, 0, 0)), more[name], zipfile.ZIP_DEFLATED)
+    write_zip(out, [*inside.items(), *sorted(more.items())])
     return out.getvalue()
 
 
@@ -73,10 +86,11 @@ def commit():
 
 def pack_game(now):
     """The game as it is handed out: its bytes, code and version. version.txt in it holds the version, which the launcher shows. A game that
-    has not changed since it was last packed here keeps its version, for the app and the browser alike, so it is no update."""
+    has not changed since it was last packed here keeps its version, for the app and the browser alike, so it is no update. Not with
+    SOURCE_DATE_EPOCH, which asks for one version."""
     digest = hashlib.sha256(pack(ROOT, GAME)).hexdigest()
     last = json.loads(LAST.read_text("utf-8")) if LAST.exists() else {}
-    if last.get("game") != digest:
+    if last.get("game") != digest or os.environ.get("SOURCE_DATE_EPOCH"):
         code, name = version(now)
         last = {"game": digest, "code": code, "version": name}
         LAST.parent.mkdir(exist_ok=True)
@@ -154,7 +168,7 @@ def main():
     p.add_argument("--notes", help="what the list of versions says; otherwise the last commit")
     p.add_argument("--drop", metavar="TAG", help="take a release out of the index")
     a = p.parse_args()
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = clock()
     if (a.github or a.drop) and not a.index or a.github and not a.to:
         raise SystemExit("--github needs --index FILE and --to FOLDER, --drop needs --index FILE")
     if a.drop:

@@ -72,6 +72,7 @@ function M.items(a9, cfg, name, help)
     elseif kind == 6 then
       it.flag = a9:s16(rec) -- the story asks for this flag
     end
+    if kind >= 3 then it.medal = a9:s16(rec + 2) end -- its picture in an evolution tree
     Words.put(it, "name", name(id), "item/" .. id .. "/name")
     Words.put(it, "text", help(a9:u16(at + 6)))
     out[id] = it

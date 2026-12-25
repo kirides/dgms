@@ -91,7 +91,7 @@ local function firstTile(k, cell)
   return list + 4 <= k.n and k:u32(list) or 0
 end
 
--- What one cell is made of: { x, y, w, h, start = first byte of the tiles, pal, hf, vf = mirrored }, W, H, and where its upper
+-- What one cell is made of: { x, y, w, h, start = first byte of the tiles, colour = the first one, hf, vf = mirrored }, W, H, and where its upper
 -- left corner is, seen from the sprite's own point.
 local function parts(sp, cell)
   local k = sp.cells
@@ -133,6 +133,11 @@ local function parts(sp, cell)
   local unit = mapping < 0x10 and lshift(32, band(mapping, 3)) or 32
   for _, o in ipairs(oams) do
     o.start = (sp.moved or 0) + sp.first + (o.tile - sp.first / unit) % 1024 * unit
+    if sp.bpp4 then
+      o.colour = 16 * o.pal
+    else -- with more than one palette of 256 colours a part says which one it takes
+      o.colour = 256 * o.pal < #sp.pal and 256 * o.pal or 0
+    end
   end
   return oams, W, H, x0, y0
 end
@@ -140,7 +145,7 @@ end
 -- For Native.call("objects"): those parts one after the other, dx, dy px further
 local function flat(out, oams, dx, dy)
   for _, o in ipairs(oams) do
-    for _, v in ipairs({ o.x + dx, o.y + dy, o.w, o.h, o.start, o.pal, o.hf and 1 or 0, o.vf and 1 or 0 }) do
+    for _, v in ipairs({ o.x + dx, o.y + dy, o.w, o.h, o.start, o.colour, o.hf and 1 or 0, o.vf and 1 or 0 }) do
       out[#out + 1] = v
     end
   end
@@ -175,14 +180,14 @@ local function draw(sp, cell)
             for b = q, math.min(q + 3, D.n - 1) do
               local two = byte(tiles, b + 1)
               local low, high = band(two, 15), rshift(two, 4)
-              if low ~= 0 then px[at] = pal[(o.pal * 16 + low) % #pal + 1] or px[at] end
-              if high ~= 0 then px[at + right] = pal[(o.pal * 16 + high) % #pal + 1] or px[at + right] end
+              if low ~= 0 then px[at] = pal[(o.colour + low) % #pal + 1] or px[at] end
+              if high ~= 0 then px[at + right] = pal[(o.colour + high) % #pal + 1] or px[at + right] end
               at = at + 2 * right
             end
           else
             for b = q, math.min(q + 7, D.n - 1) do
               local v = byte(tiles, b + 1)
-              if v ~= 0 then px[at] = pal[v + 1] or px[at] end
+              if v ~= 0 then px[at] = pal[o.colour + v + 1] or px[at] end
               at = at + right
             end
           end
@@ -382,11 +387,12 @@ end
 function M.library(read, keep)
   keep = keep or function(_, make) return make() end
   local have = Cache.new(160)
-  return function(n)
-    local had = have:get(n)
+  return function(n, colours)
+    local key = colours and colours ~= n and n .. "-" .. colours or n
+    local had = have:get(key)
     if had == nil then
-      local ok, sprite = pcall(keep, "menu-" .. n, function() return M.animated(read(n)) end)
-      had = have:put(n, ok and sprite or false)
+      local ok, sprite = pcall(keep, "menu-" .. key, function() return M.animated(read(n, colours or n)) end)
+      had = have:put(key, ok and sprite or false)
     end
     return had or nil
   end

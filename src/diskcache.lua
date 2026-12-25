@@ -11,7 +11,7 @@ local Native = require("src.native")
 local function settings() return require("src.settings") end -- not needed by tests without a game
 local Disk = {}
 local DIR = "cache"
-local VERSION = 1 -- raise it when a reader makes something else of the same bytes
+local VERSION = 2 -- raise it when a reader makes something else of the same bytes
 local ready, books, broken = false, {}, false -- books: by folder { at = { [name] = { from, n } or bytes }, size, file, loose, new = { names }, waiting = bytes }
 local ENOUGH, REST = 512 * 1024, 1 -- what is new is written together: from so many bytes on, or after so many seconds
 local due
@@ -212,10 +212,14 @@ local function read(folder, name)
   local s = bytes(folder, book, name)
   local ok, v, there = true, nil, clock()
   if s then
+<<<<<<< HEAD
     ok, v = pcall(function()
       if Native.there then return Native.engine.run("unbake", s) end
       return Disk.unpack(love.data.decompress("string", "lz4", s))
     end)
+=======
+    ok, v = pcall(function() return Disk.unpack(love.data.decompress("string", "lz4", s)) end)
+>>>>>>> origin/main
   end
   Disk.reading, Disk.unpacking = Disk.reading + clock() - start, Disk.unpacking + clock() - there
   if not s then return nil end

@@ -30,7 +30,7 @@ env:
 jobs:
   packages:
     if: github.event_name == 'workflow_dispatch' || (github.event.action == 'published' && !github.event.release.prerelease)
-    uses: ./.github/workflows/packages.yml
+    uses: ./.github/workflows/engines.yml
     permissions:
       contents: read
 
@@ -72,6 +72,7 @@ jobs:
           TITLE: ${{ github.event.release.name }}
           NOTES: ${{ inputs.notes }}
         run: |
+          export SOURCE_DATE_EPOCH=$(date +%s)                 # one time for all three
           python3 tools/release.py --github "$GITHUB_REPOSITORY" --index "$INDEX" --to dist --tag "$TAG" --notes "${NOTES:-$TITLE}"
           python3 tools/windows/package.py --to dist/digital-world-windows-x64.zip
           python3 tools/vita/package.py --to dist/digital-world.vpk

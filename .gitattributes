@@ -1,3 +1,5 @@
+# The same bytes on every system: what is packed and built must not depend on who does it
+* text=auto eol=lf
 # read by a shell and by git apply, which want LF on Windows too
 tools/vita/*.sh text eol=lf
 tools/vita/*.patch text eol=lf

@@ -77,6 +77,7 @@ return {
     counter = 0, -- the main menu and the item shop (both seen in melonDS)
     menu = { move = 0, ok = 1, back = 2, no = 3, turn = 3 },
     words = { count = 17, levelUp = 18 },
+    skills = { at = 0x0213F800, count = 85 }, -- the sounds that skills ask for; the battle has the same at 0x0225F63C
   },
   without = { spirit = true, stress = true }, -- values of a Digimon that this game does not have
   law = "src.lecombat", -- the rules of its battles
@@ -136,6 +137,18 @@ return {
       363, 366,
     },
   },
+  -- The page of an evolution tree: tables of the program (0x0210C0B8, 0x0210B8D8), and pictures of the size of a screen
+  treepage = {
+    rows = 0x0214555C,
+    ways = 0x02145818,
+    lines = 0x021455C8,
+    lineCount = 83,
+    cuts = 0x02145508,
+    frames = 48,
+    joints = 85,
+    ground = 84,
+    tune = 43,
+  },
   -- Items, 16 bytes each, and the records of the seven kinds: { address, size }; the shops are in an overlay
   shops = {
     items = 0x021559B0,
@@ -176,7 +189,7 @@ return {
   start = require("data.games.lostevo.start"),
   friendship = { 5, 20 }, -- of a new Digimon (0x020B01F8)
   legend = { points = 127500, quests = 48 }, -- see src/leworld.lua
-  fixes = { { id = "legend" } },
+  fixes = { { id = "legend" }, { id = "defence" } },
   union = { rules = "src.lequests" },
   special = "src.leworld",
   lab = { tune = 8 },

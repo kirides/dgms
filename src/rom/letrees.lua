@@ -14,7 +14,12 @@ local function trees(a9, at)
   local out = {}
   for i = 0, at.treeCount - 1 do
     local o = a9:u32(at.trees + 24 * i)
-    local t = { name = a9:s16(at.trees + 24 * i + 6), places = {} }
+    local own = at.trees + 24 * i -- what it is called and about, a sign, then up to six species that stand for it
+    local t = { name = a9:s16(own + 4), about = a9:s16(own + 6), sign = a9:s16(own + 8), shown = {}, places = {} }
+    for k = 0, 5 do
+      local id = a9:s16(own + 10 + 2 * k)
+      if id > 0 then t.shown[#t.shown + 1] = id end
+    end
     while a9:u8(o + 2) ~= 255 do
       local p = {
         x = a9:u8(o),
@@ -141,6 +146,34 @@ local function climb(all, t, from, reached)
     end
   end
   go(t, from, {})
+end
+
+-- What the page of a tree is made of, in tiles of 8 px: rows[y] = { rectangle of a Digimon, of a thing, at = { [x] =
+-- where it stands } }, cuts = rectangles of the lines, lines["x/y/x/y"] = { cut, x, y } from the upper (or left) place to
+-- the other, ways[y] = the sprite of a way to another tree. Rectangles are { x, y, w, h }. cfg: game.treepage.
+function M.page(a9, cfg)
+  local out = { cfg = cfg, rows = {}, cuts = {}, lines = {}, ways = {} }
+  local function some(at, n)
+    local v = {}
+    for i = 1, n do
+      v[i] = a9:s8(at + i - 1)
+    end
+    return v
+  end
+  for y = 0, 5 do
+    local at = cfg.rows + 18 * y
+    local row = { some(at, 4), some(at + 4, 4), at = {} }
+    for x = 0, 4 do
+      row.at[x] = some(at + 8 + 2 * x, 2)
+    end
+    out.rows[y], out.ways[y] = row, a9:s16(cfg.ways + 2 * y)
+  end
+  for i = 0, cfg.lineCount - 1 do
+    local v = some(cfg.lines + 7 * i, 7)
+    out.lines[table.concat(v, "/", 1, 4)] = { cut = v[5], x = v[6], y = v[7] }
+    out.cuts[v[5]] = out.cuts[v[5]] or some(cfg.cuts + 4 * v[5], 4)
+  end
+  return out
 end
 
 -- Fills in, for each species:

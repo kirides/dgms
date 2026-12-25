@@ -180,7 +180,7 @@ local function moves(count) -- NANR: one animation for each cell
 end
 for i = 1, 150 do
   local four, count = i % 3 > 0, dice(1, 8)
-  local cg, pl = tiles(four, dice(0, 1024) * 32), colours(i % 4 == 0 and 40 or 256)
+  local cg, pl = tiles(four, dice(0, 1024) * 32), colours(i % 4 == 0 and 40 or i % 4 == 1 and 800 or 256)
   local ce, an = cells(count, dice(0, 3)), moves(count)
   local n, first = dice(0, count), 128 * dice(0, 3)
   both("sprite", function() return Nitro.sprite(cg, pl, ce, n, first) end)

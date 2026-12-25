@@ -106,7 +106,7 @@ assert(require("src.diskcache").keeper("dawn")("a", make).w == 8 and calls == 0)
 
 -- files of their own, of older versions: found, taken over when they are read, and the rest by moves()
 opened = {}
-files = { ["cache/version"] = "1", ["cache/dawn/a"] = "zs1:A", ["cache/dawn/b"] = "zs1:B", ["cache/dusk/a"] = "zt" }
+files = { ["cache/version"] = "2", ["cache/dawn/a"] = "zs1:A", ["cache/dawn/b"] = "zs1:B", ["cache/dusk/a"] = "zt" }
 package.loaded["src.diskcache"] = nil
 Disk = require("src.diskcache")
 keep = Disk.keeper("dawn")

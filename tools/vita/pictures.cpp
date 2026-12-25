@@ -329,18 +329,7 @@ struct Columns : Work
 	}
 	bool run() override
 	{
-		top = h;
-		first.assign(w, -1);
-		last.assign(w, -1);
-		for (int y = 0; y < h; y++)
-			for (int x = 0; x < w; x++)
-				if (px.data[4 * ((size_t) y * w + x) + 3])
-				{
-					top = std::min(top, y);
-					if (first[x] < 0)
-						first[x] = y;
-					last[x] = y;
-				}
+		columns(px.data, w, h, top, first, last);
 		return true;
 	}
 	int give(lua_State *L) override

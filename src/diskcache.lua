@@ -212,14 +212,10 @@ local function read(folder, name)
   local s = bytes(folder, book, name)
   local ok, v, there = true, nil, clock()
   if s then
-<<<<<<< HEAD
     ok, v = pcall(function()
       if Native.there then return Native.engine.run("unbake", s) end
       return Disk.unpack(love.data.decompress("string", "lz4", s))
     end)
-=======
-    ok, v = pcall(function() return Disk.unpack(love.data.decompress("string", "lz4", s)) end)
->>>>>>> origin/main
   end
   Disk.reading, Disk.unpacking = Disk.reading + clock() - start, Disk.unpacking + clock() - there
   if not s then return nil end

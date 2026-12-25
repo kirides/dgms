@@ -130,7 +130,7 @@ end
 P.COLUMNS = table.concat({
   "time", "fps", "ms", "worst ms", "game ms", "sound ms", "drawing ms", "overlay ms", "waiting ms", "Lua MB", "new MB/s", "program MB",
   "free MB", "textures MB", "draw calls", "screen", "place", "worst: game",
-  "sound", "drawing", "overlay", "waiting",
+  "sound", "drawing", "overlay", "waiting", "compiler",
 }, "\t")
 
 local function note()
@@ -148,6 +148,7 @@ local function note()
     ("%.1f"):format(sum.waste / 1024 / sum.all), mb(program), mb(free), mb(s.texturememory), s.drawcalls,
     scene and require("src.report").sceneName(scene) or "", App.state and App.state.map or "", of(w[2]),
     of(w[4]), of(w[3]), of(w[5]), of(math.max(0, w[1] - w[2] - w[3] - w[5])),
+    require("src.compiler").on() and "on" or "off",
   }, "\t")
   sum = nil
   if clock() - written >= WRITE then save() end

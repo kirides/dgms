@@ -945,6 +945,7 @@ setting.diskCache = Keep pictures on disk
 setting.compress = Compress menu backgrounds
 setting.direct = Draw menu boxes directly
 setting.grouped = Combine draw calls
+setting.compiler = Lua compiler during play (test)
 setting.perf = Performance overlay
 fix.wild = Missing Digimon live in the wild
 fix.wild.text = In the original, some Digimon never appear in the wild and need a second player over wireless.\n\nExample: {1} or {2}.\n\nOn: they also appear as wild Digimon in this game.\nOff: as in the original.

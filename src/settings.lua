@@ -26,6 +26,7 @@ local S = {
   diskCache = not require("src.web").on, -- see src/diskcache.lua
   direct = false, -- large boxes of the menus are drawn anew in each frame, see P.box in src/ui/paint.lua
   compress = false, -- menu backgrounds as BC1, see P.ground in src/ui/paint.lua
+  compiler = false, -- LuaJIT while a game is played, only asked on the Vita, see src/compiler.lua
   grouped = false, -- fewer draw calls for more work in Lua, see src/core/batch.lua
   transparent = true, -- false: panels of the UI are opaque, and what is under them is not drawn
   perf = "off", -- numbers about speed and memory over the picture, see src/perf.lua
@@ -110,6 +111,9 @@ if not require("src.web").on then
   S.list[#S.list + 1] = { key = "compress", label = "setting.compress", choices = SWITCH }
   S.list[#S.list + 1] = { key = "direct", label = "setting.direct", choices = SWITCH }
 end
+if love ~= nil and love._os == "Vita" then
+  S.list[#S.list + 1] = { key = "compiler", label = "setting.compiler", choices = SWITCH }
+end
 S.list[#S.list + 1] = { key = "grouped", label = "setting.grouped", choices = SWITCH }
 S.list[#S.list + 1] = {
   key = "perf",
@@ -131,6 +135,7 @@ local function apply()
     if App.state then require("src.state").names(App.state, App.content) end
   end
   require("src.places").trim()
+  require("src.compiler").apply()
   if love.window.getFullscreen() ~= S.fullscreen then love.window.setFullscreen(S.fullscreen) end
 end
 

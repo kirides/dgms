@@ -945,6 +945,7 @@ setting.diskCache = Bilder auf der Platte behalten
 setting.compress = Menühintergründe komprimieren
 setting.direct = Menüfelder direkt zeichnen
 setting.grouped = Zeichenaufrufe zusammenfassen
+setting.compiler = Lua-Compiler im Spiel (Test)
 setting.perf = Leistungsanzeige
 fix.wild = Fehlende Digimon in der Wildnis
 fix.wild.text = Im Original erscheinen manche Digimon nie als wilde Digimon. Man braucht dafür einen zweiten Spieler über die Drahtlosverbindung.\n\nBeispiel: {1} oder {2}.\n\nAn: Sie erscheinen auch in diesem Spiel als wilde Digimon.\nAus: wie im Original.

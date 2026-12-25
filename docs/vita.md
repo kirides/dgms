@@ -43,7 +43,8 @@ It replaces its own program, too, with a way back; [how](updates.md#the-c-of-the
 
 ## Notes for developers
 
-- LuaJIT compiles here; LÖVE otherwise turns that off on ARM (`love.patch`, `vita.cpp`).
+- LuaJIT compiles in the launcher; LÖVE otherwise turns that off on ARM (`love.patch`, `vita.cpp`). While a game is played it is off, unless
+  the setting "Lua compiler during play" is on (`src/compiler.lua`). The last column of `perf.txt` says which it was.
 - The synthesizer runs in C++ on another core (`synth.cpp`, `mixer.cpp`), as on PCs. Changes in `src/synth.lua` have to be made there too;
   `lovec tools synth_compare` checks that both sound the same.
 - Unpacking, tiles, sprites, water, BC1 and what goes into the picture cache are done in C++ (`convert.cpp`, `pictures.cpp`, called through

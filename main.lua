@@ -200,6 +200,12 @@ end
 
 local prepare
 
+local passed = 0 -- s of the game since the last picture
+local function step()
+  Scenes.update(passed)
+  if App.state then App.state.time = (App.state.time or 0) + passed end -- play time in seconds
+end
+
 function love.update(dt)
   if not auto then Pace.wait(Settings.fps) end
   Perf.begin()
@@ -211,10 +217,7 @@ function love.update(dt)
   Code.update()
   Engine.update(dt)
   dt = math.min(dt, 1 / 15) -- more than a picture takes at the lowest limit
-  local function step()
-    Scenes.update(dt)
-    if App.state then App.state.time = (App.state.time or 0) + dt end -- play time in seconds
-  end
+  passed = dt
   for _ = 1, App.opts.fast or 1 do -- --fast also speeds up the script of a test
     if auto then runAuto(dt) end
     Input.update(dt)

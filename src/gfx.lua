@@ -170,30 +170,34 @@ function G.digimon(content, id, x, y, fit, flip, alpha, pose)
   love.graphics.draw(img, x, y, 0, flip and -s or s, s, w / 2 - dx, h - dy)
 end
 
--- What draw() draws, filled with one colour { r, g, b }; how strong is up to draw().
-function G.filled(color, draw)
+-- What draw(...) draws, filled with one colour { r, g, b }; how strong is up to draw.
+local filling = {}
+function G.filled(color, draw, ...)
   G.solid = G.solid
     or love.graphics.newShader(
       "extern vec3 fill; vec4 effect(vec4 c, Image t, vec2 uv, vec2 p) { return vec4(fill, Texel(t, uv).a * c.a); }"
     )
-  G.solid:send("fill", { color[1], color[2], color[3] })
+  filling[1], filling[2], filling[3] = color[1], color[2], color[3]
+  G.solid:send("fill", filling)
   love.graphics.setShader(G.solid)
-  draw()
+  draw(...)
   love.graphics.setShader()
 end
 
--- The outline of species id filled with one colour, placed like G.digimon.
-function G.shape(content, id, x, y, fit, color, flip, pose)
+local function plain(img, alpha, ...)
+  love.graphics.setColor(1, 1, 1, alpha)
+  love.graphics.draw(img, ...)
+end
+
+-- The outline of species id filled with one colour, placed like G.digimon. alpha: instead of that of the colour
+function G.shape(content, id, x, y, fit, color, flip, pose, alpha)
   local img = G.image(content, id)
   if not img then return end
   local w, h = img:getDimensions()
   local s = scaleFor(w, h, fit)
   local dx, dy
   img, dx, dy = G.pose(content, id, pose)
-  G.filled(color, function()
-    love.graphics.setColor(1, 1, 1, color[4] or 1)
-    love.graphics.draw(img, x, y, 0, flip and -s or s, s, w / 2 - dx, h - dy)
-  end)
+  G.filled(color, plain, img, alpha or color[4] or 1, x, y, 0, flip and -s or s, s, w / 2 - dx, h - dy)
 end
 
 -- Species id with its feet at (x, y), every pixel s times as large; pale (0 to 1): how far it is a white shape; one

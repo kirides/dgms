@@ -25,6 +25,7 @@ local St = require("src.state")
 local Settings = require("src.settings")
 local Layout = require("src.ui.layout")
 local M = {}
+local NONE = {} -- the parts of all that have none
 local lg = love.graphics
 
 -- A piece of the screen as the theme draws it, see src/ui/battle/pieces.lua
@@ -154,7 +155,7 @@ function M.place(_, i) return online(L.partyLine, i) end
 -- The walking sprite of m, or nil: then its battle sprite is used. Enemies have it if the player likes; one that takes
 -- several places is a giant made of parts and keeps its battle sprite.
 local function walker(m)
-  if m.enemy and not (Settings.smallEnemies and not next(m.parts or {})) then return nil end
+  if m.enemy and not (Settings.smallEnemies and not next(m.parts or NONE)) then return nil end
   local id = App.content.species[m.id].walker
   return id and App.content.fieldSprite and App.content.fieldSprite(id)
 end
@@ -262,7 +263,7 @@ function M.layoutUnits(self)
   local alone = #self.enemies == 1
   for _, m in ipairs(self.enemies) do
     local sum, n = m.place, 1 -- a large one stands in the middle of its places
-    for place in pairs(m.parts or {}) do
+    for place in pairs(m.parts or NONE) do
       sum, n = sum + place, n + 1
     end
     local x, y = online(L.enemyLine, sum / n)
@@ -274,7 +275,7 @@ function M.layoutUnits(self)
       m.box = M.box(
         w,
         h,
-        Settings.smallEnemies and not next(m.parts or {}) and L.besideWalkers or L.spriteSize,
+        Settings.smallEnemies and not next(m.parts or NONE) and L.besideWalkers or L.spriteSize,
         alone and 2 * (View.w - L.enemyLine.right + 40 - x) or L.enemyWidth * n,
         y - top
       )
@@ -290,7 +291,7 @@ end
 function M.stand(self, m)
   if m.over and not m.enemy then return M.place(self, Layout.clamp(m.place, 1, 5)) end
   if m.over then m = { enemy = true, place = Layout.clamp(m.place, 1, 5), main = m } end
-  if not (m.enemy and (m.main or next(m.parts or {}))) then return m.pos[1], m.pos[2] end
+  if not (m.enemy and (m.main or next(m.parts or NONE))) then return m.pos[1], m.pos[2] end
   local x, y = online(L.enemyLine, m.place)
   return x, y + (self.nearer or 0)
 end
@@ -362,6 +363,26 @@ function M.drawBackdrop(self)
   end
 end
 
+-- The walking sprite sp of m at x, y, a: how strong; color: only its shape, filled with that
+local function walking(sp, pose, t, x, y, color, a)
+  lg.push()
+  lg.translate(x, y)
+  lg.scale(L.walkerZoom)
+  if color then
+    G.filled(color, G.fieldSprite, sp, pose, t * 60, 0, 0, a, nil, true)
+  else
+    G.fieldSprite(sp, pose, t * 60, 0, 0, a)
+  end
+  lg.pop()
+end
+
+-- m in one colour, a: how strong; dx, dy: how far beside x, y
+local function shape(self, m, sp, pose, size, acts, x, y, dx, dy, color, a)
+  if sp then return walking(sp, pose, self.t, math.floor(x) + dx, math.floor(y) + dy, color, a) end
+  G.shape(App.content, m.id, x + dx, y + dy, size, color, not m.enemy, acts, a)
+end
+
+local WHITE = { 1, 1, 1 }
 function M.drawMon(self, m)
   local x, y = m.pos[1], m.pos[2]
   local white = 0
@@ -380,7 +401,7 @@ function M.drawMon(self, m)
     if f.who == m and f.hit and f.t < 0.3 then x = x + math.sin(self.t * 60) * 3 end
   end
   local sp, alpha = walker(m), m.hp > 0 and 1 or 0.2
-  if not (sp and sp.below or next(m.parts or {})) then
+  if not (sp and sp.below or next(m.parts or NONE)) then
     lg.setColor(0, 0, 0, 0.4)
     lg.ellipse("fill", x, y, 26, 7)
   end
@@ -390,37 +411,22 @@ function M.drawMon(self, m)
   end
   local pose, size = direction(m) + (m.walks and 8 or 0), m.box or L.spriteSize
   local acts = not sp and self:pose(m) or nil
-  local function figure(dx, dy, color, a) -- m, or its shape in one colour
-    if not sp then
-      if color then
-        G.shape(App.content, m.id, x + dx, y + dy, size, { color[1], color[2], color[3], a }, not m.enemy, acts)
-      else
-        G.digimon(App.content, m.id, x, y, size, not m.enemy, a, acts)
-      end
-      return
-    end
-    lg.push()
-    lg.translate(math.floor(x) + dx, math.floor(y) + dy)
-    lg.scale(L.walkerZoom)
-    local function draw() G.fieldSprite(sp, pose, self.t * 60, 0, 0, a, nil, color and true) end
-    if color then
-      G.filled(color, draw)
-    else
-      draw()
-    end
-    lg.pop()
-  end
   local A, glow = L.aim, self.hits and self.hits[m] and pulse(self)
   if glow then
     for _, far in ipairs(A.around) do
       for i = 0, 7 do
-        figure(far * math.cos(i * math.pi / 4), far * math.sin(i * math.pi / 4), A.color, A.edge * glow)
+        local dx, dy = far * math.cos(i * math.pi / 4), far * math.sin(i * math.pi / 4)
+        shape(self, m, sp, pose, size, acts, x, y, dx, dy, A.color, A.edge * glow)
       end
     end
   end
-  figure(0, 0, nil, alpha)
-  if glow then figure(0, 0, A.color, A.body * glow) end
-  if white > 0 then figure(0, 0, { 1, 1, 1 }, white) end
+  if sp then
+    walking(sp, pose, self.t, math.floor(x), math.floor(y), nil, alpha)
+  else
+    G.digimon(App.content, m.id, x, y, size, not m.enemy, alpha, acts)
+  end
+  if glow then shape(self, m, sp, pose, size, acts, x, y, 0, 0, A.color, A.body * glow) end
+  if white > 0 then shape(self, m, sp, pose, size, acts, x, y, 0, 0, WHITE, white) end
   if m.status and m.hp > 0 then
     lg.setFont(App.fonts.tiny)
     lg.setColor(0.85, 0.65, 1)

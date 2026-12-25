@@ -354,9 +354,11 @@ function S.range(mask, x, y, own)
   return 40
 end
 
+local gaugeStyle = {}
 function S.gauge(label, n, most, x, y, w, colour)
   local f = App.fonts.tiny
-  S.fancy(label, x, y - 1, { colour, colour, C.trough }, f)
+  gaugeStyle[1], gaugeStyle[2], gaugeStyle[3] = colour, colour, C.trough
+  S.fancy(label, x, y - 1, gaugeStyle, f)
   lg.setColor(C.trough)
   lg.rectangle("fill", x + 14, y + 2, w - 14, 5)
   lg.setColor(1, 1, 1, 0.8)

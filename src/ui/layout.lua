@@ -66,11 +66,11 @@ function L.centred(text, font, x, w) return x + (w - font:getWidth(text)) / 2 en
 -- text, cut with "..." where it is wider than w; of the fonts the first in which all of it fits. Returns the text and
 -- its font.
 function L.fit(text, w, ...)
-  local fonts = { ... }
-  for _, f in ipairs(fonts) do
+  local f
+  for i = 1, select("#", ...) do
+    f = select(i, ...)
     if f:getWidth(text) <= w then return text, f end
   end
-  local f = fonts[#fonts]
   while #text > 1 and f:getWidth(text .. "...") > w do
     text = text:sub(1, text:find(LAST) - 1)
   end

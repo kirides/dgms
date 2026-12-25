@@ -121,19 +121,24 @@ end
 
 -- "{1}" is the first value, "{2:+d}" the second with a format of string.format, "{1|day|days}" the one word for 1 and
 -- the other for the rest.
+-- Every screen asks for its texts in each picture, so this makes no tables: the values stand in one that is reused.
+local values = {}
+local function value(n, how, rest)
+  local v = values[tonumber(n)]
+  if how == ":" then return ("%" .. rest):format(v) end
+  if how == "|" then
+    local one, more = rest:match("^(.-)|(.*)$")
+    return v == 1 and one or more
+  end
+  return tostring(v)
+end
+
 local function fill(text, ...)
-  local values = { ... }
-  return (
-    text:gsub("{(%d)([:|]?)([^}]*)}", function(n, how, rest)
-      local v = values[tonumber(n)]
-      if how == ":" then return ("%" .. rest):format(v) end
-      if how == "|" then
-        local one, more = rest:match("^(.-)|(.*)$")
-        return v == 1 and one or more
-      end
-      return tostring(v)
-    end)
-  )
+  if not text:find("{", 1, true) then return text end
+  for i = 1, 9 do
+    values[i] = (select(i, ...))
+  end
+  return (text:gsub("{(%d)([:|]?)([^}]*)}", value))
 end
 L.fill = fill
 

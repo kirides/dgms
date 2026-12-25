@@ -18,6 +18,7 @@ What differs between the games, and what can be modded, is in `data/`.
 | `src/ui/look/`, `data/themes/` | [UI themes](../src/ui/look/README.md) |
 | `src/walk.lua` | Walking and collision |
 | `src/num.lua` | Number helpers: `clamp`, `share`, `toward` |
+| `src/reuse.lua` | Lists that are filled anew in each picture without making garbage |
 | `src/mods.lua`, `data/mods/` | [Mods](../data/mods/README.md) |
 | `src/heal.lua` | Repairs damaged or edited saves when they are loaded |
 | `src/log.lua`, `src/report.lua`, `src/crash.lua` | Log, bug report, error screen |
@@ -152,6 +153,9 @@ Use it for changes that must not be visible. `--game` and `--library` play an im
 
 **Memory:** `python tests/memory.py --library FOLDER` checks whether memory keeps growing, and fails when a game that was left is still in memory.
 Whatever keeps something of a game (`App.content`) elsewhere has to drop it in `Title:enter`.
+
+**Garbage:** `python tests/garbage.py [--library FOLDER --games dwds]` shows how much memory Lua takes anew for a picture of each screen, and which lines take it.
+What runs in every picture should reuse its tables (`src/reuse.lua`) and hand a function of the file to `Paint.box` and `Paint.picture` instead of making a new one.
 
 **Story:** `love . --fresh --rom=FILE --story=fast=8` starts a new game and plays its story by itself, with a team that is far too strong.
 The same options give the same run. The options, separated by commas, are described in `tests/story.lua`.

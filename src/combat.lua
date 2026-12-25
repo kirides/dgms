@@ -142,16 +142,23 @@ function C.next(units)
 end
 
 -- The next n turns, without changing anything; a part of a boss shows as the boss.
+-- The screen asks in each picture, so the copies are used again; they keep no fighter.
+local copies, sim = {}, {}
 function C.preview(units, n)
-  local sim, out = {}, {}
+  local out = {}
   for i, m in ipairs(units) do
-    sim[i] = { ref = body(m), enemy = m.enemy, hp = body(m).hp, clock = m.clock or 0, step = m.step or 1 }
+    local c = copies[i] or {}
+    copies[i], sim[i] = c, c
+    c.ref, c.enemy, c.hp, c.clock, c.step = body(m), m.enemy, body(m).hp, m.clock or 0, m.step or 1
   end
   for _ = 1, 100 do
     local m = first(sim)
     if not m or #out == n then break end
     m.clock = m.clock + m.step
     if m.hp > 0 then out[#out + 1] = m.ref end
+  end
+  for i = #sim, 1, -1 do
+    sim[i].ref, sim[i] = nil, nil
   end
   return out
 end

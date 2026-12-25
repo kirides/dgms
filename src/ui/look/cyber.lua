@@ -127,37 +127,40 @@ function M.footer(name, c)
   return { 0, y, bw, h }
 end
 
+-- What lies behind a card
+local function cardGround(bw, bh, c, title, kind)
+  local l, t, r, b = Paint.edges(bw, bh)
+  local p = Paint.cut(bw, bh, title and 1 or 6, 2)
+  Paint.halo(p, 3, 2, C.glow, 0.1)
+  Paint.shaded(p, Paint.mix(c.fill, { 0.12, 0.35, 0.6 }, kind == "pale" and 0 or 0.18), c.fill)
+  if c.grid then
+    set(c.grid)
+    for gx = l + 10, r - 2, 10 do
+      lg.rectangle("fill", gx, t + 2, 0.7, bh - 4)
+    end
+    for gy = t + 10, b - 2, 10 do
+      lg.rectangle("fill", l + 2, gy, bw - 4, 0.7)
+    end
+  end
+  Paint.outline(p, 1, c.edge, 0.85)
+  if title then -- a black strip with fine stripes between two golden lines
+    fill(l + 1, t + 1, bw - 2, 18, c.title)
+    set(C.white, 0.05)
+    lg.setLineWidth(1.5)
+    for sx = l + 4, r - 16, 6 do
+      lg.line(sx, t + 18, sx + 12, t + 2)
+    end
+    fill(l, t, bw, 1.2, C.gold)
+    fill(l, t + 19, bw, 1, C.gold)
+  end
+  set(c.edge)
+  lg.setLineWidth(2) -- stronger at two corners
+  lg.line(r - 12, b, r - (title and 1 or 6), b, r, b - (title and 1 or 6), r, b - 12)
+end
+
 function M.card(kind, x, y, w, h, title, icon, rest)
   local c = K.cards[kind]
-  box("cs.card." .. kind .. (title and "t" or ""), x, y, w, h, 6, 1, function(bw, bh)
-    local l, t, r, b = Paint.edges(bw, bh)
-    local p = Paint.cut(bw, bh, title and 1 or 6, 2)
-    Paint.halo(p, 3, 2, C.glow, 0.1)
-    Paint.shaded(p, Paint.mix(c.fill, { 0.12, 0.35, 0.6 }, kind == "pale" and 0 or 0.18), c.fill)
-    if c.grid then
-      set(c.grid)
-      for gx = l + 10, r - 2, 10 do
-        lg.rectangle("fill", gx, t + 2, 0.7, bh - 4)
-      end
-      for gy = t + 10, b - 2, 10 do
-        lg.rectangle("fill", l + 2, gy, bw - 4, 0.7)
-      end
-    end
-    Paint.outline(p, 1, c.edge, 0.85)
-    if title then -- a black strip with fine stripes between two golden lines
-      fill(l + 1, t + 1, bw - 2, 18, c.title)
-      set(C.white, 0.05)
-      lg.setLineWidth(1.5)
-      for sx = l + 4, r - 16, 6 do
-        lg.line(sx, t + 18, sx + 12, t + 2)
-      end
-      fill(l, t, bw, 1.2, C.gold)
-      fill(l, t + 19, bw, 1, C.gold)
-    end
-    set(c.edge)
-    lg.setLineWidth(2) -- stronger at two corners
-    lg.line(r - 12, b, r - (title and 1 or 6), b, r, b - (title and 1 or 6), r, b - 12)
-  end)
+  box("cs.card." .. kind .. (title and "t" or ""), x, y, w, h, 6, 1, cardGround, c, title, kind)
   if not title then return y + 5 end
   if icon then require("src.ui.icons").draw(icon, x + 5, y + 2, 16) end
   local tx = icon and 25 or 8
@@ -166,34 +169,40 @@ function M.card(kind, x, y, w, h, title, icon, rest)
   return y + 23
 end
 
+-- Behind a tab
+local function tabGround(bw, bh, on)
+  local l, t, r, b = Paint.edges(bw, bh)
+  local p = { l, t, r - 8, t, r, b, l, b }
+  if on then
+    Paint.shaded(p, { 0.05, 0.44, 0.8 }, { 0.02, 0.24, 0.54 })
+  else
+    Paint.shaded(p, { 0.03, 0.12, 0.27 }, { 0.02, 0.06, 0.16 })
+  end
+  Paint.outline(p, 1, on and C.white or C.cyan, on and 1 or 0.5)
+  if on then fill(l, b - 1.6, bw, 1.6, C.gold) end
+end
+
 function M.tab(text, x, y, w, h, on)
-  box("cs.tab" .. (on and "1" or "0"), x, y, w, h, 5, 1, function(bw, bh)
-    local l, t, r, b = Paint.edges(bw, bh)
-    local p = { l, t, r - 8, t, r, b, l, b }
-    if on then
-      Paint.shaded(p, { 0.05, 0.44, 0.8 }, { 0.02, 0.24, 0.54 })
-    else
-      Paint.shaded(p, { 0.03, 0.12, 0.27 }, { 0.02, 0.06, 0.16 })
-    end
-    Paint.outline(p, 1, on and C.white or C.cyan, on and 1 or 0.5)
-    if on then fill(l, b - 1.6, bw, 1.6, C.gold) end
-  end)
+  box("cs.tab" .. (on and "1" or "0"), x, y, w, h, 5, 1, tabGround, on)
   local f = App.fonts.small
   if f:getWidth(text) > w - 12 then f = App.fonts.tiny end
   G.text(text, x + (w - 4 - f:getWidth(text)) / 2, Layout.middle(y, h, f), on and C.white or { 0.75, 0.88, 0.96 }, f)
 end
 
+-- Behind a button
+local function buttonGround(bw, bh, on)
+  local p = Paint.slant(bw, bh, math.min(6, bw / 6))
+  Paint.halo(p, 3, 2, on and C.gold or C.glow, 0.12)
+  if on then
+    Paint.shaded(p, { 0.68, 0.42, 0.02 }, { 0.4, 0.2, 0 })
+  else
+    Paint.shaded(p, { 0.05, 0.36, 0.7 }, { 0.02, 0.15, 0.38 })
+  end
+  Paint.outline(p, 1.2, on and C.gold or C.cyan)
+end
+
 function M.button(text, x, y, w, on)
-  box("cs.button" .. (on and "1" or "0"), x, y, w, 22, 6, 1, function(bw, bh)
-    local p = Paint.slant(bw, bh, math.min(6, bw / 6))
-    Paint.halo(p, 3, 2, on and C.gold or C.glow, 0.12)
-    if on then
-      Paint.shaded(p, { 0.68, 0.42, 0.02 }, { 0.4, 0.2, 0 })
-    else
-      Paint.shaded(p, { 0.05, 0.36, 0.7 }, { 0.02, 0.15, 0.38 })
-    end
-    Paint.outline(p, 1.2, on and C.gold or C.cyan)
-  end)
+  box("cs.button" .. (on and "1" or "0"), x, y, w, 22, 6, 1, buttonGround, on)
   local f
   text, f = Layout.fit(text, w - 10, App.fonts.normal, App.fonts.small, App.fonts.tiny)
   G.text(text, Layout.centred(text, f, x, w), Layout.middle(y, 22, f), nil, f)
@@ -218,15 +227,18 @@ function M.chosen(x, y, w, h, faint)
   fill(x + w - 1, y, 1, h, e, a)
 end
 
+-- Behind a panel
+local function panelGround(bw, bh, a)
+  local p = Paint.cut(bw, bh, 7, 2)
+  Paint.halo(p, 3, 2, C.glow, 0.1 * a)
+  Paint.shaded(p, { 0.03, 0.14, 0.32, a }, { 0.01, 0.045, 0.13, a })
+  Paint.outline(p, 1, C.cyan, 0.9 * a)
+  fill(-bw / 2 + 8, -bh / 2 - 0.6, math.min(28, bw / 3), 1.5, C.gold, a)
+end
+
 local function panel(name, x, y, w, h, a)
   a = Paint.glass(a)
-  box("cs." .. name, x, y, w, h, 6, 1, function(bw, bh)
-    local p = Paint.cut(bw, bh, 7, 2)
-    Paint.halo(p, 3, 2, C.glow, 0.1 * a)
-    Paint.shaded(p, { 0.03, 0.14, 0.32, a }, { 0.01, 0.045, 0.13, a })
-    Paint.outline(p, 1, C.cyan, 0.9 * a)
-    fill(-bw / 2 + 8, -bh / 2 - 0.6, math.min(28, bw / 3), 1.5, C.gold, a)
-  end)
+  box("cs." .. name, x, y, w, h, 6, 1, panelGround, a)
 end
 
 function M.popup(x, y, w, h)
@@ -316,6 +328,9 @@ local function orbit()
   Paint.ticks(72, W.outer + 6, W.outer + 8, 6, C.cyan, 0.5)
 end
 local out, last = {}, 0
+local WORD, MIDDLE =
+  { 13, 12, 11, 10, 9, 8, classic = { "small", "tiny" } }, { 23, 20, 18, 16, 14, 12, classic = { "talk", "small" } }
+local MIDDLE_EDGE = { 0.02, 0.2, 0.5 }
 function B.wheel.draw(cx, cy, buttons, choice, active, t)
   local dt = Layout.clamp(t - last, 0, 0.1)
   last = t
@@ -323,7 +338,7 @@ function B.wheel.draw(cx, cy, buttons, choice, active, t)
   local pulse, middle = 0.85 + 0.15 * math.sin(t * 5), active and not choice
   put(picture("cs.wheel", size, size, base), cx, cy, 0, alpha)
   put(picture("cs.orbit", size, size, orbit), cx, cy, active and -t * 0.25 or 0, alpha)
-  local band = picture("cs.ring" .. (middle and "1" or "0"), size, size, function() ring(middle) end)
+  local band = picture("cs.ring" .. (middle and "1" or "0"), size, size, ring, middle)
   put(band, cx, cy, active and t * 0.2 or 0, alpha * (middle and pulse or 1))
   for _, b in ipairs(buttons) do -- a white arrow on the ring towards the chosen one
     if active and choice == b.id then
@@ -341,7 +356,7 @@ function B.wheel.draw(cx, cy, buttons, choice, active, t)
     out[b.id] = Layout.clamp((out[b.id] or 0) + (on and dt or -dt) / p.time, 0, 1)
     local x, y = Classic.spot(b, out[b.id])
     x, y = cx + x, cy + y
-    local ground = picture("cs.plate" .. b.id .. (on and "1" or "0"), p.w + 26, p.h + 26, function() plate(b, on) end)
+    local ground = picture("cs.plate" .. b.id .. (on and "1" or "0"), p.w + 26, p.h + 26, plate, b, on)
     put(ground, x, y, 0, alpha)
     Paint.label(
       T(b.label),
@@ -349,7 +364,7 @@ function B.wheel.draw(cx, cy, buttons, choice, active, t)
       y - Classic.lift(b, View.sharp and 3 or 5),
       p.w - 6,
       Paint.BOLD,
-      { 13, 12, 11, 10, 9, 8, classic = { "small", "tiny" } },
+      WORD,
       b.id == "run" and not on and C.green or C.white,
       C.night,
       alpha
@@ -363,9 +378,9 @@ function B.wheel.draw(cx, cy, buttons, choice, active, t)
     cy - (hint and 3 or 0),
     2 * W.reach[1] - p.w - 2,
     Paint.BOLD,
-    { 23, 20, 18, 16, 14, 12, classic = { "talk", "small" } },
+    MIDDLE,
     C.white,
-    { 0.02, 0.2, 0.5 },
+    MIDDLE_EDGE,
     alpha
   )
   Classic.hint(W.center, cx, cy + 13, middle and C.white or C.hint, alpha, 5)
@@ -374,49 +389,58 @@ end
 local SHINE = { 0.45, 0.4 }
 local function bar(x, y, w, h, part, c) Paint.bar(x, y, w, h, part, c, C.night, SHINE) end
 
+-- The strip of a fighter
+local function memberGround(bw, bh, active)
+  local l, t, right, b = Paint.edges(bw, bh)
+  local p = Paint.cut(bw, bh, 2, 6)
+  Paint.halo(p, 3, 2.2, active and C.cyan or C.glow, active and 0.2 or 0.08)
+  if active then
+    Paint.shaded(p, { 0.05, 0.5, 0.72, 0.94 }, { 0.02, 0.27, 0.5, 0.94 })
+  else
+    Paint.shaded(p, { 0.03, 0.22, 0.55, 0.88 }, { 0.02, 0.1, 0.34, 0.9 })
+  end
+  set({ 0.01, 0.04, 0.13, 0.92 })
+  lg.polygon("fill", l + 1, t + 1, right - 6, t + 1, right - 1, t + 6, right - 1, t + 15, l + 1, t + 15)
+  fill(l, t + 15, bw, 0.9, C.cyan, 0.9)
+  Paint.outline(p, 1.2, active and C.white or C.cyan)
+  -- a frame around the level, a line below each value
+  Paint.outline(
+    { l + 3, t + 18, l + 49, t + 18, l + 49, b - 7, l + 44, b - 2.5, l + 8, b - 2.5, l + 3, b - 7 },
+    0.8,
+    C.cyan,
+    0.55
+  )
+  set(C.cyan, 0.35)
+  for i = 0, 1 do
+    lg.rectangle("fill", l + 52, b - 11.5 + i * 10, bw - 56, 0.7)
+  end
+end
+
+-- The disc behind its picture
+local function disc(active)
+  Paint.disc(15, { 0.05, 0.4, 0.7 }, { 0.01, 0.07, 0.2 })
+  Paint.lit(15, 1.8, 0, TAU, active and C.white or C.cyan, C.glow)
+end
+
+local NAME, LITTLE = { 10, 9, 8, 7, classic = { "small", "tiny" } }, { 7.5, classic = { "tiny" } }
+local NUMBER, LEVEL = { 10, classic = { "tiny" } }, { 14, 12, 10, classic = { "small" } }
+local LEVEL_EDGE = { 0.01, 0.1, 0.3 }
 -- A strip with the name behind the picture, below it the large level and both bars
 function B.card(m, r, active)
   local x, y, w, h = r[1], r[2] - (active and 4 or 0), r[3], r[4]
-  box("cs.member" .. (active and "1" or "0"), x, y, w, h, 7, 1, function(bw, bh)
-    local l, t, right, b = Paint.edges(bw, bh)
-    local p = Paint.cut(bw, bh, 2, 6)
-    Paint.halo(p, 3, 2.2, active and C.cyan or C.glow, active and 0.2 or 0.08)
-    if active then
-      Paint.shaded(p, { 0.05, 0.5, 0.72, 0.94 }, { 0.02, 0.27, 0.5, 0.94 })
-    else
-      Paint.shaded(p, { 0.03, 0.22, 0.55, 0.88 }, { 0.02, 0.1, 0.34, 0.9 })
-    end
-    set({ 0.01, 0.04, 0.13, 0.92 })
-    lg.polygon("fill", l + 1, t + 1, right - 6, t + 1, right - 1, t + 6, right - 1, t + 15, l + 1, t + 15)
-    fill(l, t + 15, bw, 0.9, C.cyan, 0.9)
-    Paint.outline(p, 1.2, active and C.white or C.cyan)
-    -- a frame around the level, a line below each value
-    Paint.outline(
-      { l + 3, t + 18, l + 49, t + 18, l + 49, b - 7, l + 44, b - 2.5, l + 8, b - 2.5, l + 3, b - 7 },
-      0.8,
-      C.cyan,
-      0.55
-    )
-    set(C.cyan, 0.35)
-    for i = 0, 1 do
-      lg.rectangle("fill", l + 52, b - 11.5 + i * 10, bw - 56, 0.7)
-    end
-  end)
-  local badge = picture("cs.badge" .. (active and "1" or "0"), 50, 50, function()
-    Paint.disc(15, { 0.05, 0.4, 0.7 }, { 0.01, 0.07, 0.2 })
-    Paint.lit(15, 1.8, 0, TAU, active and C.white or C.cyan, C.glow)
-  end)
+  box("cs.member" .. (active and "1" or "0"), x, y, w, h, 7, 1, memberGround, active)
+  local badge = picture("cs.badge" .. (active and "1" or "0"), 50, 50, disc, active)
   put(badge, x + 14, y + 14)
   G.digimon(App.content, m.id, x + 14, y + 25, 23, true, m.hp > 0 and 1 or 0.3)
   local tx = x + 33
-  local f = Paint.fitting(m.name, w - 39, Paint.BOLD, { 10, 9, 8, 7, classic = { "small", "tiny" } })
+  local f = Paint.fitting(m.name, w - 39, Paint.BOLD, NAME)
   Paint.line((Layout.fit(m.name, w - 39, f)), tx, y + 8, "left", f, C.white, C.night, 1, 0.7)
-  local tiny = Paint.fitting("0", 20, Paint.BOLD, { 7.5, classic = { "tiny" } })
-  local num = Paint.fitting("0", 20, Paint.TECH, { 10, classic = { "tiny" } })
-  local big = Paint.fitting(tostring(m.level), 24, Paint.TECH, { 14, 12, 10, classic = { "small" } })
+  local tiny = Paint.fitting("0", 20, Paint.BOLD, LITTLE)
+  local num = Paint.fitting("0", 20, Paint.TECH, NUMBER)
+  local big = Paint.fitting(tostring(m.level), 24, Paint.TECH, LEVEL)
   local lv = tostring(m.level)
   local lw = big:getWidth(lv)
-  Paint.line(lv, x + 47 - lw, y + 27.5, "left", big, C.white, { 0.01, 0.1, 0.3 }, 1, 1)
+  Paint.line(lv, x + 47 - lw, y + 27.5, "left", big, C.white, LEVEL_EDGE, 1, 1)
   if lw < 24 then
     local s = T("lv", ""):gsub("%s+$", "")
     Paint.line(s, x + 45 - lw, y + 30, "right", tiny, C.hint)
@@ -424,64 +448,78 @@ function B.card(m, r, active)
   local bx = x + 52
   local room = math.max(20, num:getWidth(tostring(math.max(m.hp, m.sp or 0))))
   local hp = Gauge.share(m, "hp")
-  for i, v in ipairs({
-    { T("stat.hp"), m.hp, hp, hp > 0.25 and K.hp or C.danger },
-    { T("stat.sp"), m.sp or 0, Gauge.share(m, "sp"), K.mp },
-  }) do
-    local yy, s = y + 11.5 + i * 10, tostring(v[2])
-    Paint.line(v[1], bx, yy, "left", tiny, C.hint)
-    bar(bx + 15, yy - 2, w - 52 - 15 - 8 - room, 4, v[3], v[4])
+  for i = 1, 2 do
+    local yy, s = y + 11.5 + i * 10, tostring(i == 1 and m.hp or i == 2 and m.sp or 0)
+    Paint.line(T(i == 1 and "stat.hp" or "stat.sp"), bx, yy, "left", tiny, C.hint)
+    local part, colour = Gauge.share(m, "sp"), K.mp
+    if i == 1 then
+      part, colour = hp, hp > 0.25 and K.hp or C.danger
+    end
+    bar(bx + 15, yy - 2, w - 52 - 15 - 8 - room, 4, part, colour)
     Paint.line(s, x + w - 5, yy, "right", num, C.white, C.night, 1, 0.7)
   end
 end
 
+-- A tile of the turn order
+local function tileGround(bw, bh, first, foe)
+  local k, l, t, r, b = U.rail.rise / 2, Paint.edges(bw, bh)
+  local p, edge = { l, t + k, r, t - k, r, b - k, l, b + k }, foe and C.foe or C.cyan
+  Paint.halo(p, 3, 2, edge, first and 0.22 or 0.08)
+  if foe then
+    Paint.shaded(p, { 0.42, 0.08, 0.2, 0.95 }, { 0.16, 0.02, 0.1, 0.95 })
+  else
+    Paint.shaded(p, { 0.05, 0.36, 0.6, 0.95 }, { 0.02, 0.1, 0.28, 0.95 })
+  end
+  if foe then
+    set(C.foe)
+    lg.polygon("fill", l - 4, b + k - 10, l, b + k - 11, l, b + k, l - 4, b + k + 1)
+  end
+  Paint.outline(p, first and 2 or 1.3, first and { 0.72, 1, 1 } or edge)
+end
+
+local TURN, PALE = { 15, 13, 11, 9, 8, classic = { "small", "tiny" } }, { 0.8, 0.97, 1 }
 -- Tiles at the right edge that rise to the right and touch each other, the first one larger; enemies stand out to the
 -- left, with a red tab
 function B.rail(order)
   local R = U.rail
   local word = T("battle.turn")
-  local f = Paint.fitting(word, R.width + 4, Paint.TECH, { 15, 13, 11, 9, 8, classic = { "small", "tiny" } })
-  local k = R.rise / 2
-  local function tile(w, h)
-    local l, t, r, b = Paint.edges(w, h)
-    return { l, t + k, r, t - k, r, b - k, l, b + k }
-  end
+  local f = Paint.fitting(word, R.width + 4, Paint.TECH, TURN)
   lg.push()
   lg.translate(View.w - R.width / 2 - 2, 13)
   lg.rotate(-math.atan2(R.rise, R.width))
-  Paint.print(word, -f:getWidth(word) / 2, -f:getHeight() / 2, f, { 0.8, 0.97, 1 }, C.night, 1, 1)
+  Paint.print(word, -f:getWidth(word) / 2, -f:getHeight() / 2, f, PALE, C.night, 1, 1)
   lg.pop()
   local y = 25
   for i, m in ipairs(order) do
     local w, h = R.width + (i == 1 and 9 or 0), R.height + (i == 1 and 6 or 0)
     local x = View.w - w - 1 - (m.enemy and 4 or 0)
-    box("cs.tile" .. (i == 1 and "1" or "0") .. (m.enemy and "foe" or "own"), x, y, w, h, 12, 1, function(bw, bh)
-      local l, _, _, b = Paint.edges(bw, bh)
-      local p, edge = tile(bw, bh), m.enemy and C.foe or C.cyan
-      Paint.halo(p, 3, 2, edge, i == 1 and 0.22 or 0.08)
-      if m.enemy then
-        Paint.shaded(p, { 0.42, 0.08, 0.2, 0.95 }, { 0.16, 0.02, 0.1, 0.95 })
-      else
-        Paint.shaded(p, { 0.05, 0.36, 0.6, 0.95 }, { 0.02, 0.1, 0.28, 0.95 })
-      end
-      if m.enemy then
-        set(C.foe)
-        lg.polygon("fill", l - 4, b + k - 10, l, b + k - 11, l, b + k, l - 4, b + k + 1)
-      end
-      Paint.outline(p, i == 1 and 2 or 1.3, i == 1 and { 0.72, 1, 1 } or edge)
-    end)
+    box(
+      "cs.tile" .. (i == 1 and "1" or "0") .. (m.enemy and "foe" or "own"),
+      x,
+      y,
+      w,
+      h,
+      12,
+      1,
+      tileGround,
+      i == 1,
+      m.enemy
+    )
     G.digimon(App.content, m.id, x + w / 2, y + h - 2, h - 3, not m.enemy)
     y = y + h + R.gap
   end
 end
 
+-- Behind the bar of the only enemy
+local function enemyGround(bw, bh)
+  local p = Paint.slant(bw, bh, 9)
+  Paint.halo(p, 3, 2, C.foe, 0.1)
+  Paint.shaded(p, C.black[1], C.black[2])
+  Paint.outline(p, 1.2, C.foe)
+end
+
 function B.enemy(e, x, y, w)
-  box("cs.enemy", x, y, w, 27, 7, 1, function(bw, bh)
-    local p = Paint.slant(bw, bh, 9)
-    Paint.halo(p, 3, 2, C.foe, 0.1)
-    Paint.shaded(p, C.black[1], C.black[2])
-    Paint.outline(p, 1.2, C.foe)
-  end)
+  box("cs.enemy", x, y, w, 27, 7, 1, enemyGround)
   local f = Paint.fitting(e.name, w - 70, Paint.BOLD, { 11, 10, 9, classic = { "small", "tiny" } })
   Paint.line(e.name, x + 14, y + 9, "left", f, C.white, C.night, 1, 0.8)
   local lv = T("lv", e.level)

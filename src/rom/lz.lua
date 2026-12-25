@@ -4,12 +4,26 @@ local Native = require("src.native")
 local unpack = unpack or table.unpack
 local floor = math.floor
 
-local function tostr(out, n)
-  local parts = {}
+-- The bytes stand in one table that is used again for every file, and leave it as strings whenever it is full: a table
+-- for each file would take 16 times its size and be garbage at once. LZ77 looks back over at most BACK bytes.
+local BACK, FULL = 4096, 16384
+local out = {}
+
+-- The first n bytes of a table as strings of at most 4096, added to parts
+local function hand(parts, bytes, n)
   for i = 1, n, 4096 do
-    parts[#parts + 1] = string.char(unpack(out, i, math.min(i + 4095, n)))
+    parts[#parts + 1] = string.char(unpack(bytes, i, math.min(i + 4095, n)))
   end
-  return table.concat(parts)
+end
+
+-- Hands over all but the last BACK of the o bytes and moves those to the front. Returns how many went.
+local function shift(parts, o)
+  local gone = o - BACK
+  hand(parts, out, gone)
+  for i = 1, BACK do
+    out[i] = out[gone + i]
+  end
+  return gone
 end
 
 local function decomp(s)
@@ -17,9 +31,13 @@ local function decomp(s)
   if t ~= 0x10 and t ~= 0x30 then return s end
   if Native.there then return Native.call("lz", s) end
   local n = s:byte(2) + s:byte(3) * 256 + s:byte(4) * 65536
-  local out, o, p = {}, 0, 5
+  local parts, o, p = {}, 0, 5 -- n: bytes to come, counted from the front of the table; o: those that are there
   if t == 0x30 then
     while o < n do
+      if o >= FULL then
+        local gone = shift(parts, o)
+        o, n = o - gone, n - gone
+      end
       local f = s:byte(p)
       p = p + 1
       if f >= 0x80 then
@@ -41,6 +59,10 @@ local function decomp(s)
     end
   else
     while o < n do
+      if o >= FULL then
+        local gone = shift(parts, o)
+        o, n = o - gone, n - gone
+      end
       local fl = s:byte(p)
       p = p + 1
       for _ = 0, 7 do
@@ -52,7 +74,7 @@ local function decomp(s)
           for _ = 1, floor(x / 4096) + 3 do
             if o >= n then break end
             o = o + 1
-            out[o] = out[o - d] or 0
+            out[o] = o > d and out[o - d] or 0
           end
         else
           o = o + 1
@@ -63,7 +85,8 @@ local function decomp(s)
       end
     end
   end
-  return tostr(out, o)
+  hand(parts, out, o)
+  return table.concat(parts)
 end
 
 -- LZ77 with longer copies (type 0x11), as the films of Lost Evolution have it. Apart from the others, since plain data may
@@ -72,7 +95,7 @@ local function longer(s)
   assert(s:byte(1) == 0x11, "not packed this way")
   if Native.there then return Native.call("longer", s) end
   local n = s:byte(2) + s:byte(3) * 256 + s:byte(4) * 65536
-  local out, o, p = {}, 0, 5
+  local bytes, o, p = {}, 0, 5
   while o < n do
     local fl = s:byte(p)
     p = p + 1
@@ -90,17 +113,19 @@ local function longer(s)
         end
         for _ = 1, math.min(len, n - o) do
           o = o + 1
-          out[o] = out[o - back - 1] or 0
+          bytes[o] = bytes[o - back - 1] or 0
         end
       else
         o = o + 1
-        out[o] = s:byte(p)
+        bytes[o] = s:byte(p)
         p = p + 1
       end
       fl = (fl * 2) % 256
     end
   end
-  return tostr(out, o)
+  local parts = {}
+  hand(parts, bytes, o)
+  return table.concat(parts)
 end
 
 return { decomp = decomp, longer = longer }

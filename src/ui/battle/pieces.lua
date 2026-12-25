@@ -49,10 +49,8 @@ local ROOM = 10
 
 -- A plate of that kind as a box; colours: its upper and its lower one
 local function pane(name, x, y, w, h, big, little, colours, edge, glow, alpha)
-  Paint.box(name, x, y, w, h, ROOM, alpha or 1, function(bw, bh)
-    local top, low = colours[1], colours[2]
-    plate(bw, bh, big, little, edge or C.bright, glow or C.glow, top, low)
-  end)
+  local top, low = colours[1], colours[2]
+  Paint.box(name, x, y, w, h, ROOM, alpha or 1, plate, big, little, edge or C.bright, glow or C.glow, top, low)
 end
 
 local GROUND, SHINE = { C.dark[1], C.dark[2], C.dark[3], 0.9 }, { 0.4, 0.35 }
@@ -83,17 +81,20 @@ local function ring(r, edge, glow)
   end
 end
 
+-- The ground of a card
+local function strip(w, h, edge, glow, colours)
+  plate(w, h, 8, 4, edge, glow, colours[1], colours[2])
+  Paint.fill(-w / 2 + 28, -h / 2 + 14.5, w - 34, 0.7, edge, 0.5)
+end
+
 -- m on its card at r = { x, y, w, h }; active: it is its turn
 function M.card(m, r, active)
   local x, y, w, h = r[1], r[2], r[3], r[4]
   local edge, glow = active and C.hot[1] or C.bright, active and C.hot[2] or C.glow
   local kind = active and "on" or "off"
-  Paint.box("card." .. kind, x + 12, y, w - 12, h, ROOM, 1, function(bw, bh)
-    plate(bw, bh, 8, 4, edge, glow, active and D.active[1] or D.card[1], active and D.active[2] or D.card[2])
-    Paint.fill(-bw / 2 + 28, -bh / 2 + 14.5, bw - 34, 0.7, edge, 0.5)
-  end)
+  Paint.box("card." .. kind, x + 12, y, w - 12, h, ROOM, 1, strip, edge, glow, active and D.active or D.card)
   local cy = y + h / 2
-  Paint.put(Paint.picture("ring." .. kind, 60, 60, function() ring(19, edge, glow) end), x + 19, cy)
+  Paint.put(Paint.picture("ring." .. kind, 60, 60, ring, 19, edge, glow), x + 19, cy)
   G.digimon(App.content, m.id, x + 19, cy + 13, 27, true, m.hp > 0 and 1 or 0.3)
   local tx, tw = x + 42, w - 48
   local level = Paint.fitting("0", 30, Paint.TECH, NUMBER)
@@ -108,6 +109,7 @@ function M.card(m, r, active)
 end
 
 -- The turn order: order[1] is next or has its turn
+local TURN = { 10, 9, 8, 7, classic = { "tiny" } }
 function M.rail(order)
   local R = L.turnRail
   local x, y = View.w * R.anchor[1] + R.offset[1], View.h * R.anchor[2] + R.offset[2]
@@ -119,16 +121,19 @@ function M.rail(order)
   lg.circle("fill", mid, down - 2, 1.8)
   local word = T("battle.turn")
   pane("rail.head", x - 6, y - 1, R.size + 12, 15, 5, 2, D.card)
-  Paint.label(word, mid, y + 6.5, R.size + 6, Paint.TECH, { 10, 9, 8, 7, classic = { "tiny" } }, C.letters, C.edge)
+  Paint.label(word, mid, y + 6.5, R.size + 6, Paint.TECH, TURN, C.letters, C.edge)
   y = y + 18
   for i, m in ipairs(order) do
     local s = i == 1 and R.size + 7 or R.size
     local bx = mid - s / 2
     local kind = (i == 1 and "first" or "next") .. (m.enemy and "foe" or "own")
-    local c = m.enemy and D.foe
-      or i == 1 and { edge = C.hot[1], glow = C.hot[2], plate = D.active }
-      or { edge = C.bright, glow = C.glow, plate = D.tile }
-    pane("tile." .. kind, bx, y, s, s, 6, 2.5, c.plate, c.edge, c.glow)
+    local ground, edge, glow = D.tile, C.bright, C.glow
+    if m.enemy then
+      ground, edge, glow = D.foe.plate, D.foe.edge, D.foe.glow
+    elseif i == 1 then
+      ground, edge, glow = D.active, C.hot[1], C.hot[2]
+    end
+    pane("tile." .. kind, bx, y, s, s, 6, 2.5, ground, edge, glow)
     G.digimon(App.content, m.id, mid, y + s - 3, s - 5, not m.enemy)
     y = y + s + 3
   end

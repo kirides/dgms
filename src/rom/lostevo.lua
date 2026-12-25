@@ -324,7 +324,8 @@ local function openTexts(rom)
   local game, at = rom.game, rom.at
   local T = game.texts
   function rom.open(file)
-    return texts(rom.pak(archiveOf(math.floor(file / 1000))).read(file % 1000), game.decode or shiftjis.decode), ("%d"):format(file)
+    return texts(rom.pak(archiveOf(math.floor(file / 1000))).read(file % 1000), game.decode or shiftjis.decode),
+      ("%d"):format(file)
   end
   rom.raw, rom.message = Words.messages(rom.open, function(b, from, insert) return filled(b.text(from), insert) end)
   -- A name has the id of the table it belongs to, as in the other games: { id, where in the names, how many, first }
@@ -650,7 +651,8 @@ local function addBattleParts(rom, content)
       return { w = pic.w, h = pic.h, rgba = Maps.rgba(pic) }
     end),
     font = Shared.kept(function(n)
-      local f = require("src.rom.font").nftr(rom.pak("FONT_NFTR").read(n), game.decode or shiftjis.decode, n > 0 and 1 or 2)
+      local f =
+        require("src.rom.font").nftr(rom.pak("FONT_NFTR").read(n), game.decode or shiftjis.decode, n > 0 and 1 or 2)
       f.palette = game.classic.inks[n]
       return f
     end),

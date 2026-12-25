@@ -35,6 +35,9 @@ concurrency:
 jobs:
   windows:
     runs-on: windows-2025
+    env:
+      CCACHE: 4.12.2                                       # https://github.com/ccache/ccache
+      CCACHE_SHA256: 82c1b130b25cc162531dc7a062dc5ea99349cd536bc9eba8a66d976802d66516
     steps:
       - uses: actions/checkout@v7
 
@@ -45,10 +48,30 @@ jobs:
           path: build/windows/engine.zip
           key: windows-${{ hashFiles('tools/windows/engine.sh', 'tools/web/icons/icon-192.png') }}
 
+      # What the compiler made last time, for when the engine has changed: then only the changed files are compiled
+      - name: Look for compiled files
+        if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/cache@v6
+        with:
+          path: build/ccache
+          key: windows-ccache-${{ hashFiles('tools/windows/engine.sh', 'tools/web/icons/icon-192.png') }}
+          restore-keys: windows-ccache-
+
       - name: Build it
         if: steps.kept.outputs.cache-hit != 'true'
         shell: bash
-        run: WORK="$(cygpath -u "$RUNNER_TEMP")/love" tools/windows/engine.sh
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/build/ccache
+          CCACHE_COMPILERCHECK: content                    # dates differ from one machine to the next
+          CCACHE_SLOPPINESS: include_file_mtime,include_file_ctime
+        run: |
+          T=$(cygpath -u "$RUNNER_TEMP") NAME=ccache-$CCACHE-windows-x86_64
+          curl -sSfL -o "$T/ccache.zip" "https://github.com/ccache/ccache/releases/download/v$CCACHE/$NAME.zip"
+          echo "$CCACHE_SHA256  $T/ccache.zip" | sha256sum -c
+          unzip -q "$T/ccache.zip" -d "$T"
+          export PATH="$T/$NAME:$PATH"
+          WORK="$T/love" tools/windows/engine.sh
+          ccache --show-stats
 
       - uses: actions/upload-artifact@v7
         with:
@@ -101,19 +124,6 @@ jobs:
         run: |
           PATH="$VITASDK/bin:$PATH" WORK="$RUNNER_TEMP/love" sh tools/vita/engine.sh
           ccache --show-stats
-      - name: DIAGNOSE
-        if: steps.kept.outputs.cache-hit != 'true'
-        run: |
-          sort "$RUNNER_TEMP/love/build/.ninja_log" | awk 'NF>3{printf "%.1f %s\n",($2-$1)/1000,$4}' | sort -rn | head -40
-          awk 'NF>3{s+=$2-$1}END{print "total cpu-ish",s/1000}' "$RUNNER_TEMP/love/build/.ninja_log"
-          C=$($VITASDK/bin/arm-vita-eabi-gcc -print-prog-name=cc1plus); file "$C"; ldd "$C" || true
-          $VITASDK/bin/arm-vita-eabi-gcc -v 2>&1 | tail -5
-          cd "$RUNNER_TEMP/love/love-vita/src"; M=libraries/glslang/glslang/MachineIndependent
-          A="$VITASDK/bin/arm-vita-eabi-g++ -w -std=gnu++11 -DNDEBUG -DHAS_SOCKLEN_T -mcpu=cortex-a9 -mfpu=neon -fno-strict-aliasing -I. -Imodules -Ilibraries -c -o /dev/null"
-          (time $A -O1 $M/glslang_tab.cpp) 2>&1 | grep real
-          (time $A -O2 $M/glslang_tab.cpp) 2>&1 | grep real
-          $A -O3 -ftime-report $M/glslang_tab.cpp 2>&1 | grep -E '\( *([3-9]|[1-9][0-9]|100)%\)|TOTAL'
-          $A -O3 -ftime-report $M/ParseHelper.cpp 2>&1 | grep -E '\( *([3-9]|[1-9][0-9]|100)%\)|TOTAL'
 
       - uses: actions/upload-artifact@v7
         with:
@@ -121,6 +131,33 @@ jobs:
           path: build/vita/eboot.bin
           if-no-files-found: error
           retention-days: 1
+
+  diagnose:
+    runs-on: ubuntu-24.04
+    env:
+      VITASDK: /opt/vitasdk
+      VITASDK_CHANNEL: '2026.08'
+      VDPM: 3e1cef9b2cfea36dba0ce7b03f32ee6c52499e3b
+    steps:
+      - name: Install VitaSDK
+        run: |
+          sudo apt-get update -q && sudo apt-get install -qy ninja-build ccache
+          git init -q "$RUNNER_TEMP/vdpm" && cd "$RUNNER_TEMP/vdpm"
+          git fetch -q --depth 1 https://github.com/vitasdk/vdpm "$VDPM" && git checkout -q FETCH_HEAD
+          sudo install -d -o "$USER" /opt
+          ./bootstrap-vitasdk.sh --install-dir "$VITASDK"
+          export PATH="$VITASDK/bin:$PATH" VDPM_NONINTERACTIVE=1
+          vdpm install luajit sdl2_vitagl vitaGL openal-soft freetype libmodplug mpg123 libvorbis libogg libtheora zlib libpng bzip2 curl
+
+      - run: |
+          git init -q lv; cd lv; git fetch -q --depth 1 https://github.com/L0Wigh/love-vita cc946c6d2d212d504e5e14942128d06c7dc9293e; git checkout -q FETCH_HEAD; cd src
+          $VITASDK/bin/arm-vita-eabi-gcc -v 2>&1 | grep Configured | tr ' ' '\n'
+          TIMEFORMAT='%U s'
+          t() { echo "== $*"; time $VITASDK/bin/arm-vita-eabi-g++ -w -std=gnu++11 -DNDEBUG -DHAS_SOCKLEN_T -mcpu=cortex-a9 -mfpu=neon -fno-strict-aliasing -I. -Imodules -Ilibraries -c -o /dev/null "$@"; }
+          M=libraries/glslang/glslang/MachineIndependent
+          t -O3 $M/ParseHelper.cpp; t -O3 -fno-checking $M/ParseHelper.cpp; t -O1 $M/ParseHelper.cpp; t -O1 -fno-checking $M/ParseHelper.cpp; t -O0 $M/ParseHelper.cpp
+          t -O1 -fno-tree-dse -fno-tree-pre $M/glslang_tab.cpp; t -O1 -fno-checking $M/glslang_tab.cpp; t -Os $M/glslang_tab.cpp
+          t -O2 libraries/lz4/lz4.c; t -O3 libraries/lodepng/lodepng.cpp;  t -O2 libraries/lodepng/lodepng.cpp; t -O3 modules/sound/lullaby/FLACDecoder.cpp;  t -O2 modules/sound/lullaby/FLACDecoder.cpp
 
   try:
     if: github.event_name == 'pull_request'

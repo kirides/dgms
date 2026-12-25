@@ -30,8 +30,10 @@ target_include_directories(love PRIVATE ${S} ${S}/modules ${S}/libraries ${S}/li
   ${INC}/SDL2 ${INC}/freetype2 ${INC}/luajit-2.1 ${INC}/AL ${INC}/libmodplug)
 target_compile_definitions(love PRIVATE HAS_SOCKLEN_T LOVE_BUILD_EXE)
 target_compile_options(love PRIVATE -w -mcpu=cortex-a9 -mfpu=neon -fno-strict-aliasing)
-# The parser of glslang takes this compiler more than two minutes with -O3, longer than everything else together takes on four cores.
-set_source_files_properties(${S}/libraries/glslang/glslang/MachineIndependent/glslang_tab.cpp PROPERTIES COMPILE_OPTIONS -O1)
+# glslang only checks each shader once, but with -O3 it takes this compiler a third of the whole build, one file alone more than two minutes.
+# EXR pictures are not used at all.
+file(GLOB_RECURSE SLOW ${S}/libraries/glslang/*.cpp)
+set_source_files_properties(${SLOW} ${S}/modules/image/magpie/EXRHandler.cpp PROPERTIES COMPILE_OPTIONS -O1)
 target_link_libraries(love
   SDL2 vitagl_cached vitashark SceShaccCgExt SceShaccCg_stub mathneon
   luajit-5.1 dl taihen_stub openal freetype png16 bz2 modplug mpg123 vorbisfile vorbis theoradec ogg z m pthread stdc++

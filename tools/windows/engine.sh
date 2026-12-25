@@ -42,10 +42,12 @@ rm -rf "$WORK/install" "$WORK/engine"
 # from a batch file.
 VS=$("$(cygpath -u 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe')" -latest -products '*' \
   -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath)
+CACHE=
+if command -v ccache >/dev/null; then CACHE="-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"; fi     # compile only what has changed
 cat > "$WORK/build.bat" <<BAT
 call "$VS\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
 cmake -G Ninja -S "$(cygpath -m "$WORK/mega")" -B "$(cygpath -m "$WORK/ninja")" -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl ^
-  -DCMAKE_INSTALL_PREFIX="$(cygpath -m "$WORK/install")" -DHB_BUILD_SUBSET=OFF -DSDL_TEST_LIBRARY=OFF || exit /b 1
+  -DCMAKE_INSTALL_PREFIX="$(cygpath -m "$WORK/install")" -DHB_BUILD_SUBSET=OFF -DSDL_TEST_LIBRARY=OFF $CACHE || exit /b 1
 cmake --build "$(cygpath -m "$WORK/ninja")" --target install || exit /b 1
 BAT
 cmd //c "$(cygpath -w "$WORK/build.bat")"

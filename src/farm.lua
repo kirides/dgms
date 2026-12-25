@@ -682,6 +682,7 @@ for _, name in ipairs({
   "chance",
   "team",
   "send",
+  "feed",
 }) do
   local plain = F[name] or function() end
   F[name] = function(state, content, ...)

@@ -6,7 +6,7 @@ local Words = require("src.rom.words")
 local M = {}
 
 -- What goods raise; 6 to 14 are EXP: the first value for everybody, the second for one race
-local DEEDS = { "hp", "sp", "atk", "def", "spd", [15] = "loyalty", [16] = "event" }
+local DEEDS = { "hp", "sp", "atk", "def", "spd", [15] = "loyalty", [16] = "money" }
 local function deed(a9, at)
   local kind = a9:s16(at + 8)
   local d = { what = DEEDS[kind], chance = a9:u8(at + 4) }
@@ -91,6 +91,11 @@ function M.load(a9, code, base, cfg, name, items, spriteOf)
     asItems = first + cfg.goods.count - 1,
   }
   if cfg.trainings then jobs(a9, cfg, farm) end
+  for i = 0, cfg.turns and cfg.turns.most or -1 do
+    local at, step = cfg.turns.address + i, cfg.turns.most + 1
+    farm.turns = farm.turns or {}
+    farm.turns[i] = { goods = a9:u8(at), bond = a9:u8(at + step), find = a9:u8(at + 2 * step) }
+  end
   local places = { digimon = {}, goods = {} }
   local function spot(i)
     local at = cfg.spots.address - base + 4 * i

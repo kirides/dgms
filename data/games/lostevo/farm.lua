@@ -43,12 +43,21 @@ return {
   carry = 99,
   start = { digimon = 8, goods = 6 },
   report = { "growth", "events", "work", "search" }, -- the pages of its report
-  day = 36000, -- field steps
+  day = 36000, -- sixtieths of a second. The clock runs in battles and menus as well (0x020EB2E8), not on the farm
   period = 4500, -- after so many one Digimon does something
-  battle = 2250,
-  trainings_a_day = 5,
+  clock = true,
+  -- What it does (0x021122A0): percent by the number of goods on its island, first to use some of them, then that it is
+  -- grateful, then that it finds something. The numbers are those of the pictures among the goods, with percent.
+  turns = { address = 0x0215C0AC, most = 6 },
+  bond = { { 281, 70 }, { 282, 100 } },
+  find = { { 283, 60 }, { 284, 90 }, { 285, 100 } },
+  trainings_a_day = 5, -- its strength; a training takes 1 and does 2 good to its friendship unless it fails (0x02249A2C)
+  trained = 2,
+  -- Once a day a meal gives strength back (0x02249524): how much, and how likely that is from which friendship on
+  meal = { gives = { 1, 3, 5 }, moods = { { 67, 20, 60 }, { 34, 40, 50 }, { 0, 60, 35 } } },
+  daily = 5, -- friendship at the end of a day, for all on the farm and in the Expedition Team (0x02112AA4)
   unhappy = 20,
   angry = 10,
-  talk = { friendship = 4 },
+  talk = { friendship = 0 },
   quiet = { days = 3, friendship = 0 },
 }

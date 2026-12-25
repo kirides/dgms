@@ -446,7 +446,18 @@ end
 -- Every battle takes a part of a farm day; the day itself ends back in the field.
 function Field:fought()
   local f = App.content.game.farm
-  if f then self.farm:notify(select(2, Farm.pass(App.state, App.content, f.battle))) end
+  if f and f.battle then self.farm:notify(select(2, Farm.pass(App.state, App.content, f.battle))) end
+end
+
+-- Ticks for the clock of the farm since the last call: a field step is one. Where the clock runs all the time, the
+-- menu and the battle that lay over the map since then count as well.
+function Field.passed(state, farm)
+  if not (farm and farm.clock) then return 1 end
+  local now = state.time or 0
+  local from = math.min(state.clock or now, now)
+  local n = math.floor((now - from) * 60 + 1e-6)
+  state.clock = from + n / 60
+  return n
 end
 
 -- Does a Gate Disk work here? In the towns of Dawn and Dusk it does not. World DS has one without any use, which nobody
@@ -543,7 +554,7 @@ function Field:step()
     self.walking = false
     return false
   end
-  local over, deed = Farm.pass(App.state, App.content, 1)
+  local over, deed = Farm.pass(App.state, App.content, Field.passed(App.state, App.content.game.farm))
   self.farm:notify(deed)
   if over then self:day() end
   local vx, vy = self:heading()

@@ -126,6 +126,7 @@ launch.drop = Drop a ROM (.nds, .zip, .7z, .gz) or a save (.sav, .dwsave, .zip) 
 launch.readingrom = Reading the ROM
 launch.copying = Copying
 launch.unsupported = This ROM is not supported (game code {1}). Supported, USA versions: {2}.
+launch.differs = This ROM of {1} differs too much from the known ones: not all of its tables were found
 launch.copymissing = the copy of the game is missing
 launch.copyother = the copy of the game is of another game
 launch.write = it could not be written

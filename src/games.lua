@@ -2,6 +2,7 @@
 local T = require("src.lang").text
 local Lang = require("src.lang")
 local Offline = require("src.offline")
+local Locate = require("src.rom.locate")
 local Mods = require("src.mods")
 local M = {}
 
@@ -19,10 +20,18 @@ function M.find(rom)
   error(T("launch.unsupported", code:gsub("[^%w]", "?"), table.concat(names, ", ")), 0)
 end
 
-function M.load(rom)
+-- What the reader of the game makes of the ROM. places: what Locate.find said about it before, else it looks now
+function M.read(rom, game, places)
+  places = places or Locate.find(rom, game)
+  local content = require(game.reader).load(rom, Locate.fit(game, places))
+  content.places = places
+  return content
+end
+
+function M.load(rom, places)
   local game = M.find(rom)
   Lang.begin(game)
-  local content = require(game.reader).load(rom, game)
+  local content = M.read(rom, game, places)
   local close = type(rom) == "table" and rom.close or nil
   function content.close() -- lets go of the files; the content is of no use afterwards
     Mods.close(content)
@@ -40,9 +49,9 @@ function M.adjust(content)
 end
 
 -- The content of a game as the ROM has it, for a mod that takes something from it while another game is played
-function M.guest(rom)
+function M.guest(rom, places)
   local game = M.find(rom)
-  local content = Lang.guest(game.id, function() return require(game.reader).load(rom, game) end)
+  local content = Lang.guest(game.id, function() return M.read(rom, game, places) end)
   content.close = type(rom) == "table" and rom.close or nil
   return content
 end

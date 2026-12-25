@@ -49,6 +49,7 @@ love = {
 
 local dusk = require("data.games.dusk.game")
 package.loaded[dusk.reader] = { load = function(rom) return { rom = rom } end }
+package.loaded["src.rom.locate"] = { find = function() return {} end, fit = function(game) return game end } -- no real ROM
 local rom = ("x"):rep(12) .. dusk.codes[1] .. "rest"
 local L = require("src.library")
 local wrote = {}

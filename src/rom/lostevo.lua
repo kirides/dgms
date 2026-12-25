@@ -1,5 +1,5 @@
--- Reader for Digimon Story: Lost Evolution (Japan), with or without the English translation: both have the same tables
--- at the same addresses. Same content as src/rom/dwds.lua returns, as far as it is decoded.
+-- Reader for Digimon Story: Lost Evolution (Japan), with or without the English translation: src/rom/locate.lua
+-- finds the tables. Same content as src/rom/dwds.lua returns, as far as it is decoded.
 --
 -- Everything lies in archives (src/rom/lepak.lua), and the tables in the packed main program. Characters: 0 to 375 are
 -- species (0 to 53 eggs), from 376 on people. Two tables tell about them: 8 bytes each { s32 species, s32 look }, and
@@ -20,26 +20,16 @@ local letrees = require("src.rom.letrees")
 local Maps = require("src.rom.maps")
 local nds = require("src.rom.nds")
 local nitro = require("src.rom.nitro")
-local okumura = require("src.rom.okumura")
 local shiftjis = require("src.rom.shiftjis")
 local Words = require("src.rom.words")
 
 local M = {}
 local TABLES = 0x60000 -- all tables lie in the last bytes of the main program
-local MAGIC = "\33\6\192\222" -- behind the addresses that the program needs to unpack itself
 
--- The tables of the main program: a reader that takes the addresses of the running game
-function M.program(r, h)
-  local packed = r:str(h.arm9_offset, r:u32(0x2C))
-  local at = packed:find(MAGIC, 1, true)
-  local stop = at and Bytes.new(packed):u32(at - 9) - h.arm9_ram or 0
-  local tail, size
-  if stop > 0 then
-    tail, size = okumura.backwards(packed:sub(1, stop), TABLES)
-  else
-    tail, size = packed:sub(-TABLES), #packed
-  end
-  local b, base = Bytes.new(tail), h.arm9_ram + size - #tail
+-- The tables of the main program: a reader that takes the addresses of the running game. whole: they may lie anywhere
+function M.program(r, whole)
+  local tail, base = nds.program(r, not whole and TABLES or nil)
+  local b = Bytes.new(tail)
   local out = {}
   for _, k in ipairs({ "u8", "s8", "u16", "s16", "u32" }) do
     out[k] = function(_, a) return b[k](b, a - base) end
@@ -716,7 +706,7 @@ end
 
 function M.load(bytes, game)
   local rom = Shared.open(bytes, game)
-  rom.at, rom.main = game.arm9, M.program(rom.r, rom.header)
+  rom.at, rom.main = game.arm9, M.program(rom.r, game.searched)
   addArchives(rom)
   openTexts(rom)
   addLists(rom)
@@ -727,8 +717,7 @@ function M.load(bytes, game)
   local skills = readSkills(rom)
   local species = readSpecies(rom, skills)
   addEnemies(rom, species)
-  local packed, from = nds.overlay(rom.r, game.shops.overlay) -- the part of the program with the shops and the farm
-  local overlay = okumura.backwards(packed)
+  local overlay, from = nds.overlay(rom.r, game.shops.overlay) -- the part of the program with the shops and the farm
   local items = leitems.items(main, game.shops, function(i) return rom.name(T.items + i) end, rom.help)
 
   local content = {

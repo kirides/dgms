@@ -712,14 +712,20 @@ do
   local data = u16(4) .. u16(1) .. u32(8) .. u32(24) .. u32(28) .. u32(32) .. u32(36)
   data = data .. u32(1) .. u32(3) .. u32(0) .. u32(0xFFFFFFDA)
   local block = u16(1) .. u16(0) .. u32(24) .. u32(0) .. u32(0) .. u32(0) .. u32(24) .. "TACU" .. u32(8 + #data) .. data
-  local function file(b) return "RECN" .. u16(0xFEFF) .. u16(0x100) .. u32(24 + #b) .. u16(16) .. u16(1) .. "KBEC" .. u32(8 + #b) .. b end
+  local function file(b)
+    return "RECN" .. u16(0xFEFF) .. u16(0x100) .. u32(24 + #b) .. u16(16) .. u16(1) .. "KBEC" .. u32(8 + #b) .. b
+  end
   local m = Nitro.marks(file(block))
   assert(#m == 4 and m[1] == 1 and m[2] == 3 and m[3] == 0 and m[4] == -26, "written as decimal digits")
   assert(#Nitro.marks(file(block:sub(1, 20) .. u32(0))) == 0, "a picture without them")
   local all = { w = 8, h = 8, count = 3, rgba = "", anims = { [0] = "none", "small", "middle", "large" } }
-  assert(LostEvo.shadow(all, 2).anims[0] == "middle" and LostEvo.shadow(nil, 2) == nil and LostEvo.shadow(all, 9) == nil)
+  assert(
+    LostEvo.shadow(all, 2).anims[0] == "middle" and LostEvo.shadow(nil, 2) == nil and LostEvo.shadow(all, 9) == nil
+  )
   local a, b = { w = 4, h = 1, index = "\0\0\1\2" }, { w = 4, h = 1, index = "\0\3\0\3" }
-  assert(LeMaps.open({ a }) == 0.5 and LeMaps.open({ a, b }) == 0.25 and LeMaps.open({ { w = 1, h = 1, index = "\1" } }) == 0)
+  assert(
+    LeMaps.open({ a }) == 0.5 and LeMaps.open({ a, b }) == 0.25 and LeMaps.open({ { w = 1, h = 1, index = "\1" } }) == 0
+  )
 end
 
 print("Lost Evolution tests passed")

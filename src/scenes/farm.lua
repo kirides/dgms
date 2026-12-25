@@ -300,7 +300,8 @@ function F:training(m)
         Text.flow(t.text or ""),
         { text = Text.effect(t.effect), color = { 0.6, 1, 0.7 } },
         most and content.game.farm.meal and T("farm.strong", most - (m.trained or 0), most)
-          or most and T("farm.today", m.trained or 0, most) or T("farm.stressnow", m.stress or 0),
+          or most and T("farm.today", m.trained or 0, most)
+          or T("farm.stressnow", m.stress or 0),
       },
       act = function()
         local ok, got, levels, outcome = Farm.train(st, content, m, t.id, rng)

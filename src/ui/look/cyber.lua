@@ -8,6 +8,7 @@ local Paint = require("src.ui.paint")
 local Layout = require("src.ui.layout")
 local Skin = require("src.ui.skin")
 local Classic = require("src.ui.battle.wheel")
+local Gauge = require("src.ui.battle.gauge")
 local L = require("data.ui.battle")
 local U = require("data.themes.cyber")
 local C, K = U.colours, U.skin
@@ -38,7 +39,7 @@ end
 -- Deep blue at the left, light to the upper right, and between them the edge of a large ring
 function M.background(t)
   local W, H = View.w, View.h
-  local ground = picture("cs.ground:" .. W .. ":" .. H, W, H, function()
+  local ground = Paint.ground("cs.ground:" .. W .. ":" .. H, W, H, function()
     lg.translate(-W / 2, -H / 2)
     local v = {}
     for i, c in ipairs(U.sky) do -- one colour per corner, clockwise from the upper left
@@ -112,7 +113,7 @@ function M.footer(name, c)
   Paint.shaded({ 0, y + 3, W, y + 3, W, H, 0, H }, { 0.03, 0.27, 0.42, 0.97 }, { 0.02, 0.13, 0.27, 0.98 })
   fill(0, y + 2.4, W, 1, { 0.6, 0.95, 1 }, 0.9)
   fill(0, y + 4, W, 9, C.white, 0.08)
-  local word = T("menu.back")
+  local word = Skin.back()
   local bw = f:getWidth(word) + 34
   Paint.shaded({ 0, y + 4, bw, y + 4, bw - 9, H, 0, H }, { 0.05, 0.42, 0.78 }, { 0.02, 0.17, 0.42 })
   set({ 0.6, 0.95, 1 })
@@ -218,6 +219,7 @@ function M.chosen(x, y, w, h, faint)
 end
 
 local function panel(name, x, y, w, h, a)
+  a = Paint.glass(a)
   box("cs." .. name, x, y, w, h, 6, 1, function(bw, bh)
     local p = Paint.cut(bw, bh, 7, 2)
     Paint.halo(p, 3, 2, C.glow, 0.1 * a)
@@ -341,11 +343,10 @@ function B.wheel.draw(cx, cy, buttons, choice, active, t)
     x, y = cx + x, cy + y
     local ground = picture("cs.plate" .. b.id .. (on and "1" or "0"), p.w + 26, p.h + 26, function() plate(b, on) end)
     put(ground, x, y, 0, alpha)
-    local hint = Classic.hinted(b)
     Paint.label(
       T(b.label),
       x,
-      y - (hint and (View.sharp and 3 or 5) or 0),
+      y - Classic.lift(b, View.sharp and 3 or 5),
       p.w - 6,
       Paint.BOLD,
       { 13, 12, 11, 10, 9, 8, classic = { "small", "tiny" } },
@@ -353,7 +354,7 @@ function B.wheel.draw(cx, cy, buttons, choice, active, t)
       C.night,
       alpha
     )
-    Classic.hint(b, x, y + (View.sharp and 8 or 5.5), on and C.white or C.hint, alpha)
+    Classic.hint(b, x, y + (View.sharp and 8 or 5.5), on and C.white or C.hint, alpha, 7)
   end
   local hint = Classic.hinted(W.center)
   Paint.label(
@@ -367,7 +368,7 @@ function B.wheel.draw(cx, cy, buttons, choice, active, t)
     { 0.02, 0.2, 0.5 },
     alpha
   )
-  Classic.hint(W.center, cx, cy + 13, middle and C.white or C.hint, alpha)
+  Classic.hint(W.center, cx, cy + 13, middle and C.white or C.hint, alpha, 5)
 end
 
 local SHINE = { 0.45, 0.4 }
@@ -422,13 +423,14 @@ function B.card(m, r, active)
   end
   local bx = x + 52
   local room = math.max(20, num:getWidth(tostring(math.max(m.hp, m.sp or 0))))
+  local hp = Gauge.share(m, "hp")
   for i, v in ipairs({
-    { T("stat.hp"), m.hp, m.stats.hp, m.hp > m.stats.hp * 0.25 and K.hp or C.danger },
-    { T("stat.sp"), m.sp or 0, m.stats.sp, K.mp },
+    { T("stat.hp"), m.hp, hp, hp > 0.25 and K.hp or C.danger },
+    { T("stat.sp"), m.sp or 0, Gauge.share(m, "sp"), K.mp },
   }) do
     local yy, s = y + 11.5 + i * 10, tostring(v[2])
     Paint.line(v[1], bx, yy, "left", tiny, C.hint)
-    bar(bx + 15, yy - 2, w - 52 - 15 - 8 - room, 4, v[2] / math.max(1, v[3]), v[4])
+    bar(bx + 15, yy - 2, w - 52 - 15 - 8 - room, 4, v[3], v[4])
     Paint.line(s, x + w - 5, yy, "right", num, C.white, C.night, 1, 0.7)
   end
 end
@@ -484,7 +486,7 @@ function B.enemy(e, x, y, w)
   Paint.line(e.name, x + 14, y + 9, "left", f, C.white, C.night, 1, 0.8)
   local lv = T("lv", e.level)
   Paint.line(lv, x + w - 12, y + 9, "right", f, C.gold)
-  bar(x + 12, y + 18, w - 26, 4, e.hp / e.stats.hp, C.enemy)
+  bar(x + 12, y + 18, w - 26, 4, Gauge.share(e, "hp"), C.enemy)
 end
 
 function B.small(x, y, w, part)

@@ -157,8 +157,74 @@ function L:pointer(x, y)
   end
 end
 
+-- What the button below the chosen line says
+function L:deed(row)
+  return self.sure and T("really")
+    or (row.match or self.match) and T("lab.domatch")
+    or row.book and T("lab.look")
+    or row.m and T("lab.change")
+    or T("lab.docreate")
+end
+
+-- What can be done with the chosen Digimon
+function L:advice(m)
+  local match = self.match
+  if not match then return m.egg and T("lab.hatchhint") or T("lab.formhint") end
+  if not match.m then return T("lab.who") end
+  return match.m == m and T("lab.another", m.name) or T("lab.matchask", match.m.name, m.name)
+end
+
+-- What the right half shows: a text, a kind of egg, or a Digimon. o = { x, y, w of it, right = the end of the page }
+local function paragraph(text, o, y)
+  local small = App.fonts.small
+  love.graphics.setFont(small)
+  love.graphics.setColor(PALE)
+  love.graphics.printf(text, o.x, y, o.w)
+end
+
+-- A kind of egg that was laid, and what hatched from it
+local function drawLaid(row, o)
+  local species, e = App.content.species, row.laid
+  local into, of, names = App.content.eggs.kinds[e.id].into, e.record.of, {}
+  G.digimon(App.content, e.id, o.x + 50, o.y + 130, 80)
+  title(row.label, o.x + 104, o.y + 44, o.right - o.x - 118)
+  G.text(T("lab.made", e.record.count), o.x + 104, o.y + 70, PALE, App.fonts.small)
+  for _, form in ipairs(into) do
+    if e.record.forms[form.id] then names[#names + 1] = species[form.id].name end
+  end
+  local from = of and T("lab.biggestfrom", species[of[1]].name, species[of[2]].name) .. " " or ""
+  local hatched = #names > 0 and T("lab.hatched", table.concat(names, ", "), #names, #into) or T("lab.nonehatched")
+  paragraph(from .. hatched, o, o.y + 142)
+end
+
+-- A Digimon of one's own, or one that is scanned
+function L:drawDigimon(row, o)
+  local m, content, small = row.m, App.content, App.fonts.small
+  if m or row.scan.known then
+    G.digimon(content, m and m.id or row.scan.id, o.x + 50, o.y + 130, 80)
+  else
+    G.shape(content, row.scan.id, o.x + 50, o.y + 130, 80, { 0.15, 0.2, 0.3 })
+  end
+  title(row.label, o.x + 104, o.y + 44, o.right - o.x - 118)
+  if m then
+    local s = m.stats
+    for i, line in ipairs({
+      T("evolve.level", m.level, m.aptitude or 99),
+      T("lab.hpmp", s.hp, s.sp),
+      T("lab.atkdef", s.atk, s.def),
+      App.has("spirit") and T("lab.spispd", s.spirit, s.spd) or T("stat.spd") .. " " .. s.spd,
+    }) do
+      G.text(line, o.x + 104, o.y + 56 + 14 * i, PALE, small)
+    end
+  end
+  local y = o.y + 142
+  for _, l in ipairs(select(2, small:getWrap(m and self:advice(m) or T("lab.datahint"), o.w))) do
+    G.text(l, o.x, y, PALE, small)
+    y = y + 14
+  end
+end
+
 function L:draw()
-  local lg, content, small = love.graphics, App.content, App.fonts.small
   self.t = (self.t or 0) + love.timer.getDelta()
   local hint = self.sure and T("evolve.really") .. "\n" .. Skin.keys("primary", "yes", "secondary", "no")
     or self.book and Skin.keys("secondary", "back")
@@ -170,96 +236,23 @@ function L:draw()
   local lw = math.min(260, math.floor(w * 0.42))
   self.list:draw(x + 10, y + 38, lw, h - 70, true)
   local row, dx = self.list:current(), x + lw + 28
-  local dw = x + w - dx - 18
-  Skin.card("green", dx - 9, y + 38, dw + 17, h - 70)
+  local o = { x = dx, y = y, w = x + w - dx - 18, right = x + w }
+  Skin.card("green", dx - 9, y + 38, o.w + 17, h - 70)
   self.ok = nil
+  if not row then return end
+  if row.match then
+    paragraph(T("lab.abouteggs"), o, y + 44)
+  elseif row.book then
+    paragraph(T("lab.aboutbook"), o, y + 44)
+  elseif row.laid then
+    return drawLaid(row, o)
+  else
+    self:drawDigimon(row, o)
+  end
   local match = self.match
-  if row and row.match then
-    small = App.fonts.small
-    local text = T("lab.abouteggs")
-    lg.setFont(small)
-    lg.setColor(PALE)
-    lg.printf(text, dx, y + 44, dw)
-  elseif row and row.book then
-    lg.setFont(small)
-    lg.setColor(PALE)
-    lg.printf(T("lab.aboutbook"), dx, y + 44, dw)
-  elseif row and row.laid then
-    local e, names = row.laid, {}
-    G.digimon(content, e.id, dx + 50, y + 130, 80)
-    title(row.label, dx + 104, y + 44, x + w - dx - 118)
-    G.text(T("lab.made", e.record.count), dx + 104, y + 70, PALE, small)
-    local into = content.eggs.kinds[e.id].into
-    for _, h in ipairs(into) do
-      if e.record.forms[h.id] then names[#names + 1] = content.species[h.id].name end
-    end
-    local of = e.record.of
-    lg.setFont(small)
-    lg.setColor(PALE)
-    lg.printf(
-      (of and T("lab.biggestfrom", content.species[of[1]].name, content.species[of[2]].name) .. " " or "")
-        .. (#names > 0 and T("lab.hatched", table.concat(names, ", "), #names, #into) or T("lab.nonehatched")),
-      dx,
-      y + 142,
-      dw
-    )
-  elseif row then
-    local id = row.m and row.m.id or row.scan.id
-    local known = row.m or row.scan.known
-    if known then
-      G.digimon(content, id, dx + 50, y + 130, 80)
-    else
-      G.shape(content, id, dx + 50, y + 130, 80, { 0.15, 0.2, 0.3 })
-    end
-    title(row.label, dx + 104, y + 44, x + w - dx - 118)
-    local yy = y + 142
-    local function say(text)
-      for _, l in ipairs(select(2, small:getWrap(text, dw))) do
-        G.text(l, dx, yy, PALE, small)
-        yy = yy + 14
-      end
-    end
-    if row.m then
-      local s = row.m.stats
-      G.text(T("evolve.level", row.m.level, row.m.aptitude or 99), dx + 104, y + 70, PALE, small)
-      G.text(T("lab.hpmp", s.hp, s.sp), dx + 104, y + 84, PALE, small)
-      G.text(T("lab.atkdef", s.atk, s.def), dx + 104, y + 98, PALE, small)
-      G.text(
-        App.has("spirit") and T("lab.spispd", s.spirit, s.spd) or T("stat.spd") .. " " .. s.spd,
-        dx + 104,
-        y + 112,
-        PALE,
-        small
-      )
-      say(
-        match
-            and (not match.m and T("lab.who") or match.m == row.m and T("lab.another", row.m.name) or T(
-              "lab.matchask",
-              match.m.name,
-              row.m.name
-            ))
-          or row.m.egg and T("lab.hatchhint")
-          or T("lab.formhint")
-      )
-    else
-      say(T("lab.datahint"))
-    end
-  end
-  if row and not row.laid and not (match and match.m == row.m) then
-    local o = { dx, y + h - 58, 130, 24 }
-    self.ok = o
-    Skin.button(
-      self.sure and T("really")
-        or (row.match or match) and T("lab.domatch")
-        or row.book and T("lab.look")
-        or row.m and T("lab.change")
-        or T("lab.docreate"),
-      o[1],
-      o[2],
-      o[3],
-      self.sure
-    )
-  end
+  if match and match.m == row.m then return end -- not with itself
+  self.ok = { dx, y + h - 58, 130, 24 }
+  Skin.button(self:deed(row), dx, y + h - 58, 130, self.sure)
 end
 
 return L

@@ -1,0 +1,45 @@
+# LÖVE 11.5 (L0Wigh/love-vita) for PS Vita with vitaGL.
+# cmake -G Ninja -S port -B build -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake -DLOVE_DIR=... -DCMAKE_BUILD_TYPE=Release
+cmake_minimum_required(VERSION 3.16)
+project(love_vita C CXX)
+set(LOVE_DIR "" CACHE PATH "checkout of love-vita")
+set(VITAGL_DIR "" CACHE PATH "checkout of vitaGL")
+set(S ${LOVE_DIR}/src)
+set(CMAKE_CXX_STANDARD 11)
+set(CMAKE_CXX_EXTENSIONS ON)
+
+file(GLOB_RECURSE SRC ${S}/common/*.c* ${S}/modules/*.c*)
+file(GLOB_RECURSE LIBS ${S}/libraries/*.c ${S}/libraries/*.cpp ${S}/libraries/*.cc)
+list(FILTER SRC INCLUDE REGEX "\\.(c|cpp)$")
+list(FILTER LIBS EXCLUDE REGEX "/(enet|luasocket|OSDependent/Windows)/")
+file(GLOB PORT ${CMAKE_CURRENT_SOURCE_DIR}/*.c ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
+
+# vitaGL as VitaSDK's package builds it, but it keeps the shaders it has compiled (ux0:data/shader_cache/<title id>): the console takes about
+# half a second for each, in the middle of the game.
+file(GLOB GL ${VITAGL_DIR}/source/*.c ${VITAGL_DIR}/source/*.cpp ${VITAGL_DIR}/source/utils/*.c ${VITAGL_DIR}/source/utils/*.cpp
+  ${VITAGL_DIR}/source/utils/preprocessor/*.c ${VITAGL_DIR}/source/utils/preprocessor/*.cpp)
+add_library(vitagl_cached STATIC ${GL})
+target_include_directories(vitagl_cached PRIVATE ${VITAGL_DIR}/source)
+target_compile_definitions(vitagl_cached PRIVATE SKIP_ERROR_HANDLING HAVE_SHADER_CACHE VGL_GIT_HASH="a226645")
+target_compile_options(vitagl_cached PRIVATE -w -O3 -ffast-math -mtune=cortex-a9 -mfpu=neon -mfp16-format=ieee
+  $<$<COMPILE_LANGUAGE:C>:-Wno-incompatible-pointer-types>)
+
+add_executable(love ${S}/love.cpp ${SRC} ${LIBS} ${PORT})
+set(INC ${VITASDK}/arm-vita-eabi/include)
+target_include_directories(love PRIVATE ${S} ${S}/modules ${S}/libraries ${S}/libraries/physfs ${S}/libraries/enet/libenet/include
+  ${INC}/SDL2 ${INC}/freetype2 ${INC}/luajit-2.1 ${INC}/AL ${INC}/libmodplug)
+target_compile_definitions(love PRIVATE HAS_SOCKLEN_T LOVE_BUILD_EXE)
+target_compile_options(love PRIVATE -w -mcpu=cortex-a9 -mfpu=neon -fno-strict-aliasing)
+target_link_libraries(love
+  SDL2 vitagl_cached vitashark SceShaccCgExt SceShaccCg_stub mathneon
+  luajit-5.1 dl taihen_stub openal freetype png16 bz2 modplug mpg123 vorbisfile vorbis theoradec ogg z m pthread stdc++
+  SceAppMgr_stub SceAppUtil_stub SceAudio_stub SceAudioIn_stub SceCommonDialog_stub SceCtrl_stub SceDisplay_stub SceGxm_stub SceHid_stub
+  SceIme_stub SceKernelDmacMgr_stub SceMotion_stub ScePower_stub SceRtc_stub SceSysmodule_stub SceTouch_stub SceIofilemgr_stub SceSblSsMgr_stub
+  curl ssl crypto zstd z SceNet_stub SceNetCtl_stub pthread)
+
+# Room for what vita-elf-create adds between code and data; without it that crashes when the code ends just before the data.
+target_link_options(love PRIVATE "-Wl,--defsym=__sce_headroom=0x10000" -Wl,--wrap=sceKernelAllocMemBlockForVM -Wl,--wrap=sceKernelFreeMemBlock
+  -Wl,--wrap=sceKernelOpenVMDomain -Wl,--wrap=sceKernelCloseVMDomain -Wl,--wrap=inet_pton -Wl,--wrap=setjmp -Wl,--wrap=longjmp)
+# UNSAFE: LuaJIT asks for memory that a "safe" app does not get.
+include("${VITASDK}/share/vita.cmake" REQUIRED)
+vita_create_self(eboot.bin love UNSAFE)

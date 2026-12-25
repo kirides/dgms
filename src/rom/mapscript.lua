@@ -402,9 +402,10 @@ on(0xBB, function(s)
   if s.shown then s:tell("top", "effectGone", s.shown) end
   s.shown = nil
 end)
--- Colours of the lower (0x153, 0x02087FD4) or upper screen (0x152, 0x0208808C) go to black: which ones (0xA00 = those of
--- the sprites, below those of the backgrounds, which come in two halves), how many, to what (only 0, black, is used),
--- ticks per step, steps of 32 at a time, where to keep the number of the fade: only then the script waits for it.
+-- Colours of the lower (0x153, 0x02087FD4) or upper screen (0x152, 0x0208808C) go to black: which ones (0xA00 = those
+-- of the sprites, below those of the backgrounds, which come in two halves), how many, to what (only 0, black, is
+-- used), ticks per step, steps of 32 at a time, where to keep the number of the fade: only then the script waits for
+-- it.
 local function shade(top)
   return function(s, a, v)
     local part, ticks, step = v(1) >= 0xA00 and "people" or "back", math.max(1, v(4)), math.max(1, v(5))

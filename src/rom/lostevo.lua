@@ -8,6 +8,7 @@
 local Bytes = require("src.rom.bytes")
 local Shared = require("src.rom.shared")
 local delta = require("src.rom.delta")
+local Disk = require("src.diskcache")
 local Lang = require("src.lang")
 local lepak = require("src.rom.lepak")
 local lefarm = require("src.rom.lefarm")
@@ -15,6 +16,7 @@ local leitems = require("src.rom.leitems")
 local lemaps = require("src.rom.lemaps")
 local lescript = require("src.rom.lescript")
 local letrees = require("src.rom.letrees")
+local Maps = require("src.rom.maps")
 local nds = require("src.rom.nds")
 local nitro = require("src.rom.nitro")
 local okumura = require("src.rom.okumura")
@@ -62,17 +64,17 @@ local function texts(s)
   }
 end
 
--- What stands for the codes in a text: insert("P") is the name of the player, "0" to "8" are words a script puts in, "i"
--- a thing. Words apart by empty lines were pages.
+-- What stands for the codes in a text: insert("P") is the name of the player, "0" to "8" are words a script puts in,
+-- "i" a thing. Words apart by empty lines were pages.
 local CODES = { P = "player", i = "item" } -- how they are called in the files of a language, the digits as they are
 local function filled(s, insert)
   s = s:gsub("%^(%w)", function(c) return insert and insert(c) or "" end)
   return (s:gsub("[ \227\128]*\n%s*\n", "\n"):gsub("%s+$", ""))
 end
 
--- How good a species is on level 1, 56 bytes: 2 stage, 3 family, 4 type, 6 HP, 8 MP, 10 attack, 12 defence, 14 speed, 16
--- evasion, 17 its highest level, 18 how it grows (3 bits) and which personalities it can have (from bit 10 on), 20 the
--- trait that helps those beside it, 22 four traits, 30 six skills
+-- How good a species is on level 1, 56 bytes: 2 stage, 3 family, 4 type, 6 HP, 8 MP, 10 attack, 12 defence, 14 speed,
+-- 16 evasion, 17 its highest level, 18 how it grows (3 bits) and which personalities it can have (from bit 10 on), 20
+-- the trait that helps those beside it, 22 four traits, 30 six skills
 local NO_TRAIT = { [44] = true, [71] = true }
 local function base(a9, at)
   local v = a9:u16(at + 18)
@@ -167,9 +169,9 @@ local EFFECT = {
   [16] = 0x13, -- cures poison
 }
 
--- A skill, 30 bytes: 0 level at which it is learned, 2 MP, 4 element, 5 what it is (0 attack, 1 help or harm, 2 heal), 6
--- and 10 two effects { s8 kind, s8 as percent, s16 value }, 14 the places, 16 turns, 17 to 20 percent: hits, critical,
--- makes lose a turn, throws out of the fight; 22 and 24 its picture, 28 the text about it
+-- A skill, 30 bytes: 0 level at which it is learned, 2 MP, 4 element, 5 what it is (0 attack, 1 help or harm, 2 heal),
+-- 6 and 10 two effects { s8 kind, s8 as percent, s16 value }, 14 the places, 16 turns, 17 to 20 percent: hits,
+-- critical, makes lose a turn, throws out of the fight; 22 and 24 its picture, 28 the text about it
 local function skill(a9, at)
   local kind, places = a9:u8(at + 5), a9:u16(at + 14)
   local s = {
@@ -295,38 +297,46 @@ end
 
 -- The left w columns of a picture
 function M.cut(pic, w)
-  local rows = {}
+  local rows, rgba = {}, Maps.rgba(pic)
   for y = 0, pic.h - 1 do
-    rows[y + 1] = pic.rgba:sub(4 * pic.w * y + 1, 4 * (pic.w * y + w))
+    rows[y + 1] = rgba:sub(4 * pic.w * y + 1, 4 * (pic.w * y + w))
   end
   return table.concat(rows)
 end
 
-function M.load(bytes, game)
-  local rom = Shared.open(bytes, game)
-  local r, at = rom.r, game.arm9
-  local a9 = M.program(r, rom.header)
-  local paks, pictures = {}, Lang.file(game.id .. ".pictures")
+-- The reader in steps: each takes `rom`, as src/rom/shared.lua opens it, with what the steps before it have added --------
+
+-- rom.pak(name): an archive, with the pictures and letters that the language of the player changes
+local function addArchives(rom)
+  local open, pictures = {}, Lang.file(rom.game.id .. ".pictures")
   local change = pictures and delta.open(pictures)
-  local function pak(name)
-    if not paks[name] then
-      local p = lepak.open(r, rom.files[name .. ".PAK"][1])
+  if change then rom.keep = Disk.keeper(rom.game.id .. "-" .. Lang.code) end
+  function rom.pak(name)
+    if not open[name] then
+      local p = lepak.open(rom.r, rom.files[name .. ".PAK"][1])
       local read = p.read
-      if change then -- pictures with words, and the letters
+      if change then
         function p.read(i) return change(name, i, read(i)) end
       end
-      paks[name] = p
+      open[name] = p
     end
-    return paks[name]
+    return open[name]
   end
+end
 
-  -- Texts: file n of archive a is called a * 1000 + n in the ids
-  local function open(file)
-    return texts(pak(("MSG/MESPAK%02d"):format(math.floor(file / 1000))).read(file % 1000)), ("%d"):format(file)
-  end
-  local raw, message = Words.messages(open, function(b, from, insert) return filled(b.text(from), insert) end)
+-- Texts: file n of archive a is called a * 1000 + n in the ids. Each of these answers a text and its id:
+--   rom.raw(file, i, insert), rom.message (the same in the language of the player), rom.name(i), rom.place(i),
+--   rom.help(i): what a skill, a trait or a thing does; rom.called(i): only the name, in the language of the player
+local HELPS = 50 -- in each file
+local function archiveOf(a) return ("MSG/MESPAK%02d"):format(a) end
+local function openTexts(rom)
+  local game, at = rom.game, rom.at
   local T = game.texts
-  -- A name and its id: that of the table it belongs to, as in the other games
+  function rom.open(file)
+    return texts(rom.pak(archiveOf(math.floor(file / 1000))).read(file % 1000)), ("%d"):format(file)
+  end
+  rom.raw, rom.message = Words.messages(rom.open, function(b, from, insert) return filled(b.text(from), insert) end)
+  -- A name has the id of the table it belongs to, as in the other games: { id, where in the names, how many, first }
   local tables = {
     { "species/%d/name", T.species, game.speciesCount },
     { "trait/%d/name", T.traits, at.traitCount },
@@ -336,217 +346,229 @@ function M.load(bytes, game)
   for _, l in pairs(T.lists) do
     tables[#tables + 1] = { l.id .. "/%d", l.at, l.count, l.first }
   end
-  local function name(i)
-    local text, id = raw(T.names, i)
+  function rom.name(i)
+    local text, id = rom.raw(T.names, i)
     for _, t in ipairs(tables) do
       if i >= t[2] and i < t[2] + t[3] then id = t[1]:format(i - t[2] + (t[4] or 0)) end
     end
     return Words.trim(text), id
   end
-  -- The same in the language of the player, for what is read when it is needed
-  local function called(i)
-    local text, id = name(i)
+  function rom.called(i)
+    local text, id = rom.name(i)
     return Lang.say(id, text)
   end
-  -- lists of words that every other game has in data/games: here they are among the names
-  for path, l in pairs(T.lists) do
-    local t = game
+  function rom.place(i) return Words.trim((rom.raw(T.places, i))), "place/" .. i .. "/name" end
+  function rom.help(i)
+    if i < 0 then return "" end
+    return rom.raw(T.help + math.floor(i / HELPS), i % HELPS)
+  end
+end
+
+-- Lists of words that every other game has in data/games: here they are among the names
+local function addLists(rom)
+  for path, l in pairs(rom.game.texts.lists) do
+    local t = rom.game
     for k in path:gmatch("%w+") do
       t[k] = t[k] or {}
       t = t[k]
     end
     for i = 0, l.count - 1 do
-      Words.put(t, (l.first or 0) + i, name(l.at + i))
+      Words.put(t, (l.first or 0) + i, rom.name(l.at + i))
     end
   end
+end
 
-  -- Who someone is: character n
-  local count, looks = game.speciesCount, {}
-  local function look(n)
-    if not looks[n] then
-      local rec = a9:s32(at.characters + 8 * n + 4)
-      local o = at.looks + 20 * rec
-      local v = rec >= 0 and {} or nil
+-- rom.look(n): who character n is, nil = nobody
+local WALKER, PORTRAIT, HEAD, FIGHTER, ICON, SHORT = 0, 1, 2, 3, 4, 7 -- what is where in it, see the top
+local function addLooks(rom)
+  local main, at, looks = rom.main, rom.at, {}
+  function rom.look(n)
+    if looks[n] == nil then
+      local rec = main:s32(at.characters + 8 * n + 4)
+      local v = rec >= 0 and {}
       for i = 0, v and 9 or -1 do
-        v[i] = a9:s16(o + 2 * i)
+        v[i] = main:s16(at.looks + 20 * rec + 2 * i)
       end
-      looks[n] = v or false
+      looks[n] = v
     end
     return looks[n] or nil
   end
+end
 
-  local function place(i) return Words.trim((raw(T.places, i))), "place/" .. i .. "/name" end
-
-  -- What a skill, a trait or a thing does: 50 texts in each file. Answers the text and its id.
-  local function say4(i)
-    if i < 0 then return "" end
-    return raw(T.help + math.floor(i / 50), i % 50)
+local function readSkills(rom)
+  local main, at, out = rom.main, rom.at, {}
+  for i = 0, at.skillCount - 1 do
+    local from = at.skills + 30 * i
+    local s = skill(main, from)
+    s.id = i
+    Words.put(s, "text", rom.help(main:s16(from + 28)))
+    out[i] = Words.put(s, "name", rom.name(rom.game.texts.skills + i))
   end
+  return out
+end
 
-  local items = leitems.items(a9, game.shops, function(i) return name(T.items + i) end, say4)
-  local packed, from = nds.overlay(r, game.shops.overlay)
-  local overlay = okumura.backwards(packed)
-  local shops = leitems.shops(overlay, from, game.shops, items)
+local function readTraits(rom)
+  local main, at, out = rom.main, rom.at, {}
+  for i = 0, at.traitCount - 1 do
+    local from = at.traits + 10 * i
+    local t = trait(main, from)
+    t.id = i
+    Words.put(t, "text", rom.help(main:s16(from + 8)))
+    out[i] = Words.put(t, "name", rom.name(rom.game.texts.traits + i))
+  end
+  return out
+end
 
-  local species, skills = {}, {}
-  for i = 0, count - 1 do
-    local v = look(i)
-    local own = base(a9, at.base + 56 * i)
-    species[i] = Words.put({
+-- What is strong and weak against whom goes by family and type: 6 x s8, both, then two elements it withstands and two
+-- that it does not. As the other games have it: 500 is usual, more withstands (src/lecombat.lua asks only for that).
+local STRONG, WEAK = 750, 250
+local function readResistances(rom)
+  local main, at, out = rom.main, rom.at, {}
+  for i = 0, at.elementCount - 1 do
+    local from, r = at.elements + 6 * i, {}
+    for k = 2, 5 do
+      local e = main:s8(from + k)
+      if e >= 0 then r[e + 1] = k < 4 and STRONG or WEAK end
+    end
+    out[main:s8(from) .. "/" .. main:s8(from + 1)] = r
+  end
+  return out
+end
+
+local function readSpecies(rom, skills)
+  local main, at, game, out = rom.main, rom.at, rom.game, {}
+  local resist = readResistances(rom)
+  for i = 0, game.speciesCount - 1 do
+    local look, from = rom.look(i), at.base + 56 * i
+    local own = base(main, from)
+    own.resist = resist[own.race .. "/" .. own.type] or own.resist
+    for k = 0, 5 do -- its skills, the first at once, the others from the level the skill itself names
+      local id = main:s16(from + 30 + 2 * k)
+      if skills[id] then own.skills[#own.skills + 1] = { id = id, level = k == 0 and 1 or skills[id].level } end
+    end
+    out[i] = Words.put({
       id = i,
       race = own.race,
       evolutions = {},
-      walker = v[0],
-      head = v[2],
-      sprite = v[3],
-      icon = v[4],
+      walker = look[WALKER],
+      head = look[HEAD],
+      sprite = look[FIGHTER],
+      icon = look[ICON],
       base = own,
       listed = i >= game.firstSpecies,
-    }, "name", name(T.species + i))
+    }, "name", rom.name(game.texts.species + i))
   end
-  for i = 0, at.skillCount - 1 do
-    local v = skill(a9, at.skills + 30 * i)
-    v.id = i
-    Words.put(v, "text", say4(a9:s16(at.skills + 30 * i + 28)))
-    skills[i] = Words.put(v, "name", name(T.skills + i))
-  end
-  for i = 0, count - 1 do -- its skills, the first at once, the others from the level the skill itself names
-    local b = species[i].base
-    for k = 0, 5 do
-      local id = a9:s16(at.base + 56 * i + 30 + 2 * k)
-      if skills[id] then b.skills[#b.skills + 1] = { id = id, level = k == 0 and 1 or skills[id].level } end
-    end
-  end
-  local traits = {}
-  for i = 0, at.traitCount - 1 do
-    local t = trait(a9, at.traits + 10 * i)
-    t.id = i
-    Words.put(t, "text", say4(a9:s16(at.traits + 10 * i + 8)))
-    traits[i] = Words.put(t, "name", name(T.traits + i))
-  end
-  -- What is strong and weak against whom goes by family and type: 6 x s8, both, then two elements it withstands and two
-  -- that it does not. As the other games have it: 500 is usual, more withstands (src/lecombat.lua asks only for that).
-  local strong = {}
-  for i = 0, at.elementCount - 1 do
-    local o = at.elements + 6 * i
-    local r = {}
-    for k = 2, 5 do
-      local e = a9:s8(o + k)
-      if e >= 0 then r[e + 1] = k < 4 and 750 or 250 end
-    end
-    strong[a9:s8(o) .. "/" .. a9:s8(o + 1)] = r
-  end
-  for i = 0, count - 1 do
-    local b = species[i].base
-    b.resist = strong[b.race .. "/" .. b.type] or b.resist
-  end
-  -- Enemies get numbers behind the species, as each has stats of its own
+  return out
+end
+
+-- Enemies get numbers behind the species, as each has stats of its own
+local function addEnemies(rom, species)
+  local at, game = rom.at, rom.game
   for i = 0, at.enemyCount - 1 do
-    local w = enemy(a9, at.enemies + 56 * i)
-    local own = species[w.species] or species[game.firstSpecies]
-    w.race, w.resist = own.base.race, own.base.resist
-    species[count + i] = {
-      id = count + i,
+    local wild, id = enemy(rom.main, at.enemies + 56 * i), game.speciesCount + i
+    local own = species[wild.species] or species[game.firstSpecies]
+    wild.race, wild.resist = own.base.race, own.base.resist
+    species[id] = {
+      id = id,
       evolutions = {},
       boss = true,
       of = own.id,
       walker = own.walker,
       sprite = own.sprite,
       base = own.base,
-      wild = w,
+      wild = wild,
     }
-    Lang.follow(species[count + i], "name", own, "name")
+    Lang.follow(species[id], "name", own, "name")
   end
+end
 
-  local content = {
-    game = game,
-    header = rom.header,
-    count = count,
-    species = species,
-    skills = skills,
-    groups = {},
-    loot = {},
-    traits = traits,
-    growth = growth(a9, at),
-    evolve = evolve(a9, at),
-  }
-  content.words, content.abilities = {}, {}
+-- What Digimon can do on the way
+local function readAbilities(rom)
+  local T, out = rom.game.texts, {}
   for i = 1, T.abilityCount do
-    content.abilities[i] = Words.put({}, "name", name(T.abilities + i))
-    Words.put(content.abilities[i], "text", raw(T.abilityHelp.file, T.abilityHelp.at + i))
+    out[i] = Words.put({}, "name", rom.name(T.abilities + i))
+    Words.put(out[i], "text", rom.raw(T.abilityHelp.file, T.abilityHelp.at + i))
   end
-  content.items, content.shops = items, shops
-  content.union = leitems.quests(pak("SUBQUEST").read(0), function(i) return raw(T.quests, i) end)
-  content.lab = { dna = {}, armor = {}, disarm = {} }
-  content.trees, content.plates = letrees.load(a9, at, species, game.plates)
-  content.words.messages = function() -- every text there is: { file, how many, read(i) -> text, id }
-    local out = {}
-    for a = 0, T.archives - 1 do
-      for f = 0, pak(("MSG/MESPAK%02d"):format(a)).count - 1 do
-        local file = 1000 * a + f
-        out[#out + 1] = {
-          file,
-          open(file).n,
-          file == T.names and name or file == T.places and place or function(i)
-            return raw(file, i, function(c) return "{" .. (CODES[c] or c) .. "}" end)
-          end,
-        }
-      end
-    end
-    return out
-  end
-  function content.message(file, id) return message(file, id) end
-  content.gallery = require("src.rom.leeggs").load(a9, at.eggs, game.firstSpecies)
-  function content.gallery.text(id) return message(T.help + math.floor(id / 50), id % 50) end
-  local function itemName(id) return called(T.items + id) end
-  content.itemName = itemName
+  return out
+end
 
-  -- Sprites: any number as a picture of a menu, and those of people with their movements where the field wants them
-  local kinds = { "NCGR", "NCLR", "NCER", "NANR" }
-  content.menuSprite = nitro.library(function(n)
-    local s = {}
-    for i, k in ipairs(kinds) do
-      s[i] = pak("SPR_" .. k).read(n)
+-- Every text there is, for the files of a language: { file, how many, read(i) -> text, id }
+local function allTexts(rom)
+  local T, out = rom.game.texts, {}
+  local own = { [T.names] = rom.name, [T.places] = rom.place }
+  for a = 0, T.archives - 1 do
+    for f = 0, rom.pak(archiveOf(a)).count - 1 do
+      local file = 1000 * a + f
+      local function read(i)
+        return rom.raw(file, i, function(c) return "{" .. (CODES[c] or c) .. "}" end)
+      end
+      out[#out + 1] = { file, rom.open(file).n, own[file] or read }
     end
+  end
+  return out
+end
+
+-- content.menuSprite: any number as a picture of a menu; fieldSprite: people with their movements; sprite: a species in
+-- battle; skillFx: what skills look like, read when the first one is used
+local function addSprites(rom, content)
+  local pak = rom.pak
+  content.menuSprites = pak("SPR_NCER").count
+  content.menuSprite = nitro.library(function(n)
+    local cells = pak("SPR_NCER").read(n)
     -- 13 of the English version say something else about how far apart tiles are; the console asks only the tiles
-    if s[3] and #s[3] > 36 then s[3] = s[3]:sub(1, 32) .. "\2\0\0\0" .. s[3]:sub(37) end
-    return s[1], s[2], s[3], s[4]
+    if cells and #cells > 36 then cells = cells:sub(1, 32) .. "\2\0\0\0" .. cells:sub(37) end
+    return pak("SPR_NCGR").read(n), pak("SPR_NCLR").read(n), cells, pak("SPR_NANR").read(n)
+  end, rom.keep)
+  content.fieldSprite = Shared.kept(function(n)
+    local sp = content.menuSprite(n)
+    return sp and M.walker(sp, rom.game.maps.body)
+  end, 80)
+  content.sprite = Shared.kept(function(id)
+    local n = content.species[id] and content.species[id].sprite
+    if not n then return nil end
+    return nitro.fighter(
+      nil,
+      function() return pak("SPR_NCGR").read(n), pak("SPR_NCLR").read(n), pak("SPR_NCER").read(n) end,
+      function(i, make) return rom.keep("fighter-" .. n .. "-" .. i, make) end
+    )
   end)
-  -- What skills look like in battle: read when the first one is used
   local effects
   content.skillFx = setmetatable({}, {
     __index = function(_, key)
       if not effects then
-        local at, to = rom.files["BTLEFF.BIN"][1], rom.files["BTLEFF.BIN"][2]
-        effects = require("src.rom.leeffects").new(r:slice(at, to), pak("BTLEFFPK").read, content.menuSprite)
+        local file = rom.files["BTLEFF.BIN"]
+        local list = rom.r:slice(file[1], file[2])
+        effects = require("src.rom.leeffects").new(list, pak("BTLEFFPK").read, content.menuSprite)
       end
       return effects[key]
     end,
   })
-  local walkers = {}
-  function content.fieldSprite(n)
-    if walkers[n] == nil then
-      local sp = content.menuSprite(n)
-      walkers[n] = sp and M.walker(sp, game.maps.body) or false
-    end
-    return walkers[n] or nil
-  end
-  content.sprite = Shared.kept(function(id)
-    local n = species[id] and species[id].sprite
-    return n and nitro.fighter(nil, pak("SPR_NCGR").read(n), pak("SPR_NCLR").read(n), pak("SPR_NCER").read(n))
-  end)
+end
 
-  -- What the scripts ask for
-  local function person(n)
-    if n == game.maps.lead then return nil end
-    local v = n >= 0 and n < at.characterCount and look(n)
+-- rom.person(n): { sprite, name, face } of character n, nil for nobody and for the one who leads the team
+local function addPeople(rom)
+  function rom.person(n)
+    if n == rom.game.maps.lead then return nil end
+    local v = n >= 0 and n < rom.at.characterCount and rom.look(n)
     if not v then return nil end
-    return { sprite = v[0], name = v[7] >= 0 and called(v[7]) or nil, face = v[1] >= 0 and v[1] or nil }
+    return {
+      sprite = v[WALKER],
+      name = v[SHORT] >= 0 and rom.called(v[SHORT]) or nil,
+      face = v[PORTRAIT] >= 0 and v[PORTRAIT] or nil,
+    }
   end
-  local function say(state)
-    local out, hero = { itemName = itemName }, game.maps.hero
+end
+
+-- What the scripts ask for: speaker(state) -> { person(n), text(id, slots), itemName(id) } for one player
+local STORY = 200 -- texts of the story in each file
+local function speaker(rom, content)
+  local game, species = rom.game, content.species
+  local hero, lead = game.maps.hero, game.maps.lead
+  return function(state)
+    local out = { itemName = content.itemName }
+    local function player() return state.name or game.playerName end
     function out.person(n)
-      if n == game.maps.lead then
+      if n == lead then
         local m = state.party[1]
         return m and { sprite = species[m.id].walker, name = m.name, species = m.id }
       end
@@ -554,88 +576,156 @@ function M.load(bytes, game)
       for _, first in ipairs(hero.characters) do -- the player: the boy comes behind, then the girl
         if n >= first and n <= first + 2 then own = first + (state.flags[hero.girlFlag] and 2 or 1) end
       end
-      local p = person(own or n)
-      if p and n < count then p.species = n end
-      if p and own then p.name = state.name or game.playerName end
+      local p = rom.person(own or n)
+      if p and n < content.count then p.species = n end
+      if p and own then p.name = player() end
       return p
     end
+    -- codes of the ROM are letters, those of a file of a language 0xFFED, "item" and 0xFFF0 and the number
     function out.text(id, slots)
-      return message(T.story + math.floor(id / 200), id % 200, function(c)
-        if c == "P" or c == 0xFFED then return state.name or game.playerName end
+      return rom.message(game.texts.story + math.floor(id / STORY), id % STORY, function(c)
+        if c == "P" or c == 0xFFED then return player() end
         if c == "i" or c == "item" then return slots and slots.item or "" end
-        c = tonumber(c) -- of a file of a language: 0xFFF0 and the number
+        c = tonumber(c)
         return c and slots and slots[c % 16] or ""
       end)
     end
     return out
   end
+end
 
+-- content.maps, and content.groups: the wild ones of each place
+local function addMaps(rom, content)
+  local main, at, game, count = rom.main, rom.at, rom.game, content.count
   local hashes
   local function spriteOf(hash) -- things of the maps are called by the hash of their name
     if not hashes then
       hashes = {}
-      for i = 0, pak("SPR_NCGR").count - 1 do
-        hashes[a9:u32(at.spriteNames + 4 * i)] = i
+      for i = 0, rom.pak("SPR_NCGR").count - 1 do
+        hashes[main:u32(at.spriteNames + 4 * i)] = i
       end
     end
     return hashes[hash]
   end
   content.maps = lemaps.new({
-    a9 = a9,
+    a9 = main,
     scripts = { at.scripts, at.scriptCount },
     pictures = at.pictures,
     sheets = at.sheets,
-    pak = pak,
+    pak = rom.pak,
+    keep = rom.keep,
     spriteOf = spriteOf,
     name = function(i)
       if i < 0 then return "" end
-      return place(i)
+      return rom.place(i)
     end,
-    say = say,
+    say = speaker(rom, content),
     hero = game.maps.hero,
     enemy = function(i) return count + i end,
   })
-  content.maps.person = function(n)
-    local p = person(n)
+  function content.maps.person(n)
+    local p = rom.person(n)
     return p and p.name or "?"
   end
+  content.groups = {}
   for index, st in pairs(content.maps.stage) do
-    if math.floor(st[8] / 16) % 2 == 1 and st[3] >= 0 then
-      content.groups[index] = lemaps.group(pak("STAGE_DATA").read(st[3] + 2), st, count)
+    local wild = math.floor(st[8] / 16) % 2 == 1
+    if wild and st[3] >= 0 then
+      content.groups[index] = lemaps.group(rom.pak("STAGE_DATA").read(st[3] + 2), st, count)
     end
   end
-  content.farm = lefarm.load(a9, Bytes.new(overlay), from, game.farm, name, items, function(i)
-    local p = person(i)
-    return p and p.sprite
-  end)
-  function content.skillText(id) return content.skills[id] and content.skills[id].text end
-  function content.itemText(id) return content.items[id] and content.items[id].text end
-  -- panel(number of a screen), font(number), as Dawn has them by name; the colours of a screen are always its own
+end
+
+-- What the original battle screens are made of: panel(number of a screen), font(number), as Dawn has them by name; the
+-- colours of a screen are always its own. And the pictures behind battles.
+local function addBattleParts(rom, content)
+  local game, sheet = rom.game, content.maps.sheet
   content.battleParts = {
-    panel = Shared.kept(content.maps.sheet),
+    panel = Shared.kept(function(n)
+      local pic = sheet(n)
+      return { w = pic.w, h = pic.h, rgba = Maps.rgba(pic) }
+    end),
     font = Shared.kept(function(n)
-      local f = require("src.rom.font").nftr(pak("FONT_NFTR").read(n), shiftjis.decode, n > 0 and 1 or 2)
+      local f = require("src.rom.font").nftr(rom.pak("FONT_NFTR").read(n), shiftjis.decode, n > 0 and 1 or 2)
       f.palette = game.classic.inks[n]
       return f
     end),
   }
-  Shared.pictures(rom, content)
-  local words = { letters = true, digits = game.passwords.length, numbers = {} }
-  for i = 0, game.passwords.count - 1 do -- in full-width letters, Shift-JIS
-    local from, word = a9:u32(game.passwords.address + 4 * i), ""
-    for k = 0, words.digits - 1 do
-      local c = a9:u8(from + 2 * k + 1)
-      word = word .. string.char(c >= 0x60 and c - 0x60 + 65 or c - 0x4F + 48)
-    end
-    words.numbers[word] = i + 1
-  end
-  content.passwords = words
   content.battlefield = Shared.kept(function(n)
     local cfg = game.backdrops
     if n < 0 or n >= cfg.count then return nil end
-    local pic = content.maps.sheet(cfg.first + n)
+    local pic = sheet(cfg.first + n)
     return { w = cfg.w, h = pic.h, rgba = M.cut(pic, cfg.w), changes = {}, places = cfg.places }
+  end, 3)
+end
+
+-- { numbers = { [word] = number }, digits, letters }. They are in full-width letters, Shift-JIS: only the second byte
+-- of each tells which it is.
+local FULL_0, FULL_A = 0x4F, 0x60
+local function readPasswords(rom)
+  local cfg, main = rom.game.passwords, rom.main
+  local out = { letters = true, digits = cfg.length, numbers = {} }
+  for i = 0, cfg.count - 1 do
+    local from, word = main:u32(cfg.address + 4 * i), ""
+    for k = 0, cfg.length - 1 do
+      local c = main:u8(from + 2 * k + 1)
+      word = word .. string.char(c >= FULL_A and c - FULL_A + ("A"):byte() or c - FULL_0 + ("0"):byte())
+    end
+    out.numbers[word] = i + 1
+  end
+  return out
+end
+
+function M.load(bytes, game)
+  local rom = Shared.open(bytes, game)
+  rom.at, rom.main = game.arm9, M.program(rom.r, rom.header)
+  addArchives(rom)
+  openTexts(rom)
+  addLists(rom)
+  addLooks(rom)
+  addPeople(rom)
+
+  local main, at, T = rom.main, rom.at, game.texts
+  local skills = readSkills(rom)
+  local species = readSpecies(rom, skills)
+  addEnemies(rom, species)
+  local packed, from = nds.overlay(rom.r, game.shops.overlay) -- the part of the program with the shops and the farm
+  local overlay = okumura.backwards(packed)
+  local items = leitems.items(main, game.shops, function(i) return rom.name(T.items + i) end, rom.help)
+
+  local content = {
+    game = game,
+    header = rom.header,
+    count = game.speciesCount,
+    species = species,
+    skills = skills,
+    traits = readTraits(rom),
+    items = items,
+    shops = leitems.shops(overlay, from, game.shops, items),
+    loot = {},
+    growth = growth(main, at),
+    evolve = evolve(main, at),
+    abilities = readAbilities(rom),
+    union = leitems.quests(rom.pak("SUBQUEST").read(0), function(i) return rom.raw(T.quests, i) end),
+    lab = { dna = {}, armor = {}, disarm = {} },
+    gallery = require("src.rom.leeggs").load(main, at.eggs, game.firstSpecies),
+    passwords = readPasswords(rom),
+    message = function(file, id) return rom.message(file, id) end,
+    words = { messages = function() return allTexts(rom) end },
+  }
+  content.trees, content.plates = letrees.load(main, at, species, game.plates)
+  function content.gallery.text(id) return rom.message(T.help + math.floor(id / HELPS), id % HELPS) end
+  function content.itemName(id) return rom.called(T.items + id) end
+  function content.itemText(id) return items[id] and items[id].text end
+  function content.skillText(id) return skills[id] and skills[id].text end
+  addSprites(rom, content)
+  addMaps(rom, content)
+  content.farm = lefarm.load(main, Bytes.new(overlay), from, game.farm, rom.name, items, function(i)
+    local p = rom.person(i)
+    return p and p.sprite
   end)
+  addBattleParts(rom, content)
+  Shared.pictures(rom, content)
   return content
 end
 

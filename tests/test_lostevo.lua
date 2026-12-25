@@ -1,4 +1,5 @@
--- Digimon Story: Lost Evolution: script machine, trees, items, quests, farm and battle rules, with records made up here.
+-- Digimon Story: Lost Evolution: script machine, trees, items, quests, farm and battle rules, with records made up
+-- here.
 package.path = "./?.lua;" .. package.path
 local Bytes = require("src.rom.bytes")
 local floor = math.floor
@@ -99,20 +100,23 @@ do
   assert(vm:answers(800) and vm:answers(vm.TALK + 3) and not vm:answers(vm.TALK + 4))
 end
 
--- who joins: commands 0x8F, 0x9C, 0x91 and 0x9D speak of the new Digimon, not of the one before; people have a depth and
--- a layer; the player leaves the map while others play him
+-- who joins: commands 0x8F, 0x9C, 0x91 and 0x9D speak of the new Digimon, not of the one before; people have a depth
+-- and a layer; the player leaves the map while others play him
 do
   local lescript = require("src.rom.lescript")
   local code = u32(0, 0)
   local start = #code
   code = code .. u32(143, 80, 1) .. u32(156) .. u32(157, 100) .. u32(143, 82, 1) .. u32(145) .. u32(84)
-  code = code .. u32(53, 5, 0, 9, 1, 3, 2, 12, 1, 0, 0, 0) .. u32(0)
+  code = code .. u32(53, 5, 0, 9, 1, 3, 2, 12, 1, 0, 0, 0)
+  code = code .. u32(53, 5, 0, 10, 1, 3, 3, 12, 1, 0, 0, 0) .. u32(0) -- the same, but in the way of the player
   local told = {}
   local host = setmetatable({
     own = function(_, what, a) told[#told + 1] = what .. (a or "") end,
     show = function(_, slot, on) told[#told + 1] = "show" .. slot .. tostring(on) end,
     remove = function(_, slot) told[#told + 1] = "gone" .. slot end,
-    place = function(_, slot, o) told[#told + 1] = ("%d:%d,%d,%d"):format(slot, o.depth, o.layer, o.pose) end,
+    place = function(_, slot, o)
+      told[#told + 1] = ("%d:%d,%d,%d%s"):format(slot, o.depth, o.layer, o.pose, o.open and " open" or "")
+    end,
   }, {
     __index = function()
       return function() end
@@ -133,7 +137,10 @@ do
     })
     :resume()
   told = table.concat(told, " ")
-  assert(told == "fresh80 settle friendship100 fresh82 join show0false gone1 gone2 gone3 9:-5,1,103", told)
+  assert(
+    told == "fresh80 settle friendship100 fresh82 join show0false gone1 gone2 gone3 9:-5,1,103 open 10:-5,1,103",
+    told
+  )
 end
 
 -- scripts: one at the side reads and writes the numbers of the main one, sounds are waited for, a battle tells who won
@@ -152,11 +159,15 @@ do
     .. u32(44, 131)
     .. u32(43, 10131)
   code = code .. u32(96) .. u32(181, 4) .. u32(0)
-  local told, flags, vars = {}, { [101] = true }, {}
+  local told, flags, vars, asked = {}, { [101] = true }, {}, 0
   local host = {
     sound = function(_, n) told[#told + 1] = n end,
     hush = function(_, n) told[#told + 1] = -n end,
-    soundLeft = function() return 0.5 end,
+    soundLeft = function()
+      asked = asked + 1
+      if asked < 3 then return 0.03, true end -- still being made
+      return 0.5
+    end,
   }
   local vm = lescript.new({
     code = Bytes.new(code),
@@ -175,7 +186,7 @@ do
     r = vm:resume()
   end
   assert(side.locals[5] == 7 and vm.locals[3] == 9)
-  assert(waited == 35, waited)
+  assert(waited == 37, waited)
   assert(told[1] == 131 and told[2] == -131)
   assert(r.type == "battle", r.type)
   r = vm:resume("win")

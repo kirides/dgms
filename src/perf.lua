@@ -1,0 +1,324 @@
+-- Numbers about speed and memory over the picture, for finding out what makes the game slow. Setting "perf": "off",
+-- "fps" (one line) or "all"; the action "perf" goes from one to the next. main.lua calls, for each picture:
+--   Perf.begin()   Perf.lap("update")   Perf.lap("draw")   Perf.draw()   Perf.lap("overlay")   and Perf.pause() when the game was out of sight
+-- LÖVE knows how much memory its textures take, but not how much of the graphics card all in all is in use, nor how
+-- long the card works on a picture: a card that is too slow shows as waiting.
+-- While they are shown, they are also written to perf.txt in the save folder, to compare runs: a row for every 2 seconds.
+local Settings = require("src.settings")
+local Sound = require("src.sound")
+local P = { KEEP = 120, FILE = "perf.txt", LARGEST = 512 * 1024 }
+local EVERY = 0.5 -- s between two readings of the numbers: they can be read, and reading them costs next to nothing
+local GOOD, FAIR = 1 / 55, 1 / 28 -- s of a picture: up to these it is green, yellow; above red
+local TOP = 0.05 -- s, the height of the graph
+
+local ring, last = {}, 0 -- of the last KEEP pictures: { all, update, draw, synth, overlay }, reused; last: place of the newest
+local begun, mark -- when this picture and its current part began
+local now = { update = 0, draw = 0, overlay = 0 }
+local waste, before = 0, nil -- KB of Lua objects made since the last reading; what was in use a picture ago
+local shown, since = nil, 0 -- the lines on the screen, and when they were read
+
+local ROW, WRITE = 2, 10 -- s of pictures in a row of the file; s between writing, which itself takes time
+local sum, rows, headed, written = nil, {}, false, 0 -- of the pictures since the last row; rows not written yet
+
+local function clock() return love.timer.getTime() end
+
+-- Writes the rows. The picture in which that happens is not counted.
+local function save()
+  if #rows == 0 then return end
+  local fs, text = love.filesystem, table.concat(rows, "\n") .. "\n"
+  rows, written, begun, mark = {}, clock(), nil, nil
+  if not headed then
+    headed = true
+    local info = fs.getInfo(P.FILE)
+    if info and info.size > P.LARGEST then fs.remove(P.FILE) end
+    local about = require("src.report").about():gsub("%s+$", ""):gsub("\n", "\n# ")
+    text = ("\n# %s\n# %s\n%s\n"):format(os.date("%Y-%m-%d %H:%M"), about, P.COLUMNS) .. text
+  end
+  pcall(fs.append, P.FILE, text) -- without room the game goes on
+end
+
+function P.pause()
+  save()
+  begun, mark, sum = nil, nil, nil
+end
+
+local function reset()
+  P.pause()
+  ring, last, shown, waste, before = {}, 0, nil, 0, nil
+end
+
+-- A picture took so many seconds in all, for the rules of the game, for drawing, for making sound, and for these numbers
+function P.add(all, update, draw, synth, overlay)
+  last = last % P.KEEP + 1
+  local r = ring[last] or {}
+  r[1], r[2], r[3], r[4], r[5] = all, update, draw, synth, overlay
+  ring[last] = r
+  sum = sum or { n = 0, all = 0, update = 0, draw = 0, synth = 0, overlay = 0, waste = 0, worst = {} }
+  sum.n, sum.all, sum.overlay = sum.n + 1, sum.all + all, sum.overlay + overlay
+  if all > (sum.worst[1] or 0) then sum.worst = { all, update, draw, synth, overlay } end
+  sum.update, sum.draw, sum.synth = sum.update + update, sum.draw + draw, sum.synth + synth
+end
+
+function P.begin()
+  if Settings.perf == "off" then
+    if begun or shown then reset() end
+    return
+  end
+  local t = clock()
+  if begun then P.add(t - begun, now.update, now.draw, Sound.spent, now.overlay) end
+  begun, mark = t, t
+  now.update, now.draw, now.overlay, Sound.spent = 0, 0, 0, 0
+  local used = collectgarbage("count")
+  if before and used > before then
+    waste = waste + used - before
+    if sum then sum.waste = sum.waste + used - before end
+  end
+  before = used
+end
+
+-- What was done since the last call counts as `part`
+function P.lap(part)
+  if not mark then return end
+  local t = clock()
+  now[part], mark = now[part] + t - mark, t
+end
+
+-- i = 1: the newest picture
+local function sample(i) return ring[(last - i) % P.KEEP + 1] end
+
+-- Seconds of a picture in the last second (or in the last one, when that took longer): in the mean
+-- { all, update, draw, synth, overlay }, and the most of each among all that are kept. nil without any.
+function P.summary()
+  local mean, most, n = { 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0 }, 0
+  for i = 1, P.KEEP do
+    local r = sample(i)
+    if not r then break end
+    local recent = mean[1] < 1
+    if recent then n = n + 1 end
+    for k = 1, 5 do
+      if recent then mean[k] = mean[k] + r[k] end
+      most[k] = math.max(most[k], r[k])
+    end
+  end
+  if n == 0 or mean[1] <= 0 then return nil end
+  for k = 1, 5 do
+    mean[k] = mean[k] / n
+  end
+  return mean, most
+end
+
+local function MB(bytes) return ("%.1f MB"):format(bytes / 2 ^ 20) end
+
+-- Bytes on the Vita: what the program has taken of its memory, and what is free for pictures and what there is of that
+local function vita()
+  if love._os ~= "Vita" then return nil end
+  local m = { require("vita.memory")() } -- see tools/vita/vita.cpp
+  return m[1], m[6] + m[8], m[7] + m[9]
+end
+
+-- KB of the whole program: only Linux and Android tell. Elsewhere it does not even look for the file, twice a second.
+local function resident()
+  if love._os ~= "Linux" and love._os ~= "Android" then return nil end
+  local f = io.open("/proc/self/status")
+  if not f then return nil end
+  local text = f:read("*a")
+  f:close()
+  return text and tonumber(text:match("VmRSS:%s*(%d+)"))
+end
+
+-- ms are the mean of a picture, but for the worst one; free: for pictures, only on the Vita; empty: not known
+P.COLUMNS = table.concat({
+  "time", "fps", "ms", "worst ms", "game ms", "sound ms", "drawing ms", "overlay ms", "waiting ms", "Lua MB", "new MB/s", "program MB",
+  "free MB", "textures MB", "draw calls", "screen", "place", "worst: game",
+  "sound", "drawing", "overlay", "waiting",
+}, "\t")
+
+local function note()
+  local App, scene, s = require("src.app"), require("src.core.scenes").top(), love.graphics.getStats()
+  local taken, free = vita()
+  local program = taken or (resident() or 0) * 1024
+  local function ms(v) return ("%.1f"):format(v / sum.n * 1000) end
+  local w = sum.worst
+  local function of(v) return ("%.1f"):format(v * 1000) end
+  local function mb(bytes) return bytes and bytes > 0 and ("%.1f"):format(bytes / 2 ^ 20) or "" end
+  rows[#rows + 1] = table.concat({
+    os.date("%H:%M:%S"), ("%.1f"):format(sum.n / sum.all), ms(sum.all), of(w[1]), ms(sum.update),
+    ms(sum.synth), ms(sum.draw), ms(sum.overlay),
+    ms(math.max(0, sum.all - sum.update - sum.draw - sum.overlay)), mb(collectgarbage("count") * 1024),
+    ("%.1f"):format(sum.waste / 1024 / sum.all), mb(program), mb(free), mb(s.texturememory), s.drawcalls,
+    scene and require("src.report").sceneName(scene) or "", App.state and App.state.map or "", of(w[2]),
+    of(w[4]), of(w[3]), of(w[5]), of(math.max(0, w[1] - w[2] - w[3] - w[5])),
+  }, "\t")
+  sum = nil
+  if clock() - written >= WRITE then save() end
+end
+
+-- The lines below the graph, { label, value }; an empty one is a gap
+local function read(mean, most, passed)
+  local T = require("src.lang").text
+  local lines = {}
+  local function add(id, value) lines[#lines + 1] = { T(id), tostring(value) } end
+  local function gap() lines[#lines + 1] = {} end
+  local function time(id, k) add(id, T("perf.time", mean[k] * 1000, most[k] * 1000)) end
+
+  time("perf.update", 2)
+  time("perf.synth", 4)
+  time("perf.draw", 3)
+  time("perf.overlay", 5)
+  add("perf.rest", ("%.1f ms"):format(math.max(0, mean[1] - mean[2] - mean[3] - mean[5]) * 1000))
+  gap()
+
+  add("perf.lua", T("perf.new", MB(collectgarbage("count") * 1024), MB(waste * 1024 / passed)))
+  local program = resident()
+  if program then add("perf.program", MB(program * 1024)) end
+  local taken, free, all = vita()
+  if taken then
+    add("perf.program", MB(taken))
+    add("perf.free", T("perf.of", MB(free), MB(all)))
+  end
+  local s = love.graphics.getStats()
+  local places, old, count = require("src.places").held()
+  local pictures, number = require("src.cache").total()
+  add("perf.textures", ("%s (%d)"):format(MB(s.texturememory), s.textures or s.images + s.canvases))
+  add("perf.place", MB(places - old))
+  add("perf.past", ("%s / %d MB (%d)"):format(MB(old), Settings.places, count))
+  add("perf.pictures", ("%s (%d)"):format(MB(pictures), number))
+  if s.buffermemory then add("perf.buffers", ("%s (%d)"):format(MB(s.buffermemory), s.buffers)) end
+  add("perf.fonts", s.fonts)
+  add("perf.calls", T("perf.batched", s.drawcalls, s.drawcallsbatched or 0))
+  add("perf.switches", ("%d / %d"):format(s.canvasswitches, s.shaderswitches))
+  gap()
+
+  local sound = Sound.stats()
+  if sound.tune then
+    add("perf.music", T("perf.tune", sound.tune, math.floor(sound.time / 60), math.floor(sound.time) % 60))
+    add("perf.ahead", T("perf.voices", sound.ahead * 1000, sound.voices))
+  else
+    add("perf.music", "-")
+  end
+  add("perf.effects", ("%s (%d)"):format(MB(sound.bytes), sound.effects))
+  add("perf.playing", sound.playing)
+  gap()
+
+  local App, scene = require("src.app"), require("src.core.scenes").top()
+  local name = scene and require("src.report").sceneName(scene) or "-"
+  add("perf.scene", App.state and App.state.map and T("perf.at", name, App.state.map) or name)
+  local w, h = love.graphics.getPixelDimensions()
+  add("perf.window", ("%d x %d"):format(w, h))
+  return lines
+end
+
+-- The lines between two gaps as one text for each column: { labels, values, count = lines }
+local function blocks(lines)
+  local out, left, right = {}, {}, {}
+  local function done()
+    if #left == 0 then return end
+    out[#out + 1] = { table.concat(left, "\n"), table.concat(right, "\n"), count = #left }
+    left, right = {}, {}
+  end
+  for _, l in ipairs(lines) do
+    if l[1] then
+      left[#left + 1], right[#right + 1] = l[1], l[2]
+    else
+      done()
+    end
+  end
+  done()
+  return out
+end
+
+local function shade(seconds, alpha)
+  if seconds <= GOOD then
+    love.graphics.setColor(0.35, 0.9, 0.5, alpha)
+  elseif seconds <= FAIR then
+    love.graphics.setColor(1, 0.8, 0.3, alpha)
+  else
+    love.graphics.setColor(1, 0.4, 0.35, alpha)
+  end
+end
+
+-- A bar for each picture, the newest at the right: the bright part is work, the dark one waiting
+local function graph(x, y, w, h)
+  local lg, step = love.graphics, w / P.KEEP
+  local function bar(i, seconds)
+    local high = math.min(1, seconds / TOP) * h
+    lg.rectangle("fill", x + w - i * step, y + h - high, step, high)
+  end
+  for i = 1, P.KEEP do
+    local r = sample(i)
+    if not r then break end
+    shade(r[1], 0.4)
+    bar(i, r[1])
+    shade(r[1], 1)
+    bar(i, r[2] + r[3])
+  end
+  lg.setColor(1, 1, 1, 0.35)
+  for _, rate in ipairs({ 60, 30 }) do
+    lg.rectangle("fill", x, y + h - h / (rate * TOP), w, 0.5)
+  end
+end
+
+local function panel()
+  local lg, App, all = love.graphics, require("src.app"), Settings.perf == "all"
+  local font, bold = App.fonts.tiny, App.fonts.small
+  local row, w = font:getHeight(), bold:getWidth(shown.fps) + font:getWidth(shown.frame) + 18
+  local h = bold:getHeight() + 4
+  if all then
+    for _, l in ipairs(shown.lines) do
+      h = h + (l[1] and row or 4)
+      if l[1] then w = math.max(w, font:getWidth(l[1]) + font:getWidth(l[2]) + 22) end
+    end
+    h = h + 32
+  end
+  local x, y = 4, 4
+  lg.setColor(0.03, 0.05, 0.1, 0.8)
+  lg.rectangle("fill", x, y, w, h, 3, 3)
+  x, y, w = x + 6, y + 2, w - 12
+  shade(shown.mean, 1)
+  lg.setFont(bold)
+  lg.print(shown.fps, x, y)
+  lg.setFont(font)
+  lg.setColor(1, 1, 1)
+  lg.print(shown.frame, x + w - font:getWidth(shown.frame), y + bold:getBaseline() - font:getBaseline())
+  if not all then return end
+  y = y + bold:getHeight()
+  graph(x, y, w, 26)
+  y = y + 30
+  for _, block in ipairs(shown.blocks) do -- a line at a time took longer than the whole game
+    lg.setColor(0.7, 0.8, 0.95)
+    lg.print(block[1], x, y)
+    lg.setColor(1, 1, 1)
+    lg.printf(block[2], x, y, w, "right")
+    y = y + block.count * row + 4
+  end
+end
+
+-- Over everything else, at the top left; in px of the view, but smaller where a view is too low for all lines
+function P.draw()
+  if Settings.perf == "off" then return end
+  if sum and sum.all >= ROW then note() end
+  local t = clock()
+  if not shown or t - since >= EVERY or shown.kind ~= Settings.perf then
+    local mean, most = P.summary()
+    if not mean then return end
+    local T = require("src.lang").text
+    shown = {
+      kind = Settings.perf,
+      mean = mean[1],
+      fps = T("perf.fps", math.floor(1 / mean[1] + 0.5)),
+      frame = T("perf.frame", mean[1] * 1000, most[1] * 1000),
+      lines = Settings.perf == "all" and read(mean, most, math.max(t - since, EVERY)) or nil,
+    }
+    shown.blocks = shown.lines and blocks(shown.lines)
+    since, waste = t, 0
+  end
+  local lg, View = love.graphics, require("src.core.view")
+  lg.push("all")
+  lg.origin()
+  lg.translate(View.ox, View.oy)
+  lg.scale(View.scale)
+  require("src.fonts").scaled(math.min(1, View.h / 300), panel)
+  lg.pop()
+end
+
+return P

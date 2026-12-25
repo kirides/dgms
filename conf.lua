@@ -11,7 +11,7 @@ function love.conf(t)
   end
   t.window.resizable = true
   -- keeps the screen lying, without the bars of the system
-  if love._os == "Android" then
+  if love._os == "Android" or love._os == "Vita" then
     t.window.resizable, t.window.fullscreen = false, true
   end
   -- 12.0 moved highdpi out of t.window (the old field still works but prints a warning on screen)

@@ -428,6 +428,7 @@ local function addMaps(rom, content)
     return { c % 32 / 31, math.floor(c / 32) % 32 / 31, math.floor(c / 1024) % 32 / 31 }
   end
   content.maps = dwmaps.new(r, rom.files, {
+    keep = rom.keep,
     colours = behind,
     overlay = cfg.overlay,
     first = cfg.first,
@@ -444,7 +445,7 @@ local function addMaps(rom, content)
     name = function(i) return place(r:u8(a9(at.placeOfMap) + i)) end,
     say = speaker(rom, content),
   })
-  content.fieldSprite = dwmaps.sprites(r, rom.files, a9(at.fieldSprites), game.shadows)
+  content.fieldSprite = dwmaps.sprites(r, rom.files, a9(at.fieldSprites), game.shadows, rom.keep)
 end
 
 -- read(i): file i of a packed file with a number of files, then { offset, length } of each; the top bit of the length:
@@ -474,13 +475,18 @@ local function addSprites(rom, content)
       local numbers = rom.a9(at.menuSprites) + 6 * n
       local tiles, cells, colours = r:u16(numbers), r:u16(numbers + 2), r:u16(numbers + 4)
       return file("CHR", tiles), file("PAL", colours), file("CEL", cells), file("ANM", cells)
-    end)
+    end, rom.keep)
   end
 
   local fighters = packed(rom, "dat/BTCHR.PAK")
   content.sprite = Shared.kept(function(id)
     local k = content.species[id] and content.species[id].sprite
-    return k and nitro.fighter(fighters(5 * k), fighters(5 * k + 1), fighters(5 * k + 2), fighters(5 * k + 3))
+    if not k then return nil end
+    return nitro.fighter(
+      fighters(5 * k),
+      function() return fighters(5 * k + 1), fighters(5 * k + 2), fighters(5 * k + 3) end,
+      function(n, make) return rom.keep("fighter-" .. k .. "-" .. n, make) end
+    )
   end)
 end
 

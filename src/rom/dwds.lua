@@ -368,6 +368,7 @@ local function addMaps(rom, content)
     end
   end
   content.maps = maps.new(r, rom.files, {
+    keep = rom.keep,
     gates = gates,
     objects = a9(game.arm9.mapObjects),
     address = a9,
@@ -390,8 +391,8 @@ local function addMaps(rom, content)
   end
 end
 
--- content.fieldSprite(n): walking sprites, people and map objects; content.menuSprite(n): those of menus and battles, in
--- the same form; content.sprite(species): those of battles
+-- content.fieldSprite(n): walking sprites, people and map objects; content.menuSprite(n): those of menus and battles,
+-- in the same form; content.sprite(species): those of battles
 local function addSprites(rom, content)
   local r, a9, game = rom.r, rom.a9, rom.game
   local function walking(name) return rom.unpacked("dat/MCHR/" .. name) end
@@ -399,7 +400,7 @@ local function addSprites(rom, content)
     local p = a9(game.arm9.fieldSprites) + 8 * id
     return r:u16(p), r:u16(p + 2), r:u16(p + 4), r:u16(p + 6)
   end
-  content.fieldSprite = fieldsprites.new(walking, numbers, game.shadows)
+  content.fieldSprite = fieldsprites.new(walking, numbers, game.shadows, rom.keep)
 
   local tables = game.arm9.menuSprites
   content.menuSprite = tables
@@ -408,14 +409,17 @@ local function addSprites(rom, content)
       local files, palette = a9(tables.files) + 6 * n, a9(r:u32(a9(tables.palettes) + 4 * n))
       local function hex(i) return ("%X"):format(r:u16(files + 2 * i)) end
       return file(hex(0) .. "c"), file(r:str(palette, 8):match("^%x+p")), file(hex(1) .. "l"), file(hex(2) .. "a")
-    end)
+    end, rom.keep)
 
   content.sprite = Shared.kept(function(id)
     local species = content.species[id]
     if not species then return nil end
     local function file(kind) return rom.unpacked("dat/BTCHR/" .. species.sprite .. "." .. kind) end
-    local tiles, palette, cells = file("c"), file("p"), file("l")
-    return tiles and palette and cells and nitro.fighter(file("a"), tiles, palette, cells)
+    return nitro.fighter(
+      file("a"),
+      function() return file("c"), file("p"), file("l") end,
+      function(n, make) return rom.keep("fighter-" .. species.sprite .. "-" .. n, make) end
+    )
   end)
 end
 

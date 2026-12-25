@@ -12,7 +12,7 @@ local MAIN, ADDED = { hp = 80, sp = 80 }, 30 -- percent of both that the new one
 local LEVELS, RESIST, APTITUDE = 12, 1400, 99
 
 local function lists(state) return { state.party, state.reserve, state.farm } end
-local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
+local clamp = require("src.num").clamp
 local function race(content, m) return content.species[m.id].base.race end
 
 -- DNA -------------------------------------------------------------------------

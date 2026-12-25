@@ -3,8 +3,8 @@
 --   lovec tools lang_import <ROM> <translations/ds or translations/dawn> [--lang=de] [--gz] [--report=<file>]
 --     [--identity=<save folder>]
 -- writes lang/<lang>/<game>.txt, with --gz the packed <game>.txt.gz, into the save folder of the engine. What
--- is finished comes with the game as lang/<lang>/<games>-texts.txt. The report lists what has no translation, short names
--- and English words that have one translation for several meanings.
+-- is finished comes with the game as lang/<lang>/<games>-texts.txt. The report lists what has no translation, short
+-- names and English words that have one translation for several meanings.
 local M = {}
 
 -- JSON as far as the patcher uses it: objects, lists, strings, numbers, true, false, null

@@ -1,6 +1,6 @@
--- Wild battles of Dawn, Dusk and Lost Evolution. Their groups do not list whole formations; each battle is put together from single
--- species (Dawn: arm9 0x02054304). A group is { step, pick = { { species, percent, when = {...}, loot = { list, rare }
--- }, ... } }. rng(n) returns 1..n, as in the other rules.
+-- Wild battles of Dawn, Dusk and Lost Evolution. Their groups do not list whole formations; each battle is put together
+-- from single species (Dawn: arm9 0x02054304). A group is { step, pick = { { species, percent, when = {...}, loot = {
+-- list, rare } }, ... } }. rng(n) returns 1..n, as in the other rules.
 local M = {}
 local KINDS, PLACES = 3, 5 -- different species in one battle; places on the enemies' side
 M.maxData, M.maxWidth = 0x46000, 1440 -- the picture data that fits into the original's memory, and the widths added up

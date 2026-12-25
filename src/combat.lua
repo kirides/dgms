@@ -10,6 +10,7 @@
 -- fighter.main = m. A part has its own turns, skills, stats and resistances, but the HP and the status are those of m
 -- (0x0224A6AC and the places of the damage below). rng(n) returns 1..n.
 local Rules = require("data.rules")
+local Num = require("src.num")
 local C = {}
 
 C.POISON, C.CONFUSION, C.PARALYSIS, C.SLEEP, C.STAGGER = 0, 1, 3, 4, 5
@@ -194,7 +195,7 @@ end
 
 local function hurt(m, n)
   m = body(m)
-  m.hp = math.max(0, math.min(m.stats.hp, m.hp - n))
+  m.hp = Num.clamp(m.hp - n, 0, m.stats.hp)
   if m.hp == 0 then
     m.status = nil
     if not m.enemy then m.loyalty = math.max(0, (m.loyalty or Rules.loyalty) - 5) end

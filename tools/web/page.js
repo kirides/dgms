@@ -4,6 +4,7 @@
 'use strict';
 (() => {
   const SAVES = '/home/web_user/love', FILES = '/web/files', OUT = '/web/out', EVENTS = '/web/events';
+  const WASM = true;                                                // build.py --js turns it off: then love.js is not the one of Emscripten
   const $ = id => document.getElementById(id);
   const canvas = $('canvas');
   const german = (navigator.language || '').toLowerCase().startsWith('de');
@@ -173,9 +174,26 @@
     if (FS && e.dataTransfer.files[0]) give('dropped', e.dataTransfer.files[0]);
   });
 
+  function download(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  // Browsers share text files, but no .zip.
+  function text(path) {
+    const file = new File([FS.readFile(path)], path.split('/').pop(), { type: 'text/plain' });
+    FS.unlink(path);
+    return file;
+  }
+  function shares() {
+    try { return !!navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.txt', { type: 'text/plain' })] }); } catch (e) { return false; }
+  }
+
   // What the game asks for
   const asked = {
-    ready() { phone(); $('cover').hidden = true; canvas.style.visibility = 'visible'; canvas.focus(); },
+    ready() { phone(); if (shares()) tell('share', '1'); $('cover').hidden = true; canvas.style.visibility = 'visible'; canvas.focus(); },
     open(accept) {
       onGesture('open', () => {
         const input = $('file');
@@ -186,13 +204,23 @@
       });
     },
     save(path) {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([FS.readFile(path)], { type: 'application/octet-stream' }));
-      a.download = path.split('/').pop();
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      download(new Blob([FS.readFile(path)], { type: 'application/octet-stream' }), path.split('/').pop());
       FS.unlink(path);
     },
+    copy(path) {
+      const file = text(path);
+      const instead = () => download(file, file.name);                // without https there is no clipboard
+      onGesture('copy', async () => {
+        try { await navigator.clipboard.writeText(await file.text()); } catch (e) { instead(); }
+      });
+    },
+    share(path) {
+      const file = text(path);
+      onGesture('share', async () => {
+        try { await navigator.share({ files: [file], title: file.name }); } catch (e) { if (e.name !== 'AbortError') download(file, file.name); }
+      });
+    },
+    async reload() { flush(); await busy; location.reload(); },
     full(on) {
       if (on === '1') localStorage.removeItem('window'); else localStorage.setItem('window', '1');
       onGesture('full', () => fullscreen(on === '1'));
@@ -262,13 +290,13 @@
     cover(TEXT.loading);
     await alone();
     cover(TEXT.loading);
-    const [game, wasm] = await Promise.all([load('game.love'), load('love.wasm')]);
+    const [game, wasm] = await Promise.all([load('game.love'), WASM ? load('love.wasm') : null]);
     // ?--demo&--fight=1,2 : the switches for tests, see README.md
     const args = location.search.slice(1).split('&').map(decodeURIComponent).filter(a => a.startsWith('--'));
     if (touch) args.push('--touch');
     let most = 0;
     const Module = {
-      canvas, arguments: ['./game.love', ...args], wasmBinary: wasm.buffer, INITIAL_MEMORY: 134217728,
+      canvas, arguments: ['./game.love', ...args], wasmBinary: wasm && wasm.buffer, INITIAL_MEMORY: 134217728,
       print, printErr: line => console.warn(line),
       onAbort: why => fail(why || 'abort'),
       setStatus() {},

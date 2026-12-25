@@ -1,12 +1,22 @@
 -- The versions of the game on this device: app/<code>.zip in the save folder, each with app/<code>.ok, which holds the
 -- checksum and is written last, so a version without it is not complete. app/state.lua keeps which of them work.
-local V = { WRAPPER = 1 } -- goes up when the game needs something new of this app (NEEDS in tools/release.py)
+-- app/<code>.name is what the version is called.
+-- WRAPPER goes up when the game needs something new of this app (NEEDS in tools/release.py). The PS Vita has a number of
+-- its own there: versions from before it was known do not run on it, and have none.
+local VITA = love._os == "Vita"
+local V = { WRAPPER = 1 }
+local NEEDS = VITA and "vita" or "wrapper"
 local DIR, STATE = "app/", "app/state.lua"
 local fs = love.filesystem
 
-function V.hash(bytes) return (love.data.encode("string", "hex", love.data.hash("string", "sha256", bytes))) end
+function V.hash(bytes)
+  local twelve = love.getVersion() >= 12
+  local sum = twelve and love.data.hash("string", "sha256", bytes) or love.data.hash("sha256", bytes)
+  return (love.data.encode("string", "hex", sum))
+end
 
--- state = { address, trying = code, tries, bad = { [code] = true } }
+-- state = { address, trying = code, tries, bad = { [code] = true }, pinned = code, bundled = code }
+-- pinned: the version the player chose, which stays until another one is chosen; bundled: the last one that came with the app
 function V.load()
   local ok, s = pcall(function() return fs.load(STATE)() end)
   if not ok or type(s) ~= "table" then s = {} end
@@ -22,19 +32,22 @@ function V.save(s)
   fs.createDirectory("app")
   fs.write(
     STATE,
-    ("return { address = %s, trying = %s, tries = %d, bad = { %s } }\n"):format(
+    ("return { address = %s, trying = %s, tries = %d, bad = { %s }, pinned = %s, bundled = %s }\n"):format(
       s.address and ("%q"):format(s.address) or "nil",
       tostring(s.trying),
       s.tries or 0,
-      table.concat(bad, ", ")
+      table.concat(bad, ", "),
+      tostring(s.pinned),
+      tostring(s.bundled)
     )
   )
 end
 
 function V.zip(code) return DIR .. code .. ".zip" end
 
-function V.store(code, bytes, sum)
+function V.store(code, bytes, sum, name)
   fs.createDirectory("app")
+  if name then fs.write(DIR .. code .. ".name", name) end
   assert(fs.write(V.zip(code), bytes))
   assert(fs.write(DIR .. code .. ".ok", sum))
 end
@@ -52,7 +65,14 @@ end
 
 function V.intact(code) return V.hash(fs.read(V.zip(code)) or "") == fs.read(DIR .. code .. ".ok") end
 
+-- The code counts the minutes since the start of 2026 (tools/release.py), so there is a name also without the file.
+function V.name(code)
+  local name = fs.getInfo(DIR .. code .. ".name") and fs.read(DIR .. code .. ".name")
+  return name or os.date("!%Y.%m.%d-%H%M UTC", 1767225600 + code * 60)
+end
+
 function V.remove(code)
+  fs.remove(DIR .. code .. ".name")
   fs.remove(DIR .. code .. ".ok")
   fs.remove(V.zip(code))
 end
@@ -60,8 +80,10 @@ end
 -- The version to start, or nil. One that was tried twice and never got to run is left out as long as there is another.
 function V.choose(state)
   if state.trying and (state.tries or 0) >= 2 then V.failed(state, state.trying) end
-  for _, code in ipairs(V.installed()) do
-    if not state.bad[code] then
+  local all = V.installed()
+  if state.pinned then table.insert(all, 1, state.pinned) end
+  for _, code in ipairs(all) do
+    if not state.bad[code] and fs.getInfo(V.zip(code)) then
       if V.intact(code) then return code end
       V.remove(code)
     end
@@ -79,7 +101,9 @@ function V.works(state, code)
   state.trying, state.tries = nil, 0
   local kept = 0
   for _, c in ipairs(V.installed()) do
-    if c <= code and not state.bad[c] then
+    if c == state.pinned then
+      kept = kept + (c <= code and 1 or 0)
+    elseif c <= code and not state.bad[c] then
       kept = kept + 1
       if kept > 2 then V.remove(c) end
     elseif state.bad[c] then
@@ -95,7 +119,10 @@ function V.failed(state, code)
   for _, c in ipairs(V.installed()) do
     other = other or c ~= code and not state.bad[c]
   end
-  if other then state.bad[code] = true end
+  if other then
+    state.bad[code] = true
+    if state.pinned == code then state.pinned = nil end
+  end
   state.trying, state.tries = nil, 0
   V.save(state)
   return other
@@ -134,10 +161,9 @@ function V.resolve(index, url)
   return url
 end
 
--- The newest of the index that this app can run and that is newer than `have`. The second answer: a newer one needs a
--- newer app.
-function V.newer(index, have, bad)
-  local best, tooNew
+-- What the index has for this app, the newest first, and the highest code of those that need a newer app.
+local function usable(index)
+  local out, tooNew = {}, 0
   for _, v in ipairs(type(index) == "table" and type(index.versions) == "table" and index.versions or {}) do
     if
       type(v) == "table"
@@ -145,17 +171,46 @@ function V.newer(index, have, bad)
       and v.code % 1 == 0
       and type(v.url) == "string"
       and type(v.sha256) == "string"
-      and v.code > have
-      and not bad[v.code]
+      and type(v[NEEDS] or not VITA and 1) == "number"
     then
-      if (v.wrapper or 1) > V.WRAPPER then
-        tooNew = true
-      elseif not best or v.code > best.code then
-        best = v
+      if (v[NEEDS] or 1) > V.WRAPPER then
+        tooNew = math.max(tooNew, v.code)
+      else
+        out[#out + 1] = v
       end
     end
   end
-  return best, tooNew
+  table.sort(out, function(a, b) return a.code > b.code end)
+  return out, tooNew
+end
+function V.offers(index) return (usable(index)) end
+
+-- The newest of the index that this app can run and that is newer than `have`. The second answer: a newer one needs a
+-- newer app.
+function V.newer(index, have, bad)
+  local all, tooNew = usable(index)
+  for _, v in ipairs(all) do
+    if v.code > have and not bad[v.code] then return v, tooNew > have end
+  end
+  return nil, tooNew > have
+end
+
+-- For the list the player chooses from, the newest first: { code, name, notes, size, here = is on the device }
+function V.list(offers)
+  local out, known = {}, {}
+  for _, v in ipairs(offers or {}) do
+    known[v.code] = { code = v.code, name = v.name, notes = v.notes, size = v.size }
+    out[#out + 1] = known[v.code]
+  end
+  for _, code in ipairs(V.installed()) do
+    if not known[code] then
+      known[code] = { code = code, name = V.name(code) }
+      out[#out + 1] = known[code]
+    end
+    known[code].here = true
+  end
+  table.sort(out, function(a, b) return a.code > b.code end)
+  return out
 end
 
 return V

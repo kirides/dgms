@@ -22,7 +22,9 @@ local Sound = require("src.sound")
 local Union = require("src.union")
 
 local Rules = require("data.rules")
+local Num = require("src.num")
 
+local BUBBLE = 70 -- ticks that a bubble stays over a head
 local STILL = 150 -- so long the window stays over a picture in which nothing moves
 
 local E = {}
@@ -326,17 +328,10 @@ function E:walkRoutes()
   end
 end
 
--- One sixtieth of a second.
-function E:tick()
-  if self.dialog then self.dialog:tick() end
-  if self.upper then self.upper:tick() end
-  local upper = self.upper
-  if upper and upper.still then -- only a picture, like the sky: gone after a while when nothing moves in it
-    upper.still = #upper.effects > 0 and 0 or upper.still + 1
-    if upper.still > STILL then upper = nil end
-  end
-  if self.window then self.window:tick(upper) end
-  self:walkRoutes()
+-- What happens in one sixtieth of a second, in parts ---------------------------------------------------------------
+
+-- People and the view go where a script sent them
+function E:moveAll()
   for key, m in pairs(self.moves) do
     local o = m.who
     if m.goal then
@@ -356,36 +351,21 @@ function E:tick()
     elseif m.straight then
       o.x, o.y, o.walking = o.x + dx * m.speed / far, o.y + dy * m.speed / far, true
     else
-      local function to(d) return math.max(-m.speed, math.min(m.speed, d)) end
-      o.x, o.y, o.walking = o.x + to(dx), o.y + to(dy), true
+      o.x, o.y, o.walking = Num.toward(o.x, m.x, m.speed), Num.toward(o.y, m.y, m.speed), true
     end
   end
-  if self.dark ~= self.darkTo then
-    local by = self.darkBy or 0.1
-    self.dark = self.dark < self.darkTo and math.min(self.darkTo, self.dark + by)
-      or math.max(self.darkTo, self.dark - by)
-  end
-  for _, s in pairs(self.shades or {}) do
-    s.at = s.at + 1
-  end
-  for o, e in pairs(self.emotes) do
-    e.ticks = e.ticks + 1
-    if e.ticks >= 70 then self.emotes[o] = nil end
-  end
-  for _, o in pairs(self.field.slots) do
-    if o.glow then o.glow.at = o.glow.at + 1 end
-    if o.pose then o.pose.at = o.pose.at + 1 end
-  end
-  local hero = self.field.p
-  if hero and hero.pose then hero.pose.at = hero.pose.at + 1 end
+end
+
+-- Effects go with a person, or on a curve: from, by (which only pulls) and to
+function E:tickEffects()
   for i = #self.effects, 1, -1 do
     local p = self.effects[i]
     local o = p.with and who(self, p.with)
     if o then
       p.x, p.y = o.x + p.dx, o.y + p.dy
-    elseif p.with then
+    elseif p.with then -- it goes away with that person, too
       table.remove(self.effects, i)
-    end -- goes with that person, also away
+    end
     p.ticks = p.ticks + 1
     local m = p.move
     if m then
@@ -396,15 +376,37 @@ function E:tick()
       if m.at >= m.ticks then p.move = nil end
     end
   end
+end
+
+-- Everything that only counts on: darkness, shades, bubbles, glow, movements, how clear the effects are
+function E:tickLooks()
+  if self.dark ~= self.darkTo then self.dark = Num.toward(self.dark, self.darkTo, self.darkBy or 0.1) end
+  for _, s in pairs(self.shades or {}) do
+    s.at = s.at + 1
+  end
+  for o, e in pairs(self.emotes) do
+    e.ticks = e.ticks + 1
+    if e.ticks >= BUBBLE then self.emotes[o] = nil end
+  end
+  for _, o in pairs(self.field.slots) do
+    if o.glow then o.glow.at = o.glow.at + 1 end
+    if o.pose then o.pose.at = o.pose.at + 1 end
+  end
+  local hero = self.field.p
+  if hero and hero.pose then hero.pose.at = hero.pose.at + 1 end
   if self.alphaBy then
-    self.alpha = math.max(0, math.min(1, self.alpha + self.alphaBy))
+    self.alpha = Num.clamp(self.alpha + self.alphaBy, 0, 1)
     if self.alpha == (self.alphaBy > 0 and 1 or 0) then self.alphaBy = nil end
   end
+end
+
+-- The script goes on when what it waits for is over
+function E:tickScript()
   local q, script = self.request, self.script
   if not q or self.asking then return end
   if script.tick then
     script:tick(function(r) return self:arrived(r) end)
-    if self.field.events ~= self then return end
+    if self.field.events ~= self then return end -- it has led to another place
     if not self.busy and script:parked() then return self:go() end
   end
   if not self.busy then return end
@@ -420,6 +422,22 @@ function E:tick()
     self.result = nil
     self:go(r)
   end
+end
+
+function E:tick()
+  if self.dialog then self.dialog:tick() end
+  if self.upper then self.upper:tick() end
+  local upper = self.upper
+  if upper and upper.still then -- only a picture, like the sky: gone after a while when nothing moves in it
+    upper.still = #upper.effects > 0 and 0 or upper.still + 1
+    if upper.still > STILL then upper = nil end
+  end
+  if self.window then self.window:tick(upper) end
+  self:walkRoutes()
+  self:moveAll()
+  self:tickLooks()
+  self:tickEffects()
+  self:tickScript()
 end
 
 function E:pressed(a)
@@ -508,7 +526,7 @@ end
 function E:walk(slot, x, y, speed, straight)
   local o = who(self, slot)
   if not o then return end
-  o.behind = nil -- a follower on its own errand
+  if o.behind then o.away = true end -- a follower on its own errand, until the scene is over: Field:gather
   if speed then
     self.moves[slot] = { who = o, x = x, y = y, speed = speed, straight = straight }
   else
@@ -574,7 +592,8 @@ function E:cleared()
   Saves.write(st, App.content)
   st.map, st.pos, st.behind = map, pos, behind
 end
--- colour: { r, g, b }, black without one. Coming back it keeps the one it went to. ticks: how long it takes, 10 without.
+-- colour: { r, g, b }, black without one. Coming back it keeps the one it went to. ticks: how long it takes, else
+-- 10.
 function E:fade(out, colour, ticks)
   if out then self.shade = colour end
   self.darkTo, self.darkBy = out and 1 or 0, ticks and 1 / math.max(1, ticks)
@@ -754,7 +773,7 @@ end
 
 function E:befriend(n)
   local m = self.joined
-  if m then m.loyalty = math.max(0, math.min(100, m.loyalty + n)) end
+  if m then m.loyalty = Num.clamp(m.loyalty + n, 0, 100) end
 end
 
 function E:item(id, _, n)

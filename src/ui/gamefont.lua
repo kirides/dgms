@@ -46,6 +46,10 @@ for _, c in ipairs({
   M.wanted[#M.wanted + 1] = utf8(c)
 end
 
+for _, sign in pairs(require("src.core.pads").signs) do
+  M.wanted[#M.wanted + 1] = sign
+end
+
 -- The letters of the font with their pixels: { [text] = { w, ink(x, y) } }, and the row below the feet of a capital.
 function M.letters(font)
   local px, out = font.rgba({ [1] = { 1, 1, 1 } }), {}
@@ -101,9 +105,12 @@ end
 
 -- like: the font of LÖVE it stands in for; size: that of the letters it has to borrow.
 function M.new(font, like, size)
-  local raster = love.font.newTrueTypeRasterizer(require("src.fonts").FILE, size, "mono")
+  local Fonts = require("src.fonts")
+  local letters = love.font.newTrueTypeRasterizer(Fonts.FILE, size, "mono")
+  local buttons = love.font.newTrueTypeRasterizer(Fonts.BUTTONS, size, "mono")
   local base = math.floor(like:getBaseline() + 0.5)
   local function other(ch)
+    local raster = letters:hasGlyphs(ch) and letters or buttons
     if not raster:hasGlyphs(ch) then return end
     local g = raster:getGlyphData(ch)
     local w, h, s = g:getWidth(), g:getHeight(), g:getString()

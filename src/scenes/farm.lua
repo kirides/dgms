@@ -102,11 +102,12 @@ function F:switch(by)
 end
 
 -- The pages -------------------------------------------------------------------
-function F:main()
-  local st, content, rows = App.state, App.content, {}
-  local room, space = Farm.room(st, content, self.i)
-  local all, goods = Farm.digimon(st, self.i), Farm.goods(st, self.i)
-  rows[1] = { title = T("farm.digimon", #all, #all + math.max(0, room)) }
+-- The first page has a part for those who live here, one for the goods and one for the rest: each adds its rows.
+
+function F:lodgerRows(rows)
+  local st, content = App.state, App.content
+  local all, room = Farm.digimon(st, self.i), (Farm.room(st, content, self.i))
+  rows[#rows + 1] = { title = T("farm.digimon", #all, #all + math.max(0, room)) }
   for _, m in ipairs(all) do
     rows[#rows + 1] = {
       label = m.name,
@@ -120,7 +121,13 @@ function F:main()
   if room > 0 then
     rows[#rows + 1] = { label = T("farm.bring"), dim = true, act = function() self:open(self.bring) end }
   end
-  -- Each place for goods has its row, the empty ones too, with the number it has on the picture
+end
+
+-- Each place for goods has its row, the empty ones too, with the number it has on the picture
+function F:goodRows(rows)
+  local st, content = App.state, App.content
+  local _, space = Farm.room(st, content, self.i)
+  local goods = Farm.goods(st, self.i)
   local places, at = math.max(Farm.places(st, content, self.i), #goods), {}
   for _, g in ipairs(goods) do
     at[g.place], places = g, math.max(places, g.place)
@@ -158,43 +165,48 @@ function F:main()
       }
     end
   end
-  rows[#rows + 1] = { title = T("farm.title") }
+end
+
+function F:farmRows(rows)
+  local st, content = App.state, App.content
+  local function add(row) rows[#rows + 1] = row end
+  add({ title = T("farm.title") })
   local team = Farm.team(st, content)
   if team then
-    rows[#rows + 1] = {
+    add({
       label = T("farm.team"),
       right = T("farm.of", #team, content.game.farm.expedition.team),
       lines = { T("farm.teamtext") },
       act = function() self:open(self.team) end,
-    }
+    })
   end
   if content.game.evolve and content.evolve then
-    rows[#rows + 1] = {
+    add({
       label = T("farm.create"),
       right = tostring(#Evolve.convertible(st, content)),
       act = function() self:open(self.create) end,
-    }
+    })
   end
-  rows[#rows + 1] = {
+  local function rename(name) self:farm().name = name end
+  add({
     label = T("farm.rename"),
-    act = function()
-      self:rename(
-        T("farm.newname"),
-        Rules.names.farm,
-        Farm.name(st, content, self.i),
-        function(name) self:farm().name = name end
-      )
-    end,
-  }
+    act = function() self:rename(T("farm.newname"), Rules.names.farm, Farm.name(st, content, self.i), rename) end,
+  })
   if App.farmReport then
-    rows[#rows + 1] = {
+    local function refresh() self:refresh() end
+    add({
       label = T("farm.last"),
-      act = function()
-        Scenes.push(require("src.scenes.report").new(App.farmReport, function() self:refresh() end, self.i))
-      end,
-    }
+      act = function() Scenes.push(require("src.scenes.report").new(App.farmReport, refresh, self.i)) end,
+    })
   end
-  rows[#rows + 1] = { label = T("farm.leave"), act = function() self:back() end }
+  add({ label = T("farm.leave"), act = function() self:back() end })
+end
+
+function F:main()
+  local rows = {}
+  self:lodgerRows(rows)
+  self:goodRows(rows)
+  self:farmRows(rows)
   return nil, rows
 end
 
@@ -730,8 +742,8 @@ function F:picture()
   return self.map, self.places
 end
 
--- Digimon and goods on the island, and the empty places for goods while one chooses; there the chosen one is tried. row:
--- what is chosen in the list, which is what the camera looks at
+-- Digimon and goods on the island, and the empty places for goods while one chooses; there the chosen one is tried.
+-- row: what is chosen in the list, which is what the camera looks at
 function F:whatStands(places, row)
   local spots = Picture.spots(self.i, places)
   if #self.stack == 1 or row and row.place then -- the empty places for goods; there the chosen one is tried
@@ -891,9 +903,10 @@ function F:drawPanel(panel, row)
     Skin.cross()
   end -- the large cross stands beside the title
   local r = { px + panel - 28, 12, 20, 18, act = function() self:back() end }
-  if not touch then self.rects[#self.rects + 1] = r end
+  local small = not touch and Input.device ~= "pad" -- a cross for the mouse
+  if small then self.rects[#self.rects + 1] = r end
   page.list:draw(px + 8, y, panel - ((page.title or touch) and 20 or 44), H - 16 - y - below, not self.dialog)
-  if not touch then
+  if small then
     lg.setColor(Skin.colours.cross)
     lg.rectangle("fill", r[1], r[2], r[3], r[4], 4, 4)
     lg.setFont(App.fonts.normal)

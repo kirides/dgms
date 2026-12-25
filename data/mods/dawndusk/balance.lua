@@ -1,5 +1,6 @@
--- How numbers of Dawn and Dusk become numbers of World DS. Measured on the 238 Digimon and on all skills that both games
--- have (medians), so that a new Digimon is as strong as one of World DS of its stage. Nothing here is tuned by feel.
+-- How numbers of Dawn and Dusk become numbers of World DS. Measured on the 238 Digimon and on all skills that both
+-- games have (medians), so that a new Digimon is as strong as one of World DS of its stage. Nothing here is tuned by
+-- feel.
 return {
   -- By stage: 0 In-Training to 4 Mega, 5 Armor.
   -- level: of one that nothing digivolves into; the others: `above` the level at which the first one digivolves into it
@@ -40,8 +41,9 @@ return {
   races = { [0] = 7, 6, 0, 1, 3, 5, 2, 4 },
   -- of skills, 1 Light, 2 Dark, 3 Fire, 4 Earth, 5 Wind, 6 Steel, 7 Water, 8 Thunder. World DS has no Earth.
   elements = { 2, 1, 4, 0, 7, 3, 6, 5 },
-  -- Resistances: which of the seven of World DS goes with which one there. The original gives them in another order than
-  -- it reads them (see src/rom/dwds.lua); found by comparing the Digimon both have, so the new ones follow its order.
+  -- Resistances: which of the seven of World DS goes with which one there. The original gives them in another order
+  -- than it reads them (see src/rom/dwds.lua); found by comparing the Digimon both have, so the new ones follow its
+  -- order.
   resist = { 6, 7, 1, false, 3, 2, 4, 5 },
   spread = 0.65, -- how far from the usual 500, there 0 to 1000
 

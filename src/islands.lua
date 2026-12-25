@@ -19,7 +19,7 @@ local I = {}
 local function cfg(content) return content.game.farm end
 local function land(content, f) return content.farm.types[f.type] end
 local function good(content, g) return content.farm.goods[g.kind] end
-local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
+local clamp = require("src.num").clamp
 local function race(content, m)
   local sp = content.species[m.id]
   return sp.base and sp.base.race or 0

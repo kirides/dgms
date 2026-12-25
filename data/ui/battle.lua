@@ -85,6 +85,9 @@ return {
   turnRail = { anchor = { 1, 0 }, offset = { -34, 8 }, size = 26, count = 7 },
   enemyBar = { anchor = { 0, 0 }, offset = { 0, 8 }, width = 240 }, -- above the only enemy
   enemyHpWidth = 46, -- small bars over each enemy's head
+  -- The bars run to the new HP and MP, in every look (src/ui/battle/gauge.lua): in how many seconds, and after which
+  -- share of them they are fastest: `soft` for next to no damage, `hard` for a blow of `heavy` or more of all the HP
+  drain = { time = 0.3, soft = 0.5, hard = 0.05, heavy = 0.5 },
   message = { anchor = { 0, 0 }, offset = { 10, 8 }, width = 290 }, -- top left, where nobody stands
   -- The team stands at the bottom left and looks at the enemies at the top right. Each side has five places on a line;
   -- x and y of the feet as fractions of the view, left to right, because skills reach the neighbours of their target.

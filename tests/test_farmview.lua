@@ -93,4 +93,40 @@ do -- the box with the result comes in from the left within 8 steps, stays and l
   assert(Farmview.slide(0) == -256 and Farmview.slide(4) == -128 and Farmview.slide(8) == 0)
   assert(Farmview.slide(U.stay - 8) == 0 and Farmview.slide(U.stay - 4) == 128 and Farmview.slide(U.stay) == 256)
 end
+do -- a tap while a scene plays ends it; the view that fades out draws nothing of it, and a second tap begins afresh
+  Settings.farmEvents = true
+  App.content.game.farm.day = 100
+  App.content.farm.goods[3].levels = { { sprites = {} } }
+  local script = { resume = function() return { type = "say", text = "Found something!", slot = 100 } end }
+  App.content.farm.scene = function() return script, script end
+  App.fonts = { small = { getWrap = function(_, text) return 0, { text } end } }
+  package.loaded["src.ui.layers"].turn = function() end
+  love.graphics.getDPIScale = function() return 1 end
+  setmetatable(love.graphics, {
+    __index = function()
+      return function()
+        return { setFilter = function() end }
+      end
+    end,
+  })
+  for taps = 1, 2 do
+    v:notify({ m = m, good = 3, outcome = 3, changes = {} })
+    v:notify({ m = other, good = 3, outcome = 3, changes = {} })
+    while not (v.stage and v.stage.text) do
+      run(1)
+    end
+    v:draw()
+    assert(v:toggle() and not Settings.farm)
+    v:draw()
+    assert(not v.stage and not v.done and #v.queue == 0)
+    run(3)
+    v:draw()
+    if taps == 2 then v:toggle() end
+    run(U.never + U.stay + 5)
+    assert(v.alpha == taps - 1)
+    if taps == 2 then v:toggle() end
+    run(U.fade + 5)
+    assert(v.alpha == 0 and not Settings.farm)
+  end
+end
 print("farm view tests passed")

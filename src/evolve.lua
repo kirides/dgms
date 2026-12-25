@@ -12,6 +12,7 @@
 local Rules = require("data.rules")
 local Quests = require("src.quests")
 local St = require("src.state")
+local Num = require("src.num")
 local E = {}
 local STATS = { "atk", "def", "spirit", "spd", "hp", "sp" }
 local LIMIT = { atk = 999, def = 999, spirit = 999, spd = 999, hp = 9999, sp = 9999 }
@@ -23,7 +24,7 @@ function E.step(content, id)
   return s == 5 and not content.game.ownStages and 3 or s
 end
 
-local function limit(v, max) return math.max(1, math.min(max, math.floor(v))) end
+local function limit(v, max) return Num.clamp(math.floor(v), 1, max) end
 local function owned(state) return ipairs({ state.party, state.reserve or {}, state.farm or {} }) end
 
 -- Has the player ever had one of this species?
@@ -162,7 +163,8 @@ function E.decide(content, m, slot)
   if slot then E.teach(content, m, id, slot) end
 end
 
--- Is a form next to the present one still hidden (cfg.near)? Things that are missing: plates of both, what lies between.
+-- Is a form next to the present one still hidden (cfg.near)? Things that are missing: plates of both, what lies
+-- between.
 local function hidden(state, content, from, to, path)
   if not (cfg(content) and cfg(content).near) then return nil end
   local plates = content.plates or {}
@@ -233,8 +235,8 @@ function E.learn(content, m, id, slot)
   return true
 end
 
--- m gets another form. percent: what remains of each of its stats, with `floor` at least what is usual; or made: its new
--- stats
+-- m gets another form. percent: what remains of each of its stats, with `floor` at least what is usual; or made: its
+-- new stats
 local function become(state, content, m, id, percent, made, floor)
   if cfg(content) and cfg(content).degrees then
     local far = math.abs(E.step(content, id) - E.step(content, m.id))

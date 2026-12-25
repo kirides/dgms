@@ -75,7 +75,7 @@ do
     return setmetatable({
       p = { x = 100, y = 100 },
       dir = 7,
-      map = { blocked = wall },
+      map = { blocked = wall, info = {} },
       slots = {},
       put = function(self, i, o) self.slots[i] = o end,
     }, { __index = Field })
@@ -102,6 +102,9 @@ do
   f = field(free)
   f:regroup({})
   assert(not f.slots[1], "nobody followed")
+  f.map.info.team = true
+  f:regroup({})
+  at(f, 1, 100, 80) -- a save from when scenes lost the team
   f = field(free)
   f:regroup({ { 100, 100 } })
   at(f, 1, 100, 99) -- on one spot the player is in front
@@ -112,6 +115,36 @@ do
   f = field(function() return true end)
   f:regroup(nil)
   at(f, 1, 100, 99)
+
+  -- A scene brings the team to the player and leaves him elsewhere: it stays where it was sent as long as the scene
+  -- plays, and follows again afterwards (World DS, Ogremon in the Data Forest)
+  f = field(free)
+  f:followers()
+  local events = setmetatable({ field = f, moves = {}, routes = {} }, { __index = require("src.events") })
+  f.events = events
+  for i = 1, 3 do
+    events:follow(i, 0)
+  end
+  f.p.x, f.p.y = 200, 50
+  f:follow()
+  at(f, 1, 100, 100)
+  f:remember()
+  assert(#App.state.behind == 3, "a save made now has the team")
+  events.moves[3] = {}
+  f:gather()
+  assert(f.slots[3].away and not f.slots[1].away, "one is still on the way")
+  events.moves[3] = nil
+  f:gather()
+  f:follow()
+  for i = 1, 3 do
+    at(f, i, 200, 49)
+  end
+  for _ = 1, 30 do
+    f.p.x = f.p.x + 2
+    f:follow()
+  end
+  at(f, 1, 240, 50)
+  at(f, 3, 200, 50)
 end
 
 print("steps tests passed")

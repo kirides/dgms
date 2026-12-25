@@ -1,0 +1,36 @@
+#!/bin/sh
+# Builds the engine for the PS Vita: LÖVE 11.5 (love-vita) with vitaGL, without the game. Only needed when LÖVE, the patches or the libraries
+# change; package.py puts the game in. Needs git, cmake, ninja and VitaSDK (release 2026.08) in VITASDK, on Linux or in Git Bash, with
+#   vdpm install luajit sdl2_vitagl vitaGL openal-soft freetype libmodplug mpg123 libvorbis libogg libtheora zlib libpng bzip2 curl
+#
+#   VITASDK=/path/to/sdk WORK=/path/outside/the/repository tools/vita/engine.sh      -> build/vita/eboot.bin
+set -eu
+COMMIT=cc946c6d2d212d504e5e14942128d06c7dc9293e            # of https://github.com/L0Wigh/love-vita (LÖVE 11.5)
+VITAGL=a226645aa83088ec6824b3e2c695c9bdf5b51217            # of https://github.com/Rinnegatamante/vitaGL, as in VitaSDK's package
+HERE=$(cd "$(dirname "$0")" && pwd)
+OUT=$HERE/../../build/vita
+: "${VITASDK:?is not set}"
+WORK=${WORK:-$OUT/work}
+SRC=$WORK/love-vita
+GL=$WORK/vitaGL
+if command -v cygpath >/dev/null; then VITASDK=$(cygpath -m "$VITASDK") HERE=$(cygpath -m "$HERE") SRC=$(cygpath -m "$SRC") GL=$(cygpath -m "$GL"); fi
+export VITASDK
+mkdir -p "$OUT" "$WORK"
+if [ ! -d "$SRC" ]; then
+  git init -q "$SRC"
+  git -C "$SRC" fetch -q --depth 1 https://github.com/L0Wigh/love-vita "$COMMIT"
+  git -C "$SRC" checkout -q FETCH_HEAD
+  git -C "$SRC" apply "$HERE/love.patch"
+fi
+[ "$(git -C "$SRC" rev-parse HEAD)" = "$COMMIT" ] || { echo "$SRC is not at $COMMIT" >&2; exit 1; }
+if [ ! -d "$GL" ]; then
+  git init -q "$GL"
+  git -C "$GL" fetch -q --depth 1 https://github.com/Rinnegatamante/vitaGL "$VITAGL"
+  git -C "$GL" checkout -q FETCH_HEAD
+  git -C "$GL" apply "$HERE/gl.patch"
+fi
+[ "$(git -C "$GL" rev-parse HEAD)" = "$VITAGL" ] || { echo "$GL is not at $VITAGL" >&2; exit 1; }
+cmake -G Ninja -S "$HERE" -B "$WORK/build" -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake" -DLOVE_DIR="$SRC" -DVITAGL_DIR="$GL" -DCMAKE_BUILD_TYPE=Release
+cmake --build "$WORK/build"
+cp "$WORK/build/eboot.bin" "$OUT/eboot.bin"
+ls -l "$OUT/eboot.bin"

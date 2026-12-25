@@ -222,7 +222,7 @@ function M.new(r, files, cfg)
     return s and lz.decomp(s)
   end
   function out.picture(n)
-    local map = maps.read(file, n, "ab") -- the third layers in the files are leftovers
+    local map = maps.read(file, n, "ab", cfg.keep) -- the third layers in the files are leftovers
     map.zone = function() return 0 end -- the whole place is one zone
     return map
   end
@@ -239,7 +239,7 @@ end
 
 -- content.fieldSprite; at = file offset of the table in arm9, shadows = number of the first shadow, hero(id) -> sprite
 -- of the player's two numbers
-function M.sprites(r, files, at, shadows)
+function M.sprites(r, files, at, shadows, keep)
   local base = {}
   for ext, name in pairs({ c = "CHR", a = "ANM", p = "PAL", h = "HIT" }) do
     base[ext] = files["dat/MCHR_" .. name .. ".PAK"][1]
@@ -255,7 +255,7 @@ function M.sprites(r, files, at, shadows)
   return fieldsprites.new(file, function(id)
     local p = at + 8 * id
     return r:u16(p), r:u16(p + 2), r:u16(p + 4), r:u16(p + 6)
-  end, shadows)
+  end, shadows, keep)
 end
 
 return M

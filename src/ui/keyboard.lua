@@ -3,6 +3,7 @@
 local T = require("src.lang").text
 local App = require("src.app")
 local View = require("src.core.view")
+local Input = require("src.core.input")
 local Theme = require("src.ui.theme")
 local Layout = require("src.ui.layout")
 local G = require("src.gfx")
@@ -186,7 +187,7 @@ function M.draw(n)
           dead and { 0.45, 0.5, 0.42 } or { 0.02, 0.36, 0.02 },
           on and { 1, 0.95, 0.2 } or { 0.75, 0.62, 0.1 }
         )
-        fit(key.label, { key.x + 6, key.y, key.w - 12, key.h }, { 1, 1, 1 })
+        fit(n.label(key), { key.x + 6, key.y, key.w - 12, key.h }, { 1, 1, 1 })
       elseif key.label then
         local box = { key.x, key.y, key.w, key.h }
         if key.call == n.page then
@@ -206,7 +207,7 @@ function M.draw(n)
     end
   end
   local cross
-  if n.def.back then
+  if n.def.back and Input.device ~= "pad" then
     cross = { x + 256 * k - 24, y + 2, 22 }
     lg.setColor(0.65, 0.1, 0.1)
     lg.rectangle("fill", cross[1], cross[2], 22, 22, 4, 4)

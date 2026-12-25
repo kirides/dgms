@@ -5,6 +5,7 @@
 local bytes = require("src.rom.bytes")
 local R = {}
 R.__index = R
+R.times, R.reading = 0, 0 -- how often the file was read, and the seconds that took
 for _, name in ipairs({ "u16", "u32", "s8", "s16" }) do
   R[name] = bytes[name]
 end
@@ -32,13 +33,17 @@ end
 function R.file(f)
   local lua = io.type(f)
   local size = lua and f:seek("end") or f:getSize()
+  local clock = love and love.timer and love.timer.getTime or os.clock
   return R.new(function(at, n)
+    local start = clock()
     if lua then
       f:seek("set", at)
     else
       f:seek(at)
     end
-    return n > 0 and f:read(n) or ""
+    local s = n > 0 and f:read(n) or ""
+    R.times, R.reading = R.times + 1, R.reading + clock() - start
+    return s
   end, size, function() f:close() end)
 end
 

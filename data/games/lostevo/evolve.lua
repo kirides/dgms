@@ -1,5 +1,5 @@
--- Rules of digivolution in Lost Evolution for src/evolve.lua. `up` and `down` (percent of each stat that is left) come from
--- the program, see src/rom/lostevo.lua.
+-- Rules of digivolution in Lost Evolution for src/evolve.lua. `up` and `down` (percent of each stat that is left) come
+-- from the program, see src/rom/lostevo.lua.
 return {
   maxMoves = 4,
   maxTraits = 4,
@@ -7,8 +7,8 @@ return {
   maxScan = 255,
   convertAt = 100,
   over = 155, -- so much more than that counts in full (0x020B0100)
-  -- Scan data for one defeated by its stage (0x02252820): at least, and by chance up to so much more; first while there is
-  -- less than 100 %, then after that. What the team wears comes on top.
+  -- Scan data for one defeated by its stage (0x02252820): at least, and by chance up to so much more; first while there
+  -- is less than 100 %, then after that. What the team wears comes on top.
   scanned = {
     { 20, 5, 2, 2 },
     { 15, 5, 1, 1 },
@@ -19,8 +19,8 @@ return {
   },
   oneStep = true, -- back to the form before
   -- The page of the forms (0x0210C354, 0x0210C5F4, 0x020F4DD0): only those one step back and one step on. One is a mere
-  -- shape without a name, and out of reach, while a plate of the present form, one of its own or a thing on the way to it
-  -- is missing. Back to any form that becomes this one, which asks what it asks on the way up (0x0210C764).
+  -- shape without a name, and out of reach, while a plate of the present form, one of its own or a thing on the way to
+  -- it is missing. Back to any form that becomes this one, which asks what it asks on the way up (0x0210C764).
   near = true,
   floor = true, -- no stat falls below what is usual for the new form
   degrees = 56, -- "Ability" counts the stages it went up and down, at most this many

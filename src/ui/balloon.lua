@@ -2,6 +2,7 @@
 -- and a tail towards the one who speaks. Balloon, plate and tail are drawn here as smooth shapes (data/ui/balloon.lua)
 -- and kept as pictures; where things stand, portrait and letters: content.game.talk, see data/games/<id>/talk.lua.
 local App = require("src.app")
+local Cache = require("src.cache")
 local G = require("src.gfx")
 local T = require("src.ui.romtext")
 local Marked = require("src.ui.marked")
@@ -77,7 +78,7 @@ function B.picture(p, x, y, w, h, sx, sy)
   local lg = love.graphics
   local image = images[p]
   if not image then
-    image = lg.newImage(love.image.newImageData(p.w, p.h, "rgba8", p.rgba))
+    image = G.compact(love.image.newImageData(p.w, p.h, "rgba8", p.rgba))
     image:setFilter("nearest", "nearest")
     images[p] = image
   end
@@ -181,15 +182,26 @@ end
 
 -- The empty balloon as a picture with k px for each of the original's; with one they stay pixels. tail: where from its
 -- corner, nil: none
-local kept, order, scale, looked = {}, {}, nil, nil
+local kept, scale, looked
+local quads = {} -- the pieces of a balloon whose tail slides, by its place
+local function name(tail, up) return tail == "plate" and tail or (tail or "-") .. (up and "u" or "d") end
+local function made(tail, up, k)
+  return scale == k and looked == B.look() and kept ~= nil and kept:get(name(tail, up)) ~= nil
+end
+
 -- "plate" as tail: only the name plate, which lies over the portrait
 local function shape(tail, up, k)
   if scale ~= k or looked ~= B.look() then
-    kept, order, scale, looked = {}, {}, k, B.look()
+    if kept then kept:clear() end
+    kept = Cache.images(
+      U.keep,
+      function() return 4 * love.graphics.getPixelWidth() * love.graphics.getPixelHeight() end
+    )
+    scale, looked, quads = k, B.look(), {}
   end
-  local key = tail == "plate" and tail or (tail or "-") .. (up and "u" or "d")
-  if kept[key] then return kept[key] end
-  if #order >= U.keep then kept[table.remove(order, 1)] = nil end
+  local key = name(tail, up)
+  local have = kept:get(key)
+  if have then return have end
   local lg, R, soft = love.graphics, U.room, k > 1
   local canvas, old = lg.newCanvas(R[3] * k, R[4] * k, { dpiscale = 1 }), lg.getCanvas()
   lg.push("all")
@@ -225,8 +237,63 @@ local function shape(tail, up, k)
   lg.setCanvas(old)
   lg.pop()
   canvas:setFilter("nearest", "nearest")
-  kept[key], order[#order + 1] = canvas, key
-  return canvas
+  return kept:put(key, canvas)
+end
+
+-- Between its round ends a balloon looks the same everywhere, and the tail can slide: there a balloon with its tail in
+-- the middle and one without make up all others. Each picture costs a small device a visible moment, and there would be
+-- one for every place somebody speaks from. Gives the part around the tail, x from and to, and the tail in the middle;
+-- nil: this place needs a picture of its own.
+function B.slides(tail)
+  local b, t, r = U.body, U.tail, U.ring
+  local round, reach = b.corner or b.round, t.half + t.flare + 2
+  -- one px less, which the smooth edges need, and not over the portrait
+  local from, to = math.ceil(math.max(b.x + round, r.x + r.r + r.w)) + 1, math.floor(b.x + b.w - round) - 1
+  local x0, x1 = math.floor(tail + t.middle - reach), math.ceil(tail + t.middle + reach)
+  if tail % 1 ~= 0 or x0 < from or x1 > to then return nil end
+  return x0, x1, math.floor((from + to) / 2 - t.middle)
+end
+
+-- Draws the pictures of a balloon, put(image, quad, x): x px from the left edge of the picture
+local function pieces(tail, up, k, put)
+  local x0, x1, middle
+  if tail then
+    x0, x1, middle = B.slides(tail)
+  end
+  if not x0 then return put(shape(tail, tail and up, k)) end
+  local plain, with, R = shape(nil, nil, k), shape(middle, up, k), U.room
+  local q = quads[tail]
+  if not q then
+    local w, h, lg = plain:getWidth(), plain:getHeight(), love.graphics
+    local a, b = (x0 - R[1]) * k, (x1 - R[1]) * k
+    q = {
+      lg.newQuad(0, 0, a, h, w, h),
+      lg.newQuad(a + (middle - tail) * k, 0, b - a, h, w, h),
+      lg.newQuad(b, 0, w - b, h, w, h),
+    }
+    quads[tail] = q
+  end
+  put(plain, q[1], 0)
+  put(with, q[2], x0 - R[1])
+  put(plain, q[3], x1 - R[1])
+end
+
+-- Makes one of the pictures that most balloons need, before somebody speaks. true: all are there
+function B.warm(k)
+  local _, _, middle = B.slides(math.floor(U.body.x + U.body.w / 2 - U.tail.middle))
+  local left = 0x29 -- the tail at the edge, see B.place
+  local list = { { nil, nil }, { "plate" }, { middle, false }, { middle, true } }
+  if not B.slides(left) then
+    list[5], list[6] = { left, false }, { left, true }
+  end
+  for i = 1, #list do
+    local tail, up = list[i][1], list[i][2]
+    if (tail or i == 1) and not made(tail, up, k) then
+      shape(tail, up, k)
+      return false
+    end
+  end
+  return true
 end
 
 -- All but the letters. face: number of a menu sprite; tail: nil for none; k: px of the window for each px here, for
@@ -234,13 +301,17 @@ end
 function B.frame(X, Y, tail, up, face, plate, k)
   local c, t, lg = App.content, App.content.game.talk, love.graphics
   k = k or 1
-  local function put(image)
+  local function put(image, quad, x)
     lg.setColor(1, 1, 1)
     lg.setBlendMode("alpha", "premultiplied")
-    lg.draw(image, X + U.room[1], Y + U.room[2], 0, 1 / k)
+    if quad then
+      lg.draw(image, quad, X + U.room[1] + x, Y + U.room[2], 0, 1 / k)
+    else
+      lg.draw(image, X + U.room[1], Y + U.room[2], 0, 1 / k)
+    end
     lg.setBlendMode("alpha")
   end
-  put(shape(tail and tail - X, up, k))
+  pieces(tail and tail - X, up, k, put)
   face = face and c.menuSprite(face)
   if face then
     G.fieldSprite(face, 0, 0, X + t.portrait.x, Y + t.portrait.y)

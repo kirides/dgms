@@ -1,5 +1,6 @@
 -- Walks the maps of content.maps: draws the picture layers, checks the collision mask, follows exits and
 -- starts wild battles. Wild groups come from the zone the player stands in.
+local Log = require("src.log")
 local T = require("src.lang").text
 local View = require("src.core.view")
 local Input = require("src.core.input")
@@ -19,11 +20,15 @@ local Items = require("src.items")
 local U = require("data.ui.field")
 local Sprites = require("src.rom.fieldsprites")
 local Events = require("src.events")
+local Dialog = require("src.ui.dialog")
 local Farm = require("src.farm")
 local Evolve = require("src.evolve")
 local Sound = require("src.sound")
 local Layout = require("src.ui.layout")
 local Rest = require("src.rest")
+local Places = require("src.places")
+local Disk = require("src.diskcache")
+local RomFile = require("src.rom.romfile")
 
 local Field = {}
 Field.__index = Field
@@ -92,10 +97,9 @@ end
 
 -- trigger: the rectangle the player arrives in, -1 when a saved game continues
 function Field:load(index, x, y, trigger)
-  local map, water =
-    App.content.maps.load(index), App.content.maps.water or App.content.game.maps and App.content.game.maps.water
-  Layers.prepare(Water.prepare(map, water and water[map.info.picture or index]))
-  self.map, self.index = map, index
+  Log.info("place", "%s, trigger %s", tostring(index), tostring(trigger))
+  local map = Places.load(App.content, index)
+  self.map, self.index, self.warm = map, index, false
   local maps = App.content.maps
   self.triggers = {}
   for k, t in pairs(map.info.triggers) do
@@ -171,8 +175,13 @@ end
 
 -- A saved game continues: the scripts leave the team alone then, because it stands where it stood, as in the original.
 -- places: { { x, y }, ... } behind the player; {} when nobody followed; nil in a save that does not say so.
+-- Until 2026-12-24 a scene that moved the team left it behind for good, and saves say {} since then. Where the script
+-- of the place always calls the team (info.team), {} can only come from that.
 function Field:regroup(places)
-  if places and #places == 0 then return end
+  if places and #places == 0 then
+    if not self.map.info.team then return end
+    places = nil
+  end
   local p, wall, last = self.p, self.map.blocked, U.follow * U.speed
   if not places then
     for _, d in ipairs({ { 0, -1 }, { -1, 0 }, { 1, 0 }, { 0, 1 } }) do -- where there is room
@@ -212,6 +221,25 @@ function Field:regroup(places)
   end
 end
 
+-- Whom a scene has moved follows again after it, from where the player stands: a walk of the script only interrupts
+-- following, and the trail begins anew where the player's own ends (World DS 0x020C3D28, 0x020C52DC).
+function Field:gather()
+  local back = false
+  for i = 1, 3 do
+    local o = self.slots[i]
+    if o and o.away and not self.events.moves[i] and not self.events.routes[i] then
+      o.away, back = nil, true
+    end
+  end
+  if not back then return end
+  local x, y = self.p.x, self.p.y
+  self.trail = {}
+  for i = 1, 3 * U.follow do
+    self.trail[i] = { x, y - 1, self.dir } -- never in front of the player on one spot
+  end
+  self.trail[#self.trail + 1] = { x, y, self.dir }
+end
+
 function Field:follow()
   local trail, p = self.trail, self.p
   if not trail then return end
@@ -223,7 +251,7 @@ function Field:follow()
   end
   for i = 1, 3 do
     local o = self.slots[i]
-    if o and o.behind then
+    if o and o.behind and not o.away then
       local at = trail[#trail - o.behind]
       o.walking = moved and at ~= nil
       if at then
@@ -233,24 +261,20 @@ function Field:follow()
   end
 end
 
--- What stops the player now. Someone standing where the player already is does not.
+-- What stops the player now, see Walk.solid. A scene can leave the player at something that must stop him, like the beam
+-- in the Junk Factory of World DS, or in the middle of somebody.
 function Field:walls()
-  local wall, solid = self.map.blocked, {}
+  local wall, near = self.map.blocked, {}
   for _, o in ipairs(self.objects) do
-    if
-      o.block
-      and not o.hidden
-      and math.abs(o.x - self.p.x) < 80
-      and math.abs(o.y - self.p.y) < 80
-      and Walk.corners(o.block, math.floor(self.p.x), math.floor(self.p.y), U.body) == 0
-    then
-      solid[#solid + 1] = o.block
+    if o.block and not o.hidden and math.abs(o.x - self.p.x) < 80 and math.abs(o.y - self.p.y) < 80 then
+      near[#near + 1] = o
     end
   end
+  local solid = Walk.solid(wall, near, self.p.x, self.p.y, U.body, U.speed)
   return function(x, y)
     if wall(x, y) then return true end
     for i = 1, #solid do
-      if solid[i](x, y) then return true end
+      if solid[i].block(x, y) then return true end
     end
     return false
   end
@@ -271,7 +295,23 @@ function Field:facing()
   end
 end
 
+-- What a change of place spends its time with, for the log: on a Vita it took seconds
+local function spent()
+  return {
+    love.timer.getTime(),
+    Disk.reads,
+    Disk.reading,
+    Disk.writes,
+    Disk.writing,
+    RomFile.times,
+    RomFile.reading,
+    Sound.spent,
+    Disk.unpacking,
+  }
+end
+
 function Field:arrive(index, trigger)
+  local before = spent()
   if App.content.maps.instead then
     index, trigger = App.content.maps.instead(index, trigger, App.state.flags)
   end
@@ -291,6 +331,24 @@ function Field:arrive(index, trigger)
   self:load(index, x, y, trigger)
   self.face, self.dir = "down", 7 -- everybody arrives facing the viewer, in all three games (0x021EEC76, 0x02176A8A)
   self.events:go()
+  local d = spent()
+  for i, v in ipairs(before) do
+    d[i] = d[i] - v
+  end
+  if d[1] < 0.2 then return end
+  Log.info(
+    "place",
+    "took %.0f ms: %d pictures read %.0f (unpacking %.0f), %d written %.0f, ROM read %d times %.0f, sound %.0f",
+    d[1] * 1000,
+    d[2],
+    d[3] * 1000,
+    d[9] * 1000,
+    d[4],
+    d[5] * 1000,
+    d[6],
+    d[7] * 1000,
+    d[8] * 1000
+  )
 end
 
 function Field:remember()
@@ -473,6 +531,7 @@ function Field:step()
   end
   self.events:tick()
   if not App.content then return true end -- the story is over: back at the list of games
+  if not self.events.busy then self:gather() end
   self:follow()
   self.farm:step(self.events.busy)
   if self.events.busy then
@@ -566,7 +625,8 @@ function Field:frame()
   return View.w, View.h, zoom, zoom * View.density()
 end
 
--- How large someone is on the map: width, and height up to the top of the head. The box of a picture (bh) is often lower.
+-- How large someone is on the map: width, and height up to the top of the head. The box of a picture (bh) is often
+-- lower.
 function Field:size(o)
   local hero = St.hero(App.state, App.content)
   local sp = o == self.p and hero and fieldSprite(hero) or o ~= self.p and o.sprite
@@ -634,6 +694,12 @@ end
 
 -- The player and the team in the water
 function Field:reflect(cx, cy, hero, walking)
+  Water.switch(self.map, function()
+    local maps = App.content.maps
+    local again = maps.load(self.index)
+    if self.map.things then maps.things = self.map.things end -- those of the map one walks on
+    return again
+  end)
   if not self.map.water then return end
   local list, sp = {}, fieldSprite(hero)
   local function add(o, s, pose)
@@ -836,7 +902,7 @@ function Field:drawPlaceName()
     local k = math.min(1, (now - self.namedAt) / S.fade, (S.stay + S.fade - now + self.namedAt) / S.fade)
     if k > 0 and name ~= "" then
       lg.push()
-      lg.translate(0, Input.touchMode and 46 or 0) -- there the menu button is above it
+      lg.translate(0, Hud.menuShown() and 46 or 0) -- the menu button is above it
       look.placeName(name, k)
       lg.pop()
     end
@@ -856,8 +922,7 @@ function Field:drawDisplay()
     Hud.party((farm and select(3, FarmView.rect()) or U.minimap * Settings.mapScale) + 20)
   end
   local map = self.map
-  local picture = Layers.picture(map, self.back)
-  Hud.minimap(map.info.name or "", picture, map.w, map.h, self.p.x, self.p.y, U.minimap, 1 - self.farm.alpha)
+  Hud.minimap(map.info.name or "", map, self.back, self.p.x, self.p.y, U.minimap, 1 - self.farm.alpha)
   self:drawPlaceName()
   self.farm:draw(Scenes.top() ~= self)
   Hud.menuButton()
@@ -869,14 +934,20 @@ end
 -- Pictures over the map that a scene shows, in the middle of the view, layer 0 in front
 function Field:drawSheets(W, H)
   local zoom = math.min(W / 256, H / 192)
-  love.graphics.setColor(1, 1, 1)
   for i = 3, 0, -1 do
     local l = self.sheets[i]
     if l then
       local part = love.graphics.newQuad(0, 0, 256, 192, l.w, l.h)
-      love.graphics.draw(l.image, part, (W - 256 * zoom) / 2, (H - 192 * zoom) / 2, 0, zoom)
+      Layers.draw(l, (W - 256 * zoom) / 2, (H - 192 * zoom) / 2, zoom, 1, part)
     end
   end
+end
+
+function Field:prepare()
+  if self.pane or self.backdrop then return end
+  self.events.window:prepare(self.t)
+  if not self.events.busy then self.farm:prepare() end
+  if not self.warm then self.warm = Dialog.warm() end -- one picture at a time
 end
 
 function Field:draw()

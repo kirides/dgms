@@ -3,11 +3,11 @@
 -- A place is a script (src/rom/lescript.lua). They have numbers of their own; a table in the program gives the file in
 -- SCRIPT_DATA_ROM.PAK. Beside its commands a file has the points of the place, where people stand and walk to and where
 -- one arrives ("trigger" is the number of such a point here), and its zones, each with four corners.
--- STAGE_DATA.PAK: file 0 has 16 x s32 for each place: 0 its number, 5 its name, 3 the group of its wild ones, 8 what of it
--- holds, 6 its music, 11 the picture behind battles, 14 and 15 most enemies and percent for a single one.
+-- STAGE_DATA.PAK: file 0 has 16 x s32 for each place: 0 its number, 5 its name, 3 the group of its wild ones, 8 what of
+-- it holds, 6 its music, 11 the picture behind battles, 14 and 15 most enemies and percent for a single one.
 --
--- Pictures: a table in the program, 8 x s16 each: numbers in MAP_INFO, MAP_COLL and MAP_NSCR, _NCGR, _NCLR for the layer
--- behind the people, then the same three for the one in front of them; -1 = none.
+-- Pictures: a table in the program, 8 x s16 each: numbers in MAP_INFO, MAP_COLL and MAP_NSCR, _NCGR, _NCLR for the
+-- layer behind the people, then the same three for the one in front of them; -1 = none.
 --   MAP_COLL  u32 w, h in pixels, u32 w, u32 bytes, then 1 bit per pixel in words of 32, highest bit first,
 --             1 = blocked
 --   MAP_INFO  "IPAM", 1, s16 ?, ?, x, y, u32 moving colours, where, u32 things on the map, where
@@ -21,6 +21,8 @@ local nitro = require("src.rom.nitro")
 local Words = require("src.rom.words")
 local band, rshift = bit.band, bit.rshift
 local char, floor = string.char, math.floor
+-- Commands of the scripts that tell about a place before it is played
+local PICTURE, ZONE, STAND, LEAVE = 50, 52, 54, 70
 local M = {}
 
 -- Script files ----------------------------------------------------------------
@@ -89,12 +91,12 @@ function M.layer(cells, tiles, colours, moving)
   local w, h = ns:u16(0) / 8, ns:u16(2) / 8
   local bpp4, from = rh:u32(4) == 3, rh:u32(20)
   local size = bpp4 and 32 or 64
-  local clear, pal, used = char(0, 0, 0, 0), {}, false
+  local pal, used = {}, false
   for i, c in ipairs(colours) do
     pal[i - 1] = char(floor(c[1] * 255 + 0.5), floor(c[2] * 255 + 0.5), floor(c[3] * 255 + 0.5), 255)
   end
-  pal[0] = clear -- never seen, also not among the moving colours of src/ui/layers.lua
-  local function paint(colour)
+  pal[0] = char(0, 0, 0, 0) -- never seen, also not among the moving colours of src/ui/layers.lua
+  local function paint()
     local cache = {}
     local function tile(e)
       if cache[e] then return cache[e] end
@@ -110,7 +112,7 @@ function M.layer(cells, tiles, colours, moving)
             if v ~= 0 then v = v + rshift(e, 12) * 16 end
           end
           if moving[v] then used = true end
-          row[x + 1] = colour(v)
+          row[x + 1] = char(v)
         end
         rows[y] = table.concat(row)
       end
@@ -133,9 +135,8 @@ function M.layer(cells, tiles, colours, moving)
     end
     return table.concat(out)
   end
-  local pic = { w = w * 8, h = h * 8, rgba = paint(function(v) return v ~= 0 and pal[v] or clear end) }
-  if used then pic.index = paint(char) end
-  return pic, pal
+  local index = paint()
+  return { w = w * 8, h = h * 8, index = index, palette = pal, moves = used }
 end
 
 function M.mask(s)
@@ -144,8 +145,8 @@ function M.mask(s)
   return function(x, y)
     x, y = floor(x), floor(y)
     if x < 0 or y < 0 or x >= w or y >= h then return true end
-    local at, bit = 16 + 4 * floor((y * w + x) / 32), 31 - x % 32
-    return floor(r:u8(at + floor(bit / 8)) / 2 ^ (bit % 8)) % 2 == 1
+    local at, n = 16 + 4 * floor((y * w + x) / 32), 31 - x % 32
+    return floor(r:u8(at + floor(n / 8)) / 2 ^ (n % 8)) % 2 == 1
   end,
     w,
     h
@@ -207,9 +208,71 @@ function M.group(s, area, first)
   return g
 end
 
+-- Map picture n with all that belongs to it, as src/scenes/field.lua wants a map
+function M.picture(cfg, n)
+  local a9 = cfg.a9
+  local at = cfg.pictures + 16 * n
+  local function part(kind, i) return cfg.pak(kind).read(a9:s16(at + 2 * i)) end
+  local cycles, things, head = M.info(part("MAP_INFO", 0))
+  local moving = {}
+  for _, c in ipairs(cycles) do
+    for i = c.from, c.from + c.count - 1 do
+      moving[i] = true
+    end
+  end
+  local map =
+    { layers = {}, number = n, keep = cfg.keep, spriteOver = not head.between, cycles = cycles, things = things }
+  for k = 0, 1 do
+    if a9:s16(at + 4 + 6 * k) >= 0 then
+      local pic = cfg.keep(
+        "map-" .. n .. "-" .. k,
+        function()
+          return M.layer(
+            part("MAP_NSCR", 2 + 3 * k),
+            part("MAP_NCGR", 3 + 3 * k),
+            nitro.palette(part("MAP_NCLR", 4 + 3 * k)),
+            moving
+          )
+        end
+      )
+      pic.name = (k == 1) ~= head.turned and "b" or "a"
+      map.layers[#map.layers + 1] = pic
+    end
+  end
+  if #map.layers == 2 then
+    if head.turned then
+      map.layers[1], map.layers[2] = map.layers[2], map.layers[1]
+    end
+    if head.solid < 100 then map.layers[2].blend = { head.solid / 100, 1 - head.solid / 100 } end
+  end
+  if a9:s16(at + 2) >= 0 then
+    map.blocked, map.w, map.h = M.mask(part("MAP_COLL", 1))
+  end
+  if not map.w or map.w == 0 or map.h == 0 then
+    map.blocked = function() return false end
+    map.w, map.h = map.layers[1].w, map.layers[1].h
+  end
+  map.zone = function() return 0 end
+  return map
+end
+
+-- What STAGE_DATA says about the places: [number of a place] = { [0] = 16 numbers }, see the top
+function M.stages(s)
+  local r, out = Bytes.new(s), {}
+  for o = 0, r.n - 64, 64 do
+    local d = {}
+    for i = 0, 15 do
+      local v = r:u32(o + 4 * i)
+      d[i] = v >= 0x80000000 and v - 0x100000000 or v
+    end
+    out[d[0]] = d
+  end
+  return out
+end
+
 -- The places ------------------------------------------------------------------
--- cfg: a9 (reader of the program), scripts = { address, count }, pictures = address, pak(name) -> archive, spriteOf(name
--- of a sprite) -> number, name(n) -> name of a place and its id, say(state), hero, quiet
+-- cfg: a9 (reader of the program), scripts = { address, count }, pictures = address, pak(name) -> archive,
+-- spriteOf(name of a sprite) -> number, name(n) -> name of a place and its id, say(state), hero, quiet
 function M.new(cfg)
   local a9, files, places = cfg.a9, {}, {} -- place -> file and back
   local out = { count = 0, hasArrows = true, wild = lescript.WILD }
@@ -220,23 +283,15 @@ function M.new(cfg)
       out.count = math.max(out.count, id + 1)
     end
   end
-  local scripts, stages = cfg.pak("SCRIPT_DATA_ROM"), cfg.pak("STAGE_DATA")
-  local stage, list = {}, Bytes.new(stages.read(0))
-  for o = 0, list.n - 64, 64 do
-    local d = {}
-    for i = 0, 15 do
-      d[i] = list:u32(o + 4 * i)
-      if d[i] >= 0x80000000 then d[i] = d[i] - 0x100000000 end
-    end
-    stage[d[0]] = d
-  end
+  local scripts, stage = cfg.pak("SCRIPT_DATA_ROM"), M.stages(cfg.pak("STAGE_DATA").read(0))
   out.stage = stage
 
   local open = {}
   local function get(index)
     if open[index] == nil then
       local s = files[index] and scripts.read(files[index])
-      open[index] = s and #s > 16 and M.script(s) or false
+      -- seven numbers from 4001 on have a file that is no script: they do not exist
+      open[index] = s and #s > 16 and s:sub(1, 4) == "daeh" and M.script(s) or false
     end
     return open[index] or nil
   end
@@ -255,13 +310,13 @@ function M.new(cfg)
         d.most, d.one = st[14], st[15]
       end
       lescript.walk(s, s.start, function(o, a)
-        if o == 50 and not d.picture then
+        if o == PICTURE and not d.picture then
           d.picture = a[2]
-        elseif o == 52 and s.zones[a[1]] and a[2] > 0 then
+        elseif o == ZONE and s.zones[a[1]] and a[2] > 0 then
           d.triggers[a[1]] = d.triggers[a[1]] or M.zone(s.zones[a[1]])
           -- the first place its script can lead to
           lescript.walk(s, a[2], function(op, b)
-            if op == 70 and not d.exits[a[1]] and places[b[1]] then
+            if op == LEAVE and not d.exits[a[1]] and places[b[1]] then
               d.exits[a[1]] = { map = places[b[1]], trigger = b[2] }
             end
           end)
@@ -278,7 +333,7 @@ function M.new(cfg)
     local p = s.points[trigger]
     if not p then -- a scene: its script says where the player stands, or shows another part of the picture
       lescript.walk(s, s.start, function(o, a)
-        if o == 54 then p = p or s.points[a[2]] end
+        if o == STAND then p = p or s.points[a[2]] end
       end)
     end
     if p then return p[1], p[2] end
@@ -291,56 +346,21 @@ function M.new(cfg)
     return st and st[3] >= 0 and { [0] = index } or {}
   end
 
-  function out.picture(n)
-    local at = cfg.pictures + 16 * n
-    local function part(kind, i) return cfg.pak(kind).read(a9:s16(at + 2 * i)) end
-    local cycles, things, head = M.info(part("MAP_INFO", 0))
-    local moving = {}
-    for _, c in ipairs(cycles) do
-      for i = c.from, c.from + c.count - 1 do
-        moving[i] = true
-      end
-    end
-    local map = { layers = {}, spriteOver = not head.between, cycles = cycles, things = things }
-    for k = 0, 1 do
-      if a9:s16(at + 4 + 6 * k) >= 0 then
-        local pic, pal = M.layer(
-          part("MAP_NSCR", 2 + 3 * k),
-          part("MAP_NCGR", 3 + 3 * k),
-          nitro.palette(part("MAP_NCLR", 4 + 3 * k)),
-          moving
-        )
-        pic.name = (k == 1) ~= head.turned and "b" or "a"
-        map.layers[#map.layers + 1], map.palette = pic, map.palette or pal
-      end
-    end
-    if #map.layers == 2 then
-      if head.turned then
-        map.layers[1], map.layers[2] = map.layers[2], map.layers[1]
-      end
-      if head.solid < 100 then map.layers[2].blend = { head.solid / 100, 1 - head.solid / 100 } end
-    end
-    if a9:s16(at + 2) >= 0 then
-      map.blocked, map.w, map.h = M.mask(part("MAP_COLL", 1))
-    end
-    if not map.w or map.w == 0 or map.h == 0 then
-      map.blocked = function() return false end
-      map.w, map.h = map.layers[1].w, map.layers[1].h
-    end
-    map.zone = function() return 0 end
-    return map
-  end
+  function out.picture(n) return M.picture(cfg, n) end
 
   -- A picture of the size of a screen: cfg.sheets = address of { NSCR, NCGR, NCLR } as u32 in the archives BG_*
   function out.sheet(n)
     local at = cfg.sheets + 12 * n
-    return (
-      M.layer(
-        cfg.pak("BG_NSCR").read(a9:u32(at)),
-        cfg.pak("BG_NCGR").read(a9:u32(at + 4)),
-        nitro.palette(cfg.pak("BG_NCLR").read(a9:u32(at + 8))),
-        {}
-      )
+    return cfg.keep(
+      "sheet-" .. n,
+      function()
+        return M.layer(
+          cfg.pak("BG_NSCR").read(a9:u32(at)),
+          cfg.pak("BG_NCGR").read(a9:u32(at + 4)),
+          nitro.palette(cfg.pak("BG_NCLR").read(a9:u32(at + 8))),
+          {}
+        )
+      end
     )
   end
 

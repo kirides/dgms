@@ -2,6 +2,7 @@
 -- Slot 1 is save-<game>.lua, the others are save-<game>-<n>.lua. Writing and reading the state itself: src/state.lua
 -- (content.slot is the one in use). A save here is { id = game, slot, file, name, time, place, saved = os.time, money,
 -- team = { { id = species, level, name }, ... } }.
+local Log = require("src.log")
 local T = require("src.lang").text
 local St = require("src.state")
 local Archive = require("src.archive")
@@ -14,21 +15,31 @@ local function fs() return love.filesystem end
 
 local function describe(id, file, slot)
   local ok, data = pcall(function() return fs().load(file)() end)
-  if not ok or type(data) ~= "table" then return nil end
+  if not ok or type(data) ~= "table" then
+    Log.warn("saves", "%s is damaged: %s", file, tostring(data))
+    return nil
+  end
   local info = fs().getInfo(file)
+  -- A damaged save must not stop the launcher: what is of the wrong kind is left out.
+  local function kind(v, what)
+    if type(v) == what and v == v then return v end
+  end
   local save = {
     id = id,
     slot = slot,
     file = file,
-    name = data.name or T("tamer"),
-    time = data.time or 0,
-    place = data.place,
-    money = data.money or 0,
-    saved = data.saved or info and info.modtime,
+    name = kind(data.name, "string") or T("tamer"),
+    time = kind(data.time, "number") or 0,
+    place = kind(data.place, "string"),
+    money = kind(data.money, "number") or 0,
+    saved = kind(data.saved, "number") or info and info.modtime,
     team = {},
   }
-  for _, m in ipairs(data.party or {}) do
-    save.team[#save.team + 1] = { id = m.id, level = m.level, name = m.nick }
+  for _, m in ipairs(kind(data.party, "table") or {}) do
+    local species = type(m) == "table" and kind(m.id, "number")
+    if species then
+      save.team[#save.team + 1] = { id = species, level = kind(m.level, "number") or 1, name = kind(m.nick, "string") }
+    end
   end
   return save
 end
@@ -65,10 +76,11 @@ function S.free(id)
 end
 
 -- Copies. Their names hold the game, the slot and when they were made.
+local COPY = "%-(%d+)%-(%d%d%d%d)(%d%d)(%d%d)%-(%d%d)(%d%d)"
 function S.backups(id)
   local out = {}
   for _, file in ipairs(fs().getDirectoryItems("backups")) do
-    local slot, y, m, d, H, M = file:match("^" .. escape(id) .. "%-(%d+)%-(%d%d%d%d)(%d%d)(%d%d)%-(%d%d)(%d%d)")
+    local slot, y, m, d, H, M = file:match("^" .. escape(id) .. COPY)
     local s = slot and describe(id, "backups/" .. file, tonumber(slot))
     if s then
       s.made, s.order = ("%s-%s-%s %s:%s"):format(y, m, d, H, M), file:match("^.-%-%d+%-(.*)$")
@@ -86,11 +98,13 @@ function S.keep(id, slot)
   if not fs().getInfo(file) then return true end
   local text = fs().read(file)
   fs().createDirectory("backups")
-  local mine = {}
-  for _, b in ipairs(S.backups(id)) do
-    if b.slot == slot then mine[#mine + 1] = b end
+  local mine = {} -- the newest first; only their names are looked at: reading ten saves takes seconds on a Vita
+  for _, copy in ipairs(fs().getDirectoryItems("backups")) do
+    if tonumber(copy:match("^" .. escape(id) .. COPY) or nil) == slot then mine[#mine + 1] = copy end
   end
-  if mine[1] and fs().read(mine[1].file) == text then return true end
+  local function order(copy) return copy:match("^.-%-%d+%-(.*)$") end
+  table.sort(mine, function(a, b) return order(a) > order(b) end)
+  if mine[1] and fs().read("backups/" .. mine[1]) == text then return true end
   local base, n = ("backups/%s-%d-%s"):format(id, slot, os.date("%Y%m%d-%H%M%S")), 0
   local name = base .. ".lua"
   while fs().getInfo(name) do
@@ -99,7 +113,7 @@ function S.keep(id, slot)
   end
   if not (text and fs().write(name, text)) then return false end
   for i = S.KEEP, #mine do
-    fs().remove(mine[i].file)
+    fs().remove("backups/" .. mine[i])
   end
   return true
 end
@@ -136,7 +150,10 @@ function S.exportSav(save, content)
   local ok, bytes, left = pcall(
     function() return require("src.sav").write(St.restore(fs().load(save.file)(), content), content) end
   )
-  if not ok then return nil, tostring(bytes) end
+  if not ok then
+    Log.warn("saves", "no .sav: %s", tostring(bytes))
+    return nil, tostring(bytes)
+  end
   return bytes, named(save, "sav"), left
 end
 

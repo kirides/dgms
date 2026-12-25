@@ -1,10 +1,13 @@
 -- The games the player has imported. Each has a folder library/<id>/ in the save folder with one folder per part
 -- (src/store.lua) and manifest.lua: { parts = { [name] = version }, source = path of the ROM }. A part counts only when
 -- its version stands there, and that is written last, so an import that was cut short does no harm.
+local Log = require("src.log")
 local T = require("src.lang").text
 local Games = require("src.games")
 local Archive = require("src.archive")
+local Disk = require("src.diskcache")
 local Web = require("src.web")
+local Num = require("src.num")
 local L = { store = require("src.store") }
 local DIR = "library/"
 
@@ -78,6 +81,7 @@ function L.import(rom, source, all)
   if not ok then return nil, game end
   local job = { game = game, label = T("launch.readingrom"), progress = 0 }
   local co = coroutine.create(function()
+    Disk.clear(game.id) -- it may be another ROM of the same game
     local _, stale = L.state(game)
     local parts, manifest = all and L.store.parts(game) or stale, L.manifest(game.id)
     coroutine.yield()
@@ -90,14 +94,14 @@ function L.import(rom, source, all)
       writeManifest(game.id, manifest)
       clear(dir)
       local function step(done)
-        job.progress = (i - 1 + math.max(0, math.min(1, done or 0))) / #parts
+        job.progress = (i - 1 + Num.clamp(done or 0, 0, 1)) / #parts
         coroutine.yield()
       end
       step(0)
-      p.write(content, function(path, bytes)
+      p.write(content, function(path, bytes, more)
         local sub = path:match("^(.*)/[^/]*$")
         if sub then assert(fs().createDirectory(dir .. "/" .. sub)) end
-        local fine, why = fs().write(dir .. "/" .. path, bytes)
+        local fine, why = (more and fs().append or fs().write)(dir .. "/" .. path, bytes)
         if not fine then error("could not write " .. path .. ": " .. tostring(why), 0) end
       end, step, rom)
       manifest.parts[p.name], manifest.source = p.version, source or manifest.source
@@ -127,9 +131,13 @@ function L.import(rom, source, all)
       local fine, why = coroutine.resume(co)
       if not fine then
         job.error = tostring(why)
+        Log.warn("import", "%s: %s", game.id, debug.traceback(co, job.error))
         return over()
       end
-      if coroutine.status(co) == "dead" then return over() end
+      if coroutine.status(co) == "dead" then
+        Log.info("import", "%s is ready", game.id)
+        return over()
+      end
     until love.timer.getTime() - start >= (budget or 0)
     return false
   end
@@ -142,7 +150,10 @@ function L.roms(bytes, step)
   if not Archive.kind(bytes) then return { function() return bytes end } end
   local named, big = {}, {}
   for _, f in ipairs(Archive.files(bytes, step)) do
-    if f.name:lower():match("%.nds$") then
+    if f.size > 2 ^ 29 then
+      -- no card is larger; unpacking it could take all memory there is
+      Log.warn("import", "%s in the archive is too large: %.0f", f.name, f.size)
+    elseif f.name:lower():match("%.nds$") then
       named[#named + 1] = f.read
     elseif f.size >= 2 ^ 20 then
       big[#big + 1] = f.read
@@ -204,10 +215,10 @@ function L.openRom(path)
   return Games.load(romIn(bytes))
 end
 
--- Where the copy is packed anyway: a supported ROM that is not in a packed file, as a reader that takes it piece by
+-- Where the copy is packed anyway, or made piece by piece: a supported ROM that is not in a packed file, as a reader that takes it piece by
 -- piece, since a browser on a phone has no room for all of it several times. Else nil.
 function L.romFile(path)
-  if not L.store.packed then return nil end
+  if not (L.store.packed or L.store.pieces) then return nil end
   local f = io.open(path, "rb")
   if not f then return nil end
   local head = f:read(512) or ""

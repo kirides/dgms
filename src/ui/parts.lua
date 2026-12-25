@@ -1,13 +1,14 @@
 -- Draws the parts of the original menus (content.menuPart, src/rom/menuparts.lua) in any size. Every function answers
 -- false where the game has no such part, so that the caller draws its own.
 local App = require("src.app")
+local Cache = require("src.cache")
 local View = require("src.core.view")
 local G = require("src.gfx")
 local Theme = require("src.ui.theme")
 local compose = require("src.rom.menuparts").compose
 local P = {}
-local MOST = 160 -- pictures kept; a window that is being resized makes many
-local made, count, owner = {}, 0, nil
+-- pictures kept, and MB of them; a window that is being resized makes many
+local made, owner = Cache.images(160, function() return 4 * 2 ^ 20 end), nil
 
 -- A theme of its own says which of them it still wants (`parts`: patterns), "classic" wants them all.
 function P.get(name)
@@ -29,20 +30,27 @@ local function whole(v)
 end
 
 local function picture(name, p, w, h)
-  if owner ~= App.content or count > MOST then
-    made, count, owner = {}, 0, App.content
+  if owner ~= App.content then
+    made:clear()
+    owner = App.content
   end
   local key = name .. ":" .. w .. ":" .. h
-  if not made[key] then
+  local image = made:get(key)
+  if not image then
     local from, to = love.image.newImageData(p.w, p.h, "rgba8", p.rgba), love.image.newImageData(w, h)
     for _, c in ipairs(compose(p, w, h)) do
       to:paste(from, c[3], c[4], c[1], c[2], c[5], c[6])
     end
-    made[key] = love.graphics.newImage(to)
-    made[key]:setFilter("nearest", "nearest")
-    count = count + 1
+    image = made:put(key, G.compact(to))
+    image:setFilter("nearest", "nearest")
   end
-  return made[key]
+  return image
+end
+
+-- When a game is left
+function P.reset()
+  made:clear()
+  owner = nil
 end
 
 -- The picture of a part as a box of w x h, or as large as it is, to be drawn in a scale of one's own; nil without it

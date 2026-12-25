@@ -8,6 +8,7 @@ local G = require("src.gfx")
 local App = require("src.app")
 local Paint = require("src.ui.paint")
 local Layout = require("src.ui.layout")
+local Gauge = require("src.ui.battle.gauge")
 local L = require("data.ui.battle")
 local C, D = L.wheel.colours, L.pieces
 local lg = love and love.graphics
@@ -58,14 +59,14 @@ local GROUND, SHINE = { C.dark[1], C.dark[2], C.dark[3], 0.9 }, { 0.4, 0.35 }
 function M.bar(x, y, w, h, part, c) Paint.bar(x, y, w, h, part, c, GROUND, SHINE) end
 
 local SMALL, NUMBER = { 10, 9, 8, 7, classic = { "small", "tiny" } }, { 9, classic = { "tiny" } }
--- A line "HP ------ 65"
-local function value(label, n, most, x, y, w, c)
+-- A line "HP ------ 65"; part: how full the bar is
+local function value(label, n, part, x, y, w, c)
   local f = Paint.fitting("0000", 30, Paint.TECH, NUMBER)
   Paint.line(label, x, y, "left", f, C.hint)
   local s = tostring(n)
   Paint.line(s, x + w, y, "right", f, C.letters, C.edge, 1, 0.8)
   local left = x + f:getWidth("HP") + 5
-  M.bar(left, y - 2, x + w - 27 - left, 4, n / math.max(1, most), c)
+  M.bar(left, y - 2, x + w - 27 - left, 4, part, c)
 end
 
 -- The ring with the picture of a fighter
@@ -101,8 +102,9 @@ function M.card(m, r, active)
   local text = Layout.fit(m.name, tw - level:getWidth(lv) - 5, name)
   Paint.line(text, tx, y + 8, "left", name, C.letters, active and C.hotEdge or C.edge, 1, 0.9)
   Paint.line(lv, tx + tw, y + 8, "right", level, active and C.hot[1] or C.hint)
-  value(T("stat.hp"), m.hp, m.stats.hp, tx, y + 21, tw, m.hp > m.stats.hp * D.low and D.hp or D.danger)
-  value(T("stat.sp"), m.sp or 0, m.stats.sp, tx, y + 31, tw, D.sp)
+  local hp = Gauge.share(m, "hp")
+  value(T("stat.hp"), m.hp, hp, tx, y + 21, tw, hp > D.low and D.hp or D.danger)
+  value(T("stat.sp"), m.sp or 0, Gauge.share(m, "sp"), tx, y + 31, tw, D.sp)
 end
 
 -- The turn order: order[1] is next or has its turn
@@ -139,7 +141,7 @@ function M.enemy(e, x, y, w)
   Paint.line(e.name, x + 12, y + 9, "left", f, C.letters, C.edge, 1, 0.9)
   local lv = T("lv", e.level)
   Paint.line(lv, x + w - 10, y + 9, "right", f, C.hint)
-  M.bar(x + 12, y + 18, w - 22, 4, e.hp / e.stats.hp, D.enemy)
+  M.bar(x + 12, y + 18, w - 22, 4, Gauge.share(e, "hp"), D.enemy)
 end
 
 -- The small bar above one of several

@@ -1,14 +1,51 @@
--- Turns decoded sprites ({w, h, px}) into LÖVE images, and draws Digimon.
-local G = { cache = {} }
+-- Turns decoded sprites ({ w, h, rgba } or px = { [y * w + x + 1] = { r, g, b } }) into LÖVE images, and draws Digimon.
+local Num = require("src.num")
+local Cache = require("src.cache")
+local Batch = require("src.core.batch")
+local hasFFI, ffi = pcall(require, "ffi")
+local G = { cache = Cache.new(120) } -- { image, top, columns } of a species, and { image, dx, dy } of its poses
+
+-- What paste() does from rgba8 to rgb5a1, many times as fast
+local shorten
+if hasFFI then
+  local bit = require("bit")
+  local band, bor, rshift = bit.band, bit.bor, bit.rshift
+  local red, green, blue = ffi.new("uint16_t[256]"), ffi.new("uint16_t[256]"), ffi.new("uint16_t[256]")
+  for i = 0, 255 do
+    local v = math.floor(i / 255 * 31 + 0.5)
+    red[i], green[i], blue[i] = v * 2048, v * 64, v * 2
+  end
+  function shorten(from, to, n)
+    for i = 0, n - 1 do
+      local c = from[i]
+      to[i] = bor(red[band(c, 255)], green[band(rshift(c, 8), 255)], blue[band(rshift(c, 16), 255)], rshift(c, 31))
+    end
+  end
+end
+
+-- An image of a picture of the console. Its colours have 5 bits per channel, and a px is there or not: two bytes hold
+-- all of that, half of the usual, and come out as the same colours.
+function G.compact(data)
+  local w, h = data:getDimensions()
+  local small = love.image.newImageData(w, h, "rgb5a1")
+  local from = hasFFI and data:getFormat() == "rgba8" and data:getFFIPointer()
+  if from then
+    shorten(ffi.cast("const int32_t*", from), ffi.cast("uint16_t*", small:getFFIPointer()), w * h)
+  else
+    small:paste(data, 0, 0, 0, 0, w, h)
+  end
+  return love.graphics.newImage(small)
+end
 
 local function made(sp)
-  local data = love.image.newImageData(sp.w, sp.h)
+  local data = sp.rgba and love.image.newImageData(sp.w, sp.h, "rgba8", sp.rgba) or love.image.newImageData(sp.w, sp.h)
   local top, columns = sp.h, {}
   for y = 0, sp.h - 1 do
     for x = 0, sp.w - 1 do
-      local c = sp.px[y * sp.w + x + 1]
-      if c then
-        data:setPixel(x, y, c[1], c[2], c[3], 1)
+      local at = y * sp.w + x + 1
+      local c = sp.px and sp.px[at]
+      if c then data:setPixel(x, y, c[1], c[2], c[3], 1) end
+      if c or sp.rgba and sp.rgba:byte(4 * at) > 0 then
         if y < top then top = y end
         local k = columns[x]
         if k then
@@ -19,24 +56,21 @@ local function made(sp)
       end
     end
   end
-  local img = love.graphics.newImage(data)
+  local img = G.compact(data)
   img:setFilter("nearest", "nearest")
   return img, top, columns
 end
 
+-- The image of species id, its first line that is not empty, and { [x] = { first, last y } } of what is seen
 function G.image(content, id)
   local key = tostring(content) .. ":" .. tostring(id)
-  if G.cache[key] ~= nil then return G.cache[key] or nil end
-  local sp = content.sprite and content.sprite(id)
-  if not sp then
-    G.cache[key] = false
-    return nil
+  local had = G.cache:get(key)
+  if had == nil then
+    local sp = content.sprite and content.sprite(id)
+    had = G.cache:put(key, sp and { made(sp) } or false)
   end
-  local img, top, columns = made(sp)
-  G.cache[key] = img
-  G.cache[key .. ":top"] = top
-  G.cache[key .. ":columns"] = columns
-  return img
+  if not had then return nil end
+  return had[1], had[2], had[3]
 end
 
 -- The picture of species id in a pose { name, ticks since it began } ("stand" goes round, after the others it stands),
@@ -55,11 +89,11 @@ function G.pose(content, id, pose)
   end
   if n == 0 then return base, 0, 0 end
   local key = tostring(content) .. ":" .. tostring(id) .. ":" .. n
-  if G.cache[key] == nil then
-    local ok, p = pcall(sp.picture, n)
-    G.cache[key] = ok and p and { (made(p)), p.x - sp.x, p.y - sp.y } or false
+  local p = G.cache:get(key)
+  if p == nil then
+    local ok, picture = pcall(sp.picture, n)
+    p = G.cache:put(key, ok and picture and { (made(picture)), picture.x - sp.x, picture.y - sp.y } or false)
   end
-  local p = G.cache[key]
   if not p then return base, 0, 0 end
   return p[1], p[2], p[3]
 end
@@ -73,7 +107,7 @@ end
 -- A picture of a reader { w, h, rgba } as an image, made once.
 local pictures = setmetatable({}, { __mode = "k" })
 function G.picture(p)
-  pictures[p] = pictures[p] or love.graphics.newImage(love.image.newImageData(p.w, p.h, "rgba8", p.rgba))
+  pictures[p] = pictures[p] or G.compact(love.image.newImageData(p.w, p.h, "rgba8", p.rgba))
   return pictures[p]
 end
 
@@ -88,20 +122,19 @@ end
 
 -- Height in px of the visible part of species id when drawn by G.digimon into box `fit`.
 function G.digimonHeight(content, id, fit)
-  local img = G.image(content, id)
+  local img, top = G.image(content, id)
   if not img then return fit end
   local w, h = img:getDimensions()
-  local top = G.cache[tostring(content) .. ":" .. tostring(id) .. ":top"] or 0
-  return (h - top) * scaleFor(w, h, fit)
+  return (h - (top or 0)) * scaleFor(w, h, fit)
 end
 
 -- The part of species id, drawn by G.digimon into box `fit`, that is nearest to dx px beside its middle: how far beside
 -- the middle it is, and how far above the feet the middle of what is seen there
 function G.partOf(content, id, fit, dx)
-  local img = G.image(content, id)
+  local img, _, columns = G.image(content, id)
   if not img then return dx, fit / 2 end
   local w, h = img:getDimensions()
-  local s, columns = scaleFor(w, h, fit), G.cache[tostring(content) .. ":" .. tostring(id) .. ":columns"]
+  local s = scaleFor(w, h, fit)
   local at, best = dx / s + w / 2, nil
   for x in pairs(columns) do
     if not best or math.abs(x - at) < math.abs(best - at) or math.abs(x - at) == math.abs(best - at) and x < best then
@@ -158,10 +191,10 @@ end
 -- Species id with its feet at (x, y), every pixel s times as large; pale (0 to 1): how far it is a white shape; one
 -- whose head would be above roof stands lower.
 function G.figure(content, id, x, y, s, pale, roof)
-  local img = G.image(content, id)
+  local img, top = G.image(content, id)
   if not img then return end
   local w, h = img:getDimensions()
-  if roof then y = math.max(y, roof + (h - (G.cache[tostring(content) .. ":" .. tostring(id) .. ":top"] or 0)) * s) end
+  if roof then y = math.max(y, roof + (h - top) * s) end
   local function draw(a)
     love.graphics.setColor(1, 1, 1, a)
     love.graphics.draw(img, x, y, 0, s, s, w / 2, h)
@@ -174,7 +207,7 @@ end
 function G.panel(x, y, w, h, a)
   local look = require("src.ui.theme").look()
   if look then return look.panel(x, y, w, h, a or 0.88) end
-  love.graphics.setColor(0.07, 0.09, 0.16, a or 0.88)
+  love.graphics.setColor(0.07, 0.09, 0.16, require("src.ui.paint").glass(a or 0.88))
   love.graphics.rectangle("fill", x, y, w, h, 6, 6)
   love.graphics.setColor(0.45, 0.75, 1, math.min(0.9, a or 0.9))
   love.graphics.rectangle("line", x + 0.5, y + 0.5, w - 1, h - 1, 6, 6)
@@ -186,15 +219,14 @@ function G.bar(x, y, w, h, frac, color)
   love.graphics.setColor(0, 0, 0, 0.6)
   love.graphics.rectangle("fill", x, y, w, h)
   love.graphics.setColor(color or { 0.3, 0.9, 0.4 })
-  love.graphics.rectangle("fill", x, y, math.max(0, math.min(1, frac)) * w, h)
+  love.graphics.rectangle("fill", x, y, Num.clamp(frac, 0, 1) * w, h)
 end
 
+local SHADOW, WHITE, BELOW = { 0, 0, 0, 0.6 }, { 1, 1, 1 }, { 1, 1 }
 function G.text(s, x, y, color, font)
   if font then love.graphics.setFont(font) end
-  love.graphics.setColor(0, 0, 0, 0.6)
-  love.graphics.print(s, x + 1, y + 1)
-  love.graphics.setColor(color or { 1, 1, 1 })
-  love.graphics.print(s, x, y)
+  love.graphics.setColor(color or WHITE)
+  Batch.outlined(s, x, y, BELOW, 1, SHADOW)
 end
 
 local function Sprites() return require("src.rom.fieldsprites") end
@@ -216,7 +248,9 @@ function G.lifted(glow)
 end
 
 -- What is drawn next has every colour darker by `by` (0 to 1); nil: as usual again.
+G.dark = 0 -- for others with a shader of their own
 function G.darker(by)
+  G.dark = by or 0
   if not love.graphics.newShader then return end
   if not by then return love.graphics.setShader() end
   dim = dim
@@ -235,8 +269,7 @@ function G.fieldSprite(sp, anim, ticks, x, y, alpha, image, bare)
   if sp.below and not bare then G.fieldSprite(sp.below, 0, 0, x, y, alpha) end -- its shadow
   local im = images[sp]
   if not im then
-    im =
-      { image = love.graphics.newImage(love.image.newImageData(sp.w, sp.h * sp.count, "rgba8", sp.rgba)), quads = {} }
+    im = { image = G.compact(love.image.newImageData(sp.w, sp.h * sp.count, "rgba8", sp.rgba)), quads = {} }
     im.image:setFilter("nearest", "nearest")
     for i = 0, sp.count - 1 do
       im.quads[i] = love.graphics.newQuad(0, i * sp.h, sp.w, sp.h, sp.w, sp.h * sp.count)

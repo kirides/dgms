@@ -17,6 +17,7 @@ local ItemText = require("src.ui.itemtext")
 local T = require("src.ui.romtext")
 local Scan = require("src.ui.battle.scan")
 local Slide = require("src.ui.battle.slide")
+local Gauge = require("src.ui.battle.gauge")
 local Results = require("src.ui.battle.results")
 local ResultPage = require("src.ui.battle.resultpage")
 local Sound = require("src.sound")
@@ -100,7 +101,7 @@ local function part(id, x, y, frame, alpha)
     for i = 0, sp.count - 1 do
       apart:paste(all, 0, i * (sp.h + 1), 0, i * sp.h, sp.w, sp.h)
     end
-    q = { image = lg.newImage(apart) }
+    q = { image = G.compact(apart) }
     q.image:setFilter("nearest", "nearest")
     for i = 0, sp.count - 1 do
       q[i] = lg.newQuad(0, i * (sp.h + 1), sp.w, sp.h, sp.w, (sp.h + 1) * sp.count)
@@ -170,8 +171,8 @@ local function bar(x, y, w, frac, colours)
   end
 end
 
-local function hp(m, x, y, w) bar(x, y, w, m.hp / m.stats.hp, HP) end
-local function mp(m, x, y, w) bar(x, y, w, (m.sp or 0) < 0 and 1 or (m.sp or 0) / math.max(1, m.stats.sp), MP) end
+local function hp(m, x, y, w) bar(x, y, w, Gauge.share(m, "hp"), HP) end
+local function mp(m, x, y, w) bar(x, y, w, (m.sp or 0) < 0 and 1 or Gauge.share(m, "sp"), MP) end
 
 -- pictures of C.race
 local SIGN = {
@@ -758,7 +759,7 @@ function M.drawEnemies(self, dx, dy, which)
         local at = M.spot(self, m)
         m.pos = { math.floor(at[1] + dx), math.floor(at[2] + dy) }
       end
-      local there, white = true, nil
+      local there, white = true
       if self.opening then
         there, white = self.opening:look(e)
       else
@@ -820,7 +821,7 @@ function M.drawField(self, at)
     G.battlefield(p.front, L.x - math.floor(Ahead(p, self.camera or 108, L.w) + 0.5), dy, 1, self.t * 60)
   end
   for _, e in ipairs(target and target.enemy and self.enemies or {}) do
-    if e.hp > 0 then
+    if Gauge.shown(e, "hp") > 0 then
       local x, y = e.pos[1], e.pos[2]
       if C.hp then part(C.hp, x - 31, y + 1) end
       lg.setColor(0, 0, 0)
@@ -1197,7 +1198,9 @@ function M.pressed(self, a)
   local cross = App.content.game.classic.menu.cross
   if cross and a ~= "primary" then
     local from = self.choice or "skill"
-    self.choice = self.autoed and cross.after[from] and cross.after[from][a] or cross[from][a] or self.choice
+    self.choice = self.autoed and cross.after[from] and cross.after[from][a]
+      or cross[from] and cross[from][a]
+      or self.choice
     return
   end
   local n, i = #App.content.game.classic.menu, 1
@@ -1300,6 +1303,11 @@ function M.pointer(self, x, y)
   else
     self:pressed("primary")
   end
+end
+
+-- When a game is left
+function M.reset()
+  C, P = nil, nil
 end
 
 return M

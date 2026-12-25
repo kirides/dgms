@@ -1,0 +1,93 @@
+-- Puts the pictures of a game on the disk before they are needed (src/diskcache.lua): every place with its water, the
+-- Digimon in battle and on the map, what lies behind battles, and the pictures of menus and portraits. Whatever
+-- else there is gets there when it is first seen. In small steps, as src/library.lua imports a game:
+--   local job = Fill.new(game, content)   job:step(seconds) -> true when it is over
+--   job.label, job.progress (0 to 1), job.error; job.stop = true ends it early. What is there already is kept.
+local T = require("src.lang").text
+local Cache = require("src.cache")
+local Disk = require("src.diskcache")
+local Water = require("src.ui.water")
+local Fill = {}
+local BEHIND = 200 -- pictures behind battles are tried up to this number
+local MENU = 1700 -- and those of menus, where the game does not say how many there are (content.menuSprites)
+local ROOM = 16 * 1024 -- KB of Lua memory after which it is cleaned up: this is for devices that have little
+
+-- All there is to do, as functions
+local function tasks(game, content)
+  local out, maps = Disk.moves(game.id), content.maps
+  local function add(f, ...)
+    local a = { ... }
+    out[#out + 1] = function() return f(unpack(a)) end
+  end
+  local water = maps.water or content.game.maps and content.game.maps.water or {}
+  local seen = {}
+  local function place(n)
+    if not n or seen[n] then return end
+    seen[n] = true
+    add(function()
+      local map = maps.picture(n)
+      if map then
+        map.fill = true
+        Water.prepare(map, water[n])
+      end
+    end)
+  end
+  for i = 0, maps.count - 1 do
+    local d = maps.info(i)
+    place(d and d.picture)
+  end
+  for _, t in pairs(content.farm and content.farm.types or {}) do
+    for _, n in ipairs(type(t.picture) == "table" and t.picture or {}) do
+      place(n)
+    end
+  end
+  for id, s in pairs(content.species) do
+    if type(id) == "number" and content.sprite then
+      add(function()
+        content.sprite(id) -- with all its pictures
+      end)
+      if s.walker and content.fieldSprite then add(content.fieldSprite, s.walker) end
+    end
+  end
+  for n = 0, content.battlefield and BEHIND or -1 do
+    add(content.battlefield, n)
+  end
+  local over = not content.menuSprite
+  for n = 0, over and -1 or (content.menuSprites or MENU) - 1 do
+    add(function() over = over or not content.menuSprite(n) and not content.menuSprites end)
+  end
+  return out
+end
+
+function Fill.new(game, content)
+  -- longer steps than usual: what a step leaves of a frame is lost with waiting for the display
+  local job = { game = game, budget = 0.1, label = T("fill.working"), progress = 0 }
+  local list, at, used = nil, 0, collectgarbage("count")
+  function job.step(_, budget)
+    local start = love.timer.getTime()
+    list = list or tasks(game, content)
+    repeat
+      at = at + 1
+      if job.stop or not list[at] then
+        Disk.flush()
+        job.done = not job.stop
+        return true
+      end
+      pcall(list[at]) -- what cannot be read is not shown in the game either
+      Cache.age()
+      if collectgarbage("count") - used > ROOM then
+        collectgarbage()
+        used = collectgarbage("count")
+      end
+      if not Disk.on() then
+        job.error = T("fill.noroom")
+        return true
+      end
+      job.progress = at / #list
+    until love.timer.getTime() - start > budget
+    return false
+  end
+  return job
+end
+
+return Fill

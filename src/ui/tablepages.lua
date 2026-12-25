@@ -1,5 +1,5 @@
--- The Digimon pages in the look of Digimon Story: Lost Evolution: values in tables of two colours, techniques and traits
--- as bars in a tray. src/ui/digimonpage.lua takes them where the skin of a game has a `table`.
+-- The Digimon pages in the look of Digimon Story: Lost Evolution: values in tables of two colours, techniques and
+-- traits as bars in a tray. src/ui/digimonpage.lua takes them where the skin of a game has a `table`.
 local T = require("src.lang").text
 local G = require("src.gfx")
 local App = require("src.app")
@@ -16,6 +16,8 @@ local M = { pages = {}, kinds = { [2] = "tray", [3] = "tray", [4] = "tray" } }
 local STATS =
   { { "atk", "digimon.atk" }, { "def", "digimon.def" }, { "spirit", "digimon.spirit" }, { "spd", "digimon.spd" } }
 
+-- A text of the ROM without the line breaks that fit its small windows
+local function flat(text) return ((text or ""):gsub("%s*\n%s*", " ")) end
 local function wrap(text, w, font) return select(2, (font or App.fonts.small):getWrap(text, w)) end
 local function right(text, x, y, w, color, font)
   font = font or App.fonts.small
@@ -117,7 +119,7 @@ M.pages[1] = function(m, x, y, w, h)
     G.text(text, bx + (sign and 22 or 8), Layout.middle(yy + half, half, f), nil, f)
   end
   local yy = y + math.max(#rows * high, #blocks * bh) + 3
-  for _, l in ipairs(wrap((sp.dex or ""):gsub("%s*\n%s*", " "), w)) do
+  for _, l in ipairs(wrap(flat(sp.dex), w)) do
     if yy + 13 > y + h then break end
     G.text(l, x, yy, { 0.88, 1, 0.92 }, small)
     yy = yy + 13
@@ -161,7 +163,7 @@ M.pages[2] = function(m, x, y, w, h)
     Skin.range(s.targets == 0 and 4 or s.targets, cx + range, yy + math.floor((line - 9) / 2), s.own)
     right(tostring(Combat.cost(m, s)), cx, ty, mp)
     if tall then
-      for k, l in ipairs(wrap(((s.text or ""):gsub("%s*\n%s*", " ")), cw - 32, small)) do
+      for k, l in ipairs(wrap(flat(s.text), cw - 32, small)) do
         if 17 + k * 13 > high then break end
         G.text(l, cx + 24, yy + 3 + k * 13, C.table.soft, small)
       end
@@ -192,14 +194,14 @@ M.pages[3] = function(m, x, y, w, h)
   end
   local nw = math.min(96, math.floor(w * 0.3))
   for _, r in ipairs(rows) do -- all of its words, if need be in small letters
-    if first + #wrap(((r[3] or ""):gsub("%s*\n%s*", " ")), w - nw - 12, font) * line > high + 1 then
+    if first + #wrap(flat(r[3]), w - nw - 12, font) * line > high + 1 then
       font, line, first = tiny, 9, 12
     end
   end
   for i, r in ipairs(rows) do
     local yy = y + (i - 1) * (high + gap)
     bar(i, x, yy, w, high)
-    local text = wrap(((r[3] or ""):gsub("%s*\n%s*", " ")), w - nw - 12, font)
+    local text = wrap(flat(r[3]), w - nw - 12, font)
     local label, f = Layout.fit(r[1], nw - 10, small, tiny)
     G.text(label, x + 6, Layout.middle(yy, 17, f), C.table.over, f)
     G.text(r[2], x + nw, Layout.middle(yy, first, font), nil, font)

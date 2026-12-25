@@ -1,15 +1,13 @@
--- Where things go on the screen: helpers without any drawing, for pages and themes. A box is { x, y, w, h } in px of the view,
--- the form in which every screen also keeps the places that can be tapped.
+-- Where things go on the screen: helpers without any drawing, for pages and themes. A box is { x, y, w, h } in px of
+-- the view, the form in which every screen also keeps the places that can be tapped.
 local View = require("src.core.view")
+local Num = require("src.num")
 local L = {}
 local LAST = "[%z\1-\127\194-\244][\128-\191]*$" -- the last letter of a text in UTF-8
 
 -- Numbers -------------------------------------------------------------------------------------------------------------------
 
-function L.clamp(v, least, most) return math.max(least, math.min(most, v)) end
-
--- How full something is, 0 to 1; nothing at all counts as empty
-function L.share(n, most) return L.clamp(n / math.max(1, most), 0, 1) end
+L.clamp, L.share = Num.clamp, Num.share
 
 -- Boxes --------------------------------------------------------------------------------------------------------------------
 
@@ -55,7 +53,8 @@ function L.split(w, n, gap) return math.floor((w + gap) / n) - gap end
 
 -- Text --------------------------------------------------------------------------------------------------------------------
 
--- The y at which a line of text stands in the middle of a box from y, h high; whole px of the screen, so that letters stay sharp
+-- The y at which a line of text stands in the middle of a box from y, h high; whole px of the screen, so that letters
+-- stay sharp
 function L.middle(y, h, font)
   local k = View.zoom()
   return math.floor((y + (h - font:getHeight()) / 2) * k + 0.5) / k
@@ -64,7 +63,8 @@ end
 -- The x at which text stands in the middle of a box from x, w wide
 function L.centred(text, font, x, w) return x + (w - font:getWidth(text)) / 2 end
 
--- text, cut with "..." where it is wider than w; of the fonts the first in which all of it fits. Returns the text and its font.
+-- text, cut with "..." where it is wider than w; of the fonts the first in which all of it fits. Returns the text and
+-- its font.
 function L.fit(text, w, ...)
   local fonts = { ... }
   for _, f in ipairs(fonts) do

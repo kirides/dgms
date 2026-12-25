@@ -167,243 +167,283 @@ end
 -- 7z: at the end a header with lists of numbers, mostly packed itself. "Folders" are streams that hold one file or
 -- several in a row.
 local COPY, LZMA, LZMA2, DEFLATE, AES = "\0", "\3\1\1", "\33", "\4\1\8", "\6\241\7\1"
-open["7z"] = function(s, step)
-  local h, at = s, 0 -- what is read now: the file, or its header once that is unpacked
-  local function byte()
-    at = at + 1
-    return h:byte(at) or error(T("archive.damaged"), 0)
-  end
-  local function number() -- the ones at the top of the first byte count the bytes that follow
-    local first, mask, v, k = byte(), 128, 0, 1
-    while mask >= 1 do
-      if first < mask then return v + first * k end
-      first = first - mask
-      v = v + byte() * k
-      k, mask = k * 256, mask / 2
-    end
-    return v
-  end
-  local function bits(n)
-    local out, b = {}, 0
-    for i = 0, n - 1 do
-      if i % 8 == 0 then b = byte() end
-      out[i + 1] = floor(b / 2 ^ (7 - i % 8)) % 2 == 1
-    end
-    return out
-  end
-  local function digests(n)
-    local has = byte() == 0 and bits(n) or nil
-    local out = {}
-    for i = 1, n do
-      if not has or has[i] then
-        out[i] = u32(h, at)
-        at = at + 4
-      end
-    end
-    return out
-  end
+-- What the parts of the header are called
+local END, HEADER, STREAMS, FILES, PACKED, UNPACKED, PARTS = 0, 1, 4, 5, 6, 7, 8
+local SIZES, CRC, COUNTS, EMPTY, NAMES, PACKED_HEADER = 9, 10, 13, 14, 17, 23
+local START = 32 -- bytes before the first stream
 
-  local function streams()
-    local from, sizes, folders = 0, {}, {}
-    local id = number()
-    if id == 6 then -- where the packed streams are
-      from = 32 + number()
-      local n = number()
-      id = number()
-      while id ~= 0 do
-        if id == 9 then
-          for i = 1, n do
-            sizes[i] = number()
-          end
-        elseif id == 10 then
-          digests(n)
-        end
-        id = number()
-      end
-      id = number()
+local function damaged() error(T("archive.damaged"), 0) end
+
+-- Reads the numbers of a header h from byte `at` on
+local Header = {}
+Header.__index = Header
+local function header(h, at) return setmetatable({ h = h, at = at }, Header) end
+
+function Header:byte()
+  self.at = self.at + 1
+  return self.h:byte(self.at) or damaged()
+end
+
+function Header:str(n)
+  self.at = self.at + n
+  return self.h:sub(self.at - n + 1, self.at)
+end
+
+function Header:number() -- the ones at the top of the first byte count the bytes that follow
+  local first, mask, v, k = self:byte(), 128, 0, 1
+  while mask >= 1 do
+    if first < mask then return v + first * k end
+    first = first - mask
+    v = v + self:byte() * k
+    k, mask = k * 256, mask / 2
+  end
+  return v
+end
+
+function Header:numbers(n)
+  local out = {}
+  for i = 1, n do
+    out[i] = self:number()
+  end
+  return out
+end
+
+function Header:bits(n)
+  local out, b = {}, 0
+  for i = 0, n - 1 do
+    if i % 8 == 0 then b = self:byte() end
+    out[i + 1] = floor(b / 2 ^ (7 - i % 8)) % 2 == 1
+  end
+  return out
+end
+
+function Header:digests(n)
+  local has = self:byte() == 0 and self:bits(n) or nil
+  local out = {}
+  for i = 1, n do
+    if not has or has[i] then
+      out[i] = u32(self.h, self.at)
+      self.at = self.at + 4
     end
-    if id == 7 then -- how they are packed
-      number()
-      local n = number()
-      if byte() ~= 0 then error(T("archive.method"), 0) end
-      local stream = 1
-      for i = 1, n do
-        local f = { coders = {}, outs = 0, ins = 0, from = from }
-        for k = 1, number() do
-          local b = byte()
-          local idSize, c = b % 16, { ins = 1, outs = 1 }
-          c.id = h:sub(at + 1, at + idSize)
-          at = at + idSize
-          if floor(b / 16) % 2 == 1 then
-            c.ins, c.outs = number(), number()
-          end
-          if floor(b / 32) % 2 == 1 then
-            local m = number()
-            c.props = h:sub(at + 1, at + m)
-            at = at + m
-          end
-          f.coders[k], f.outs, f.ins = c, f.outs + c.outs, f.ins + c.ins
-        end
-        for _ = 1, 2 * (f.outs - 1) do
-          number()
-        end
-        local packed = f.ins - f.outs + 1
-        if packed > 1 then
-          for _ = 1, packed do
-            number()
-          end
-        end
-        f.packed = sizes[stream] or 0
-        for _ = 1, packed do
-          from = from + (sizes[stream] or 0)
-          stream = stream + 1
-        end
-        folders[i] = f
-      end
-      number()
-      for _, f in ipairs(folders) do
-        f.sizes = {}
-        for k = 1, f.outs do
-          f.sizes[k] = number()
-        end
-        f.size = f.sizes[1]
-      end
-      id = number()
-      if id == 10 then
-        local crc = digests(n)
-        for i, f in ipairs(folders) do
-          f.crc = crc[i]
-        end
-        id = number()
-      end
-      id = number()
+  end
+  return out
+end
+
+function Header:name() -- only for its ending and to show it
+  local out = {}
+  while true do
+    local a, b = self:byte(), self:byte()
+    if a == 0 and b == 0 then return table.concat(out) end
+    out[#out + 1] = b == 0 and a < 128 and string.char(a) or "?"
+  end
+end
+
+-- Where the packed streams are: the first byte, and the size of each
+function Header:packedStreams()
+  local from, n, sizes = START + self:number(), self:number(), {}
+  local id = self:number()
+  while id ~= END do
+    if id == SIZES then
+      sizes = self:numbers(n)
+    elseif id == CRC then
+      self:digests(n)
     end
+    id = self:number()
+  end
+  return from, sizes
+end
+
+-- One folder: { coders = { { id, ins, outs, props } }, ins, outs }
+function Header:folder()
+  local f = { coders = {}, outs = 0, ins = 0 }
+  for k = 1, self:number() do
+    local b, c = self:byte(), { ins = 1, outs = 1 }
+    c.id = self:str(b % 16)
+    if floor(b / 16) % 2 == 1 then
+      c.ins, c.outs = self:number(), self:number()
+    end
+    if floor(b / 32) % 2 == 1 then c.props = self:str(self:number()) end
+    f.coders[k], f.outs, f.ins = c, f.outs + c.outs, f.ins + c.ins
+  end
+  self:numbers(2 * (f.outs - 1)) -- how the coders are connected
+  return f
+end
+
+-- How the streams are packed: folders with { from, packed, size, crc }
+function Header:folders(from, sizes)
+  local out, stream = {}, 1
+  self:number()
+  local n = self:number()
+  if self:byte() ~= 0 then error(T("archive.method"), 0) end
+  for i = 1, n do
+    local f = self:folder()
+    local count = f.ins - f.outs + 1
+    if count > 1 then self:numbers(count) end
+    f.from, f.packed = from, sizes[stream] or 0
+    for _ = 1, count do
+      from = from + (sizes[stream] or 0)
+      stream = stream + 1
+    end
+    out[i] = f
+  end
+  self:number()
+  for _, f in ipairs(out) do
+    f.size = self:numbers(f.outs)[1]
+  end
+  if self:number() == CRC then
+    local crc = self:digests(n)
+    for i, f in ipairs(out) do
+      f.crc = crc[i]
+    end
+    self:number()
+  end
+  return out
+end
+
+-- The files in the folders: f.files = their sizes, f.crcs
+function Header:parts(folders)
+  local id = self:number()
+  if id == COUNTS then
     for _, f in ipairs(folders) do
-      f.files, f.crcs = { f.size }, {}
+      f.files = {}
+      for k = 1, self:number() do
+        f.files[k] = f.size
+      end
     end
-    if id == 8 then -- the files in them
-      id = number()
-      if id == 13 then
-        for _, f in ipairs(folders) do
-          f.files = {}
-          for k = 1, number() do
-            f.files[k] = f.size
-          end
-        end
-        id = number()
-      end
-      if id == 9 then id = "sizes" end
-      for _, f in ipairs(folders) do
-        local left = f.size
-        for k = 1, #f.files - 1 do
-          f.files[k] = id == "sizes" and number() or 0
-          left = left - f.files[k]
-        end
-        if #f.files > 0 then f.files[#f.files] = left end
-      end
-      if id == "sizes" then id = number() end
-      while id ~= 0 do
-        if id ~= 10 then error(T("archive.damaged"), 0) end
-        local all, count = {}, 0
-        for _, f in ipairs(folders) do
-          if #f.files ~= 1 or not f.crc then
-            for k = 1, #f.files do
-              count = count + 1
-              all[count] = { f, k }
-            end
-          end
-        end
-        for i, crc in pairs(digests(count)) do
-          all[i][1].crcs[all[i][2]] = crc
-        end
-        id = number()
-      end
-      number()
-    end
-    return folders
+    id = self:number()
   end
-
-  local kept -- the last folder that was unpacked, for the next file in it
-  local function whole(f, tell)
-    if kept and kept.f == f then return kept.data end
-    for _, c in ipairs(f.coders) do
-      if c.id == AES then error(T("archive.locked"), 0) end
+  local sized = id == SIZES
+  for _, f in ipairs(folders) do
+    local left = f.size
+    for k = 1, #f.files - 1 do
+      f.files[k] = sized and self:number() or 0
+      left = left - f.files[k]
     end
-    local c, data = f.coders[1], nil
-    if #f.coders ~= 1 then error(T("archive.method"), 0) end
-    if c.id == COPY then
-      data = s:sub(f.from + 1, f.from + f.packed)
-    elseif c.id == DEFLATE then
-      data = inflate("deflate", s:sub(f.from + 1, f.from + f.packed))
-    elseif c.id == LZMA or c.id == LZMA2 then
-      local d, failed = require("src.lzma").new(tell and function(n) tell(n / f.size) end)
-      -- no pcall around it: step may be a yield, which must not cross one in every Lua
-      if c.id == LZMA then
-        failed = d.lzma(s, f.from + 1, c.props:byte(1), f.size)
-      else
-        failed = d.lzma2(s, f.from + 1)
+    if #f.files > 0 then f.files[#f.files] = left end -- what is left over
+  end
+  if sized then id = self:number() end
+  while id ~= END do
+    if id ~= CRC then damaged() end
+    local all = {}
+    for _, f in ipairs(folders) do
+      for k = 1, (#f.files ~= 1 or not f.crc) and #f.files or 0 do
+        all[#all + 1] = { f, k }
       end
-      if failed then error(T("archive.damaged"), 0) end
-      data = d.result()
+    end
+    for i, crc in pairs(self:digests(#all)) do
+      all[i][1].crcs[all[i][2]] = crc
+    end
+    id = self:number()
+  end
+end
+
+function Header:streams()
+  local from, sizes, folders, id = 0, {}, {}, self:number()
+  if id == PACKED then
+    from, sizes = self:packedStreams()
+    id = self:number()
+  end
+  if id == UNPACKED then
+    folders = self:folders(from, sizes)
+    id = self:number()
+  end
+  for _, f in ipairs(folders) do
+    f.files, f.crcs = { f.size }, {}
+  end
+  if id == PARTS then
+    self:parts(folders)
+    self:number()
+  end
+  return folders
+end
+
+-- The names of the files, and which of them are empty
+function Header:files()
+  local names, empty, n = {}, {}, self:number()
+  local id = self:number()
+  while id ~= END do
+    local size = self:number()
+    local after = self.at + size
+    if id == EMPTY then
+      empty = self:bits(n)
+    elseif id == NAMES and self:byte() == 0 then
+      for i = 1, n do
+        names[i] = self:name()
+      end
+    end
+    self.at = after
+    id = self:number()
+  end
+  return names, empty
+end
+
+-- Folder f of the file s, unpacked
+local function unfold(s, f, step)
+  for _, c in ipairs(f.coders) do
+    if c.id == AES then error(T("archive.locked"), 0) end
+  end
+  local c, data = f.coders[1], nil
+  if #f.coders ~= 1 then error(T("archive.method"), 0) end
+  if c.id == COPY then
+    data = s:sub(f.from + 1, f.from + f.packed)
+  elseif c.id == DEFLATE then
+    data = inflate("deflate", s:sub(f.from + 1, f.from + f.packed))
+  elseif c.id == LZMA or c.id == LZMA2 then
+    local d = require("src.lzma").new(step and function(n) step(n / f.size) end)
+    local failed
+    -- no pcall around it: step may be a yield, which must not cross one in every Lua
+    if c.id == LZMA then
+      failed = d.lzma(s, f.from + 1, c.props:byte(1), f.size)
     else
-      error(T("archive.method"), 0)
+      failed = d.lzma2(s, f.from + 1)
     end
-    data = checked(data, f.size, f.crc)
-    kept = { f = f, data = data }
-    return data
+    if failed then damaged() end
+    data = d.result()
+  else
+    error(T("archive.method"), 0)
+  end
+  return checked(data, f.size, f.crc)
+end
+
+open["7z"] = function(s, step)
+  if u32(s, 20) == 0 then return {} end -- no header, no files
+  local h = header(s, START + u32(s, 12) + u32(s, 16) * 2 ^ 32)
+  local id = h:number()
+  while id == PACKED_HEADER do
+    h = header(unfold(s, h:streams()[1] or damaged()), 0)
+    id = h:number()
+  end
+  if id ~= HEADER then damaged() end
+  local folders, names, empty = {}, {}, {}
+  id = h:number()
+  if id == STREAMS then
+    folders = h:streams()
+    id = h:number()
+  end
+  if id == FILES then
+    names, empty = h:files()
   end
 
-  at = 32 + u32(s, 12) + u32(s, 16) * 2 ^ 32
-  if u32(s, 20) == 0 then return {} end
-  local id = number()
-  while id == 23 do -- the header is packed itself
-    local f = streams()[1] or error(T("archive.damaged"), 0)
-    h, at = whole(f), 0
-    id = number()
-  end
-  if id ~= 1 then error(T("archive.damaged"), 0) end
-  local folders, names, empty = {}, {}, {}
-  id = number()
-  if id == 4 then
-    folders = streams()
-    id = number()
-  end
-  if id == 5 then
-    local n = number()
-    id = number()
-    while id ~= 0 do
-      local size = number()
-      local after = at + size
-      if id == 14 then
-        empty = bits(n)
-      elseif id == 17 and byte() == 0 then
-        for i = 1, n do
-          local name = {}
-          while true do
-            local a, b = byte(), byte()
-            if a == 0 and b == 0 then break end
-            name[#name + 1] = b == 0 and a < 128 and string.char(a) or "?" -- only for its ending and to show it
-          end
-          names[i] = table.concat(name)
-        end
-      end
-      at = after
-      id = number()
+  local last, bytes -- the folder that was unpacked last, for the next file in it
+  local function whole(f)
+    if last ~= f then
+      bytes = unfold(s, f, step)
+      last = f
     end
+    return bytes
   end
   local out, i = {}, 0
   for _, f in ipairs(folders) do
     local from = 0
     for k, size in ipairs(f.files) do
-      i = i + 1
-      while empty[i] do
+      repeat -- folders and empty files have no stream
         i = i + 1
-      end -- folders and empty files have no stream
+      until not empty[i]
       local start = from
       out[#out + 1] = {
         name = names[i] or "",
         size = size,
-        read = function() return checked(whole(f, step):sub(start + 1, start + size), size, f.crcs[k]) end,
+        read = function() return checked(whole(f):sub(start + 1, start + size), size, f.crcs[k]) end,
       }
       from = from + size
     end

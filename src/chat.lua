@@ -10,6 +10,7 @@
 local Rules = require("data.rules")
 local Items = require("src.items")
 local Quests = require("src.quests")
+local Num = require("src.num")
 local C = {}
 
 local TOPIC = {
@@ -217,9 +218,9 @@ function C.talk(state, content, m, text, rng)
       local picked = coroutine.yield({ type = "choice", options = swap and { b, a } or { a, b } })
       local right = (picked == 0) ~= swap
       if t == TOPIC.wish and chat.trains then
-        m.loyalty = math.max(0, math.min(100, (m.loyalty or Rules.loyalty) + (right and 5 or -5)))
+        m.loyalty = Num.clamp((m.loyalty or Rules.loyalty) + (right and 5 or -5), 0, 100)
       elseif t == TOPIC.wish then
-        m.stress = math.max(0, math.min(100, (m.stress or 0) + (right and -5 or 5)))
+        m.stress = Num.clamp((m.stress or 0) + (right and -5 or 5), 0, 100)
       elseif right then
         present(t - TOPIC.quiz + 1)
       end

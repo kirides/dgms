@@ -3,6 +3,7 @@
 -- (areas on a line). Used by src/ui/look/cyber.lua.
 local T = require("src.lang").text
 local View = require("src.core.view")
+local Input = require("src.core.input")
 local App = require("src.app")
 local G = require("src.gfx")
 local Paint = require("src.ui.paint")
@@ -185,7 +186,9 @@ local turned
 function M.main(self, signs, hints)
   local W, H, st, small, tiny = View.w, View.h, App.state, App.fonts.small, App.fonts.tiny
   M.background(self.t)
-  self.backRect = M.footer(self.note or T(hints[self.at]), self.note and K.note)
+  local button = Input.device == "pad" and Input.hint("primary")
+  local hint = T(hints[self.at])
+  self.backRect = M.footer(self.note or button and Input.named(button, hint) or hint, self.note and K.note)
   local half = math.floor(W * (W < 560 and 0.5 or 0.52))
   M.title((T("menu.digivice"):gsub("^[%s%-]+", ""):gsub("[%s%-]+$", "")), 0, 5, half - 10)
 
@@ -417,7 +420,7 @@ function gate.draw(self, late)
   local x, y, z, ix, iy = places()
   lg.push()
   lg.translate(0, late * H)
-  put(picture("cs.sky:" .. W .. ":" .. H, W, H, function() sky(W, H, x, y) end), W / 2, H / 2)
+  put(Paint.ground("cs.sky:" .. W .. ":" .. H, W, H, function() sky(W, H, x, y) end), W / 2, H / 2)
   self.shown = self.shown and self.shown + (self.cursor - self.shown) * math.min(1, love.timer.getDelta() * 14)
     or self.cursor
   if math.abs(self.shown - self.cursor) < 0.01 then self.shown = self.cursor end

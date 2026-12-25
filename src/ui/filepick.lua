@@ -1,5 +1,5 @@
 -- The file dialog of the system. LÖVE 12 has one, and so has the browser; without it the player drops the file on the
--- window.
+-- window. The PS Vita has neither: there the player copies files into a folder, and the launcher lists them.
 local Web = require("src.web")
 local F = {}
 
@@ -8,6 +8,24 @@ local function filters(name, pattern) return { [name] = love._os == "Android" an
 
 -- Android gives an address (content://...) instead of a path. It has no ending and none may be added.
 function F.isPath(path) return not path:match("^content://") end
+
+-- The files with such endings in that folder, { { name, path }, ... } by name, and the folder as the player sees it. nil
+-- where files are chosen another way. pattern as for F.open.
+local INBOX = "import"
+function F.inbox(pattern)
+  if love._os ~= "Vita" then return nil end
+  local fs, out = love.filesystem, {}
+  fs.createDirectory(INBOX)
+  local folder = fs.getSaveDirectory() .. "/" .. INBOX .. "/"
+  for _, name in ipairs(fs.getDirectoryItems(INBOX)) do
+    local ending = name:lower():match("%.(%w+)$")
+    if ending and (";" .. pattern .. ";"):find(";" .. ending .. ";", 1, true) then
+      out[#out + 1] = { name = name, path = folder .. name }
+    end
+  end
+  table.sort(out, function(a, b) return a.name < b.name end)
+  return out, folder
+end
 
 function F.available() return Web.on or love.window.showFileDialog ~= nil end
 

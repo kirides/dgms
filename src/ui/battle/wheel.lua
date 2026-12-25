@@ -5,6 +5,7 @@
 local T = require("src.lang").text
 local View = require("src.core.view")
 local Input = require("src.core.input")
+local Pads = require("src.core.pads")
 local App = require("src.app")
 local Paint = require("src.ui.paint")
 local Layout = require("src.ui.layout")
@@ -146,13 +147,28 @@ function paint.hot() plate(C.hot[1], C.hot[2], C.hotPlate[1], C.hotPlate[2]) end
 local function label(text, x, y, w, sizes, c, edge, alpha) Paint.label(text, x, y, w, U.font, sizes, c, edge, alpha) end
 -- The key beside a command: on a touch screen only the middle has one, the button A of src/scenes/battle.lua
 function W.hinted(b) return Input.hint(b.dir or "primary") or not b.dir and Input.device == "touch" and "A" or nil end
-function W.hint(b, x, y, c, alpha)
+-- The button of a controller is a picture, larger than the name of a key: it stands on the lower edge, `low` px further
+-- down, and the word keeps its place.
+function W.hint(b, x, y, c, alpha, low)
   local s = W.hinted(b)
   if not s then return end
-  local f = App.fonts.tiny
+  local sign = Pads.isSign(s)
+  local f = sign and App.fonts.buttons or App.fonts.tiny
+  if sign then y = y + low end
+  x, y = Paint.whole(x - f:getWidth(s) / 2), Paint.whole(y - f:getHeight() / 2)
   lg.setFont(f)
-  set(c, alpha)
-  lg.print(s, Paint.whole(x - f:getWidth(s) / 2), Paint.whole(y - f:getHeight() / 2))
+  if sign then
+    set(C.edge, alpha)
+    lg.print(Pads.back(s), x, y)
+  end
+  set(sign and C.letters or c, alpha)
+  lg.print(s, x, y)
+end
+
+-- How far the word of a plate moves up for what is below it
+function W.lift(b, by)
+  local s = W.hinted(b)
+  return s and not Pads.isSign(s) and by or 0
 end
 
 -- cx, cy: the middle; buttons: those around it; choice: the id of the chosen one, nil: the middle; active: may be used
@@ -181,13 +197,13 @@ function W.draw(cx, cy, buttons, choice, active, t)
     local x, y = W.spot(b, out[b.id])
     x, y = cx + x, cy + y
     put(board(on and "hot" or "plate"), x, y, 0, alpha)
-    local ly = y - (W.hinted(b) and (View.sharp and 3 or 4) or 0)
+    local ly = y - W.lift(b, View.sharp and 3 or 4)
     label(T(b.label), x, ly, U.plate.w - 8, U.plate.letters, C.letters, on and C.hotEdge or C.edge, alpha)
-    W.hint(b, x, y + (View.sharp and 7.5 or 6.5), on and C.letters or C.hint, alpha)
+    W.hint(b, x, y + (View.sharp and 7.5 or 6.5), on and C.letters or C.hint, alpha, 7)
   end
   local ly, wide = cy - (W.hinted(U.center) and 3 or 0), 2 * U.reach[1] - U.plate.w - 3
   label(T(U.center.label), cx, ly, wide, U.letters, C.letters, middle and C.hotEdge or C.edge, alpha)
-  W.hint(U.center, cx, cy + 13, middle and C.hot[1] or C.hint, alpha)
+  W.hint(U.center, cx, cy + 13, middle and C.hot[1] or C.hint, alpha, 5)
   lg.pop()
 end
 

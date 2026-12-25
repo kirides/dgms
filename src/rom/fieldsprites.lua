@@ -9,6 +9,7 @@
 --   h  only for objects that block with their own outline: u32 w, u32 h, then 1 bit per pixel
 -- Animations 0..7 stand and 8..15 walk, one per direction (see DIRS).
 local Bytes = require("src.rom.bytes")
+local Cache = require("src.cache")
 local band, rshift = bit.band, bit.rshift
 local char, floor = string.char, math.floor
 local M = {}
@@ -30,8 +31,8 @@ local SIZES = {
   { 32, 64 },
 }
 
--- Returns { w, h, count, rgba, anims, outline }. rgba holds all frames below each other (w x h * count).
-function M.decode(a, c, p, h)
+-- Returns { w, h, count, rgba, anims }. rgba holds all frames below each other (w x h * count).
+function M.decode(a, c, p)
   local A, C, P = Bytes.new(a), Bytes.new(c), Bytes.new(p)
   local size = SIZES[A:u16(0)]
   if not size then return nil end
@@ -74,16 +75,19 @@ function M.decode(a, c, p, h)
     end
   end
   sp.rgba = table.concat(rows)
-  if h then
-    local H = Bytes.new(h)
-    local w, hh = H:u32(0), H:u32(4)
-    function sp.outline(x, y)
-      if x < 0 or y < 0 or x >= w or y >= hh then return false end
-      local i = y * w + x
-      return floor(H:u8(8 + floor(i / 8)) / 2 ^ (i % 8)) % 2 == 1
-    end
-  end
   return sp
+end
+
+-- Its outline out of the h file: a function (x, y) -> blocked, nil without one
+function M.outline(h)
+  if not h then return nil end
+  local H = Bytes.new(h)
+  local w, hh = H:u32(0), H:u32(4)
+  return function(x, y)
+    if x < 0 or y < 0 or x >= w or y >= hh then return false end
+    local i = y * w + x
+    return floor(H:u8(8 + floor(i / 8)) / 2 ^ (i % 8)) % 2 == 1
+  end
 end
 
 -- The picture of an animation after `ticks` sixtieths of a second.
@@ -103,11 +107,12 @@ function M.at(sp, anim, ticks)
 end
 
 -- Turns o = { sprite, dir, w, h }. A thing changes its picture that way (a door: open, shut), and with it the box in
--- which one can speak to it: the original reads it from the picture shown (World DS 0x020C5184).
+-- which one can speak to it: the original reads it from the picture shown (World DS 0x020C5184). Sprites with a body of
+-- their own keep that (Lost Evolution).
 function M.turn(o, dir)
   o.dir = dir
   local f = type(o.sprite) == "table" and o.sprite.anims and M.at(o.sprite, dir, 0)
-  if f then
+  if f and not o.sprite.body then
     o.w, o.h = floor(f.bw / 2), f.bh
   end
 end
@@ -127,19 +132,28 @@ end
 
 -- file(name) returns the unpacked dat/MCHR file or nil, numbers(id) the file numbers of tiles, animation, palette and
 -- outline (0xFFFF: none). Sprites are decoded on demand. shadows: number of the first shadow; a sprite with one has it
--- as .below (0x020C8110)
-function M.new(file, numbers, shadows)
-  local cache, get_ = {}, nil
+-- as .below (0x020C8110). keep: as in src/diskcache.lua
+function M.new(file, numbers, shadows, keep)
+  local cache, get_ = Cache.new(80), nil -- one map shows about thirty
   function get_(id)
-    if cache[id] == nil then
+    local sp = cache:get(id)
+    if sp == nil then
       local function get(n, ext) return n and n ~= 0xFFFF and file(("%X"):format(n) .. ext) or nil end
       local nc, na, np, nh = numbers(id)
-      local a, c, p = get(na, "a"), get(nc, "c"), get(np, "p")
-      cache[id] = a and c and p and M.decode(a, c, p, get(nh, "h")) or false
-      local sp = cache[id]
+      local function make()
+        local a, c, p = get(na, "a"), get(nc, "c"), get(np, "p")
+        return a and c and p and M.decode(a, c, p) or false
+      end
+      if keep then
+        sp = keep("walk-" .. id, make)
+      else
+        sp = make()
+      end
+      if sp then sp.outline = M.outline(get(nh, "h")) end
+      cache:put(id, sp)
       if sp and sp.shadow and shadows then sp.below = get_(shadows + sp.shadow) end
     end
-    return cache[id] or nil
+    return sp or nil
   end
   return get_
 end

@@ -8,6 +8,7 @@ local App = require("src.app")
 local G = require("src.gfx")
 local Cast = require("src.ui.cast")
 local Frames = require("data.games.frames")
+local Num = require("src.num")
 local lg = love and love.graphics
 local Scan = {}
 local SHOW, UNKNOWN = Frames.scan, Frames.digits.unknown
@@ -57,7 +58,7 @@ end
 function Scan.digits(n)
   if not n then return { UNKNOWN, UNKNOWN, UNKNOWN } end
   local out = {}
-  n = math.max(0, math.min(999, math.floor(n)))
+  n = Num.clamp(math.floor(n), 0, 999)
   repeat
     out[#out + 1] = n % 10
     n = math.floor(n / 10)

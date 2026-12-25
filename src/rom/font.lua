@@ -187,12 +187,12 @@ function M.load(s, charset)
   local function look(i) return r:str(8 + i * size + 2, size - 2) end
   local times = {}
   for i = 0, f.count - 1 do
-    local s = look(i)
-    times[s] = (times[s] or 0) + 1
+    local picture = look(i)
+    times[picture] = (times[picture] or 0) + 1
   end
   return drawn(f, value, function(i)
-    local s = look(i)
-    return times[s] >= 4 and s:find("[^%z]") ~= nil
+    local picture = look(i)
+    return times[picture] >= 4 and picture:find("[^%z]") ~= nil
   end)
 end
 

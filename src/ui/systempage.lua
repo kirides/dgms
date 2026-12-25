@@ -14,6 +14,7 @@ local Mods = require("src.mods")
 local Saves = require("src.saves")
 local Quests = require("src.quests")
 local List = require("src.ui.list")
+local Report = require("src.report")
 
 local P = {}
 P.__index = P
@@ -32,6 +33,7 @@ local ACTIONS = {
   { "fast", "action.fast" },
   { "faster", "action.faster" },
   { "slower", "action.slower" },
+  { "perf", "action.perf" },
 }
 
 function P.new() return setmetatable({ list = List.new(nil, true) }, P) end
@@ -39,7 +41,7 @@ function P.new() return setmetatable({ list = List.new(nil, true) }, P) end
 local function labels(action)
   local out = {}
   for _, b in ipairs(Input.bindings[action]) do
-    out[#out + 1] = b:match("^key") and Input.label(b) or T("system.controller", Input.label(b))
+    out[#out + 1] = Input.label(b)
   end
   return #out > 0 and table.concat(out, ", ") or T("system.nothing")
 end
@@ -66,6 +68,16 @@ local function fixRow(game, f)
       adjust()
     end,
   }
+end
+
+-- What can be done with a bug report
+local function reportRows(self)
+  local rows = { { title = T("report.title") } }
+  local about = { T("report.title"), T("report.about") }
+  for _, r in ipairs(Report.rows(function(text) self.note = text end)) do
+    rows[#rows + 1] = { label = r.label, act = r.act, about = about }
+  end
+  return rows
 end
 
 function P:refresh()
@@ -117,7 +129,7 @@ function P:refresh()
   end
   rows[#rows + 1] = { title = T("system.controls") }
   for _, a in ipairs(ACTIONS) do
-    local first = Input.bindings[a[1]][1]
+    local first = Input.binding(a[1]) or Input.bindings[a[1]][1]
     rows[#rows + 1] = {
       label = T(a[2]),
       right = first and Input.label(first) or "-",
@@ -143,6 +155,9 @@ function P:refresh()
       self.note = T("system.isreset")
     end,
   }
+  for _, r in ipairs(reportRows(self)) do
+    rows[#rows + 1] = r
+  end
   self.list:set(rows)
 end
 
@@ -229,6 +244,10 @@ end
 function P:draw(x, y, w, h)
   local st, content, small = App.state, App.content, App.fonts.small
   local lw = math.min(290, math.floor(w * 0.5))
+  if self.device ~= Input.device or self.pad ~= Input.pad then -- the rows name keys or buttons
+    self.device, self.pad = Input.device, Input.pad
+    self:refresh()
+  end
   self.list:draw(x, y, lw, h)
   local row, dx = self.list:current(), x + lw + 16
   local dw, yy = x + w - dx, y + 2

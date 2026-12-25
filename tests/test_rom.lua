@@ -83,8 +83,9 @@ local Maps = require("src.rom.maps")
 local tiles = u32(1) .. string.char(0x10) .. ("\0"):rep(31) -- pixel 1 of row 0 has colour 1
 local cols = u32(32) .. (u16(0) .. u16(31) .. ("\0"):rep(28)) .. (u16(0) .. u16(31 * 1024) .. ("\0"):rep(28))
 local pic = Maps.picture(tiles, cols, u16(16) .. u16(8) .. u16(0) .. u16(0x1400))
-assert(pic.w == 16 and pic.h == 8 and #pic.rgba == 16 * 8 * 4, "picture size")
-local function px(x, y) return { pic.rgba:byte((y * 16 + x) * 4 + 1, (y * 16 + x) * 4 + 4) } end
+assert(pic.w == 16 and pic.h == 8 and #pic.index == 16 * 8, "picture size")
+local rgba = Maps.rgba(pic)
+local function px(x, y) return { rgba:byte((y * 16 + x) * 4 + 1, (y * 16 + x) * 4 + 4) } end
 assert(px(1, 0)[1] == 255 and px(1, 0)[4] == 255 and px(0, 0)[4] == 0, "picture tile")
 assert(px(14, 0)[3] == 255 and px(9, 0)[4] == 0, "picture flip and palette")
 -- mask: 1 bit per pixel, lowest bit first; zones: one byte per 8x8 cell
@@ -146,9 +147,17 @@ local anim = w(0, 0, 0, 0, 0)
 local fsp = FS.decode(
   anim,
   u32(2) .. u32(32) .. string.char(0x10) .. ("\0"):rep(31) .. ("\0"):rep(32),
-  u16(0) .. u16(31) .. ("\0"):rep(28),
-  u32(8) .. u32(8) .. string.char(0x02) .. ("\0"):rep(7)
+  u16(0) .. u16(31) .. ("\0"):rep(28)
 )
+do -- a turn takes the box from the picture shown, but not from a sprite with a body of its own
+  local thing = { sprite = { anims = fsp.anims }, w = 99, h = 99 }
+  FS.turn(thing, 7)
+  assert(thing.w ~= 99 and thing.h ~= 99)
+  local person = { sprite = { anims = fsp.anims, body = { w = 16, h = 10 } }, w = 8, h = 10 }
+  FS.turn(person, 7)
+  assert(person.dir == 7 and person.w == 8 and person.h == 10)
+end
+fsp.outline = FS.outline(u32(8) .. u32(8) .. string.char(0x02) .. ("\0"):rep(7))
 assert(
   fsp.w == 8
     and fsp.h == 8

@@ -1,6 +1,6 @@
 -- DigiEggs of Digimon Story: Lost Evolution (arm9 0x02126274): 44 bytes for each of the first species.
--- content.gallery = { kinds = { [n] = { hidden, criteria, hatch, born = { species, ... } } }, text(id) }: the texts about
--- the parents before and after the first egg of that kind, and about what makes it hatch.
+-- content.gallery = { kinds = { [n] = { hidden, criteria, hatch, born = { species, ... } } }, text(id) }: the texts
+-- about the parents before and after the first egg of that kind, and about what makes it hatch.
 local M = {}
 local SIZE = 44
 

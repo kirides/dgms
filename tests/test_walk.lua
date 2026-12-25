@@ -19,6 +19,17 @@ end
 assert(p.x > 25 and p.y < 50 and W.corners(slope, p.x, p.y, body) == 0, "climbs a diagonal edge")
 p = { x = 0, y = 0 }
 assert(not W.step(function() return true end, p, 2, 1, body) and p.x == 0 and p.y == 0, "enclosed")
+-- who is touched stops the body, but not when it could not move at all then
+local function box(x1, y1, x2, y2)
+  return { block = function(x, y) return x >= x1 and x < x2 and y >= y1 and y < y2 end }
+end
+local function open() return false end
+local beam, person, tall = box(20, 0, 24, 60), box(10, 40, 26, 50), box(2, 0, 18, 60)
+assert(#W.solid(open, { beam }, 16, 20, body, 2) == 1, "a beam that is touched")
+assert(#W.solid(open, { person }, 60, 20, body, 2) == 1, "somebody far away")
+assert(#W.solid(open, { box(0, 0, 60, 60) }, 30, 30, body, 2) == 0, "in the middle of somebody")
+local pinned = W.solid(open, { tall, beam, person }, 18, 20, body, 2)
+assert(#pinned == 1 and pinned[1] == person, "between two")
 
 local function v(dx, dy)
   local x, y = W.velocity(dx, dy, 2)

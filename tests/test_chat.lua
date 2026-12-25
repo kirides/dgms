@@ -110,7 +110,7 @@ assert(talk(s, m, { 93 }) == 0x29 and talk(s, m, { 81, 3 }) == 2 and not next(s.
 
 -- presents and questions
 s, m = fresh()
-topic, out = talk(s, m, { 81 })
+topic = talk(s, m, { 81 })
 assert(topic == 0x22 and s.items[5] == 1)
 s, m = fresh()
 topic, out = talk(s, m, { 83, 1 }, 0) -- right answer first
@@ -148,7 +148,6 @@ m.loyalty = 15
 assert(talk(s, m, {}) == 0x39)
 -- Dawn and Dusk: trainings and the island's own food count, there is no stress, the right answer to a wish is good for
 -- the friendship
-local I = require("src.islands")
 content.farm.chat.trains, content.farm.music, content.farm.needs = true, {}, { [0] = 10, 10, 10, 10, 10, 10 }
 content.game.farm =
   { rules = "src.islands", talk = { friendship = 4 }, max = 4, places = 8, start = {}, trainings_a_day = 5 }

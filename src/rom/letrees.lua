@@ -1,13 +1,14 @@
 -- The evolution trees of Digimon Story: Lost Evolution. 35 of them, 24 bytes each: u32 where its places lie, then what
 -- it is called and whose it is. A place has 12 bytes: u8 column, u8 row (0 on top), u8 kind, u8 1 or 2 in larger
--- frames, s16 id, s16 another tree and s16 the place there (u8 column, u8 row), u16 where lines go. Kinds: 0 a species, 1
--- and 2 a DigiEgg or a spirit (a thing), 3 the way to another tree, which some thing opens; 255 ends the tree. Lines: bit 0
--- to 4 columns of the row above, 5 to 9 of the row below, 10 to the left, 11 to the right.
+-- frames, s16 id, s16 another tree and s16 the place there (u8 column, u8 row), u16 where lines go. Kinds: 0 a species,
+-- 1 and 2 a DigiEgg or a spirit (a thing), 3 the way to another tree, which some thing opens; 255 ends the tree. Lines:
+-- bit 0 to 4 columns of the row above, 5 to 9 of the row below, 10 to the left, 11 to the right.
 --
--- What a species asks of the one that becomes it: 314 records of 28 bytes, s16 species, at 8 up to five u32, the kind in
--- the lowest byte (255 none) and the value above; see data/games/lostevo/conditions.lua.
+-- What a species asks of the one that becomes it: 314 records of 28 bytes, s16 species, at 8 up to five u32, the kind
+-- in the lowest byte (255 none) and the value above; see data/games/lostevo/conditions.lua.
 local M = {}
 local NEEDS_ITEM = 12 -- the kind of a thing that must be there
+local SPECIES, WAY = 0, 3 -- kinds of places
 
 local function trees(a9, at)
   local out = {}
@@ -47,21 +48,14 @@ local function beside(t, p, above)
   return out
 end
 
--- Fills in species[i].evolutions = { { target, level, needs = { { type, value }, ... }, path = { thing on the way, ... } },
--- ... }, degeneratesTo, and before = { { id, level, needs, path }, ... }, the forms that become it with what they ask.
--- plates: { first, double = { species, ... } }, the things that bring a species back, in the order of the species that ask
--- for them; those in `double` have two. Returns the trees.
-function M.load(a9, at, species, plates)
-  local all = trees(a9, at)
-  -- what each species asks for
-  local double, asks, item, order = {}, {}, {}, {}
-  for _, id in ipairs(plates.double) do
-    double[id] = true
-  end
+-- What each species asks of the one that becomes it: asks[species] = { level, needs }, and which ones ask for a species
+-- to be brought back
+local BROUGHT_BACK = 11
+local function conditions(a9, at)
+  local asks, order = {}, {}
   for i = 0, at.evolutionCount - 1 do
     local o = at.evolutions + 28 * i
-    local a = { level = 1, needs = {} }
-    local id = a9:s16(o)
+    local id, a = a9:s16(o), { level = 1, needs = {} }
     for k = 0, 4 do
       local v = a9:u32(o + 8 + 4 * k)
       local kind, value = v % 256, math.floor(v / 256)
@@ -69,84 +63,124 @@ function M.load(a9, at, species, plates)
         a.level = value
       elseif kind ~= 255 then
         a.needs[#a.needs + 1] = { type = kind + 1, value = value }
-        if kind == 10 and value == id then order[#order + 1] = id end
+        if kind + 1 == BROUGHT_BACK and value == id then order[#order + 1] = id end
       end
     end
     asks[id] = a
   end
   table.sort(order)
-  local n = plates.first
-  for _, id in ipairs(order) do
-    item[id] = double[id] and { n, n + 1 } or { n }
-    n = n + #item[id]
+  return asks, order
+end
+
+-- The plates that bring back each species of `order`: { [species] = { thing, ... } }; those in plates.double have two
+local function platesOf(order, plates)
+  local double, out, n = {}, {}, plates.first
+  for _, id in ipairs(plates.double) do
+    double[id] = true
   end
-  for id, a in pairs(asks) do -- "brought back" is to own the plates
+  for _, id in ipairs(order) do
+    out[id] = double[id] and { n, n + 1 } or { n }
+    n = n + #out[id]
+  end
+  return out
+end
+
+-- "Brought back" is to own the plates
+local function needPlates(asks, items)
+  for _, a in pairs(asks) do
     local needs = {}
     for _, need in ipairs(a.needs) do
-      if need.type == 11 then
-        for _, thing in ipairs(item[need.value] or {}) do
+      if need.type == BROUGHT_BACK then
+        for _, thing in ipairs(items[need.value] or {}) do
           needs[#needs + 1] = { type = NEEDS_ITEM, value = thing }
         end
       else
         needs[#needs + 1] = need
       end
     end
-    asks[id] = { level = a.level, needs = needs }
+    a.needs = needs
   end
+end
 
-  for i = 0, #all do
-    for _, from in ipairs(all[i].places) do
-      if from.kind == 0 and species[from.id] then
-        local list, seen = species[from.id].evolutions, {}
-        for _, e in ipairs(list) do
-          seen[e.target] = true
-        end
-        -- up along the lines; things on the way are needed as well
-        local function go(t, p, things, been)
-          for _, q in ipairs(beside(t, p, true)) do
-            if not been[q] then
-              been[q] = true
-              local more = { unpack(things) }
-              if q.kind ~= 0 and q.id > 0 then more[#more + 1] = { type = NEEDS_ITEM, value = q.id } end
-              if q.kind == 0 then
-                local a = asks[q.id]
-                if a and not seen[q.id] and q.id ~= from.id then
-                  local needs, has, path = {}, {}, {}
-                  for k, need in ipairs(more) do
-                    path[k] = need.value
-                  end
-                  for _, l in ipairs({ a.needs, more }) do
-                    for _, need in ipairs(l) do
-                      local key = need.type .. "/" .. need.value
-                      if not has[key] then
-                        needs[#needs + 1], has[key] = need, true
-                      end
-                    end
-                  end
-                  seen[q.id] = true
-                  list[#list + 1] = { target = q.id, level = a.level, needs = needs, path = path }
-                  local b = asks[from.id] or { level = 1, needs = {} }
-                  species[q.id].before = species[q.id].before or {}
-                  table.insert(species[q.id].before, { id = from.id, level = b.level, needs = b.needs, path = path })
-                  if not species[q.id].degeneratesTo then species[q.id].degeneratesTo = from.id end
-                end
-              elseif q.kind == 3 and all[q.tree] then
-                local there = all[q.tree].places[q.to % 256 .. "/" .. math.floor(q.to / 256)]
-                if there and not been[there] then
-                  been[there] = true
-                  go(all[q.tree], there, more, been)
-                end
-              else
-                go(t, q, more, been)
-              end
-            end
-          end
-        end
-        go(all[i], from, {}, { [from] = true })
+-- Both lists of conditions in one, each condition once
+local function joined(a, b)
+  local out, has = {}, {}
+  for _, l in ipairs({ a, b }) do
+    for _, need in ipairs(l) do
+      local key = need.type .. "/" .. need.value
+      if not has[key] then
+        out[#out + 1], has[key] = need, true
       end
     end
   end
-  return all, item
+  return out
+end
+
+-- Follows the lines up from the place `from` of tree t: reached(species, things) for each next form, with the things on
+-- the way that are needed as well
+local function climb(all, t, from, reached)
+  local been = { [from] = true }
+  local function go(tree, p, things)
+    for _, q in ipairs(beside(tree, p, true)) do
+      if not been[q] then
+        been[q] = true
+        local more = { unpack(things) }
+        if q.kind ~= SPECIES and q.id > 0 then more[#more + 1] = { type = NEEDS_ITEM, value = q.id } end
+        if q.kind == SPECIES then
+          reached(q.id, more)
+        elseif q.kind == WAY and all[q.tree] then
+          local there = all[q.tree].places[q.to % 256 .. "/" .. math.floor(q.to / 256)]
+          if there and not been[there] then
+            been[there] = true
+            go(all[q.tree], there, more)
+          end
+        else
+          go(tree, q, more)
+        end
+      end
+    end
+  end
+  go(t, from, {})
+end
+
+-- Fills in, for each species:
+--   evolutions = { { target, level, needs = { { type, value }, ... }, path = { thing on the way, ... } }, ... }
+--   degeneratesTo, and before = { { id, level, needs, path }, ... }: the forms that become it with what they ask
+-- plates: { first, double = { species, ... } }, the things that bring a species back, in the order of the species that
+-- ask for them; those in `double` have two. Returns the trees and the plates of each species.
+function M.load(a9, at, species, plates)
+  local all = trees(a9, at)
+  local asks, order = conditions(a9, at)
+  local items = platesOf(order, plates)
+  needPlates(asks, items)
+
+  -- a species may stand in several trees, and `seen` keeps each step only once
+  local function connect(t, from)
+    local id = from.id
+    local own, list, seen = asks[id] or { level = 1, needs = {} }, species[id].evolutions, {}
+    for _, e in ipairs(list) do
+      seen[e.target] = true
+    end
+    climb(all, t, from, function(target, things)
+      local a = asks[target]
+      if not a or seen[target] or target == id then return end
+      seen[target] = true
+      local path, sp = {}, species[target]
+      for k, need in ipairs(things) do
+        path[k] = need.value
+      end
+      list[#list + 1] = { target = target, level = a.level, needs = joined(a.needs, things), path = path }
+      sp.before = sp.before or {}
+      table.insert(sp.before, { id = id, level = own.level, needs = own.needs, path = path })
+      sp.degeneratesTo = sp.degeneratesTo or id
+    end)
+  end
+  for i = 0, #all do
+    for _, from in ipairs(all[i].places) do
+      if from.kind == SPECIES and species[from.id] then connect(all[i], from) end
+    end
+  end
+  return all, items
 end
 
 return M

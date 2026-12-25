@@ -1,5 +1,5 @@
--- The Digimon, digivolutions and skills of Digimon World Dawn and Dusk in Digimon World DS. Numbers of Dawn and Dusk are
--- the same in both, so either ROM will do. What is done with this: src/mods/dawndusk.lua.
+-- The Digimon, digivolutions and skills of Digimon World Dawn and Dusk in Digimon World DS. Numbers of Dawn and Dusk
+-- are the same in both, so either ROM will do. What is done with this: src/mods/dawndusk.lua.
 return {
   id = "dawndusk",
   game = "dwds",

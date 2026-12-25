@@ -1,0 +1,182 @@
+diff --git a/src/common/config.h b/src/common/config.h
+index f67e8cf..9498382 100644
+--- a/src/common/config.h
++++ b/src/common/config.h
+@@ -162,8 +162,10 @@
+ #	define LOVE_ENABLE_VIDEO
+ #	define LOVE_ENABLE_WINDOW
+ 
++#	ifndef __vita__
+ #	define LOVE_ENABLE_ENET
+ #	define LOVE_ENABLE_LUASOCKET
++#	endif
+ #	define LOVE_ENABLE_LUA53
+ #endif
+ 
+diff --git a/src/libraries/glslang/glslang/OSDependent/Unix/ossource.cpp b/src/libraries/glslang/glslang/OSDependent/Unix/ossource.cpp
+index 3f029f0..7955404 100644
+--- a/src/libraries/glslang/glslang/OSDependent/Unix/ossource.cpp
++++ b/src/libraries/glslang/glslang/OSDependent/Unix/ossource.cpp
+@@ -38,7 +38,9 @@
+ #include "../osinclude.h"
+ #include "../../../OGLCompilersDLL/InitializeDll.h"
+ 
++extern "C" {
+ #include <pthread.h>
++}
+ #include <semaphore.h>
+ #include <assert.h>
+ #include <errno.h>
+diff --git a/src/love.cpp b/src/love.cpp
+index 593759c..49c34a4 100644
+--- a/src/love.cpp
++++ b/src/love.cpp
+@@ -149,6 +149,7 @@ static void set_app_arguments(int argc, char **argv, int &new_argc, char **&new_
+ 	std::vector<std::string>::iterator it = temp_argv.begin();
+ 	it = temp_argv.insert(it + 1, "--game");
+ 	it = temp_argv.insert(it + 1, "game.love");
++	it = temp_argv.insert(it + 1, "--fused"); // saves lie in ux0:/data/love2d/<identity>, without warnings on the screen
+ 
+ 	printf("PSVita Mode. Using custom command line args");
+ 
+@@ -166,6 +167,11 @@ static void set_app_arguments(int argc, char **argv, int &new_argc, char **&new_
+ 
+ #endif // __vita__
+ 
++#ifdef __vita__
++extern "C" int luaopen_vita_memory(lua_State *L); // tools/vita/vita.cpp
++extern "C" int luaopen_vita_synth(lua_State *L); // tools/vita/mixer.cpp
++#endif
++
+ static int love_preload(lua_State *L, lua_CFunction f, const char *name)
+ {
+ 	lua_getglobal(L, "package");
+@@ -204,6 +210,10 @@ static DoneAction runlove(int argc, char **argv, int &retval)
+ 	// get_app_arguments because that loads external library code. This is also
+ 	// loaded inside love's Lua threads. Note that it doesn't use the love table.
+ 	love_preload(L, luaopen_love_jitsetup, "love.jitsetup");
++#ifdef __vita__
++	love_preload(L, luaopen_vita_memory, "vita.memory");
++	love_preload(L, luaopen_vita_synth, "vita.synth");
++#endif
+ 	lua_getglobal(L, "require");
+ 	lua_pushstring(L, "love.jitsetup");
+ 	lua_call(L, 1, 0);
+@@ -306,8 +316,20 @@ static DoneAction runlove(int argc, char **argv, int &retval)
+ 	return done;
+ }
+ 
++#ifdef __vita__
++bool vita_canDraw(); // tools/vita/vita.cpp
++void vita_clocks();
++#endif
++
+ int main(int argc, char **argv)
+ {
++#ifdef __vita__
++	SDL_setenv("VITA_DISABLE_TOUCH_BACK", "1", 1); // the fingers that hold it would tap
++	SDL_setenv("SDL_THREAD_STACK_SIZE", "262144", 1); // instead of 64 KB, for https
++	vita_clocks();
++	if (!vita_canDraw())
++		return 1;
++#endif
+ 	if (strcmp(LOVE_VERSION_STRING, love_version()) != 0)
+ 	{
+ 		printf("Version mismatch detected!\nLOVE binary is version %s\n"
+diff --git a/src/modules/graphics/opengl/OpenGL.cpp b/src/modules/graphics/opengl/OpenGL.cpp
+index 6bf80f3..36ee0ec 100644
+--- a/src/modules/graphics/opengl/OpenGL.cpp
++++ b/src/modules/graphics/opengl/OpenGL.cpp
+@@ -48,6 +48,10 @@
+ #include <dlfcn.h>
+ #endif
+ 
++#ifdef __vita__
++void *vita_getProcAddress(const char *name); // tools/vita/vita.cpp
++#endif
++
+ namespace love
+ {
+ namespace graphics
+@@ -63,6 +67,11 @@ static void *LOVEGetProcAddress(const char *name)
+ 		return proc;
+ #endif
+ 
++#ifdef __vita__
++	void *found = SDL_GL_GetProcAddress(name);
++	return found ? found : vita_getProcAddress(name);
++#endif
++
+ 	return SDL_GL_GetProcAddress(name);
+ }
+ 
+diff --git a/src/modules/love/jitsetup.lua b/src/modules/love/jitsetup.lua
+index 296ba6c..0ec3d32 100644
+--- a/src/modules/love/jitsetup.lua
++++ b/src/modules/love/jitsetup.lua
+@@ -26,6 +26,13 @@ if type(jit) ~= "table" or not jit.status() then
+ 	return
+ end
+ 
++if jit.os == "PSP2" then
++	-- PS Vita: the kernel hands out memory for code only in whole MB, 16 MB for the whole app, and all of it is either writable or executable.
++	-- A smaller area fails and turns the compiler off for good, so the sizes below do not fit; the package's own defaults (1 MB, 8 in all) do.
++	jit.opt.start("maxtrace=2000", "maxrecord=8000")
++	return
++end
++
+ -- Double the defaults.
+ jit.opt.start("maxtrace=2000", "maxrecord=8000")
+ 
+diff --git a/src/modules/love/love.cpp b/src/modules/love/love.cpp
+index 0202a85..569ac22 100644
+--- a/src/modules/love/love.cpp
++++ b/src/modules/love/love.cpp
+@@ -478,6 +478,8 @@ int luaopen_love(lua_State *L)
+ 	lua_pushstring(L, "iOS");
+ #elif defined(LOVE_ANDROID)
+ 	lua_pushstring(L, "Android");
++#elif defined(__vita__)
++	lua_pushstring(L, "Vita");
+ #elif defined(LOVE_LINUX)
+ 	lua_pushstring(L, "Linux");
+ #else
+diff --git a/src/modules/system/System.cpp b/src/modules/system/System.cpp
+index 84284ea..f521b3e 100644
+--- a/src/modules/system/System.cpp
++++ b/src/modules/system/System.cpp
+@@ -74,6 +74,8 @@ std::string System::getOS() const
+ 	return "Windows";
+ #elif defined(LOVE_ANDROID)
+ 	return "Android";
++#elif defined(__vita__)
++	return "Vita";
+ #elif defined(LOVE_LINUX)
+ 	return "Linux";
+ #else
+diff --git a/src/modules/thread/LuaThread.cpp b/src/modules/thread/LuaThread.cpp
+index 79bc4d0..7f4e1d8 100644
+--- a/src/modules/thread/LuaThread.cpp
++++ b/src/modules/thread/LuaThread.cpp
+@@ -25,6 +25,9 @@
+ #ifdef LOVE_BUILD_STANDALONE
+ extern "C" int luaopen_love(lua_State * L);
+ extern "C" int luaopen_love_jitsetup(lua_State * L);
++#ifdef __vita__
++extern "C" int luaopen_https(lua_State * L); // tools/vita/https.cpp
++#endif
+ #endif // LOVE_BUILD_STANDALONE
+ 
+ namespace love
+@@ -60,6 +63,11 @@ void LuaThread::threadFunction()
+ 	// for this thread.
+ 	luax_preload(L, luaopen_love_jitsetup, "love.jitsetup");
+ 	luax_require(L, "love.jitsetup");
++#ifdef __vita__
++	// Memory for compiled code is writable or executable for the whole app at once: only the main thread compiles.
++	luaL_dostring(L, "if jit then jit.off() end");
++	luax_preload(L, luaopen_https, "https");
++#endif
+ 	lua_pop(L, 1);
+ 
+ 	luax_preload(L, luaopen_love, "love");

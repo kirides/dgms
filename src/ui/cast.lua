@@ -1,32 +1,31 @@
 -- A skill being used: its pictures over the targets and its sounds. The script comes from content.skillFx
 -- (src/rom/skillfx.lua); without one Cast.new answers nil and the battle goes on at once.
 local App = require("src.app")
+local Cache = require("src.cache")
 local G = require("src.gfx")
 local Settings = require("src.settings")
 local Sound = require("src.sound")
+local Num = require("src.num")
 local lg = love.graphics
 
 local Cast = {}
 Cast.__index = Cast
 local TICK = 1 / 60
-local images, order = {}, {} -- "id:n" -> image
+local images = Cache.images(60, function() return 4 * 2 ^ 20 end) -- "id:n" -> image, false for none
 
 local function picture(fx, id, n)
   local key = id .. ":" .. n
-  if images[key] == nil then
+  local image = images:get(key)
+  if image == nil then
     local p = fx.picture(id, n)
-    images[key] = p and lg.newImage(love.image.newImageData(p.w, p.h, "rgba8", p.rgba)) or false
-    if images[key] then images[key]:setFilter("nearest", "nearest") end
-    order[#order + 1] = key
-    if #order > 60 then images[table.remove(order, 1)] = nil end
+    image = images:put(key, p and G.compact(love.image.newImageData(p.w, p.h, "rgba8", p.rgba)) or false)
+    if image then image:setFilter("nearest", "nearest") end
   end
-  return images[key] or nil
+  return image or nil
 end
 
 Cast.picture = picture
-function Cast.reset()
-  images, order = {}, {}
-end
+function Cast.reset() images:clear() end
 
 -- onParty: the targets stand on the party's side
 function Cast.new(skill, onParty)
@@ -54,7 +53,7 @@ function Cast:dark()
       now = -(d.from + (d.level - d.from) * (d.ticks > 0 and math.min(1, (self.t - d.at) / d.ticks) or 1)) / 16
     end
   end
-  return math.max(0, math.min(1, now))
+  return Num.clamp(now, 0, 1)
 end
 
 -- How far the pictures of a layer stand off now
@@ -119,7 +118,7 @@ function Cast.slope(places, dx)
   local a, b = places[1], places[#places]
   local wide = #places > 1 and b[1] - a[1] or 0
   if wide <= 0 then return 0 end
-  return math.max(-0.5, math.min(0.5, dx / wide)) * (b[2] - a[2])
+  return Num.clamp(dx / wide, -0.5, 0.5) * (b[2] - a[2])
 end
 
 function Cast:fill(s, area)

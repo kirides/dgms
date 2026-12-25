@@ -52,6 +52,19 @@ for _, look in ipairs({
   App.content = { game = { talk = { look = look } } }
   local U = require(look)
   assert(B.look() == U)
+  -- where the tail slides it stays between the round ends, at the places B.place gives as well
+  local slid = 0
+  for tail = 0x29, 0x6F do
+    local a, b, middle = B.slides(tail)
+    if a then
+      local round = U.body.corner or U.body.round
+      assert(a >= U.body.x + round and b <= U.body.x + U.body.w - round, "in the straight part")
+      assert(a < tail + U.tail.middle - U.tail.half and b > tail + U.tail.middle + U.tail.half, "the whole tail")
+      assert(select(3, B.slides(middle)) == middle, "the one in the middle slides too")
+      slid = slid + 1
+    end
+  end
+  assert(slid > 40 and not B.slides(80.5) and not B.slides(0), look .. ": " .. slid)
   local x0, x1, y0, y1 = range(B.box(U.body, 0))
   assert(
     math.abs(x0 - U.body.x) < 0.01

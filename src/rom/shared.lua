@@ -1,6 +1,8 @@
--- What the readers of all three games have in common (src/rom/dwds.lua, src/rom/dwpak.lua). Both go through the ROM with
--- one table, here called `rom`: { game = data/games/<id>/game.lua, header, r = bytes of the ROM, files = where each
--- file is, a9(address) = where an address of the main program is in it }.
+-- What the readers of all three games have in common (src/rom/dwds.lua, src/rom/dwpak.lua). Both go through the ROM
+-- with one table, here called `rom`: { game = data/games/<id>/game.lua, header, r = bytes of the ROM, files = where
+-- each file is, a9(address) = where an address of the main program is in it }.
+local Cache = require("src.cache")
+local Disk = require("src.diskcache")
 local nds = require("src.rom.nds")
 local lz = require("src.rom.lz")
 local M = {}
@@ -8,7 +10,7 @@ local M = {}
 function M.open(bytes, game)
   local r = nds.reader(bytes)
   local h = nds.header(r)
-  local rom = { game = game, header = h, r = r, files = nds.files(r) }
+  local rom = { game = game, header = h, r = r, files = nds.files(r), keep = Disk.keeper(game.id) }
   function rom.a9(address) return address - h.arm9_ram + h.arm9_offset end
   function rom.records(t) return nds.records(r, rom.files, t.dir, t.size) end
   function rom.overlay(id) return nds.overlay(r, id) end
@@ -94,7 +96,7 @@ function M.pictures(rom, content)
   -- the pictures behind battles
   if game.battlefields then
     local function picture(name) return rom.unpacked(game.battlefields .. "/" .. name) end
-    content.battlefield = require("src.rom.battlemap").new(picture, game.battlefieldChanges)
+    content.battlefield = require("src.rom.battlemap").new(picture, game.battlefieldChanges, rom.keep)
   end
   -- music and effects
   local sounds = game.sounds
@@ -104,15 +106,17 @@ function M.pictures(rom, content)
   end
 end
 
--- decode(id) or an error -> content.sprite(id): decoded when it is needed, and nil for what cannot be read
-function M.kept(decode)
-  local cache = {}
+-- decode(id) or an error -> content.sprite(id): decoded when it is needed, and nil for what cannot be read. most: how
+-- many stay (src/cache.lua)
+function M.kept(decode, most)
+  local cache = Cache.new(most or 40)
   return function(id)
-    if cache[id] == nil then
+    local had = cache:get(id)
+    if had == nil then
       local ok, sprite = pcall(decode, id)
-      cache[id] = ok and sprite or false
+      had = cache:put(id, ok and sprite or false)
     end
-    return cache[id] or nil
+    return had or nil
   end
 end
 

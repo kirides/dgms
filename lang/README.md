@@ -16,6 +16,9 @@ the same name replaces it.
 To save space a file can be packed with gzip: `dwds.txt.gz`. Plain files count more: where a text is in both, the one of the plain file
 is shown. So a packed language can be corrected with a small `dwds.txt` that only has the changed lines.
 
+Here all files are plain, so that they can be read and corrected. The scripts that make the versions for players (`tools/release.py`,
+`tools/web/build.py`) pack every `.txt` of this folder.
+
 ## Values
 
 `{1}`, `{2}` ... stand for names and numbers and may change places. `{1:+d}` writes the number with its sign, `{1:.1f}` with one

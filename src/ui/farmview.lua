@@ -14,6 +14,7 @@ local Balloon = require("src.ui.balloon")
 local T = require("src.ui.romtext")
 local U = require("data.ui.field").farm
 local Layout = require("src.ui.layout")
+local Num = require("src.num")
 local lg = love.graphics
 
 local V = {}
@@ -34,7 +35,8 @@ end
 function V:toggle()
   if not any() then return false end
   local seen = Settings.farm or self.deed ~= nil
-  self.deed, self.queue = nil, {}
+  if self.deed then self:finish() end -- its scene ends too, not only the deed
+  self.queue = {}
   Settings.set("farm", not seen)
   return true
 end
@@ -134,35 +136,28 @@ function V:finish()
   self.deed, self.done, self.focus, self.stage, self.sight = nil, nil, nil, nil, nil
 end
 
--- One field step. quiet: a scene plays or the player can not walk; then nothing new begins.
-function V:step(quiet)
-  if not any() then
-    self.alpha = 0
-    return
+-- The next deed that waits, once nothing else is shown
+function V:nextDeed()
+  local deed = table.remove(self.queue, 1)
+  if deed.m.farm then -- else it has left meanwhile
+    self.deed, self.at = deed, 0
+    deed.lines = deed.lines or Text.deed(deed)
   end
-  if not self.deed and #self.queue > 0 and not quiet then
-    self.deed, self.at = table.remove(self.queue, 1), 0
-    if self.deed.m.farm then
-      self.deed.lines = self.deed.lines or Text.deed(self.deed)
-    else
-      self.deed = nil
-    end -- it has left meanwhile
-  end
+end
+
+-- Fades in or out. Answers whether it is to be seen.
+function V:fade(quiet)
   -- a scene hides the view, the moment it takes to change places does not
   self.waited = quiet and (self.waited or 0) + 1 or 0
-  local want = (Settings.farm or self.deed)
-      and (self.deed or not quiet or self.alpha > 0 and self.waited <= U.patience)
-      and 1
-    or 0
-  local by = 1 / U.fade
-  self.alpha = want > self.alpha and math.min(want, self.alpha + by) or math.max(want, self.alpha - by)
-  if self.alpha == 0 then
-    self.map, self.number, self.actors, self.stage, self.sight, self.tour = nil, nil, {}, nil, nil, nil
-    return
-  end
-  self.ticks = self.ticks + 1
-  -- The sign goes first, then the lines, then something happens; after it the lines come back before the sign does
-  -- (0x02286A28, 0x02286E78)
+  local brief = self.alpha > 0 and self.waited <= U.patience
+  local wanted = self.deed or Settings.farm and (not quiet or brief)
+  self.alpha = Num.toward(self.alpha, wanted and 1 or 0, 1 / U.fade)
+  return wanted
+end
+
+-- The sign goes first, then the lines, then something happens; after it the lines come back before the sign does
+-- (0x02286A28, 0x02286E78)
+function V:stepSign()
   self.light = self.deed and math.max(0, self.light - U.live.off) or math.min(1, self.light + U.live.on)
   -- "LIVE"; "CALL!" while the report of a day waits (0x02286C6C)
   local call = App.farmReport and App.farmReport.unread and 1 or 0
@@ -170,7 +165,11 @@ function V:step(quiet)
     self.what, self.sign = call, nil
   end
   self.sign = not self.deed and self.light == 1 and (self.sign or -1) + 1 or nil
-  self.i = which(self, want == 0)
+end
+
+-- Loads the farm that is to be seen, and where everything stands on it. Answers false when there is no picture.
+function V:loadFarm(leaving)
+  self.i = which(self, leaving)
   local n = Picture.number(self.i)
   if self.number ~= n or self.from ~= self.i then
     if self.number ~= n then
@@ -178,20 +177,16 @@ function V:step(quiet)
     end
     self.number, self.from, self.cam, self.sight, self.tour, self.actors = n, self.i, nil, nil, nil, {}
   end
-  if not (self.map and self.places) then return end
+  if not (self.map and self.places) then return false end
   self.spots = Picture.spots(self.i, self.places)
-  local d, target = self.light == 0 and self.deed or nil, nil
-  if d and d.good and self.at == 0 and not self.stage then self.stage = Stage.new(d, self.i, self.map, self.places) end
-  if d then self.at = self.at + 1 end
-  if self.stage then
-    self:play()
-    if (self.done or 0) > U.stay or self.at > U.never then return self:finish() end
-    local x, y = self.stage:look()
-    self.cam = { x, y }
-    return
-  end
+  return true
+end
+
+-- Everybody who lives there. d: the deed that is shown now, nil = none; the one it is about goes to its good first.
+function V:stepActors(d)
+  local target
   for _, s in ipairs(self.spots) do
-    if d and s.good and d.good and s.good.kind == d.good then target = target or s.at end
+    if d and d.good and s.good and s.good.kind == d.good then target = target or s.at end
   end
   for _, s in ipairs(self.spots) do
     if s.m and s.at then
@@ -200,20 +195,19 @@ function V:step(quiet)
       if mine and self.at == 1 and target then
         a.goal, a.back = { target[1] + 10, target[2] + 4 }, true
       end
-      if mine and not a.goal and not self.done then
+      if mine and not a.goal and not self.done then -- it is there
         self.done = 0
         if a.back then a.dir = Sprites.DIRS.left end
-      end -- it is there
+      end
       if not s.m.egg then live(a, mine) end
       s.at, s.dir, s.actor = { math.floor(a.x), math.floor(a.y) }, a.dir + (a.walks and 8 or 0), a
       if mine then self.focus = a end
     end
   end
-  if d then
-    if self.done then self.done = self.done + 1 end
-    if (self.done or 0) > U.stay or self.at > U.longest then self:finish() end
-  end
-  -- the middle of what is seen moves one pixel a step
+end
+
+-- The middle of what is seen moves one pixel a step
+function V:stepView()
   local to = self.focus or sights(self)
   self.cam = self.cam or { to.x, to.y }
   local dx, dy = to.x - self.cam[1], to.y - self.cam[2]
@@ -224,6 +218,39 @@ function V:step(quiet)
   else
     self.cam[1], self.cam[2] = self.cam[1] + dx / far, self.cam[2] + dy / far
   end
+end
+
+-- One field step. quiet: a scene plays or the player can not walk; then nothing new begins.
+function V:step(quiet)
+  if not any() then
+    self.alpha = 0
+    return
+  end
+  if not self.deed and #self.queue > 0 and not quiet then self:nextDeed() end
+  local wanted = self:fade(quiet)
+  if self.alpha == 0 then
+    self.map, self.number, self.actors, self.stage, self.sight, self.tour = nil, nil, {}, nil, nil, nil
+    return
+  end
+  self.ticks = self.ticks + 1
+  self:stepSign()
+  if not self:loadFarm(not wanted) then return end
+
+  local d = self.light == 0 and self.deed or nil
+  if d and d.good and self.at == 0 and not self.stage then self.stage = Stage.new(d, self.i, self.map, self.places) end
+  if d then self.at = self.at + 1 end
+  if self.stage then
+    self:play()
+    if (self.done or 0) > U.stay or self.at > U.never then return self:finish() end
+    self.cam = { self.stage:look() }
+    return
+  end
+  self:stepActors(d)
+  if d then
+    if self.done then self.done = self.done + 1 end
+    if (self.done or 0) > U.stay or self.at > U.longest then self:finish() end
+  end
+  self:stepView()
 end
 
 -- Its size on the view; at 100% whole px of the window for one of the picture, see View.screen
@@ -402,10 +429,9 @@ local function inside(self)
   if self.done and self.deed then result({ unpack(self.deed.lines, 2) }, self.deed.lines[1], self.done) end
 end
 
--- covered: another screen lies above the field, so the window must stay below it
-function V:draw(covered)
+-- Draws the picture in it, see Scenes.prepare
+function V:prepare()
   if self.alpha == 0 or not (self.map and self.places) then return end
-  local x, y, w, h, k = V.rect()
   if not self.canvas then
     self.canvas = lg.newCanvas(U.w, U.h, { dpiscale = 1 })
     self.canvas:setFilter("nearest", "nearest")
@@ -417,6 +443,17 @@ function V:draw(covered)
   inside(self)
   lg.setCanvas(old)
   lg.pop()
+  local _, _, _, _, k = V.rect()
+  self.image, self.times = View.enlarge(self.canvas, k)
+end
+
+-- covered: another screen lies above the field, so the window must stay below it
+function V:draw(covered)
+  if self.alpha == 0 or not (self.map and self.places) then return end
+  if not self.image then self:prepare() end
+  local x, y, w, h, k = V.rect()
+  local image, times = self.image, self.times
+  self.image = nil
   local look = require("src.ui.theme").look()
   if look then
     look.panel(x - 4, y - 4, w + 8, h + 8, 0.95 * self.alpha)
@@ -428,7 +465,7 @@ function V:draw(covered)
     lg.setColor(1, 1, 1, self.alpha)
     lg.draw(self.canvas, x, y, 0, k)
   else
-    View.screen(self.canvas, x, y, k, self.alpha)
+    View.screen(image, x, y, k, self.alpha, times)
   end
 end
 

@@ -3,27 +3,40 @@
 -- the themes (src/ui/look/).
 local View = require("src.core.view")
 local App = require("src.app")
+local Batch = require("src.core.batch")
+local Cache = require("src.cache")
 local Layout = require("src.ui.layout")
+local Settings = require("src.settings")
+local Disk = require("src.diskcache")
+local Bc1 = require("src.bc1")
 local lg = love and love.graphics
 local P = {}
 local TAU = 2 * math.pi
 local WHITE = { 1, 1, 1 }
-local MOST = 160 -- pictures kept; a window that is being resized makes many
+local MOST = 160 -- pictures kept
+local SCREENS = 3 -- and not more px than so many windows have
 
 -- Pictures --------------------------------------------------------------------
-local kept, count, scale = {}, 0, nil
--- For new colours
-function P.forget()
-  kept, count = {}, 0
+local kept = Cache.images(MOST, function() return SCREENS * 4 * lg.getPixelWidth() * lg.getPixelHeight() end)
+local scale, clear -- what they were made for: px, and the setting "Transparent UI"
+local solids = setmetatable({}, { __mode = "k" }) -- of pictures: the box that is opaque, from the middle of the picture
+local painting -- the picture that is being made: { w, h, box }
+local jobs = {} -- grounds that are being made smaller, by name
+local function forget()
+  kept:clear()
+  jobs = {}
 end
+P.forget = forget -- for new colours
 
 -- The picture `name`, w x h px of the view, painted by paint() around its middle the first time
 function P.picture(name, w, h, paint)
   local k = View.density()
-  if scale ~= k or count >= MOST then
-    kept, count, scale = {}, 0, k
+  if scale ~= k or clear ~= Settings.transparent then
+    forget()
+    scale, clear = k, Settings.transparent
   end
-  if kept[name] then return kept[name] end
+  local have = kept:get(name)
+  if have then return have end
   local pw, ph = math.ceil(w * k), math.ceil(h * k)
   local canvas, old = lg.newCanvas(pw, ph, { dpiscale = 1 }), lg.getCanvas()
   lg.push("all")
@@ -34,12 +47,74 @@ function P.picture(name, w, h, paint)
   lg.scale(k)
   lg.setLineStyle("smooth")
   lg.setLineJoin("miter")
+  local outer = painting
+  painting = { pw, ph }
   paint()
+  solids[canvas], painting = painting.box, outer
   lg.setCanvas(old)
   lg.pop()
   canvas:setFilter("linear", "linear")
-  kept[name], count = canvas, count + 1
-  return canvas
+  return kept:put(name, canvas)
+end
+
+-- A picture without holes that fills the view. As BC1 (src/bc1.lua) it takes an eighth of the memory, on a device that
+-- can show it: that is made a little in each frame while the picture is on the screen, and kept on the disk.
+local SLICE = 0.003 -- seconds of a frame
+local grounds = Disk.keeper("ui")
+local able
+
+local function shrinks(canvas)
+  if not Settings.compress then return false end
+  if able == nil then
+    local formats = lg.getTextureFormats and lg.getTextureFormats({ canvas = false }) or lg.getImageFormats()
+    able = formats.DXT1 or false
+  end
+  return able and canvas:getWidth() % 4 == 0 and canvas:getHeight() % 4 == 0 -- WebGL takes nothing else
+end
+
+local function shrunk(name, data, w, h)
+  local file = love.filesystem.newFileData(Bc1.dds(data, w, h), "ground.dds")
+  local image = lg.newImage(love.image.newCompressedData(file))
+  image:setFilter("linear", "linear")
+  solids[image] = solids[kept:get(name)]
+  jobs[name] = nil
+  return kept:put(name, image)
+end
+
+function P.ground(name, w, h, paint)
+  local image = P.picture(name, w, h, paint)
+  if image:getFormat() == "DXT1" or not shrinks(image) then return image end
+  local pw, ph = image:getDimensions()
+  local job = jobs[name]
+  if not job then
+    local px = (lg.readbackTexture and lg.readbackTexture(image) or image:newImageData()):getString()
+    local key = "ground-" .. love.data.encode("string", "hex", love.data.hash("md5", px)) -- whatever it shows
+    local data = grounds(key, function() end)
+    if data then return shrunk(name, data, pw, ph) end
+    job = { key = key, work = Bc1.new(px, pw, ph) }
+    jobs = { [name] = job } -- one that was left early goes: it holds the whole picture
+  end
+  local start = love.timer.getTime()
+  repeat
+    if job.work:row() then
+      return shrunk(name, grounds(job.key, function() return job.work:data() end), pw, ph)
+    end
+  until love.timer.getTime() - start > SLICE
+  return image
+end
+
+-- The piece that was drawn last is opaque in this box, so nothing below it has to be drawn (src/core/batch.lua)
+local function opaque(x, y, w, h)
+  if not painting then return Batch.covers(x, y, w, h) end
+  local x0, y0 = lg.transformPoint(x, y)
+  local x1, y1 = lg.transformPoint(x + w, y + h)
+  local right, down = lg.transformPoint(x + w, y)
+  if math.abs(right - x1) > 0.01 or math.abs(down - y0) > 0.01 then return end -- it is turned
+  local k, box = View.density(), painting.box
+  w, h = (x1 - x0) / k, (y1 - y0) / k
+  if w > 0 and h > 0 and (not box or w * h > box[3] * box[4]) then
+    painting.box = { (x0 - painting[1] / 2) / k, (y0 - painting[2] / 2) / k, w, h }
+  end
 end
 
 -- Shows it with its middle at x, y
@@ -53,16 +128,41 @@ function P.put(image, x, y, turn, alpha, size)
       P.whole(y - image:getHeight() / 2 * k) + image:getHeight() / 2 * k
   end
   lg.draw(image, x, y, turn or 0, k, k, image:getWidth() / 2, image:getHeight() / 2)
+  local box = solids[image]
+  if box and a == 1 and (turn or 0) == 0 and (size or 1) == 1 then
+    Batch.covers(x + box[1], y + box[2], box[3], box[4])
+  end
   lg.setBlendMode("alpha")
+end
+
+-- The same without a picture that stays in memory
+local LARGE = 12000 -- px of the view: large boxes hold much memory and are simple, small ones the other way round
+local function straight(x, y, w, h, paint)
+  local k, r, g, b, a = View.density(), lg.getColor()
+  lg.push("all")
+  local dx, dy = math.ceil(w * k) / 2 / k, math.ceil(h * k) / 2 / k -- on the px of the screen, as P.put does
+  lg.translate(P.whole(x - dx) + dx, P.whole(y - dy) + dy)
+  lg.setLineStyle("smooth")
+  lg.setLineJoin("miter")
+  paint()
+  lg.pop()
+  lg.setColor(r, g, b, a)
 end
 
 -- Both in one: paint(w, h) draws a box of w x h px around the middle, `room` px stay free around it for its light; x,
 -- y: its upper left corner
 function P.box(name, x, y, w, h, room, alpha, paint)
   w, h = math.floor(w * 2 + 0.5) / 2, math.floor(h * 2 + 0.5) / 2
+  if Settings.direct and (alpha or 1) == 1 and (w + 2 * room) * (h + 2 * room) >= LARGE then
+    return straight(x + w / 2, y + h / 2, w + 2 * room, h + 2 * room, function() paint(w, h) end)
+  end
   local image = P.picture(name .. ":" .. w .. ":" .. h, w + 2 * room, h + 2 * room, function() paint(w, h) end)
   P.put(image, x + w / 2, y + h / 2, nil, alpha)
 end
+
+-- How strong the ground of a panel is that is meant to be `a`. Without "Transparent UI" those of 0.85 and more hide what
+-- is under them; less is one that fades in or out
+function P.glass(a) return Settings.transparent and a or math.min(1, a / 0.85) end
 
 -- Shapes ----------------------------------------------------------------------
 function P.set(c, a) lg.setColor(c[1], c[2], c[3], (c[4] or 1) * (a or 1)) end
@@ -86,6 +186,15 @@ function P.fill(x, y, w, h, c, a)
   lg.rectangle("fill", x, y, w, h)
 end
 
+-- Freed at once: a box that is drawn anew in each frame would leave hundreds of them behind
+local function mesh(v, mode)
+  local x0, y0, x1, y1 = 1e9, 1e9, -1e9, -1e9
+  for _, p in ipairs(v) do
+    x0, y0, x1, y1 = math.min(x0, p[1]), math.min(y0, p[2]), math.max(x1, p[1]), math.max(y1, p[2])
+  end
+  Batch.mesh(lg.newMesh(v, mode, "static"), x0, y0, x1, y1)
+end
+
 -- A disc whose colour changes from the middle to the edge
 function P.disc(r, inner, outer)
   local v = { { 0, 0, 0, 0, inner[1], inner[2], inner[3], inner[4] or 1 } }
@@ -94,7 +203,7 @@ function P.disc(r, inner, outer)
     v[#v + 1] = { math.cos(a) * r, math.sin(a) * r, 0, 0, outer[1], outer[2], outer[3], outer[4] or 1 }
   end
   lg.setColor(1, 1, 1)
-  lg.draw(lg.newMesh(v, "fan", "static"))
+  mesh(v, "fan")
 end
 
 function P.arc(r, width, from, to, c, a)
@@ -133,7 +242,7 @@ function P.sector(r1, r2, a, b, inner, outer)
     v[#v + 1] = { c * r2, s * r2, 0, 0, outer[1], outer[2], outer[3], outer[4] or 1 }
   end
   lg.setColor(1, 1, 1)
-  lg.draw(lg.newMesh(v, "strip", "static"))
+  mesh(v, "strip")
 end
 
 function P.outline(points, width, c, a)
@@ -160,13 +269,22 @@ function P.shaded(points, from, to, sideways)
     v[#v + 1] = { points[i], points[i + 1], 0, 0, c[1], c[2], c[3], c[4] }
   end
   lg.setColor(1, 1, 1)
-  lg.draw(lg.newMesh(v, "fan", "static"))
+  mesh(v, "fan")
+  if (from[4] or 1) == 1 and (to[4] or 1) == 1 then
+    local box = points.inner
+    if box then
+      opaque(box[1], box[2], box[3], box[4])
+    elseif #points == 8 and points[1] == points[7] and points[3] == points[5] and points[2] == points[4] then
+      opaque(points[1], points[2], points[3] - points[1], points[6] - points[2])
+    end
+  end
 end
 
 -- The same for a box from x, y on
 function P.band(x, y, w, h, from, to, sideways) P.shaded({ x, y, x + w, y, x + w, y + h, x, y + h }, from, to, sideways) end
 
--- A bar with a light upper edge on a ground 1 px larger. part: how much of it is full, 0 to 1; shine: { strength, share of h }
+-- A bar with a light upper edge on a ground 1 px larger. part: how much of it is full, 0 to 1; shine: { strength, share
+-- of h }
 function P.bar(x, y, w, h, part, c, ground, shine)
   part = Layout.clamp(part, 0, 1)
   P.fill(x - 1, y - 1, w + 2, h + 2, ground)
@@ -187,8 +305,10 @@ end
 function P.cut(w, h, big, little, inset)
   inset = inset or 0
   w, h, big, little = w / 2 - inset, h / 2 - inset, big - inset * 0.4, little - inset * 0.4
+  local less = math.max(big, little, 0) / 2 -- a box of this much less lies between the corners
   -- stylua: ignore
   return {
+    inner = { -w + less, -h + less, 2 * (w - less), 2 * (h - less) },
     -w + big, -h,  w - little, -h,  w, -h + little,  w, h - big,
     w - big, h,  -w + little, h,  -w, h - little,  -w, -h + big,
   }
@@ -221,9 +341,15 @@ function P.font(file, size, classic)
   end
   local key = file .. size
   if not letters[key] then
-    local ok, f = pcall(lg.newFont, file, size, "normal", k)
+    local Fonts = require("src.fonts")
+    local ok, f = pcall(function() return lg.newFont(Fonts.file(file), size, "normal", k) end)
     letters[key] = ok and f or App.fonts.normal
-    if ok then f:setFallbacks(lg.newFont(require("src.fonts").FILE, size, "normal", k)) end
+    if ok then
+      f:setFallbacks(
+        lg.newFont(Fonts.file(Fonts.FILE), size, "normal", k),
+        lg.newFont(Fonts.file(Fonts.BUTTONS), size, "none", k)
+      )
+    end
   end
   return letters[key]
 end
@@ -246,19 +372,31 @@ function P.fitting(text, w, file, sizes)
   return f
 end
 
+local rings = {}
+-- Eight points around a letter, `far` px away
+local function ring(far)
+  local at = rings[far]
+  if not at then
+    at = {}
+    for i = 0, 7 do
+      at[#at + 1], at[#at + 2] = math.cos(i * TAU / 8) * far, math.sin(i * TAU / 8) * far
+    end
+    rings[far] = at
+  end
+  return at
+end
+
 -- Text with an outline, its upper left corner at x, y; far: how thick the outline is
 function P.print(text, x, y, font, c, edge, alpha, far)
   alpha, far = alpha or 1, far or 1.2
   x, y = P.whole(x), P.whole(y)
   lg.setFont(font)
-  if edge then
-    P.set(edge, alpha * alpha)
-    for i = 0, 7 do
-      lg.print(text, x + math.cos(i * TAU / 8) * far, y + math.sin(i * TAU / 8) * far)
-    end
-  end
   P.set(c, alpha)
-  lg.print(text, x, y)
+  if edge then
+    Batch.outlined(text, x, y, ring(far), far, edge, alpha * alpha)
+  else
+    lg.print(text, x, y)
+  end
 end
 
 -- One line of text whose middle is at the height y; align: x is its "left", "right" or "center"

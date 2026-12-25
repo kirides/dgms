@@ -193,7 +193,7 @@ local function grown(D, r, one, X, Y)
   values(D, one.m, one.after, X + 136, Y + 48, r.t / 60)
   D.part(R.arrow, X + 112, Y + 86, math.floor(r.t / 8) % 3)
   local a, b = one.before.stats, one.after.stats
-  for i, at in ipairs({
+  for _, at in ipairs({
     { "hp", 180, 56 },
     { "sp", 236, 56 },
     { "atk", 208, 72 },

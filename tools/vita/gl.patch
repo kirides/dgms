@@ -1,0 +1,106 @@
+diff --git a/source/gxm.c b/source/gxm.c
+index b6d2671..d7c7c83 100644
+--- a/source/gxm.c
++++ b/source/gxm.c
+@@ -167,6 +167,57 @@ static inline __attribute__((always_inline)) int setup_render_target(SceGxmRende
+ 	return sceGxmCreateRenderTarget(&renderTargetParams, rt);
+ }
+ 
++#ifndef HAVE_SHARED_RENDERTARGETS
++// An app may have 48 render targets, and vitaGL kept one for each framebuffer: the 48th canvas ended the app, since nothing looked whether
++// its scene had begun. A render target knows nothing but its size, so that a few serve all framebuffers; the one used least recently goes.
++#define KEPT_RENDER_TARGETS 16
++#define KEPT_SCENES (gxm_fbo_rt_size > 4 ? gxm_fbo_rt_size : 4) // of all framebuffers that share one, in a frame
++static struct {
++	SceGxmRenderTarget *rt;
++	int w, h;
++	SceGxmMultisampleMode samples;
++	uint32_t used;
++} kept_rt[KEPT_RENDER_TARGETS];
++
++// Only between two scenes
++static SceGxmRenderTarget *render_target_for(int w, int h, SceGxmMultisampleMode samples) {
++	static uint32_t clock = 0;
++	int i, oldest = 0;
++	clock++;
++	for (i = 0; i < KEPT_RENDER_TARGETS; i++) {
++		if (kept_rt[i].rt && kept_rt[i].w == w && kept_rt[i].h == h && kept_rt[i].samples == samples) {
++			kept_rt[i].used = clock;
++			return kept_rt[i].rt;
++		}
++		if (kept_rt[oldest].rt && (!kept_rt[i].rt || kept_rt[i].used < kept_rt[oldest].used)) {
++			oldest = i;
++		}
++	}
++	if (kept_rt[oldest].rt) {
++		sceGxmFinish(gxm_context); // it may still be drawn to
++		sceGxmDestroyRenderTarget(kept_rt[oldest].rt);
++		kept_rt[oldest].rt = NULL;
++	}
++	if (setup_render_target(&kept_rt[oldest].rt, w, h, KEPT_SCENES, samples) < 0) {
++		// No memory for it: without all the others there is
++		sceGxmFinish(gxm_context);
++		for (i = 0; i < KEPT_RENDER_TARGETS; i++) {
++			if (i != oldest && kept_rt[i].rt) {
++				sceGxmDestroyRenderTarget(kept_rt[i].rt);
++				kept_rt[i].rt = NULL;
++			}
++		}
++		kept_rt[oldest].rt = NULL;
++		setup_render_target(&kept_rt[oldest].rt, w, h, KEPT_SCENES, samples);
++	}
++	kept_rt[oldest].w = w;
++	kept_rt[oldest].h = h;
++	kept_rt[oldest].samples = samples;
++	kept_rt[oldest].used = clock;
++	return kept_rt[oldest].rt;
++}
++#endif
++
+ #ifdef HAVE_SHARED_RENDERTARGETS
+ #define MAX_RENDER_TARGETS_NUM 47 // Maximum amount of dedicated render targets usable for fbos
+ #define MAX_SHARED_RT_SIZE 256 // Maximum  width value in pixels for shared rendertargets usage
+@@ -698,19 +749,12 @@ void scene_reset(void) {
+ 				active_write_fb->depthbuffer_state |= DEPTHBUFFER_READY;
+ 			}
+ 
++#ifdef HAVE_SHARED_RENDERTARGETS
+ 			// If a rendertarget is not bound to the in use framebuffer, we get one for it
+ 			if (!active_write_fb->target) {
+-#ifdef HAVE_SHARED_RENDERTARGETS
+ 				active_write_fb->target = (SceGxmRenderTarget *)get_free_render_target(active_write_fb->width, active_write_fb->height, VGL_FRAMEBUFFER_MSAA(active_write_fb));
+-#else
+-				int r = setup_render_target(&active_write_fb->target, active_write_fb->width, active_write_fb->height, gxm_fbo_rt_size, VGL_FRAMEBUFFER_MSAA(active_write_fb));
+-#ifdef LOG_ERRORS
+-				if (r) {
+-					vgl_log("%s:%d Failed to create a rendertarget of size %dx%d for framebuffer 0x%08X (%s).\n", __FILE__, __LINE__, active_write_fb->width, active_write_fb->height, active_write_fb, get_gxm_error_literal(r));
+-				}
+-#endif
+-#endif
+ 			}
++#endif
+ #ifdef RECYCLE_RENDERTARGETS
+ 			else {
+ 				render_target *fbo_rt = (render_target *)active_write_fb->target;
+@@ -731,7 +775,7 @@ void scene_reset(void) {
+ #endif
+ 			int r = sceGxmBeginScene(gxm_context, 0, fbo_rt->rt, NULL, NULL, NULL, &active_write_fb->colorbuffer, &active_write_fb->depthbuffer);
+ #else
+-			int r = sceGxmBeginScene(gxm_context, 0, active_write_fb->target, NULL, NULL, NULL, &active_write_fb->colorbuffer, &active_write_fb->depthbuffer);
++			int r = sceGxmBeginScene(gxm_context, 0, render_target_for(active_write_fb->width, active_write_fb->height, VGL_FRAMEBUFFER_MSAA(active_write_fb)), NULL, NULL, NULL, &active_write_fb->colorbuffer, &active_write_fb->depthbuffer);
+ #endif	
+ #ifdef LOG_ERRORS
+ 			if (r) {
+diff --git a/source/shared.h b/source/shared.h
+index 0f6a3d2..25b7c17 100644
+--- a/source/shared.h
++++ b/source/shared.h
+@@ -53,7 +53,7 @@
+ #define FRAME_PURGE_MAX_PENDING 3 // Maximum number of pending garbage collection cycles
+ #define FRAME_PURGE_SLOTS (FRAME_PURGE_FREQ + FRAME_PURGE_MAX_PENDING)
+ #endif
+-#define BUFFERS_NUM 256 // Maximum amount of framebuffers objects usable
++#define BUFFERS_NUM 1024 // Maximum amount of framebuffers objects usable: two for each canvas of LÖVE
+ #ifdef HAVE_HIGH_FFP_TEXUNITS
+ #define FFP_VERTEX_ATTRIBS_NUM 9 // Number of attributes used in ffp shaders
+ #else

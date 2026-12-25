@@ -1,6 +1,6 @@
--- Colours of the menus of Digimon Story: Lost Evolution, in place of those of data/ui/skin.lua: deep blue with lines like
--- those of a circuit, cyan signs, blue windows, teal lists. The fills are darker than in the original, so that thin
--- letters can be read on them (tests/test_contrast.lua).
+-- Colours of the menus of Digimon Story: Lost Evolution, in place of those of data/ui/skin.lua: deep blue with lines
+-- like those of a circuit, cyan signs, blue windows, teal lists. The fills are darker than in the original, so that
+-- thin letters can be read on them (tests/test_contrast.lua).
 return {
   ground = { 0, 0, 0.45 },
   line = { 0.05, 0.16, 0.62 },

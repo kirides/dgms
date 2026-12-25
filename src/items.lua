@@ -3,6 +3,7 @@
 -- a Digimon's m.equip = { weapon = id, armor = id, ring = id }. Records: content.items, see src/rom/items.lua.
 local Rules = require("data.rules")
 local Fixes = require("src.fixes")
+local Num = require("src.num")
 local I = {}
 
 local GEAR = { weapon = true, armor = true, ring = true }
@@ -67,10 +68,10 @@ function I.lose(state, content, id)
   if it and it.flag then state.flags[it.flag] = nil end
 end
 
-function I.pay(state, n) state.money = math.max(0, math.min(Rules.maxMoney, (state.money or 0) + n)) end
+function I.pay(state, n) state.money = Num.clamp((state.money or 0) + n, 0, Rules.maxMoney) end
 
 -- Tamer points: for levels gained, training and favours (0x020A0864).
-function I.points(state, n) state.points = math.max(0, math.min(Rules.maxPoints, (state.points or 0) + n)) end
+function I.points(state, n) state.points = Num.clamp((state.points or 0) + n, 0, Rules.maxPoints) end
 
 -- Buy or sell n of an item. Returns true, or false and why: "money", "room", "none" (nothing free to sell), "price".
 function I.buy(state, content, id, n)
@@ -100,7 +101,7 @@ end
 local function draw(content, shop, rank, rng, category)
   local cfg = content.game.shops.stock[shop.rare or false]
   local function tier()
-    local n = rng(cfg.roll[math.max(0, math.min(5, rank))]) - 1
+    local n = rng(cfg.roll[Num.clamp(rank, 0, 5)]) - 1
     for _, b in ipairs(cfg.bands) do
       if n < b[1] then return b[2] end
     end
@@ -110,10 +111,10 @@ local function draw(content, shop, rank, rng, category)
     if g.category == category then range = g end
   end
   for race = 0, 7 do
-    local a, b = tier(), nil
-    repeat
+    local a, b = tier(), tier()
+    while b == a do
       b = tier()
-    until b ~= a
+    end
     if b < a then
       a, b = b, a
     end
@@ -266,12 +267,12 @@ end
 -- the best defence, then whatever adds more
 function I.strongest(state, content, m, slots, refresh)
   for _, slot in ipairs(slots) do
-    local best, most = m.equip and m.equip[slot], nil
+    local best = m.equip and m.equip[slot]
     local function worth(id)
       local v = I.try(content, m, slot, id)
       return 1000 * (v[slot == "armor" and "def" or "atk"] or 0) + (v.atk or 0) + (v.def or 0) + (v.spd or 0)
     end
-    most = worth(best)
+    local most = worth(best)
     for id, it in pairs(content.items) do
       if it.category == slot and I.free(state, id) > 0 and I.canWear(content, m, id) then
         local w = worth(id)

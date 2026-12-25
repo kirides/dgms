@@ -1,6 +1,6 @@
 -- The farm islands of Digimon Story: Lost Evolution, in the form of src/rom/dwfarm.lua. Two things differ: a board has
--- ten levels, here ten boards (number 10 * board + level from 0 on) with `board` and `level`; and a board of music gives
--- EXP itself (exp) instead of a rate. Goods have the numbers they have among the items.
+-- ten levels, here ten boards (number 10 * board + level from 0 on) with `board` and `level`; and a board of music
+-- gives EXP itself (exp) instead of a rate. Goods have the numbers they have among the items.
 local Lang = require("src.lang")
 local Words = require("src.rom.words")
 local M = {}

@@ -1,5 +1,5 @@
--- What the scripts of Digimon Story: Lost Evolution ask of the game besides what the others can do too: own functions of
--- src/events.lua (E:own). state.vars keeps what only this game counts: `given` = plates given away, `fixed` = { [Bug
+-- What the scripts of Digimon Story: Lost Evolution ask of the game besides what the others can do too: own functions
+-- of src/events.lua (E:own). state.vars keeps what only this game counts: `given` = plates given away, `fixed` = { [Bug
 -- Plate] = how often it was cleaned }.
 local Items = require("src.items")
 local Fixes = require("src.fixes")
@@ -23,7 +23,8 @@ local ASKS = {
   function(state, content, id) return math.min(1, carries(state, content, id)) end, -- one that is
   function(state, content) -- tamer points
     local n, legend = state.points or 0, content.game.legend
-    -- all quests together give fewer than the last examination asks for, the rest came from battles between two consoles
+    -- all quests together give fewer than the last examination asks for, the rest came from battles between two
+    -- consoles
     if legend and Fixes.on(content.game, "legend") and Quests.count(state, content) >= legend.quests then
       n = math.max(n, legend.points)
     end
@@ -69,8 +70,8 @@ function W.told(state, content)
   if q then state.flags[q.flags.met] = true end
 end
 function W.finish(state, content) Quests.finish(state, content) end
--- Part i of the reward of the quest that is on: 0 to 2 items, 3 money, 4 points -> kind (a category of items, "money" or
--- "points"), name, how many
+-- Part i of the reward of the quest that is on: 0 to 2 items, 3 money, 4 points -> kind (a category of items, "money"
+-- or "points"), name, how many
 function W.reward(state, content, i)
   local q = Quests.active(state, content)
   if not q then return nil end

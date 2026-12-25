@@ -440,24 +440,46 @@ function S:shape(v)
   return true
 end
 
+-- In runs in which the wave neither ends nor starts over, so that the inner loop has nothing to ask: with the questions
+-- in it LuaJIT compiled it again and again, and it took twice as long. k + part: the place in the wave
 local function sample(v, L, R, from, to)
-  local w, pos, step, l, r = v.wave, v.pos, v.step, v.l, v.r
+  local w, step, l, r = v.wave, v.step, v.l, v.r
   local n, loop = w.n, w.loop
-  for i = from, to do
-    if pos >= n then
+  local k = floor(v.pos)
+  local part, whole = v.pos - k, floor(step)
+  local rest = step - whole
+  local i = from
+  while i <= to do
+    if k >= n then
       if not loop or loop >= n then
         v.done = true
         break
       end
-      pos = loop + (pos - n) % (n - loop)
+      k = loop + (k - n) % (n - loop)
     end
-    local k = floor(pos)
-    local a = w[k + 1]
-    local x = a + ((w[k + 2] or loop and w[loop + 1] or 0) - a) * (pos - k)
-    L[i], R[i] = L[i] + x * l, R[i] + x * r
-    pos = pos + step
+    if k + 1 >= n then -- between the last one and the one after it
+      local a = w[k + 1]
+      local x = a + ((loop and w[loop + 1] or 0) - a) * part
+      L[i], R[i] = L[i] + x * l, R[i] + x * r
+      part, k, i = part + rest, k + whole, i + 1
+      if part >= 1 then
+        part, k = part - 1, k + 1
+      end
+    else
+      local last = min(to, i + max(0, floor((n - 2 - k - part) / step)))
+      for j = i, last do
+        local a = w[k + 1]
+        local x = a + (w[k + 2] - a) * part
+        L[j], R[j] = L[j] + x * l, R[j] + x * r
+        part, k = part + rest, k + whole
+        if part >= 1 then
+          part, k = part - 1, k + 1
+        end
+      end
+      i = last + 1
+    end
   end
-  v.pos = pos
+  v.pos = k + part
 end
 
 local function pulse(v, L, R, from, to)

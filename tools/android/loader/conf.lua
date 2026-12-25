@@ -1,17 +1,20 @@
--- The Android app is only this loader: it fetches the game itself from a server. See main.lua.
+-- The app on Android and on the PS Vita is only this loader: it fetches the game itself from a server. See main.lua.
 function love.conf(t)
   t.identity = "dwds-engine" -- the save folder of the game
-  t.version = "12.0"
+  t.version = love._os == "Vita" and "11.5" or "12.0"
   t.window.title = "Digital World"
   t.window.width, t.window.height = 1280, 720
   -- keeps the screen lying, without the bars of the system
-  if love._os == "Android" then
+  if love._os == "Android" or love._os == "Vita" then
     t.window.resizable, t.window.fullscreen = false, true
   end
   t.highdpi = true
+  -- One unit is one px. Otherwise a phone counts in units of several px, and the game has to draw through a canvas
+  -- (V.direct in src/core/view.lua), which costs a chip that draws in tiles a round through the memory.
+  t.window.usedpiscale = false
   -- Android takes the window away while another app is in front, also for its file dialog, and LÖVE's Vulkan does not
   -- get over that.
-  t.graphics.renderers = { "opengl" }
+  if t.graphics then t.graphics.renderers = { "opengl" } end
   t.modules.physics = false
   t.modules.video = false
 end

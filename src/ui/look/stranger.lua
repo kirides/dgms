@@ -3,12 +3,14 @@
 local T = require("src.lang").text
 local View = require("src.core.view")
 local Input = require("src.core.input")
+local Pads = require("src.core.pads")
 local Scenes = require("src.core.scenes")
 local App = require("src.app")
 local G = require("src.gfx")
 local Paint = require("src.ui.paint")
 local Layout = require("src.ui.layout")
 local Skin = require("src.ui.skin")
+local Gauge = require("src.ui.battle.gauge")
 local U = require("data.themes.stranger")
 local C = U.colours
 local set, fill, box, put, picture = Paint.set, Paint.fill, Paint.box, Paint.put, Paint.picture
@@ -29,6 +31,7 @@ end
 -- A slab of dark glass: thin lines above and below, dots around it
 -- around: a line on all four sides, for what stands over other things
 local function slab(name, x, y, w, h, alpha, around)
+  alpha = Paint.glass(alpha)
   box("ts." .. name, x, y, w, h, 4, 1, function(bw, bh)
     local l, t, _, b = Paint.edges(bw, bh)
     Paint.shaded(Paint.rect(bw, bh), { 0.075, 0.085, 0.11, alpha }, { 0.035, 0.042, 0.06, alpha })
@@ -81,6 +84,15 @@ end
 -- A key and what it does, x: its left end. Without draw only the width is told.
 local function key(k, word, x, y, h, draw)
   local small, f = Paint.font(Paint.BOLD, 8, "tiny"), App.fonts.small
+  if Pads.isSign(k) then -- the button of a controller is a picture already
+    local big = App.fonts.normal
+    local bw = big:getWidth(k)
+    if draw then
+      G.text(k, x, Layout.middle(y, h, big), C.white, big)
+      G.text(word, x + bw + 4, Layout.middle(y, h, f), nil, f)
+    end
+    return bw + 4 + f:getWidth(word)
+  end
   local kw = math.max(12, small:getWidth(k) + 6)
   if draw then
     set(C.dark, 0.8)
@@ -143,7 +155,10 @@ end
 
 -- What the header was told: the words go to the lower left and the keys to the lower right, as far as there is room.
 local told = { words = "", keys = {} }
-local function back() return Input.hint("secondary") or "X", (T("menu.back"):gsub("^[<%s]+", "")) end
+local function back()
+  local _, _, word = Skin.back()
+  return Input.hint("secondary") or "X", word
+end
 local function backWidth()
   local k, word = back()
   return key(k, word, 0, 0, 0)
@@ -171,7 +186,7 @@ function M.header(name, hint, note)
 end
 
 -- The keys between two brackets, "Back" at the end. Returns its place.
-function M.footer()
+function M.footer(name)
   local W, H, h, f = View.w, View.h, 26, App.fonts.small
   local y, bw = H - h, backWidth()
   local x = W - 24 - bw
@@ -192,6 +207,10 @@ function M.footer()
     fill(13, y + 9, 2, 2, C.white, 0.7)
     fill(16, y + 12, 1.4, 1.4, C.white, 0.7)
     G.text(told.words, 22, Layout.middle(y, h - 4, f), told.note and U.skin.note or nil, f)
+  end
+  if name and Pads.isSign(name) then -- it lies beside others: the buttons that turn to them
+    local left, wide = told.words ~= "" and 36 + f:getWidth(told.words) or 13, f:getWidth(name)
+    if left + wide <= x - 20 then G.text(name, x - 20 - wide, Layout.middle(y, h - 4, f), nil, f) end
   end
   told = { words = "", keys = {} }
   return where
@@ -271,7 +290,12 @@ local function member(m, x, y, w, h)
   local small, tiny, full = App.fonts.small, App.fonts.tiny, h >= 40
   local r = full and 17 or 11
   box("ts.member", x + r, y, w - r, h - 3, 3, 1, function(bw, bh)
-    Paint.shaded(Paint.rect(bw, bh), { 0.03, 0.035, 0.05, 0.94 }, { 0.09, 0.1, 0.13, 0.9 }, true)
+    Paint.shaded(
+      Paint.rect(bw, bh),
+      { 0.03, 0.035, 0.05, Paint.glass(0.94) },
+      { 0.09, 0.1, 0.13, Paint.glass(0.9) },
+      true
+    )
     local l, _, _, b = Paint.edges(bw, bh)
     fill(l, b - 0.7, bw, 0.7, C.line, 0.45)
   end)
@@ -492,10 +516,9 @@ function B.wheel.draw(cx, cy, buttons, choice, active, t)
     local a = math.rad(b.angle)
     local far = (WHEEL.inner + WHEEL.outer) / 2 + 1
     local x, y, side = cx + math.cos(a) * far, cy + math.sin(a) * far, b.angle % 180 == 0
-    local hint = Classic.hinted(b)
-    local ly, edge = y - (hint and 4 or 0), on and { 0.4, 0.13, 0 } or C.dark
+    local ly, edge = y - (Classic.hinted(b) and 4 or 0), on and { 0.4, 0.13, 0 } or C.dark
     Paint.label(T(b.label), x, ly, side and 42 or 58, Paint.BOLD, WHEEL.letters, C.white, edge, alpha)
-    Classic.hint(b, x, y + 7, on and C.white or C.cream, alpha)
+    Classic.hint(b, x, y + 7, on and C.white or C.cream, alpha, 3)
   end
   local middle = active and not choice
   local core = picture(middle and "ts.middle.on" or "ts.middle", size, size, function()
@@ -517,7 +540,7 @@ function B.wheel.draw(cx, cy, buttons, choice, active, t)
   local hint = Classic.hinted(Center)
   local sizes, edge = { 15, 13.5, 12, 11, 10, 9, classic = { "small", "tiny" } }, { 0.35, 0.1, 0 }
   Paint.label(T(Center.label), cx, cy - (hint and 3 or 0), 2 * WHEEL.inner + 2, Paint.BOLD, sizes, C.white, edge, alpha)
-  Classic.hint(Center, cx, cy + 9, C.white, alpha)
+  Classic.hint(Center, cx, cy + 9, C.white, alpha, 4)
 end
 
 -- Always below each other at the lower right, the lower ones a little further left
@@ -555,13 +578,14 @@ function B.card(m, r, active)
   local f = Paint.fitting(m.name, tw - num:getWidth(lv) - 5, Paint.BOLD, { 10, 9, 8, 7, classic = { "small", "tiny" } })
   Paint.line((Layout.fit(m.name, tw - num:getWidth(lv) - 5, f)), tx + 2, y + 8.5, "left", f, C.white, edge, 1, 0.8)
   Paint.line(lv, tx + tw, y + 8.5, "right", num, active and C.white or C.cream, edge, 1, 0.6)
+  local hp = Gauge.share(m, "hp")
   for i, v in ipairs({
-    { m.hp, m.stats.hp, m.hp > m.stats.hp * 0.25 and (active and { 1, 0.95, 0.55 } or C.amber) or C.danger },
-    { m.sp or 0, m.stats.sp, C.white },
+    { m.hp, hp, hp > 0.25 and (active and { 1, 0.95, 0.55 } or C.amber) or C.danger },
+    { m.sp or 0, Gauge.share(m, "sp"), C.white },
   }) do
     local yy, s = y + 11 + i * 10, tostring(v[1])
     fill(tx, yy - 2, tw - 26, 4, C.dark, 0.75)
-    bar(tx + 0.5, yy - 1.5, tw - 27, v[1] / math.max(1, v[2]), v[3], 3)
+    bar(tx + 0.5, yy - 1.5, tw - 27, v[2], v[3], 3)
     Paint.line(s, tx + tw, yy, "right", num, C.white, edge, 1, 0.6)
   end
 end
@@ -623,8 +647,9 @@ function B.enemy(e, x, y, w)
   Paint.print(lv, x + w - f:getWidth(lv), y, f, C.cream, C.dark, 1, 1)
   y = y + f:getHeight() + 2
   fill(x - 1, y - 1, w + 2, 6, C.dark, 0.8)
-  bar(x, y, w, e.hp / e.stats.hp, C.foe, 4)
-  fill(x, y, w * math.max(0, e.hp / e.stats.hp), 1, C.white, 0.5)
+  local hp = Gauge.share(e, "hp")
+  bar(x, y, w, hp, C.foe, 4)
+  fill(x, y, w * hp, 1, C.white, 0.5)
   dots(x - 3, y - 2, w + 6, 8, 0.8)
 end
 

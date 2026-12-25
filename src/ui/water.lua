@@ -44,12 +44,31 @@ function W.mask(layers, w, h, rule, moving)
       out[i] = 255
     end
   end
+  local function number(rgba) -- of a colour, nil for none
+    local r, g, b, a = rgba:byte(1, 4)
+    return a > 0 and r + g * 256 + b * 65536 or nil
+  end
   for _, l in ipairs(layers) do
-    if not l.blend or rule.light then
-      local px, number, moves = nil, nil, rule.moving and l.index
-      if W.memory then
-        px, number = ffi.cast("const uint32_t *", l.rgba), moves and ffi.cast("const uint8_t *", l.index)
+    if l.index and (not l.blend or rule.light) then
+      local is = {} -- number of a colour -> what it makes of the px below, nil: nothing
+      for i = 1, 255 do
+        local c = l.palette[i] and number(l.palette[i])
+        if c and not l.blend then
+          is[i] = (wet[c] or rule.moving and moving[i]) and 255 or 0
+        elseif c and light[c] then
+          is[i] = 255
+        end
       end
+      local px = W.memory and ffi.cast("const uint8_t *", l.index)
+      for y = 0, math.min(h, l.h) - 1 do
+        local from, to = y * l.w, y * w
+        for x = 0, math.min(w, l.w) - 1 do
+          local v = is[px and px[from + x] or l.index:byte(from + x + 1)]
+          if v then out[to + x] = v end
+        end
+      end
+    elseif not l.blend or rule.light then
+      local px = W.memory and ffi.cast("const uint32_t *", l.rgba)
       for y = 0, math.min(h, l.h) - 1 do
         local from, to = y * l.w, y * w
         for x = 0, math.min(w, l.w) - 1 do
@@ -63,9 +82,7 @@ function W.mask(layers, w, h, rule, moving)
           if c >= 0x1000000 then -- not see-through
             c = c % 0x1000000
             if not l.blend then
-              out[to + x] = (wet[c] or moves and moving[number and number[from + x] or l.index:byte(from + x + 1)])
-                  and 255
-                or 0
+              out[to + x] = wet[c] and 255 or 0
             elseif light[c] then
               out[to + x] = 255
             end
@@ -86,9 +103,25 @@ function W.mask(layers, w, h, rule, moving)
   return table.concat(rows)
 end
 
+-- What tells one rule from another
+local function mark(rule)
+  local n = 7
+  local words = table.concat(rule.colours or {}, ",") .. "|" .. table.concat(rule.light or {}, ",")
+  words = words .. "|" .. table.concat(rule.shadow or {}, ",") .. tostring(rule.empty) .. tostring(rule.moving)
+  for i = 1, #words do
+    n = (n * 31 + words:byte(i)) % 4294967291
+  end
+  return ("%.0f"):format(n)
+end
+
 -- Before Layers.prepare(), which needs the px no longer; rule: nil for a place without water
+-- Without reflections nothing is made, and map.dry keeps the rule for W.switch.
 function W.prepare(map, rule)
   if not rule then return map end
+  if not Settings.reflections then
+    map.dry = rule
+    return map
+  end
   local moving = {}
   for _, c in ipairs(map.cycles or {}) do
     for i = c.from, c.from + c.count - 1 do
@@ -101,15 +134,27 @@ function W.prepare(map, rule)
   end
   if #below == 0 then return map end
   local w, h = below[1].w, below[1].h
-  local bytes = W.mask(below, w, h, rule, moving)
-  local mask = love.graphics.newImage(love.image.newImageData(w, h, "r8", bytes))
+  local function make()
+    local dark = not rule.high and rule.shadow and W.mask(below, w, h, { colours = rule.shadow }, {}) or nil
+    return { water = W.mask(below, w, h, rule, moving), dark = dark }
+  end
+  -- from the disk if the map says how (src/diskcache.lua); map.fill: they are only put there
+  local m = map.keep and map.keep("water-" .. map.number .. "-" .. mark(rule), make) or make()
+  if map.fill then return map end
+  local mask = love.graphics.newImage(love.image.newImageData(w, h, "r8", m.water))
   mask:setFilter("nearest", "nearest")
   map.water = { mask = mask, w = w, h = h, rule = rule, last = {} }
-  if not rule.high then
-    local dark = rule.shadow and W.mask(below, w, h, { colours = rule.shadow }, {})
-    map.water.rise = W.rise(w, h, map.blocked, bytes, dark)
-  end
+  if not rule.high then map.water.rise = W.rise(w, h, map.blocked, m.water, m.dark) end
   return map
+end
+
+-- When the player turns the reflections on or off in this place. load: gives the map once more, with its px
+function W.switch(map, load)
+  if map.dry and Settings.reflections then
+    map.water, map.dry = W.prepare(load(), map.dry).water, nil
+  elseif map.water and not Settings.reflections then
+    map.water, map.dry = nil, map.water.rule
+  end
 end
 
 -- How high the ground lies above the water, measured in the picture: returns a function (x, y) -> px, nil where no
@@ -187,10 +232,19 @@ function W.draw(map, list, cx, cy, t)
   if not water or not Settings.reflections or #list == 0 then return end
   shader = shader
     or lg.newShader([[
-    extern Image mask; extern vec2 origin; extern vec2 zoom; extern vec2 size; extern vec2 wave; extern vec3 tint;
-    extern float mix_; extern float foot; extern float fade; extern float px;
+    // Places are counted in px: the short numbers of phones would not do for those of a large screen.
+    #ifndef LOVE_HIGHP_OR_MEDIUMP
+    #define LOVE_HIGHP_OR_MEDIUMP
+    #endif
+    #define LONG LOVE_HIGHP_OR_MEDIUMP
+    extern Image mask; extern LONG vec2 origin; extern LONG vec2 zoom; extern LONG vec2 size; extern LONG vec2 wave;
+    extern vec3 tint; extern float mix_; extern LONG float foot; extern LONG float fade; extern LONG float px;
     vec4 effect(vec4 c, Image t, vec2 uv, vec2 p) {
-      vec2 at = floor((p - origin) / zoom) + 0.5;
+      LONG vec2 spot = p;
+      #ifdef love_PixelCoord
+      spot = love_PixelCoord; // the same, but p is short
+      #endif
+      LONG vec2 at = floor((spot - origin) / zoom) + 0.5;
       if (at.x < 0.0 || at.y < 0.0 || at.x >= size.x || at.y >= size.y) return vec4(0.0);
       uv.x += floor(sin(at.y * wave.y + wave.x) * (1.0 + (at.y - foot) * 0.02) + 0.5) * px;
       if (uv.x < 0.0 || uv.x > 1.0) return vec4(0.0);
@@ -205,7 +259,7 @@ function W.draw(map, list, cx, cy, t)
   shader:send("size", { water.w, water.h })
   shader:send("origin", { ox * d, oy * d })
   shader:send("zoom", { (ex - ox) * d, (ey - oy) * d })
-  shader:send("wave", { t * U.speed, U.wave })
+  shader:send("wave", { t * U.speed % (2 * math.pi), U.wave }) -- small, for the short numbers of phones
   shader:send("tint", rule.tint or U.tint)
   shader:send("mix_", U.mix)
   shader:send("fade", U.fade)

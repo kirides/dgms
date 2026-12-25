@@ -88,4 +88,51 @@ for _, room in ipairs({ { 516, 300 }, { 348, 300 }, { 348, 420 }, { 120, 300 }, 
 end
 local scale, across, w = Hud.cards(3, 1, 516, 300)
 assert(scale == 1 and across == 3 and w == 118)
+
+-- Straight into the window where a canvas would have the same px, otherwise through a canvas
+local W, H, target
+local g = love.graphics
+g.getDimensions = function() return W, H end
+g.newCanvas = function(w, h)
+  return { w = w, h = h, setFilter = function() end }
+end
+g.setCanvas = function(c) target = c end
+g.clear, g.origin, g.scale, g.translate, g.draw =
+  function() end, function() end, function() end, function() end, function() end
+V.sharp, V.wantW, V.wantH = true, nil, nil
+for _, c in ipairs({
+  { 960, 544, 1, true }, -- PS Vita
+  { 1280, 720, 1, true },
+  { 1920, 1080, 1, true },
+  { 2410, 1080, 1, true }, -- the view is a px narrower
+  { 2800, 1840, 1, true },
+  { 960, 540, 1, false }, -- 1.5 px of the window for each px
+  { 3000, 1000, 1, false }, -- wider than the view: black at the sides
+  { 800, 360, 3, false }, -- a phone that counts in larger units than px
+}) do
+  W, H, dpi = c[1], c[2], c[3]
+  V.resize()
+  local name = ("%d x %d, %d px a unit"):format(W, H, dpi)
+  assert(V.direct == c[4] and (V.canvas == nil) == c[4], name)
+  V.begin()
+  assert(target == V.canvas, name)
+  V.leave()
+  assert(target == nil, name)
+  V.finish()
+end
+dpi = 1
+
+-- What prepares canvases does so for the same scenes that are drawn
+local Scenes, told = require("src.core.scenes"), {}
+local function scene(name, overlay)
+  return {
+    overlay = overlay,
+    prepare = name ~= "plain" and function() told[#told + 1] = "prepare " .. name end or nil,
+    draw = function() told[#told + 1] = "draw " .. name end,
+  }
+end
+Scenes.stack = { scene("hidden"), scene("map"), scene("plain", true), scene("box", true) }
+Scenes.prepare()
+Scenes.draw()
+assert(table.concat(told, ", ") == "prepare map, prepare box, draw map, draw plain, draw box")
 print("view tests passed")

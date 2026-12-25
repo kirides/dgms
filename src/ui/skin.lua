@@ -4,6 +4,7 @@ local T = require("src.lang").text
 local View = require("src.core.view")
 local Input = require("src.core.input")
 local App = require("src.app")
+local Batch = require("src.core.batch")
 local G = require("src.gfx")
 local C = require("data.ui.skin")
 local Parts = require("src.ui.parts")
@@ -32,6 +33,7 @@ local function dress()
 end
 S.dress = dress -- for screens that draw with the colours alone
 
+local AROUND = { -1, -1, -1, 0, -1, 1, 0, -1, 0, 1, 1, -1, 1, 0, 1, 1 }
 -- Letters of two colours with an outline. style: { upper half, lower half, outline }
 function S.fancy(text, x, y, style, font, align, w)
   font = font or App.fonts.small
@@ -42,14 +44,8 @@ function S.fancy(text, x, y, style, font, align, w)
   elseif align == "right" then
     x = x + w - wide
   end
-  lg.setColor(style[3])
-  for dx = -1, 1 do
-    for dy = -1, 1 do
-      if dx ~= 0 or dy ~= 0 then lg.print(text, x + dx, y + dy) end
-    end
-  end
   lg.setColor(style[2])
-  lg.print(text, x, y)
+  Batch.outlined(text, x, y, AROUND, 1, style[3])
   local h = font:getHeight()
   View.scissor(x - 2, y - 2, wide + 4, math.floor(h * 0.56) + 2)
   lg.setColor(style[1])
@@ -116,7 +112,22 @@ function S.header(title, hint, note)
   end
   Parts.draw("title", 0, 8, px - 8)
   S.fancy(title, 8, own and Layout.middle(9, 11, App.fonts.big) or 6, C.gold, App.fonts.big)
-  S.twoLines(note or hint or "", px, 11, W - px - (Input.touchMode and 74 or 20), h - 14, note and C.note)
+  S.twoLines(note or hint or "", px, 11, W - px - (Input.device == "touch" and 74 or 20), h - 14, note and C.note)
+end
+
+-- How a page says that one can go back: "< Back", with a controller its button before the word. Returns both together,
+-- the button or nil, and the word alone.
+function S.back()
+  local text, key = T("menu.back"), Input.device == "pad" and Input.hint("secondary") or nil
+  local bare = (text:gsub("^[<%s]+", ""))
+  return key and Input.named(key, bare) or text, key, bare
+end
+
+-- The name of a page that lies beside others, with the buttons of a controller that turn to them
+function S.turns(name)
+  local before, after = Input.hint("tab_prev"), Input.hint("tab_next")
+  if Input.device ~= "pad" or not (before and after) then return name end
+  return before .. (name == "" and "" or " " .. name) .. " " .. after
 end
 
 -- The bar at the bottom: how to go back, and where one is. Returns the place of "Back" as { x, y, w, h }.
@@ -130,7 +141,7 @@ function S.footer(name)
     nx = nx - 20 -- the plate begins with a slope
     Parts.draw("place", nx, y + C.placeDown, W - nx)
     Parts.draw("back", 0, y, C.backWide or nx)
-    S.fancy(T("menu.back"), 0, Layout.middle(y + C.backAt, 14, normal), C.back, normal, "center", 74)
+    S.fancy((S.back()), 0, Layout.middle(y + C.backAt, 14, normal), C.back, normal, "center", 74)
     G.text(
       name,
       nx + 22 + (W - nx - 26 - normal:getWidth(name)) / 2,
@@ -153,15 +164,15 @@ function S.footer(name)
   lg.setColor(C.plate)
   lg.polygon("fill", nx + 7, y + 6, W, y + 6, W, H, nx + 1, H)
   local ty = Layout.middle(y + 6, h - 6, App.fonts.normal)
-  S.fancy(T("menu.back"), 12, ty, C.back, App.fonts.normal)
+  S.fancy((S.back()), 12, ty, C.back, App.fonts.normal)
   G.text(name, nx + (W - nx - App.fonts.normal:getWidth(name)) / 2, ty, nil, App.fonts.normal)
   return { 0, y, 84, h }
 end
 
--- On a touch screen every page also has a cross at its upper right to go back, away from the edges. It is the same as
+-- While the player uses a finger every page also has a cross at its upper right to go back, away from the edges. It is the same as
 -- "secondary". x: its middle, when something stands there already
 function S.cross(at)
-  if not Input.touchMode then return end
+  if Input.device ~= "touch" then return end
   local x, y, r = at or View.w - 46, 25, 17
   S.close = { x, y, r + 8 }
   lg.setColor(C.cross)
@@ -428,14 +439,14 @@ function S.face(id, x, y, r, alive)
   G.digimon(App.content, id, x, y + r * 0.72, r * 1.5, false, alive == false and 0.4 or 1)
 end
 
--- How the buttons are called in the hints, "Enter: use   Escape: back", for "primary", "use", "secondary", "back":
+-- How the buttons are called in the hints, "Enter: use   Escape: back" or with the signs of a controller, for "primary", "use", "secondary", "back":
 -- words of lang/ after "key."
 local keyed, lines = {}, 0
 function S.keys(...)
   local out, a, list = {}, { ... }, {}
   for i = 1, #a, 2 do
     local key, word = Input.tell(a[i]), T("key." .. a[i + 1])
-    out[#out + 1] = ("%s: %s"):format(key, word)
+    out[#out + 1] = Input.named(key, word)
     list[#list + 1] = { key = key, word = word, action = a[i] }
   end
   local line = table.concat(out, "   ")

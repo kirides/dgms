@@ -2,6 +2,7 @@
 package.path = "./tools/android/loader/?.lua;" .. package.path
 local files = {}
 love = {
+  getVersion = function() return 12 end,
   filesystem = {
     createDirectory = function() return true end,
     write = function(p, s)
@@ -113,4 +114,31 @@ for _, wrong in ipairs({ "", "<html>", "{", '{"a" 1}', "[1,]", '"a', "{} x" }) d
   local v, why = Json.decode(wrong)
   assert(v == nil and why, wrong)
 end
+
+-- A version the player chose stays: it starts instead of a newer one and is not cleared away
+files, s = {}, { bad = {} }
+for _, code in ipairs({ 10, 20, 30, 40 }) do
+  add(code)
+end
+s.pinned = 10
+assert(V.choose(s) == 10)
+V.starting(s, 40)
+V.works(s, 40)
+assert(files["app/10.zip"] and files["app/40.zip"] and V.load().pinned == 10)
+s.pinned = 20 -- not on the device any more
+files["app/20.zip"] = nil
+assert(V.choose(s) == 40)
+s.pinned = 40 -- does not run: back to the newest that does, and no longer chosen
+assert(V.failed(s, 40) and not s.pinned and V.choose(s) == 30)
+
+-- The list: what the server has and what is here, the newest first
+local list = V.list({ { code = 50, name = "e", size = 5 }, { code = 30, name = "c" } })
+assert(#list == 4 and list[1].code == 50 and not list[1].here and list[2].code == 40 and list[2].here)
+assert(list[3].name == "c" and list[3].here and list[4].name == "2026.01.01-0010 UTC")
+
+-- The PS Vita takes only versions that say they are for it
+package.loaded["loader.versions"], love._os = nil, "Vita"
+local Vita = require("loader.versions")
+local both = { versions = { { code = 3, url = "a", sha256 = "b", wrapper = 1 }, { code = 2, url = "a", sha256 = "b", wrapper = 9, vita = 1 } } }
+assert(#Vita.offers(both) == 1 and Vita.newer(both, 0, {}).code == 2 and V.newer(both, 0, {}).code == 3)
 print("ok")

@@ -252,13 +252,9 @@ end
 
 local function nameOf(form) return form.unknown and D.UNKNOWN or App.content.species[form.id].name end
 
--- Forms as round platforms, a column for each stage: a red line joins those it had, a golden one leads on to the chosen
--- ones, dotted ones to the others. columns: of D.columns or Evolve.columns, open = true: none is chosen; at: the column
--- one is in, or nil; rows: how many there is room for at least. When not all fit, those around the chosen one (or the
--- present form) are shown. A column with a w has this width and leaves the rest to the others; a form that is bare has
--- no words beside it. Returns their places { x, y, w, h, column, row, chosen = true for the one one is at }.
-function D.route(columns, x, y, w, h, at, rows)
-  local content, lg, tiny, rects = App.content, love.graphics, App.fonts.tiny, {}
+-- Which columns of forms are seen and where they stand: { first, fit = how many, widths, lefts, top, high = of a row,
+-- place(k, row) -> the middle of a platform in the k-th column that is seen, nil when it is not shown }
+local function routePlan(columns, x, y, w, h, at, rows)
   local fit = math.min(#columns, math.max(3, math.floor(w / 100)))
   local focus = at or 1
   rows = rows or 1
@@ -267,111 +263,139 @@ function D.route(columns, x, y, w, h, at, rows)
     if not at and c.forms[c.at].now then focus = i end
   end
   local first = Layout.clamp(focus - fit + 2, 1, #columns - fit + 1)
-  local rh, widths, lefts, fixed, free = math.min(54, math.floor(h / rows)), {}, {}, 0, 0
-  for k = 1, fit do
-    local own = columns[first + k - 1].w
-    if own then
-      fixed = fixed + own
+  local fixed, free = 0, 0 -- the width that columns ask for, and how many share the rest
+  for k = first, first + fit - 1 do
+    if columns[k].w then
+      fixed = fixed + columns[k].w
     else
       free = free + 1
     end
   end
-  local cw =
-    math.floor((w - fixed) / (fixed > 0 and math.max(1, free) or math.max(2, columns[#columns].open and fit or 3, fit)))
+  local parts = fixed > 0 and math.max(1, free) or math.max(2, columns[#columns].open and fit or 3, fit)
+  local widths, lefts, left = {}, {}, 0
   for k = 1, fit do
-    widths[k], lefts[k] = columns[first + k - 1].w or cw, k == 1 and 0 or lefts[k - 1] + widths[k - 1]
+    widths[k], lefts[k] = columns[first + k - 1].w or math.floor((w - fixed) / parts), left
+    left = left + widths[k]
   end
-  local top = y + math.floor((h - rows * rh) / 2)
-  local function place(k, row) -- middle of a platform
+  local high = math.min(54, math.floor(h / rows))
+  local top = y + math.floor((h - rows * high) / 2)
+  local function place(k, row)
     local c = columns[first + k - 1]
     local from = Layout.clamp(c.at - 2, 0, #c.forms - rows)
     if row <= from or row > from + rows then return end
-    return x + lefts[k] + 26, top + (row - from) * rh - 9
+    return x + lefts[k] + 26, top + (row - from) * high - 9
   end
-  local function own(s) lg.setColor((s.up or s.side) and not s.open and C.branch or C.way) end
-  for k = 1, fit do
-    local c = columns[first + k - 1]
+  return { first = first, fit = fit, widths = widths, high = high, place = place }
+end
+
+-- The lines between the platforms, see D.route
+local function routeLines(columns, plan, x, w)
+  local lg, place, last = love.graphics, plan.place, plan.first + plan.fit - 1
+  local function colour(s) lg.setColor((s.up or s.side) and not s.open and C.branch or C.way) end
+  for k = 1, plan.fit do
+    local column = plan.first + k - 1
+    local c = columns[column]
     local tx, ty = place(k, c.at)
     if k > 1 then
-      local px, py = place(k - 1, columns[first + k - 2].at)
+      local px, py = place(k - 1, columns[column - 1].at)
       local mx = tx - 28
       for row = 1, #c.forms do
         local _, by = place(k, row)
         if by and (row ~= c.at or c.open) then dotted(px + 20, py, mx, tx - 20, by) end
       end
-      own(c.forms[c.at])
+      colour(c.forms[c.at])
       if not c.open then
         lg.rectangle("fill", px, py - 1, mx - px + 2, 2)
         lg.rectangle("fill", mx, math.min(py, ty) - 1, 2, math.abs(ty - py) + 2)
         lg.rectangle("fill", mx, ty - 1, tx - mx, 2)
       end
-    elseif first > 1 then
-      own(c.forms[c.at])
+    elseif column > 1 then -- it goes on to the left
+      colour(c.forms[c.at])
       lg.rectangle("fill", x - 7, ty - 1, tx - x + 7, 2)
     end
-    if k == fit and first + k - 1 < #columns then
-      own(columns[first + k].forms[columns[first + k].at])
+    if column == last and column < #columns then -- and to the right
+      local after = columns[column + 1]
+      colour(after.forms[after.at])
       lg.rectangle("fill", tx, ty - 1, x + w + 7 - tx, 2)
     end
   end
-  for k = 1, fit do
-    local column = first + k - 1
+end
+
+-- A form on its platform, the middle of which is cx, cy
+local function routeForm(s, cx, cy, high)
+  local lg, content = love.graphics, App.content
+  local stand = s.now and "stand.now" or s.ok and "stand.ok" or s.open and "stand.now" or "stand"
+  local wide = (Parts.get(stand) or {}).w or 0
+  if not Parts.draw(stand, cx - math.floor(wide / 2), cy - (s.now and 7 or 8)) then
+    lg.setColor(0.03, 0.12, 0.2)
+    lg.ellipse("fill", cx, cy + 2, 20, 7)
+    lg.setColor(s.now and { 1, 0.65, 0.15 } or s.ok and { 1, 0.93, 0.35 } or { 0.2, 0.9, 0.55 })
+    lg.ellipse("fill", cx, cy, 19, 6.5)
+    lg.setColor(0.03, 0.25, 0.25)
+    lg.ellipse("fill", cx, cy, 14, 4)
+  end
+  local walker = content.species[s.id].walker
+  local own = walker and content.fieldSprite and content.fieldSprite(walker)
+  local function figure()
+    if own then
+      G.fieldSprite(own, 7, love.timer.getTime() * 60, cx, cy + 2)
+    else
+      G.digimon(content, s.id, cx, cy + 2, math.min(30, high - 9))
+    end
+  end
+  if s.unknown then
+    G.filled(s.open == false and { 0.25, 0.52, 0.27 } or C.unknown, figure) -- green in Lost Evolution
+  else
+    figure()
+  end
+end
+
+-- What is said about a form below its name
+local function routeText(s)
+  if s.bare or s.unknown and s.needs then return "" end
+  return s.now and T("digimon.now")
+    or s.ok and T("digimon.ready")
+    or s.text
+    or s.back and T("digimon.before")
+    or needed({ s.needs[1] })
+end
+
+-- Forms as round platforms, a column for each stage: a red line joins those it had, a golden one leads on to the chosen
+-- ones, dotted ones to the others. columns: of D.columns or Evolve.columns, open = true: none is chosen; at: the column
+-- one is in, or nil; rows: how many there is room for at least. When not all fit, those around the chosen one (or the
+-- present form) are shown. A column with a w has this width and leaves the rest to the others; a form that is bare has
+-- no words beside it. Returns their places { x, y, w, h, column, row, chosen = true for the one one is at }.
+function D.route(columns, x, y, w, h, at, rows)
+  local tiny, rects = App.fonts.tiny, {}
+  local plan = routePlan(columns, x, y, w, h, at, rows)
+  local high = plan.high
+  routeLines(columns, plan, x, w)
+  local function form(s, k, column, row, cx, cy)
+    local top, wide = cy + 9 - high, plan.widths[k]
+    local r = { cx - 24, top, wide - 5, high, column = column, row = row }
+    r.chosen = column == at and row == columns[column].at
+    rects[#rects + 1] = r
+    if r.chosen then Skin.chosen(r[1], top + 1, r[3], high - 1) end
+    routeForm(s, cx, cy, high)
+    local tx, tw = cx + 21, wide - 51
+    local name = s.bare and {} or D.named(nameOf(s), tw, tiny)
+    local ty = top + (#name > 2 and 0 or 2)
+    for _, l in ipairs(name) do
+      G.text(l, tx, ty, s.now and C.note or nil, tiny)
+      ty = ty + 9
+    end
+    local bottom = column == #columns and top + high or cy - 1 -- the lines to the next column go below
+    for _, l in ipairs(wrap(routeText(s), tw, tiny)) do
+      if ty + 9 > bottom then break end
+      G.text(l, tx, ty, s.ok and C.note or { 0.85, 1, 0.92 }, tiny)
+      ty = ty + 9
+    end
+  end
+  for k = 1, plan.fit do
+    local column = plan.first + k - 1
     for row, s in ipairs(columns[column].forms) do
-      local cx, cy = place(k, row)
-      if cx then
-        local r = {
-          cx - 24,
-          cy + 9 - rh,
-          widths[k] - 5,
-          rh,
-          column = column,
-          row = row,
-          chosen = column == at and row == columns[column].at,
-        }
-        rects[#rects + 1] = r
-        local stand = s.now and "stand.now" or s.ok and "stand.ok" or s.open and "stand.now" or "stand"
-        if r.chosen then Skin.chosen(r[1], r[2] + 1, r[3], rh - 1) end
-        if not Parts.draw(stand, cx - math.floor(((Parts.get(stand) or {}).w or 0) / 2), cy - (s.now and 7 or 8)) then
-          lg.setColor(0.03, 0.12, 0.2)
-          lg.ellipse("fill", cx, cy + 2, 20, 7)
-          lg.setColor(s.now and { 1, 0.65, 0.15 } or s.ok and { 1, 0.93, 0.35 } or { 0.2, 0.9, 0.55 })
-          lg.ellipse("fill", cx, cy, 19, 6.5)
-          lg.setColor(0.03, 0.25, 0.25)
-          lg.ellipse("fill", cx, cy, 14, 4)
-        end
-        local walker = content.species[s.id].walker
-        local own = walker and content.fieldSprite and content.fieldSprite(walker)
-        local function figure()
-          if own then
-            G.fieldSprite(own, 7, love.timer.getTime() * 60, cx, cy + 2)
-          else
-            G.digimon(content, s.id, cx, cy + 2, math.min(30, rh - 9))
-          end
-        end
-        if s.unknown then
-          G.filled(s.open == false and { 0.25, 0.52, 0.27 } or C.unknown, figure) -- green in Lost Evolution
-        else
-          figure()
-        end
-        local tx, tw = cx + 21, widths[k] - 51
-        local name = s.bare and {} or D.named(nameOf(s), tw, tiny)
-        local yy = r[2] + (#name > 2 and 0 or 2)
-        for _, l in ipairs(name) do
-          G.text(l, tx, yy, s.now and C.note or nil, tiny)
-          yy = yy + 9
-        end
-        local text = (s.bare or s.unknown and s.needs) and ""
-          or s.now and T("digimon.now")
-          or s.ok and T("digimon.ready")
-          or s.text
-          or s.back and T("digimon.before")
-          or needed({ s.needs[1] })
-        for _, l in ipairs(wrap(text, tw, tiny)) do
-          if yy + 9 > (column == #columns and r[2] + rh or cy - 1) then break end
-          G.text(l, tx, yy, s.ok and C.note or { 0.85, 1, 0.92 }, tiny)
-          yy = yy + 9
-        end
-      end
+      local cx, cy = plan.place(k, row)
+      if cx then form(s, k, column, row, cx, cy) end
     end
   end
   return rects

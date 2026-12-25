@@ -1,5 +1,5 @@
--- The small signs that stand in front of a name in Digimon Story: Lost Evolution: its stage, its race and the elements it
--- withstands or fears. Only games that have them (game.classic.badges), only in the Classic theme.
+-- The small signs that stand in front of a name in Digimon Story: Lost Evolution: its stage, its race and the elements
+-- it withstands or fears. Only games that have them (game.classic.badges), only in the Classic theme.
 local App = require("src.app")
 local G = require("src.gfx")
 local Theme = require("src.ui.theme")

@@ -31,10 +31,11 @@ local files = {
 local map = Maps.read(function(n) return files[n] end, 5, "ab")
 assert(#map.layers == 2, "only the layers the program draws")
 local a, b = map.layers[1], map.layers[2]
-assert(b.rgba:byte(1) == 255 and b.rgba:byte(3) == 0, "every layer has the colours of the first")
+assert(Maps.rgba(b):byte(1) == 255 and Maps.rgba(b):byte(3) == 0, "every layer has the colours of the first")
 assert(not a.blend and b.blend[1] == 0.75 and b.blend[2] == 0.375, "the second one lets the first one through")
 assert(a.scrollY == nil, "all layers follow the camera")
-assert(a.index:byte(1) == 1 and a.index:byte(9) == 2, "colour 2 moves, so the numbers are kept")
+assert(a.index:byte(1) == 1 and a.index:byte(9) == 2, "the numbers of the colours")
+assert(a.moves, "colour 2 moves")
 
 -- round: two colours change places every 9 frames, the first time at once
 assert(#map.cycles == 1 and map.cycles[1].from == 2 and map.cycles[1].count == 2 and map.cycles[1].wait == 9)
@@ -57,4 +58,26 @@ end
 assert(shifts({ count = 4, step = 1, wait = 5 }, 6) == "1 2 3 0 1 2")
 assert(shifts({ count = 4, step = -1, wait = 5 }, 5) == "3 2 1 0 3")
 assert(shifts({ count = 4, step = 1, wait = 5, back = true }, 8) == "1 2 3 2 1 0 1 2")
+
+-- Drawing: a layer of numbers takes its colours along, whole or in part, as the pictures of a scene are shown
+do
+  local drawn, sent
+  local shader = { send = function(_, name, value) sent[name] = value end }
+  local function nothing() end
+  love = love or {}
+  love.graphics = setmetatable({
+    newShader = function() return shader end,
+    draw = function(...) drawn = { ... } end,
+  }, {
+    __index = function() return nothing end,
+  })
+  package.loaded["src.gfx"] = package.loaded["src.gfx"] or { dark = 0 }
+  local Layers = require("src.ui.layers")
+  sent = {}
+  Layers.draw({ numbers = "numbers", strip = "strip" }, 3, 4, 2, 1, "part")
+  assert(drawn[1] == "numbers" and drawn[2] == "part" and drawn[3] == 3 and drawn[6] == 2 and sent.strip == "strip")
+  Layers.draw({ image = "image" }, 3, 4)
+  assert(drawn[1] == "image" and drawn[2] == 3)
+end
+
 print("ok maplayers")

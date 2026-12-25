@@ -6,6 +6,7 @@
 local T = require("src.lang").text
 local View = require("src.core.view")
 local Input = require("src.core.input")
+local Pads = require("src.core.pads")
 local G = require("src.gfx")
 local App = require("src.app")
 local Rules = require("data.rules")
@@ -14,6 +15,7 @@ local Lang = require("src.lang")
 local Scan = require("src.ui.battle.scan")
 local Wheel = require("src.ui.battle.wheel")
 local Pieces = require("src.ui.battle.pieces")
+local Gauge = require("src.ui.battle.gauge")
 local Theme = require("src.ui.theme")
 local L = require("data.ui.battle")
 local List = require("src.ui.list")
@@ -434,9 +436,9 @@ function M.drawEnemyHp(self)
   local w = L.enemyHpWidth
   local alone = #self.enemies == 1
   for _, e in ipairs(self.enemies) do
-    if e.hp > 0 and not alone then
+    if Gauge.shown(e, "hp") > 0 and not alone then
       local x, y = e.pos[1] - w / 2, math.max(8, e.pos[2] - M.height(e) - 10)
-      piece("small")(x, y, w, e.hp / e.stats.hp)
+      piece("small")(x, y, w, Gauge.share(e, "hp"))
     end
   end
   if alone then
@@ -465,9 +467,10 @@ function M.drawWheel(self)
     local room = key and Input.device ~= "touch" and 12 or 0
     lg.printf(T(b.label), b.x + 2 + room, b.y + (b.h - App.fonts.small:getHeight()) / 2, b.w - 4 - room, "center")
     if room > 0 then
-      lg.setFont(App.fonts.tiny)
+      local f = Pads.isSign(key) and App.fonts.small or App.fonts.tiny
+      lg.setFont(f)
       lg.setColor(1, 0.86, 0.36, c)
-      lg.print(key, b.x + 5, b.y + (b.h - App.fonts.tiny:getHeight()) / 2)
+      lg.print(key, b.x + 5, b.y + (b.h - f:getHeight()) / 2)
     end
   end
 end
@@ -580,9 +583,9 @@ function M.draw(self)
   end
   table.sort(all, function(a, b) return a.pos[2] < b.pos[2] end)
   if self.phase == "move" then M.drawPlaces(self) end
-  local places
-  places, self.hits = M.aimed(self)
-  if places then M.drawAim(self, places) end
+  local aimed
+  aimed, self.hits = M.aimed(self)
+  if aimed then M.drawAim(self, aimed) end
   for _, m in ipairs(all) do
     if self.opening and m.enemy then -- the opening draws them
     elseif m.tamer then

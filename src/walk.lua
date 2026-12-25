@@ -67,8 +67,33 @@ function W.velocity(dx, dy, speed)
   return sx * speed, sy * speed / 2
 end
 
--- Rectangles are numbered; the lowest one that holds the cell of pixel x, y counts (inclusive, 8x8 cells). Those of Lost
--- Evolution have slanting sides: holds(x, y).
+-- Who of `list` ({ block = function (x, y) }) stops a body at x, y. Whom it only touches does, unless it could not move
+-- at all then: those let it out.
+function W.solid(wall, list, x, y, body, speed)
+  local free, all = {}, {}
+  for i, o in ipairs(list) do
+    all[i] = o
+    if corners(o.block, floor(x), floor(y), body) == 0 then free[#free + 1] = o end
+  end
+  if #free == #all then return all end
+  local function blocked(px, py)
+    if wall(px, py) then return true end
+    for i = 1, #all do
+      if all[i].block(px, py) then return true end
+    end
+    return false
+  end
+  for dx = -1, 1 do
+    for dy = -1, 1 do
+      local vx, vy = W.velocity(dx, dy, speed)
+      if W.step(blocked, { x = x, y = y }, vx, vy, body) then return all end
+    end
+  end
+  return free
+end
+
+-- Rectangles are numbered; the lowest one that holds the cell of pixel x, y counts (inclusive, 8x8 cells). Those of
+-- Lost Evolution have slanting sides: holds(x, y).
 function W.trigger(triggers, x, y)
   local cx, cy = floor(x / 8), floor(y / 8)
   local best

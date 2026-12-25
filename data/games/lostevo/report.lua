@@ -1,5 +1,5 @@
--- The report of the farm in the colours of Digimon Story: Lost Evolution, in place of those of data/ui/report.lua: green
--- waves behind blue windows.
+-- The report of the farm in the colours of Digimon Story: Lost Evolution, in place of those of data/ui/report.lua:
+-- green waves behind blue windows.
 return {
   ground = { 0.2, 0.62, 0.02 },
   lines = { 0.3, 0.74, 0.05 },

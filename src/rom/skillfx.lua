@@ -4,8 +4,8 @@
 -- dat/wz/<n>d (compressed): offsets, then scripts 100 n to 100 n + 99. Script 2 s is skill s on the enemies' side, 2 s
 -- + 1 on the party's. A script is a row of 16 bit words, opcode first (interpreter 0x021FEEF0 in overlay 1):
 --   0 load(id, row, _)   2 free(id)
---   4 show(id, row, x, y, times, slot): a picture sequence, x and y in tiles with the middle of the target at 16, 12, or
---     at 16, 20 for the party, whose boxes stand at the lower edge of the screen
+--   4 show(id, row, x, y, times, slot): a picture sequence, x and y in tiles with the middle of the target at 16, 12,
+--     or at 16, 20 for the party, whose boxes stand at the lower edge of the screen
 --   6 show(sprite, colours, x, y, times, slot): a menu sprite instead, x and y in pixels
 --   8/9/10 wait(slot): until it is over   11 wait(ticks)
 --   12 as dark as level at once   13 fade there, one of 16 levels a tick   14 until it is done
@@ -25,7 +25,8 @@ local WORDS = { [0] = 4, 4, 2, 2, 7, 7, 7, 7, 2, 2, 2, 2, 2, 2, 1, 2, 1, 2, 1, 1
 
 -- Plays one script on paper. words: numbers from 1; ticks(id, sprite): length of a sequence or of a menu sprite.
 -- Returns { length =, and lists with the tick `at` which something begins:
---   shows = { { at, id, x, y (pixels), times, ticks, column, columns, sprite = true for a menu sprite, layer = 1 or 2 } }
+--   shows = { { at, id, x, y (pixels), times, ticks, column, columns, sprite = true for a menu sprite, layer = 1 or 2 }
+--   }
 --   moves = { [layer] = { { at, x, y } } }: how far its pictures stand off from then on
 --   effects = { { at, n } }, dims = { { at, level (-16 black .. 0), from, ticks } } }
 function M.timeline(words, ticks)

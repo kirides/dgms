@@ -7,11 +7,24 @@
 --   Input.isDown(action), Input.move()   held state; move() is an analog vector of length 0..1
 --   scene:typed(text)                 letters, while Input.typing is set; Backspace and Return then are "delete" and
 --                                     "finish"
---   Input.hint(action)                label of the binding for the device in use ("Return", "A", "Cross")
+--   Input.hint(action)                label of the binding for the device in use: "Enter", or the sign of a button
+--                                     (src/core/pads.lua)
+--   Input.device                      what the player used last: "key" (also a mouse), "pad" or "touch"
+--   Input.touchMode                   the screens are laid out for a finger: rows are higher, lists can be dragged. On a
+--                                     phone always, elsewhere as long as the device is "touch"
 local View = require("src.core.view")
 local Config = require("data.input")
 
-local I = { device = "key", touchMode = false, padVisible = false, bindings = {}, config = Config, fingers = {} }
+local Pads = require("src.core.pads")
+local I = {
+  device = love ~= nil and love._os == "Vita" and "pad" or "key",
+  touchMode = false,
+  padVisible = false,
+  bindings = {},
+  config = Config,
+  fingers = {},
+  frame = 0, -- pictures drawn so far
+}
 local DIRS = { "up", "down", "left", "right" }
 local FILE = "bindings.lua"
 local byInput = {} -- "key:w" -> { "up", ... }
@@ -71,6 +84,32 @@ local function releaseWhere(match)
       set(action, s, nil)
     end
   end
+end
+
+-- The player has used this device: "key", "pad" (js: which controller) or "touch". Buttons in the hints and the layout of
+-- the screens change with the next picture.
+function I.use(device, js)
+  I.pad = js or I.pad
+  if device ~= "pad" then I.before = device end
+  if device == I.device then return end
+  if I.device == "touch" then -- what a finger still holds is not on the screen any more
+    I.fingers, I.padTouch, I.padAt, I.knob = {}, nil, nil, nil
+    releaseWhere(function(s) return s:find("^touch:") ~= nil end)
+  end
+  I.device = device
+  I.touchMode = device == "touch" or I.phone == true
+end
+
+-- A phone or tablet: its screen is small whatever one plays with
+function I.onPhone()
+  I.phone = true
+  I.use("touch")
+end
+
+-- A new picture is about to be drawn
+function I.begin()
+  I.frame = I.frame + 1
+  I.padShown, I.spot = false, nil
 end
 
 -- Forget everything held, e.g. when the window loses focus and the release events never arrive.
@@ -145,7 +184,7 @@ end
 -- LÖVE events -----------------------------------------------------------------
 function I.keypressed(scancode, isRepeat)
   if isRepeat then return end
-  if scancode ~= "acback" then I.device = "key" end -- that is the back gesture of a phone
+  if scancode ~= "acback" then I.use("key") end -- that is the back gesture of a phone
   if I.typing then -- letters are text then, not the actions bound to them
     if scancode == "backspace" then
       return I.emit("delete")
@@ -166,7 +205,7 @@ function I.keyreleased(scancode) feed("key:" .. scancode, "key:" .. scancode, ni
 
 -- Several controllers at once are fine: each is its own source.
 function I.gamepadpressed(js, button)
-  I.device, I.pad = "pad", js
+  I.use("pad", js)
   feed("pad:" .. button, "pad" .. js:getID() .. ":" .. button, 1)
 end
 
@@ -182,13 +221,18 @@ function I.gamepadaxis(js, axis, value)
     if not on and v >= Config.press then
       I.axisOn = I.axisOn or {}
       I.axisOn[source] = true
-      I.device, I.pad = "pad", js
+      I.use("pad", js)
       feed("axis:" .. axis .. sign, source, v)
     elseif on and v <= Config.release then
       I.axisOn[source] = nil
       feed("axis:" .. axis .. sign, source, nil)
     end
   end
+end
+
+-- One that is plugged in, or was when the game started, is meant to be used
+function I.joystickadded(js)
+  if js:isGamepad() then I.use("pad", js) end
 end
 
 function I.joystickremoved(js)
@@ -202,14 +246,14 @@ function I.joystickremoved(js)
   releaseWhere(function(s) return s:match("^pad(%d+):") == tostring(id) or s:match("^axis(%d+):") == tostring(id) end)
   if I.pad == js then
     I.pad = nil
-    I.device = "key"
+    if I.device == "pad" and love._os ~= "Vita" then I.use(I.before or "key") end
   end
 end
 
 function I.mousepressed(x, y)
   I.capture = nil -- a click or tap calls off waiting for a new key
-  I.device = "key"
-  if I.onPointer then I.onPointer(View.toVirtual(x, y)) end
+  if I.onPointer then I.onPointer(View.toVirtual(x, y)) end -- first: it was aimed at the screen as it is
+  I.use("key")
 end
 
 -- On-screen stick at the left and buttons at the right for touch. They keep away from the edges, where a finger that
@@ -237,10 +281,62 @@ local function onButton(L, x, y)
   return best
 end
 
+-- While the screens are laid out for another device, a finger acts on what it sees: a tap counts there, and then the
+-- layout changes. A finger that moves changes it at once and goes on in the next picture. Returns true when that is all.
+local function waking(id, vx, vy, kind)
+  local finger = I.fingers[id]
+  if kind == "pressed" then
+    if I.device == "touch" then return false end
+    I.capture = nil
+    I.fingers[id] = { x = vx, y = vy, asleep = true }
+    return true
+  end
+  if not finger then return false end
+  if kind == "released" then
+    if not finger.asleep and not finger.since then return false end
+    I.fingers[id] = nil
+    if finger.asleep then
+      if I.onPointer then I.onPointer(finger.x, finger.y) end
+      I.use("touch")
+    end
+    return true
+  end
+  if finger.asleep then
+    if (vx - finger.x) ^ 2 + (vy - finger.y) ^ 2 > P.slip ^ 2 then
+      I.use("touch")
+      finger.asleep, finger.since = nil, I.frame
+    end
+    return true
+  end
+  return finger.since == I.frame
+end
+
+-- A finger that comes down beside all buttons: on the stick, or for a tap or a drag
+local function newFinger(id, vx, vy)
+  local finger, L = { x = vx, y = vy, last = vy }, I.padLayout()
+  I.fingers[id] = finger
+  if
+    I.padVisible
+    and I.padShown
+    and not I.padTouch
+    and vx < View.w * P.stick.part[1]
+    and vy > View.h * P.stick.part[2]
+  then
+    finger.stick, I.padTouch = true, id
+    -- a tap on the stick itself is no tap on the map behind it
+    finger.idle = (vx - L.cx) ^ 2 + (vy - L.cy) ^ 2 <= L.r ^ 2
+    if (vx - L.cx) ^ 2 + (vy - L.cy) ^ 2 > (L.r * 0.5) ^ 2 then
+      I.padAt = { math.max(L.r + P.edge, vx), math.min(View.h - L.r - P.edge, vy) }
+    end
+  end
+  return finger
+end
+
 -- spot: a button { x, y, r, action } that a scene has on the screen in this frame; it acts as soon as the finger is
 -- down
 function I.touch(id, x, y, kind)
   local vx, vy = View.toVirtual(x, y)
+  if waking(id, vx, vy, kind) then return end
   local source, finger = "touch:" .. tostring(id), I.fingers[id]
   if kind == "released" then
     I.fingers[id] = nil
@@ -257,7 +353,6 @@ function I.touch(id, x, y, kind)
   end
   if kind == "pressed" then
     I.capture = nil
-    I.touchMode, I.device = true, "touch"
     local L = I.padLayout()
     if I.padVisible and I.padShown then
       local b = onButton(L, vx, vy)
@@ -265,23 +360,9 @@ function I.touch(id, x, y, kind)
     end
     local own = I.spot
     if own and (vx - own.x) ^ 2 + (vy - own.y) ^ 2 <= own.r ^ 2 then return set(own.action, source, 1) end
-    finger = { x = vx, y = vy, last = vy }
-    I.fingers[id] = finger
-    if
-      I.padVisible
-      and I.padShown
-      and not I.padTouch
-      and vx < View.w * P.stick.part[1]
-      and vy > View.h * P.stick.part[2]
-    then
-      finger.stick, I.padTouch = true, id
-      -- a tap on the stick itself is no tap on the map behind it
-      finger.idle = (vx - L.cx) ^ 2 + (vy - L.cy) ^ 2 <= L.r ^ 2
-      if (vx - L.cx) ^ 2 + (vy - L.cy) ^ 2 > (L.r * 0.5) ^ 2 then
-        I.padAt = { math.max(L.r + P.edge, vx), math.min(View.h - L.r - P.edge, vy) }
-      end
-    end
+    finger = newFinger(id, vx, vy)
   end
+  if finger and finger.since then finger = newFinger(id, vx, vy) end -- the layout for a finger is there now
   if not finger then return end
   if not finger.moved and (vx - finger.x) ^ 2 + (vy - finger.y) ^ 2 > P.slip ^ 2 then
     finger.moved = true
@@ -322,7 +403,7 @@ function I.drawButton(b)
 end
 
 function I.drawPad()
-  if not (I.touchMode and I.device == "touch" and I.padVisible) then return end
+  if not (I.device == "touch" and I.padVisible) then return end
   I.padShown = true
   local lg, L, k = love.graphics, I.padLayout(), I.knob or { 0, 0 }
   disc(L.cx, L.cy, L.r, P.rim, 0.4)
@@ -340,71 +421,6 @@ end
 local Lang = require("src.lang")
 -- "button.tap" is an id of lang/
 local function word(name) return name:match("^button%.") and Lang.text(name) or name end
-local PAD = {
-  dpup = "button.up",
-  dpdown = "button.down",
-  dpleft = "button.left",
-  dpright = "button.right",
-  start = "Start",
-  back = "Back",
-  leftshoulder = "LB",
-  rightshoulder = "RB",
-  triggerleft = "LT",
-  triggerright = "RT",
-  leftstick = "LS",
-  rightstick = "RS",
-  a = "A",
-  b = "B",
-  x = "X",
-  y = "Y",
-}
-local AXIS = {
-  ["leftx-"] = "button.stickleft",
-  ["leftx+"] = "button.stickright",
-  ["lefty-"] = "button.stickup",
-  ["lefty+"] = "button.stickdown",
-  ["rightx-"] = "button.stick2left",
-  ["rightx+"] = "button.stick2right",
-  ["righty-"] = "button.stick2up",
-  ["righty+"] = "button.stick2down",
-  ["triggerleft+"] = "LT",
-  ["triggerright+"] = "RT",
-}
-local STYLE = {
-  playstation = {
-    a = "button.cross",
-    b = "button.circle",
-    x = "button.square",
-    y = "button.triangle",
-    leftshoulder = "L1",
-    rightshoulder = "R1",
-    triggerleft = "L2",
-    triggerright = "R2",
-    leftstick = "L3",
-    rightstick = "R3",
-    start = "Options",
-    back = "Share",
-  },
-  nintendo = {
-    leftshoulder = "L",
-    rightshoulder = "R",
-    triggerleft = "ZL",
-    triggerright = "ZR",
-    start = "+",
-    back = "-",
-  },
-}
-
-local function padStyle(js)
-  if not js then return {} end
-  local kind = (js.getGamepadType and js:getGamepadType() or "") .. " " .. js:getName()
-  kind = kind:lower()
-  if kind:find("ps%d") or kind:find("playstation") or kind:find("dualsense") or kind:find("dualshock") then
-    return STYLE.playstation
-  end
-  if kind:find("nintendo") or kind:find("joycon") or kind:find("switch") then return STYLE.nintendo end
-  return {}
-end
 
 -- LÖVE 12 answers now and then with a broken letter instead of the name of the key at a place, sometimes even for
 -- Escape. Keys with names of several letters are called like their place; a letter is one of A to Z (or of another
@@ -429,21 +445,27 @@ function I.label(binding)
     end
     if key == "return" then key = "enter" end
     return key:sub(1, 1):upper() .. key:sub(2)
-  elseif kind == "pad" then
-    return word(padStyle(I.pad)[name] or PAD[name] or name)
-  elseif kind == "axis" then
-    return word(AXIS[name] or name)
+  elseif kind == "pad" or kind == "axis" then
+    return Pads.sign(I.pad, name) or name
   end
   return name
 end
 
 -- First binding of the action on the device in use; nil on touch, where the player taps the button itself.
-function I.hint(action)
-  if I.device == "touch" then return nil end
+function I.binding(action)
+  local pad = I.device == "pad"
   for _, b in ipairs(I.bindings[action] or {}) do
-    if b:match("^" .. I.device .. ":") then return I.label(b) end
+    if b:match("^key:") == nil == pad and I.device ~= "touch" then return b end
   end
 end
+
+function I.hint(action)
+  local b = I.binding(action)
+  return b and I.label(b)
+end
+
+-- "Enter: use", or the sign of the button and the word
+function I.named(key, text) return key .. (Pads.isSign(key) and " " or ": ") .. text end
 
 -- The same for sentences on the screen: on touch, what the player does there instead.
 local TOUCH = { primary = "button.tap", secondary = "X" }

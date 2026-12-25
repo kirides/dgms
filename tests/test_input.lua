@@ -25,8 +25,13 @@ local function eq(a, b, m)
   if a ~= b then error(("%s: got %s, expected %s"):format(m or "", tostring(a), tostring(b)), 2) end
 end
 
+local Pads = require("src.core.pads")
 local function pad(id, name)
-  return { getID = function() return id end, getName = function() return name end }
+  return {
+    getID = function() return id end,
+    getName = function() return name end,
+    isGamepad = function() return true end,
+  }
 end
 
 I.keypressed("return")
@@ -61,10 +66,10 @@ I.joystickremoved(ps)
 eq(I.isDown("right"), false, "unplugged")
 eq((I.move()), 0)
 I.gamepadpressed(ps, "a")
-eq(I.hint("primary"), "Cross")
+eq(I.hint("primary"), Pads.signs.cross)
 I.gamepadreleased(ps, "a")
 I.gamepadpressed(xb, "b")
-eq(I.hint("secondary"), "B")
+eq(I.hint("secondary"), Pads.signs.b)
 I.gamepadreleased(xb, "b")
 I.keypressed("tab")
 eq(I.hint("primary"), "Enter")
@@ -187,5 +192,118 @@ do -- a finger: a tap counts where it came down, a drag is no tap, buttons and s
     end
   end
   assert(L.cx - L.r >= 30 and View.h - L.cy - L.r >= 30, "stick away from the edges")
+end
+do -- what the player used last decides on the hints and the layout
+  I.reset()
+  I.releaseAll()
+  I.onPhone()
+  I.phone = nil
+  I.use("key")
+  local taps, drags = {}, {}
+  I.onPointer = function(px, py) taps[#taps + 1] = { px, py, I.device } end
+  I.onDrag = function(kind) drags[#drags + 1] = kind end
+  I.padVisible = false
+  eq(I.touchMode, false, "keys")
+  I.touch(1, 50, 60, "pressed")
+  eq(I.touchMode, false, "the finger hits what it sees, so the layout waits")
+  I.touch(1, 51, 60, "released")
+  assert(#taps == 1 and taps[1][1] == 50 and taps[1][3] == "key", "the first tap counts, on the old layout")
+  assert(I.device == "touch" and I.touchMode, "then the layout is for a finger")
+  local xbox, sony = pad(1, "Xbox Wireless Controller"), pad(2, "DualSense Wireless Controller")
+  I.gamepadpressed(xbox, "a")
+  I.gamepadreleased(xbox, "a")
+  assert(I.device == "pad" and not I.touchMode, "a button takes it back")
+  eq(I.hint("primary"), Pads.signs.a)
+  I.gamepadpressed(sony, "a")
+  I.gamepadreleased(sony, "a")
+  eq(I.hint("primary"), Pads.signs.cross, "another controller")
+  I.touch(1, 50, 60, "pressed")
+  I.touch(1, 50, 90, "moved")
+  assert(I.device == "touch" and #drags == 0, "a drag changes the layout first")
+  I.touch(1, 50, 95, "moved")
+  eq(#drags, 0, "not in the same picture")
+  I.begin()
+  I.touch(1, 50, 100, "moved")
+  I.touch(1, 50, 120, "moved")
+  I.touch(1, 50, 120, "released")
+  eq(table.concat(drags, ","), "start,move,end", "and goes on in the next one")
+  eq(#taps, 1, "it is no tap")
+  I.gamepadpressed(sony, "a")
+  I.gamepadreleased(sony, "a")
+  I.mousepressed(5, 6)
+  assert(taps[2][3] == "pad" and I.device == "key", "a click, too, hits what is on the screen")
+  I.joystickadded(sony)
+  eq(I.device, "pad", "plugged in")
+  I.joystickremoved(sony)
+  eq(I.device, "key", "unplugged: what was used before")
+  I.onPhone()
+  I.gamepadpressed(sony, "a")
+  I.gamepadreleased(sony, "a")
+  assert(I.device == "pad" and I.touchMode, "a phone keeps its large rows")
+  I.joystickremoved(sony)
+  eq(I.device, "touch")
+  I.phone = nil
+end
+do -- which controller it is, by its name, by what LÖVE 12 says of it, and by its maker
+  local function kind(name, places, more)
+    local js = more or {}
+    js.getName = function() return name end
+    return Pads.kind(js, places)
+  end
+  eq(kind("Xbox 360 Controller (XInput STANDARD GAMEPAD)"), "xbox", "any controller in a browser on Windows")
+  eq(kind("Xbox 360 Controller"), "xbox360")
+  eq(kind("Xbox Series X Controller"), "xbox")
+  eq(kind("Something"), "xbox")
+  eq(kind("Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)"), "ps5")
+  eq(kind("Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)"), "ps4")
+  eq(kind("54c-9cc-Wireless Controller"), "ps4", "Firefox")
+  eq(kind("PLAYSTATION(R)3 Controller"), "ps3")
+  eq(kind("Wireless Controller", true, { getGamepadType = function() return "ps5" end }), "ps5")
+  eq(kind("Wireless Controller", true, { getDeviceInfo = function() return 0x054C, 0x05C4, 0 end }), "ps4")
+  eq(kind("Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)", true), "switchPlaces")
+  eq(kind("Nintendo Switch Pro Controller"), "switch")
+  eq(kind("PSVita Controller"), "vita")
+  eq(kind("Steam Deck Controller"), "steam")
+  local version, js = love.getVersion, pad(7, "Nintendo Switch Pro Controller")
+  love.getVersion = function() return 12, 0, 0 end
+  eq(Pads.sign(js, "a"), Pads.signs.b, "the lower button of Nintendo says B")
+  love.getVersion = function() return 11, 5, 0 end
+  eq(Pads.sign(pad(8, "Nintendo Switch Pro Controller"), "a"), Pads.signs.a, "LÖVE 11 goes by the letters")
+  love.getVersion = version
+end
+do -- every button of the default controls has a sign on every controller, and the font has all signs
+  for _, name in ipairs({ "Xbox", "Xbox 360 Controller", "PS3", "PS4", "PS5", "PSVita", "Steam Deck", "Nintendo" }) do
+    local js = pad(9, name)
+    for _, list in pairs(require("data.input").bindings) do
+      for _, b in ipairs(list) do
+        local button = b:match("^pad:(.+)") or b:match("^axis:(.+)")
+        assert(not button or Pads.sign(js, button), name .. " " .. b)
+      end
+    end
+  end
+  local font = io.open("assets/fonts/buttons.ttf", "rb"):read("*a")
+  local function u16(at) return font:byte(at + 1) * 256 + font:byte(at + 2) end
+  local last, n = 0, 0
+  for _, sign in pairs(Pads.signs) do
+    n, last = n + 1, math.max(last, 0xE100 + sign:byte(3) - 0x80)
+  end
+  eq(last, 0xE100 + n - 1)
+  local ends, backs
+  for i = 0, u16(4) - 1 do
+    local at = 12 + 16 * i
+    if font:sub(at + 1, at + 4) == "cmap" then
+      local cmap = u16(at + 8) * 65536 + u16(at + 10)
+      local sub = cmap + u16(cmap + 8) * 65536 + u16(cmap + 10)
+      eq(u16(sub), 4)
+      for k = 0, u16(sub + 6) / 2 - 1 do
+        local first = u16(sub + 16 + u16(sub + 6) + 2 * k)
+        if first == 0xE100 then ends = u16(sub + 14 + 2 * k) end
+        if first == 0xE140 then backs = u16(sub + 14 + 2 * k) end
+      end
+    end
+  end
+  eq(ends, last, "tools/signs.py and src/core/pads.lua name the same signs")
+  eq(backs, last + 0x40, "each has something to lie on")
+  eq(Pads.back("\238\132\128"), "\238\133\128")
 end
 print("input tests passed")

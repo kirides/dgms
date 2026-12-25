@@ -164,7 +164,7 @@ local function content(game)
     count = 10,
     growth = growth,
     items = items,
-    traits = {},
+    traits = { [7] = { bonus = {}, resist = {}, statusResist = {}, reduce = {}, immune = {} } },
     skills = {},
     maps = {
       info = function(m) return m == 3 and { picture = 7 } or nil end,

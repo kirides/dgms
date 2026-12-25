@@ -214,3 +214,309 @@ do
   Sound.effect, App.content = effect, content
 end
 print("sound tests passed")
+
+-- The music is made a little at a time, and is the same as in one go
+do
+  local now, queued, waiting = 0, {}, 0
+  local function data(n)
+    local d = { n = n }
+    function d:setSample(i, c, v) self[2 * i + c] = v end
+    function d:getSample(i, c) return self[2 * i + c] end
+    return d
+  end
+  local source = {
+    stop = function() end,
+    play = function() end,
+    setVolume = function() end,
+    isPlaying = function() return true end,
+    getFreeBufferCount = function() return 12 - waiting end,
+    queue = function(_, d)
+      waiting = waiting + 1
+      for i = 1, 2 * d.n do
+        queued[#queued + 1] = d[i]
+      end
+    end,
+  }
+  love = {
+    timer = { getTime = function() return now end },
+    sound = { newSoundData = data },
+    audio = { newQueueableSource = function() return source end },
+  }
+  local code = b(0xE1) .. u16(120) .. b(69, 127, 48, 0xC4, 64, 69, 127, 200, 0x94, 0, 0, 0)
+  local tune = { code = Bytes.new(code), base = 0, start = 0, bank = 0, volume = 127 }
+  local instruments = { instrument = archive.instrument, tune = function() return tune end }
+  local Sound, App, Settings = require("src.sound"), require("src.app"), require("src.settings")
+  App.content, Settings.music = { sound = function() return instruments end }, 1
+  Sound.start()
+  Sound.music(1)
+  assert(waiting == 12, "a new tune is made as far ahead as it goes")
+  local most, heard = 0, 0
+  for i = 1, 60 do
+    now, heard = now + 1 / 60, heard + Synth.RATE / 60
+    while heard >= 1024 do
+      heard, waiting = heard - 1024, waiting - 1
+    end
+    local before = #queued
+    Sound.update()
+    if i > 5 then assert(waiting >= 10, "it keeps up") end
+    most = math.max(most, #queued - before)
+  end
+  assert(most <= 2 * 1024, "never more than a block")
+  waiting = 1 -- after a long pause
+  Sound.update()
+  assert(waiting >= 4, "at least a few blocks are ready again")
+  assert(Sound.due(8 * 1024, 0.1) == Sound.due(8 * 1024, 1 / 30), "a long picture is not made up for at once")
+  local whole, l, r = Synth.new(instruments, tune), {}, {}
+  for i = 1, #queued / 2 do
+    l[i], r[i] = 0, 0
+  end
+  whole:render(l, r, #queued / 2)
+  for i = 1, #queued / 2 do
+    assert(math.abs(queued[2 * i - 1] - l[i]) < 1e-9 and math.abs(queued[2 * i] - r[i]) < 1e-9, "the same sound")
+  end
+end
+
+-- A new effect is heard from its first blocks on, while the rest is made a little at a time; it is the same as in one
+-- go, and from then on it is there at once
+do
+  local now, kept, streams = 0, {}, {}
+  local function data(n)
+    local d = { n = n }
+    function d:setSample(i, c, v) self[2 * i + c] = v end
+    function d:getSample(i, c) return self[2 * i + c] end
+    return d
+  end
+  local function source()
+    local s = { waiting = 0, queued = {}, plays = 0, playing = false }
+    function s:stop() self.playing, self.waiting, self.queued = false, 0, {} end
+    function s:play() self.playing, self.plays = true, self.plays + 1 end
+    function s:setVolume() end
+    function s:isPlaying() return self.playing end
+    function s:getFreeBufferCount() return 12 - self.waiting end
+    function s:queue(d)
+      self.waiting = self.waiting + 1
+      for i = 1, 2 * d.n do
+        self.queued[#self.queued + 1] = d[i]
+      end
+    end
+    return s
+  end
+  love = {
+    timer = { getTime = function() return now end },
+    sound = { newSoundData = data },
+    audio = {
+      newQueueableSource = function()
+        streams[#streams + 1] = source()
+        return streams[#streams]
+      end,
+      newSource = function(d)
+        kept[#kept + 1] = source()
+        kept[#kept].data = d
+        return kept[#kept]
+      end,
+      getActiveSourceCount = function() return 0 end,
+    },
+  }
+  local code = b(0xE1) .. u16(120) .. b(69, 127, 96, 69, 127, 96, 0xFF) -- two seconds
+  local def = { code = Bytes.new(code), base = 0, start = 0, bank = 0, volume = 127 }
+  local instruments =
+    { instrument = archive.instrument, effect = function(n) return n ~= 9 and def or nil end, tune = function() end }
+  local Sound, App, Settings = require("src.sound"), require("src.app"), require("src.settings")
+  Sound.reset()
+  App.content, Settings.effects = { sound = function() return instruments end }, 1
+  Sound.effect(9)
+  assert(#streams == 0 and Sound.left(9) == 0, "there is no such effect")
+  Sound.effect(5)
+  local s = streams[1]
+  assert(s.playing and #s.queued == 2 * 2048 and #kept == 0, "heard at once, but only the beginning is made")
+  local most, heard, frames = 0, 0, 0
+  while s.playing do
+    now, heard, frames = now + 1 / 60, heard + Synth.RATE / 60, frames + 1
+    while heard >= 1024 and s.waiting > 0 do
+      heard, s.waiting = heard - 1024, s.waiting - 1
+    end
+    if s.waiting == 0 then s.playing = false end
+    local before = #s.queued
+    if s.playing or now < 1.9 then
+      assert(s.playing, "it never runs dry")
+      assert(Sound.left(5) > 0, "scripts wait for it")
+      Sound.update()
+    end
+    most = math.max(most, (#s.queued - before) / 2)
+  end
+  assert(most <= 2048 and frames > 100, "a little at a time")
+  Sound.update()
+  local whole, l, r = Synth.new(instruments, def), {}, {}
+  local n = #s.queued / 2
+  for i = 1, n do
+    l[i], r[i] = 0, 0
+  end
+  whole:render(l, r, n)
+  assert(#kept == 1 and #kept[1].data == 2 * n and whole.done, "kept whole")
+  for i = 1, n do
+    assert(math.abs(s.queued[2 * i - 1] - l[i]) < 1e-9 and math.abs(s.queued[2 * i] - r[i]) < 1e-9, "the same sound")
+    assert(kept[1].data[2 * i] == s.queued[2 * i], "the kept one too")
+  end
+  Sound.effect(5)
+  assert(#streams == 1 and kept[1].plays == 1, "the second time it is there")
+  Sound.stop(5)
+  assert(not kept[1].playing)
+  -- once more before it is ready: from the beginning, and only once at a time; stopped, it is made all the same
+  Sound.effect(6)
+  Sound.effect(6)
+  assert(#streams == 2 and #streams[2].queued == 2 * 2048 and streams[2].playing, "from the beginning")
+  Sound.effect(nil)
+  assert(not streams[2].playing, "the last one stops")
+  for _ = 1, 300 do
+    now = now + 1 / 60
+    Sound.update()
+  end
+  assert(#kept == 2 and not streams[2].playing and streams[2].plays == 2, "stays silent")
+  assert(Sound.left(6) == 0, "over")
+end
+
+-- Where the sound is made on another core (src/mixer.lua), its blocks go to the same places
+do
+  local now, streams, kept, closed = 0, {}, {}, 0
+  local function data(n)
+    local d = { n = n }
+    function d:setSample(i, c, v) self[2 * i + c] = v end
+    function d:getSample(i, c) return self[2 * i + c] end
+    function d:getPointer() return self end
+    return d
+  end
+  local function source()
+    local s = { waiting = 0, queued = {}, playing = false }
+    function s:stop() self.playing, self.waiting, self.queued = false, 0, {} end
+    function s:play() self.playing = true end
+    function s:setVolume() end
+    function s:isPlaying() return self.playing end
+    function s:getFreeBufferCount() return self.most - self.waiting end
+    function s:queue(d)
+      self.waiting = self.waiting + 1
+      for i = 1, 2 * d.n do
+        self.queued[#self.queued + 1] = d[i]
+      end
+    end
+    return s
+  end
+  love = {
+    timer = { getTime = function() return now end },
+    sound = { newSoundData = data },
+    audio = {
+      newQueueableSource = function(_, _, _, most)
+        streams[#streams + 1] = source()
+        streams[#streams].most = most
+        return streams[#streams]
+      end,
+      newSource = function(d)
+        kept[#kept + 1] = source()
+        kept[#kept].data = d
+        return kept[#kept]
+      end,
+      getActiveSourceCount = function() return 0 end,
+    },
+  }
+  local function def(code) return { code = Bytes.new(code), base = 0, start = 0, bank = 3, volume = 127 } end
+  local tune = def(b(0xE1) .. u16(120) .. b(69, 127, 0x83, 0, 0xFF)) -- 4 s, longer than what is kept ready
+  local effect = def(b(0xE1) .. u16(120) .. b(69, 127, 24, 0xFF))
+  local instruments = {
+    instrument = archive.instrument,
+    effect = function() return effect end,
+    tune = function(n) return n == 1 and tune or nil end,
+    files = function(n) return n == 3 and "bank", { "wave", false, false, false } end,
+  }
+  local perFrame = 3 -- blocks the other core makes between two pictures
+  local all = {}
+  package.preload["vita.synth"] = function()
+    return function(code, start, base, volume, bank, w1, w2, w3, w4, ahead, most)
+      assert(bank == "bank" and w1 == "wave" and not w2 and not w3 and not w4 and volume == 127 and base == start)
+      local j = { ready = {}, over = false, n = 0 }
+      j.song = Synth.new(instruments, code == tune.code.s and tune or effect)
+      function j.work(count)
+        while count > 0 and #j.ready < ahead and not j.over do
+          local l, r, d = {}, {}, {}
+          for i = 1, 1024 do
+            l[i], r[i] = 0, 0
+          end
+          j.song:render(l, r, 1024)
+          for i = 1, 1024 do
+            d[2 * i - 1], d[2 * i] = l[i], r[i]
+          end
+          count, j.n, j.ready[#j.ready + 1] = count - 1, j.n + 1, d
+          j.over = j.song.done or most and j.n >= most
+        end
+      end
+      all[#all + 1] = j
+      local job = {}
+      function job:take(to)
+        local d = table.remove(j.ready, 1)
+        for i, v in ipairs(d or {}) do
+          to[i] = v
+        end
+        return d ~= nil
+      end
+      function job:ready(count) -- waits
+        if count then j.work(count - #j.ready) end
+        return #j.ready, j.over, 1
+      end
+      function job:close()
+        closed, j.over, j.ready = closed + 1, true, {}
+      end
+      return job
+    end
+  end
+  package.loaded["src.mixer"], package.loaded["src.sound"] = nil, nil
+  local Sound, App, Settings = require("src.sound"), require("src.app"), require("src.settings")
+  App.content, Settings.effects, Settings.music = { sound = function() return instruments end }, 1, 1
+  Sound.start()
+  Sound.music(1)
+  local m = streams[1]
+  assert(m.playing and m.waiting == 8, "it is heard at once")
+  local function pass(seconds, each)
+    for _ = 1, seconds * 60 do
+      now = now + 1 / 60
+      for _, s in ipairs(streams) do
+        s.heard = (s.heard or 0) + Synth.RATE / 60
+        while s.heard >= 1024 and s.waiting > 0 do
+          s.heard, s.waiting = s.heard - 1024, s.waiting - 1
+        end
+        if s.waiting == 0 then s.playing = false end
+      end
+      for _, j in ipairs(all) do
+        j.work(perFrame)
+      end
+      Sound.update()
+      if each then each() end
+    end
+  end
+  pass(1)
+  assert(m.waiting >= 47 and Sound.stats().voices == 1 and Sound.stats().ahead > 1.4, "as far ahead as it goes")
+  local function same(got, song)
+    local whole, l, r = Synth.new(instruments, song), {}, {}
+    for i = 1, #got / 2 do
+      l[i], r[i] = 0, 0
+    end
+    whole:render(l, r, #got / 2)
+    for i = 1, #got / 2 do
+      assert(got[2 * i - 1] == l[i] and got[2 * i] == r[i], "the same sound")
+    end
+    return whole.done
+  end
+  assert(not same(m.queued, tune))
+  Sound.effect(5)
+  local e = streams[2]
+  assert(e.playing and e.waiting == 2 and #kept == 0 and Sound.left(5) > 0, "an effect too")
+  local got = e.queued
+  pass(1)
+  assert(#kept == 1 and #kept[1].data == #got and same(got, effect) and closed == 1 and Sound.left(5) == 0, "kept whole")
+  Sound.effect(5)
+  assert(#all == 2 and kept[1].playing, "the second time it is there")
+  pass(4)
+  assert(not m.playing and same(m.queued, tune), "to its end")
+  Sound.music(1)
+  assert(#all == 3 and m.playing and closed == 2, "once more")
+  Sound.music(nil)
+  assert(closed == 3 and not m.playing)
+  package.preload["vita.synth"], package.loaded["vita.synth"] = nil, nil
+end

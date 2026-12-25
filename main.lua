@@ -5,6 +5,7 @@ if not bit then -- LÖVE without LuaJIT: the browser
   package.loaded.bit = bit
 end
 local Web = require("src.web")
+local Batch = require("src.core.batch")
 local View = require("src.core.view")
 local Input = require("src.core.input")
 local Scenes = require("src.core.scenes")
@@ -14,13 +15,22 @@ local Settings = require("src.settings")
 local Sound = require("src.sound")
 local Speed = require("src.speed")
 local Pace = require("src.pace")
+local Perf = require("src.perf")
+local Slow = require("src.slow")
+local Disk = require("src.diskcache")
 local Rest = require("src.rest")
+local Log = require("src.log")
+local Cache = require("src.cache")
+local Memory = require("src.memory")
+local Report = require("src.report")
 local List = require("src.ui.list")
 local Skin = require("src.ui.skin")
 
 -- --steady=seed=1,presses=200: plays by itself, the same way every time (tests/steady.lua, used by tests/shots.py)
 for _, a in ipairs(arg or {}) do
   if a:match("^%-%-steady") then require("tests.steady").install(a:match("=(.*)")) end
+  if a:match("^%-%-fuzz") then require("tests.fuzz").install(a:match("=(.*)")) end -- by tests/fuzz.py
+  if a:match("^%-%-story") then require("tests.story").install(a:match("=(.*)")) end -- plays the story
 end
 
 local auto -- test autopilot: --auto=right,right,primary  --shot=file.png@2.5 (repeatable)
@@ -35,7 +45,10 @@ local function parseArgs(args)
     elseif a == "--fresh" then
       o.fresh = true
     elseif a == "--touch" then
-      Input.device, Input.touchMode = "touch", true -- show the screens as on a phone
+      Input.onPhone() -- show the screens as on a phone
+    elseif a:match("^%-%-pad=") then
+      -- with the buttons of this controller: xbox, ps5, switch, vita, ... (src/core/pads.lua)
+      Input.use("pad", { getName = function() return a:sub(7) end })
     elseif a == "--quick" then
       o.quick = true -- new game after the opening, with a test party
     elseif a:match("^%-%-rom=") then
@@ -73,10 +86,12 @@ end
 -- Hands what the player does to the scene on top
 local function listen()
   Input.onPressed = function(a, isRepeat)
+    Log.press(a)
     if a == "fullscreen" then
       require("src.settings").set("fullscreen", not love.window.getFullscreen())
       return
     end
+    if a == "perf" then return Settings.cycle(Settings.item("perf")) end
     if Speed.actions[a] then return Speed.act(a) end
     -- menus and talk answer with a sound; walking about and what does nothing do not: quiet(...) of a scene
     local top = Scenes.top()
@@ -94,6 +109,7 @@ local function listen()
   end
   Input.onTyped = function(text) Scenes.call("typed", text) end
   Input.onPointer = function(x, y)
+    Log.press(("tap%d:%d"):format(x, y)) -- as --auto takes it
     if Skin.closes(x, y) then
       Input.emit("secondary")
     else
@@ -116,16 +132,23 @@ end
 
 function love.load(args)
   love.graphics.setDefaultFilter("nearest", "nearest")
+  Log.start(Report.about())
+  Scenes.changed = function()
+    local names = {}
+    for i, s in ipairs(Scenes.stack) do
+      names[i] = Report.sceneName(s)
+    end
+    Log.info("scene", "%s", table.concat(names, " > "))
+  end
   local o = parseArgs(args)
   if o.size then love.window.setMode(o.size[1], o.size[2], { resizable = true }) end
   Input.load()
   local os = love.system.getOS()
-  if os == "Android" or os == "iOS" then
-    Input.device, Input.touchMode = "touch", true
-  end
+  if os == "Android" or os == "iOS" then Input.onPhone() end
   Settings.load()
   View.sharp = Settings.font == "modern"
-  View.install()
+  Batch.install()
+  Slow.install()
   View.resize()
   Fonts.refresh()
   listen()
@@ -166,8 +189,15 @@ local function runAuto(dt)
   if auto.quit and auto.t >= auto.quit then love.event.quit() end
 end
 
+local prepare
+
 function love.update(dt)
   if not auto then Pace.wait(Settings.fps) end
+  Perf.begin()
+  Slow.begin()
+  Cache.tick()
+  Memory.update()
+  Disk.update()
   dt = math.min(dt, 1 / 15) -- more than a picture takes at the lowest limit
   local function step()
     Scenes.update(dt)
@@ -177,9 +207,15 @@ function love.update(dt)
     if auto then runAuto(dt) end
     Input.update(dt)
     Web.update(dt)
+    Log.update(dt)
     Sound.update()
     Speed.run(step, love.timer.getTime, 1 / 40)
   end
+  Perf.lap("update")
+  Slow.lap("rules")
+  if love.graphics.isActive() then prepare() end
+  Perf.lap("draw")
+  Slow.lap("drawing")
 end
 
 -- At the very top, where no screen has anything of its own.
@@ -194,18 +230,35 @@ local function drawSpeed()
   lg.setColor(1, 1, 1)
 end
 
-function love.draw()
-  View.setSharp(Settings.font == "modern")
-  View.setTouch(Input.touchMode)
-  View.fit(Scenes.view())
-  Fonts.refresh()
-  Input.padShown, Input.spot = false, nil
-  List.begin()
-  Skin.close = nil
+local function picture()
   View.begin()
   Scenes.draw()
   drawSpeed()
+  View.leave()
+end
+
+-- Draws all canvases of the next picture. At the end of love.update, because LÖVE begins the window before love.draw:
+-- going from there to a canvas and back would cost a round for nothing on chips that draw in tiles.
+function prepare()
+  View.setSharp(Settings.font == "modern")
+  View.setTouch(Input.touchMode)
+  View.fit(Scenes.view())
+  Batch.grouped = Settings.grouped
+  Fonts.refresh()
+  Input.begin()
+  List.begin()
+  Skin.close = nil
+  Scenes.prepare()
+  if not View.direct then picture() end
+end
+
+function love.draw()
+  if View.direct then picture() end
   View.finish()
+  Perf.lap("draw")
+  Slow.lap("drawing")
+  Perf.draw()
+  Perf.lap("overlay")
 end
 
 function love.resize() View.resize() end
@@ -215,13 +268,27 @@ function love.keyreleased(_, scancode) Input.keyreleased(scancode) end
 function love.gamepadpressed(js, b) Input.gamepadpressed(js, b) end
 function love.gamepadreleased(js, b) Input.gamepadreleased(js, b) end
 function love.gamepadaxis(js, axis, v) Input.gamepadaxis(js, axis, v) end
+function love.joystickadded(js) Input.joystickadded(js) end
 function love.joystickremoved(js) Input.joystickremoved(js) end
 -- Out of sight, or behind another app
 local function seen(on)
-  if not on then Input.releaseAll() end
+  Perf.pause()
+  Slow.skip()
+  if not on then
+    Input.releaseAll()
+    Log.flush()
+    Disk.flush()
+  end
   Rest[on and "show" or "hide"]()
 end
 love.focus, love.visible = seen, seen
+function love.quit()
+  Perf.pause()
+  Log.info("game", "closed")
+  Log.flush()
+  Disk.flush()
+  return false
+end
 function love.mousepressed(x, y, b, istouch)
   if not istouch and b == 1 then Input.mousepressed(x, y) end
 end
@@ -231,12 +298,21 @@ function love.touchmoved(id, x, y) Input.touch(id, x, y, "moved") end
 function love.touchreleased(id, x, y) Input.touch(id, x, y, "released") end
 function love.filedropped(file) Scenes.call("filedropped", file) end
 
--- In scripted runs, print errors and exit instead of waiting on LÖVE's error screen.
+-- In scripted runs, print errors and exit instead of waiting on an error screen (src/crash.lua).
 local defaultHandler = love.errorhandler or love.errhand
 function love.errorhandler(msg)
+  Batch.drop()
+  local trace = debug.traceback("", 2)
   if auto then
-    print("ERROR: " .. tostring(msg) .. "\n" .. debug.traceback())
+    print("ERROR: " .. tostring(msg) .. "\n" .. trace)
     return function() return 1 end
   end
+  -- anything may be broken now, also what is used here
+  local ok, state = pcall(Report.state)
+  pcall(Log.crash, msg, trace, ok and state or nil)
+  local _, kept = pcall(Rest.crash)
+  local fine, screen = pcall(require("src.crash").show, tostring(msg) .. "\n" .. trace, kept == true)
+  if fine then return screen end
+  pcall(Log.warn, "crash", "%s", tostring(screen))
   return defaultHandler(msg)
 end

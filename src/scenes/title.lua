@@ -1,5 +1,6 @@
 -- The launcher: the supported games, what is imported of each (src/library.lua), and the way into a game.
 -- Its look follows the Digital World Patcher: dark blue with a grid, hexagons, orange and cyan.
+local Log = require("src.log")
 local Lang = require("src.lang")
 local T = Lang.text
 local Settings = require("src.settings")
@@ -11,6 +12,8 @@ local G = require("src.gfx")
 local App = require("src.app")
 local St = require("src.state")
 local Rest = require("src.rest")
+local Report = require("src.report")
+local Disk = require("src.diskcache")
 local Library = require("src.library")
 local Archive = require("src.archive")
 local Saves = require("src.saves")
@@ -36,6 +39,7 @@ function Title.new(opts)
     { label = "launch.importrom", act = function() self:askRom() end },
     { label = "launch.importsave", act = function() self:askSave() end },
     { label = "launch.demo", act = function() self:demo() end },
+    { label = "system.report", act = function() self:askReport() end },
   }
   local version = Version.now()
   self.heads = { -- the buttons at the top right; narrow, wide: their width in such a view
@@ -72,15 +76,16 @@ local function fileName(path) return path:match("[^/\\]+$") or path end
 -- slot: the one to load, and to save in; nil: the newest, or the first free one for a new game
 function Title:start(content, fresh, slot)
   App.content = content
+  require("src.slow").game(content)
   if not content.demo then
     local newest = Saves.newest(content.game.id)
-    content.slot = slot or fresh and Saves.free(content.game.id) or newest and newest.slot or 1
+    content.slot = slot or not fresh and newest and newest.slot or Saves.free(content.game.id)
   end
   local o = self.opts
   local quick = o.quick or o.map or o.battle or o.fight
   local saved
   if not o.fresh and not fresh and not content.demo then
-    local ok, state = pcall(St.load, content)
+    local ok, state = Log.try("load", St.load, content)
     if not ok then
       App.content = nil
       if content.close then content.close() end
@@ -111,7 +116,7 @@ function Title:play(game, fresh, slot)
     self.slots = nil
   end
   self:soon(T("launch.starting", game.title), function()
-    local ok, content = pcall(Library.open, game)
+    local ok, content = Log.try("library", Library.open, game)
     if not ok then
       self:say(tostring(content), true)
       return
@@ -126,7 +131,7 @@ function Title:goBack()
   for _, g in ipairs(rest and self.games or {}) do
     if g.game.id == rest.game and g.state == "ready" then
       self:soon(T("launch.starting", g.game.title), function()
-        local ok, why = pcall(function()
+        local ok, why = Log.try("rest", function()
           App.content = Library.open(g.game)
           App.content.slot = rest.slot
           App.state = St.restore(rest.state, App.content)
@@ -146,15 +151,22 @@ end
 
 function Title:say(text, bad)
   self.note, self.bad = text, bad
+  if bad then Log.warn("launcher", "%s", tostring(text)) end
 end
 
 function Title:enter()
   self.slots = nil
   require("src.sound").reset()
   require("src.ui.cast").reset()
-  G.cache = {}
+  -- what remembers the game would keep all of it in memory
+  require("src.places").clear()
+  require("src.ui.battle.scan").reset()
+  require("src.ui.battle.classic").reset()
+  require("src.ui.parts").reset()
+  G.cache:clear()
   if App.content and App.content.close then App.content.close() end
   App.content, App.state, App.farmReport = nil, nil, nil
+  if jit then jit.flush() end -- compiled code keeps the tables it was made for, up to 25 MB of the game that was left
   collectgarbage()
   self:refresh()
   local o = self.opts
@@ -218,7 +230,7 @@ function Title:unpack(bytes, source, name, done, only)
       elseif not only then
         why = select(2, Library.import(rom))
       end
-      rom = nil
+      rom = nil -- no longer needed while the next one is unpacked
       if only and good then break end
       collectgarbage()
     end
@@ -291,13 +303,41 @@ local function reading(self, path, why, act, isRom)
   end)
 end
 
--- again: read this game anew even if it is imported
-function Title:askRom(again)
+-- Lets the player choose a file. Returns false when there is no way to, and the folder to copy it to where there is one.
+function Title:choose(title, kind, pattern, done)
+  local files, folder = Pick.inbox(pattern)
+  if not files then return Pick.open(title, kind, pattern, done) end
+  local rows = {}
+  for i, f in ipairs(files) do
+    rows[i] = { label = f.name, act = function() done(f.path) end }
+  end
+  if #rows == 0 then return false, folder end
+  self:ask(title, T("launch.infolder", folder), rows)
+  return true
+end
+
+-- Where a file has to be copied to on devices without a file dialog. act: looks again
+function Title:explain(title, text, act)
+  self:ask(title, text, { { label = T("launch.lookagain"), act = act } })
+  self.box.large = true
+end
+
+-- again: read this game anew even if it is imported; looked: there was no file a moment ago
+function Title:askRom(again, looked)
   self.box, self.again = nil, again and again.id
-  local ok = Pick.open(T("launch.chooserom"), T("launch.romtype"), "nds;zip;7z;gz;tgz;tar", function(path, why)
-    reading(self, path, why, function(bytes) self:gotRom(bytes, path) end, true)
-  end)
-  if not ok then self:say(T("launch.droprom")) end
+  local ok, folder = self:choose(
+    T("launch.chooserom"),
+    T("launch.romtype"),
+    "nds;zip;7z;gz;tgz;tar",
+    function(path, why)
+      reading(self, path, why, function(bytes) self:gotRom(bytes, path) end, true)
+    end
+  )
+  if ok then return end
+  if not folder then return self:say(T("launch.droprom")) end
+  local text = T("launch.copyrom", folder)
+  if looked then text = T("launch.stillnone") .. "\n\n" .. text end
+  self:explain(T("launch.importrom"), text, function() self:askRom(again, true) end)
 end
 
 function Title:readAgain(game)
@@ -323,9 +363,9 @@ end
 
 -- Import a save of the original -----------------------------------------------
 
-function Title:askSave()
+function Title:askSave(looked)
   self.box = nil
-  local ok = Pick.open(
+  local ok, folder = self:choose(
     T("launch.choosesave"),
     T("launch.savetypes"),
     "sav;dsv;zip;" .. Saves.ENDING,
@@ -333,7 +373,11 @@ function Title:askSave()
       reading(self, path, why, function(bytes) self:gotSave(bytes) end)
     end
   )
-  if not ok then self:say(T("launch.dropsave", Saves.ENDING)) end
+  if ok then return end
+  if not folder then return self:say(T("launch.dropsave", Saves.ENDING)) end
+  local text = T("launch.copysave", Saves.ENDING, folder)
+  if looked then text = T("launch.stillnone") .. "\n\n" .. text end
+  self:explain(T("launch.importsave"), text, function() self:askSave(true) end)
 end
 
 local function byId(self, id)
@@ -350,7 +394,7 @@ function Title:gotExport(bytes)
   if not g then return self:say(T("launch.unknowngame"), true) end
   if g.state ~= "ready" then return self:say(T("launch.romfirst", g.game.title), true) end
   self:soon(T("launch.importing"), function()
-    local ok, slot, why = pcall(function()
+    local ok, slot, why = Log.try("import", function()
       local content = Library.open(g.game)
       local a, b = Saves.import(data, content)
       if content.close then content.close() end
@@ -391,10 +435,11 @@ end
 function Title:takeSave(bytes, slot, g)
   self.box = nil
   self:soon(T("launch.importing"), function()
-    local ok, state, left = pcall(function()
+    local ok, state, left = Log.try("import", function()
       local content = Library.open(g.game)
       local fine, a, b = pcall(require("src.sav").read, bytes, slot.slot, content)
-      if fine and a and a.map and content.maps then a.place = content.maps.info(a.map).name end
+      local at = fine and a and a.map and content.maps and content.maps.info(a.map)
+      if at then a.place = at.name end
       if content.close then content.close() end
       if not fine then error(a, 0) end
       return a, b
@@ -421,7 +466,8 @@ function Title:ask(title, text, rows)
   self:say(nil)
 end
 
--- The language of the words and the names of Digimon, the same settings as on the system page. at: the row of the cursor
+-- The language of the words and the names of Digimon, the same settings as on the system page. at: the row of the
+-- cursor
 function Title:askLanguage(at)
   local rows = {}
   for _, l in ipairs(Lang.list()) do
@@ -447,6 +493,12 @@ function Title:askLanguage(at)
   if at then self.box.list.sel = at end
 end
 
+-- A bug report to save, share or copy
+function Title:askReport()
+  local rows = Report.rows(function(text, bad) self:say(text, bad) end)
+  self:ask(T("report.title"), T("report.about"), rows)
+end
+
 -- The saves of a game
 function Title:open(g, slot)
   if g.state ~= "ready" then return self:askRom() end
@@ -460,6 +512,46 @@ function Title:openHistory()
 end
 
 -- Input -----------------------------------------------------------------------
+
+local function megabytes(game) return ("%.1f"):format(Disk.size(game.id) / 2 ^ 20) end
+
+-- Pictures on the disk, see src/fill.lua
+function Title:askFill(game)
+  local rows = {
+    {
+      label = T("fill.start"),
+      act = function()
+        self.box = nil
+        if self.slots then self.slots:close() end
+        self.slots = nil
+        self:soon(T("fill.working"), function() self:fill(game) end)
+      end,
+    },
+    {
+      label = T("fill.clear"),
+      act = function()
+        self.box = nil
+        Disk.clear(game.id)
+        self:say(T("fill.cleared"))
+      end,
+    },
+  }
+  -- to count them takes a moment on a slow memory card
+  self:soon(T("fill.counting"), function() self:ask(T("fill.title"), T("fill.about", megabytes(game)), rows) end)
+end
+
+function Title:fill(game)
+  local ok, content = pcall(Library.open, game)
+  if not ok then return self:say(T("launch.notread", tostring(content)), true) end
+  local job = require("src.fill").new(game, content)
+  function job.over()
+    if content.close then content.close() end
+    if job.error then return self:say(job.error, true) end
+    self:say(job.stop and T("fill.stopped") or T("fill.done", game.title, megabytes(game)))
+  end
+  self.job = job
+  self:say(T("fill.stop", Input.tell("secondary")))
+end
 
 function Title:busy() return self.job or self.work or self.pack end
 
@@ -482,6 +574,7 @@ function Title:filedropped(file)
 end
 
 function Title:pressed(a)
+  if self.job and self.job.over and a == "secondary" then self.job.stop = true end
   if self:busy() then return end
   local b = self.box
   if b then
@@ -521,6 +614,7 @@ function Title:pressed(a)
 end
 
 function Title:pointer(x, y)
+  if self.job and self.job.over then self.job.stop = true end
   if self:busy() then return end
   if self.box then
     if self.box.list:click(x, y) ~= nil then return self:pressed("primary") end
@@ -551,10 +645,12 @@ function Title:update(dt)
   end
   local job = self.job
   if job then
-    if job:step(1 / 40) then
+    if job:step(job.budget or 1 / 40) then
       self.job = nil
       self:refresh()
-      if job.error then
+      if job.over then
+        job.over()
+      elseif job.error then
         self:say(T("launch.importfailed", job.game.title, job.error), true)
       else
         self:say(T("launch.imported", job.game.title))
@@ -603,12 +699,8 @@ function Title:drawCard(i, x, y, w, h)
   end
   color(C.card)
   lg.rectangle("fill", x, y, w, h, 7, 7)
-  for k = 0, h - 1 do -- the tint, fading down
-    local edge = math.max(0, 7 - math.min(k, h - 1 - k))
-    local cut = 7 - math.sqrt(49 - edge * edge)
-    color(tint, 0.62 - 0.45 * k / h)
-    lg.rectangle("fill", x + cut, y + k, w - 2 * cut, 1)
-  end
+  local r, g_, b = tint[1], tint[2], tint[3]
+  D.shade(x, y, w, h, 7, { r, g_, b, 0.62 }, { r, g_, b, 0.17 }) -- the tint, fading down
   color(on and mix(tint, { 1, 1, 1 }, 0.5) or tint, on and 1 or 0.6)
   lg.rectangle("line", x + 0.5, y + 0.5, w - 1, h - 1, 7, 7)
   color(tint)
@@ -653,7 +745,7 @@ end
 
 function Title:drawBox()
   local b, W, H = self.box, View.w, View.h
-  local w, small = math.min(380, W - 40), App.fonts.small
+  local w, small = math.min(b.large and 520 or 380, W - 40), App.fonts[b.large and "normal" or "small"]
   local lines = 0
   if b.text then
     local _, l = small:getWrap(b.text, w - 28)
@@ -670,15 +762,12 @@ function Title:drawBox()
   lg.rectangle("fill", x, y, w, h, 7, 7)
   color(C.line)
   lg.rectangle("line", x + 0.5, y + 0.5, w - 1, h - 1, 7, 7)
-  for i = 6, w - 7 do
-    color(mix(C.orange, C.cyan, i / w))
-    lg.rectangle("fill", x + i, y, 1, 2)
-  end
+  D.shade(x + 6, y, w - 12, 2, 0, C.orange, C.cyan, true)
   lg.setFont(App.fonts.big)
   color(C.text)
   lg.print(b.title, x + 14, y + 11)
   lg.setFont(small)
-  color(C.mute)
+  color(b.large and C.text or C.mute)
   if b.text then lg.printf(b.text, x + 14, y + 40, w - 28) end
   b.list:draw(x + 14, y + h - rows * List.row() - 10, w - 28, rows * List.row())
 end
@@ -696,12 +785,7 @@ local function drawGround(W, H)
   color(C.bg)
   lg.rectangle("fill", 0, 0, W, H)
   color(C.cyan, 0.05)
-  for x = 0, W, 20 do
-    lg.rectangle("fill", x, 0, 1, H)
-  end
-  for y = 0, H, 20 do
-    lg.rectangle("fill", 0, y, W, 1)
-  end
+  D.grid(W, H)
 end
 
 -- The strip above with the sign and the name in letters from gold to cyan
@@ -740,8 +824,8 @@ function Title:drawHeads(x, wide)
   end
 end
 
--- The games beside each other, below them the buttons for files; both can be tapped. Games that do not fit look in at the
--- edge, the chosen one is always whole. zw: width of all of it
+-- The games beside each other, below them the buttons for files; both can be tapped. Games that do not fit look in at
+-- the edge, the chosen one is always whole. zw: width of all of it
 local NARROW = 138 -- a card is never narrower
 function Title:drawGames(short, top, left, gap, zw)
   local count = #self.games
@@ -760,7 +844,8 @@ function Title:drawGames(short, top, left, gap, zw)
     end
   end
   View.scissor()
-  cw = math.floor((zw - 2 * gap) / 3)
+  local n = #self.buttons
+  cw = math.floor((zw - (n - 1) * gap) / n)
   if not short then -- a field to drop files on
     lg.setColor(0.03, 0.08, 0.17, 0.7)
     lg.rectangle("fill", left, top + 190, zw, 64)
@@ -768,11 +853,11 @@ function Title:drawGames(short, top, left, gap, zw)
     dashed(left, top + 190, zw, 64)
     color(C.mute)
     lg.setFont(App.fonts.small)
-    lg.printf(T("launch.drop"), left + 6, top + 195, zw - 12, "center")
+    lg.printf(T(love._os == "Vita" and "launch.put" or "launch.drop"), left + 6, top + 195, zw - 12, "center")
   end
   local by, bh = top + (short and 188 or 224), short and 34 or 22
   for i, b in ipairs(self.buttons) do
-    local bx, bw = left + (i - 1) * (cw + gap) + 10, cw - 20
+    local bx, bw = left + (i - 1) * (cw + gap) + 6, cw - 12
     self.spots[#self.spots + 1] = { bx, by - 2, bw, bh + 2, row = 2, col = i }
     button(T(b.label), bx, by, bw, bh, self.row == 2 and self.col == i)
   end
@@ -818,7 +903,7 @@ function Title:draw()
     lg.printf(text, left, top + 262, zw, "center")
   elseif Input.hint("primary") then
     color(C.mute)
-    lg.printf(Input.hint("primary") .. ": " .. T("key.choose"), left, top + 274, zw, "center")
+    lg.printf(Input.named(Input.hint("primary"), T("key.choose")), left, top + 274, zw, "center")
   end
   if self.box then self:drawBox() end
   lg.setColor(1, 1, 1)

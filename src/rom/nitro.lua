@@ -1,10 +1,13 @@
 -- Nitro graphics: NCGR (tiles), NCLR (palette), NCER (cells) -> RGBA pixels.
 -- Ported from the project's patcher, which draws Digimon battle sprites the same way.
 local bit = require("bit")
+local Cache = require("src.cache")
 local Bytes = require("src.rom.bytes")
 local band, rshift, lshift = bit.band, bit.rshift, bit.lshift
 
 local M = {}
+local byte, floor = string.byte, math.floor
+local CLEAR = string.char(0, 0, 0, 0)
 
 function M.sections(s)
   local r = Bytes.new(s)
@@ -46,17 +49,35 @@ function M.palette(pl)
   return pal
 end
 
--- Everything needed to draw the cells of a sprite.
+-- The colours of a palette as the four bytes of a px, from 1 on like the palette
+local function bytes(pal)
+  local out = {}
+  for i, c in ipairs(pal) do
+    out[i] = string.char(floor(c[1] * 255 + 0.5), floor(c[2] * 255 + 0.5), floor(c[3] * 255 + 0.5), 255)
+  end
+  return out
+end
+
+-- Everything needed to draw the cells of a sprite. The last one stays: a figure has several pictures in the same files.
+local opened = {}
 local function open(cg, pl, ce)
-  local rh = M.sections(cg).RAHC
-  local size, toff = rh:u32(16), rh:u32(20)
-  return {
-    bpp4 = rh:u32(4) == 3,
-    first = 0,
-    tiles = Bytes.new(rh:slice(toff, toff + size)),
-    pal = M.palette(pl),
-    cells = M.sections(ce).KBEC,
-  }
+  local sp = opened
+  if sp.cg ~= cg or sp.pl ~= pl or sp.ce ~= ce then
+    local rh = M.sections(cg).RAHC
+    local size, toff = rh:u32(16), rh:u32(20)
+    sp = {
+      cg = cg,
+      pl = pl,
+      ce = ce,
+      bpp4 = rh:u32(4) == 3,
+      tiles = Bytes.new(rh:slice(toff, toff + size)),
+      pal = bytes(M.palette(pl)),
+      cells = M.sections(ce).KBEC,
+    }
+    opened = sp
+  end
+  sp.first, sp.moved = 0, nil
+  return sp
 end
 
 -- Where the tiles of a cell begin, in bytes. Some sprites of Lost Evolution have a table for that: the console keeps
@@ -69,7 +90,7 @@ local function firstTile(k, cell)
   return list + 4 <= k.n and k:u32(list) or 0
 end
 
--- One cell: pixels px[(y*W+x)+1] = {r,g,b} or nil, W, H, and where its upper left corner is, seen from the sprite's own
+-- One cell: pixels px[(y*W+x)+1] = its four bytes or false, W, H, and where its upper left corner is, seen from the sprite's own
 -- point.
 local function draw(sp, cell)
   local bpp4, D, pal, k = sp.bpp4, sp.tiles, sp.pal, sp.cells
@@ -108,8 +129,11 @@ local function draw(sp, cell)
   end
   local W, H = x1 - x0, y1 - y0
   local px = {}
+  for i = 1, W * H do
+    px[i] = false
+  end
   local unit = mapping < 0x10 and lshift(32, band(mapping, 3)) or 32
-  local tb = bpp4 and 32 or 64
+  local tb, tiles = bpp4 and 32 or 64, D.s
   for oi = #oams, 1, -1 do
     local o = oams[oi]
     -- numbers of tiles have 10 bits
@@ -117,30 +141,30 @@ local function draw(sp, cell)
     for ty = 0, o.h / 8 - 1 do
       for tx = 0, tw - 1 do
         local tt = start + (ty * tw + tx) * tb
-        for yy = 0, 7 do
-          for xx = 0, 7 do
-            local v, ci
-            if bpp4 then
-              local q = tt + yy * 4 + rshift(xx, 1)
-              if q < D.n then
-                local b = D:u8(q)
-                v = band(xx, 1) == 1 and rshift(b, 4) or band(b, 15)
-                ci = (o.pal * 16 + v) % #pal
-              end
-            else
-              local q = tt + yy * 8 + xx
-              if q < D.n then
-                v = D:u8(q)
-                ci = v
-              end
+        -- from a px of the tile to the next one, and to the next row
+        local right, down = o.hf and -1 or 1, o.vf and -W or W
+        local X, Y = tx * 8, ty * 8
+        if o.hf then X = o.w - 1 - X end
+        if o.vf then Y = o.h - 1 - Y end
+        local row = (o.y - y0 + Y) * W + (o.x - x0 + X) + 1
+        for q = tt, tt + tb - 1, tb / 8 do
+          local at = row
+          if bpp4 then
+            for b = q, math.min(q + 3, D.n - 1) do
+              local two = byte(tiles, b + 1)
+              local low, high = band(two, 15), rshift(two, 4)
+              if low ~= 0 then px[at] = pal[(o.pal * 16 + low) % #pal + 1] or px[at] end
+              if high ~= 0 then px[at + right] = pal[(o.pal * 16 + high) % #pal + 1] or px[at + right] end
+              at = at + 2 * right
             end
-            if v and v ~= 0 and pal[ci + 1] then
-              local X, Y = tx * 8 + xx, ty * 8 + yy
-              if o.hf then X = o.w - 1 - X end
-              if o.vf then Y = o.h - 1 - Y end
-              px[(o.y - y0 + Y) * W + (o.x - x0 + X) + 1] = pal[ci + 1]
+          else
+            for b = q, math.min(q + 7, D.n - 1) do
+              local v = byte(tiles, b + 1)
+              if v ~= 0 then px[at] = pal[v + 1] or px[at] end
+              at = at + right
             end
           end
+          row = row + down
         end
       end
     end
@@ -148,7 +172,7 @@ local function draw(sp, cell)
   return px, W, H, x0, y0
 end
 
--- Returns {w, h, px, x, y} where px[(y*w+x)+1] = {r,g,b} or nil; first cell only, transparent border trimmed. x, y:
+-- Returns {w, h, rgba, x, y}; one cell, the first without a number, transparent border trimmed. x, y:
 -- where the picture begins, seen from the origin of the cell. first: the byte where the tiles of this cell begin, 0
 -- when not given.
 function M.sprite(cg, pl, ce, cell, first)
@@ -174,41 +198,70 @@ function M.sprite(cg, pl, ce, cell, first)
   local w2, h2, out = c - a + 1, e - b + 1, {}
   for y = 0, h2 - 1 do
     for x = 0, w2 - 1 do
-      out[y * w2 + x + 1] = px[(y + b) * W + (x + a) + 1]
+      out[y * w2 + x + 1] = px[(y + b) * W + (x + a) + 1] or CLEAR
     end
   end
-  return { w = w2, h = h2, px = out, x = x0 + a, y = y0 + b }
+  return { w = w2, h = h2, rgba = table.concat(out), x = x0 + a, y = y0 + b }
 end
 
 -- A figure of a battle with its head file, s16 each: tiles per picture, menu sprite of its shadow, x and y from its
 -- place to its middle, the same to a second point, then three rows of { picture, ticks }, -1 ends each: standing,
 -- attacking, being hit (Dawn 0x021FC7D0, 0x021FDA1C). Each picture has a cell of its own and tiles that follow those of
--- the picture before, 256 colours. The origin of the cell is 96 above the place where it stands (0x021FDB20). Adds
+-- the picture before, 256 colours. The origin of the cell is 96 above the place where it stands (0x021FDB20).
+-- files(): the tiles, colours and cells; keep(n, make): keeps picture n, see src/diskcache.lua. All pictures of a figure
+-- are made at once and kept as "all": one file on the disk instead of several, and what they are made of is unpacked
+-- once. Without make keep looks for one that an older version has kept. Adds
 -- poses = { stand, attack, hurt = { { n, ticks }, ... } } and picture(n), like M.sprite.
-function M.fighter(head, cg, pl, ce)
-  local sp = M.sprite(cg, pl, ce)
-  if not sp then return nil end
-  sp.y = sp.y - 96
-  if head and #head >= 8 then
-    local h = Bytes.new(head)
-    sp.shadow, sp.middle = h:s16(2), { h:s16(4), h:s16(6) }
-    local p, size = 12, 64 * h:s16(0)
-    sp.poses = {}
+function M.fighter(head, files, keep)
+  local h = head and #head >= 8 and Bytes.new(head) or nil
+  local size, poses, numbers = h and 64 * h:s16(0) or 0, {}, { 0 }
+  if h then
+    local p, seen = 12, { [0] = true }
     for _, name in ipairs({ "stand", "attack", "hurt" }) do
       local row = { ticks = 0 }
       while p + 4 <= h.n and h:s16(p + 2) > 0 do
-        row[#row + 1] = { h:s16(p), h:s16(p + 2) }
+        local n = h:s16(p)
+        row[#row + 1] = { n, h:s16(p + 2) }
         row.ticks, p = row.ticks + h:s16(p + 2), p + 4
+        if not seen[n] then
+          seen[n], numbers[#numbers + 1] = true, n
+        end
       end
       p = p + 4
-      if #row > 0 then sp.poses[name] = row end
+      if #row > 0 then poses[name] = row end
     end
-    function sp.picture(n)
-      if n == 0 then return sp end
-      local other = M.sprite(cg, pl, ce, n, n * size)
-      if other then other.y = other.y - 96 end
-      return other
+  end
+  keep = keep or function(_, make) return make and make() end
+  local parts
+  local function paint(n)
+    parts = parts or { files() }
+    return M.sprite(parts[1], parts[2], parts[3], n, n * size) or false
+  end
+  local all
+  if #numbers == 1 then
+    all = { [0] = keep(0, function() return paint(0) end) }
+  else
+    all = keep("all", function()
+      local out, older = {}, keep(0)
+      for _, n in ipairs(numbers) do
+        local had
+        if older then had = n == 0 and older or keep(n) end
+        if had == nil then had = paint(n) end
+        out[n] = had
+      end
+      return out
+    end)
+  end
+  parts = nil
+  local sp = all[0]
+  if not sp then return nil end
+  sp.y = sp.y - 96
+  if h then
+    sp.shadow, sp.middle, sp.poses = h:s16(2), { h:s16(4), h:s16(6) }, poses
+    for n, other in pairs(all) do
+      if n ~= 0 and other then other.y = other.y - 96 end
     end
+    function sp.picture(n) return all[n] or nil end
   end
   return sp
 end
@@ -245,14 +298,7 @@ function M.animated(cg, pl, ce, an)
           and y >= c.y
           and y < c.y + c.h
           and c.px[(y - c.y) * c.w + (x - c.x) + 1]
-        row[#row + 1] = p
-            and string.char(
-              math.floor(p[1] * 255 + 0.5),
-              math.floor(p[2] * 255 + 0.5),
-              math.floor(p[3] * 255 + 0.5),
-              255
-            )
-          or clear
+        row[#row + 1] = p or clear
       end
       rows[#rows + 1] = table.concat(row)
     end
@@ -282,16 +328,18 @@ function M.animated(cg, pl, ce, an)
   return out
 end
 
--- read(n) returns the four files of sprite n. Answers a function that reads each one once, nil for those that are
--- broken.
-function M.library(read)
-  local have = {}
+-- read(n) returns the four files of sprite n. Answers a function that gives sprite n, nil for those that are broken.
+-- The last ones stay (src/cache.lua); keep: as in src/diskcache.lua.
+function M.library(read, keep)
+  keep = keep or function(_, make) return make() end
+  local have = Cache.new(160)
   return function(n)
-    if have[n] == nil then
-      local ok, sprite = pcall(function() return M.animated(read(n)) end)
-      have[n] = ok and sprite or false
+    local had = have:get(n)
+    if had == nil then
+      local ok, sprite = pcall(keep, "menu-" .. n, function() return M.animated(read(n)) end)
+      had = have:put(n, ok and sprite or false)
     end
-    return have[n] or nil
+    return had or nil
   end
 end
 
@@ -328,10 +376,9 @@ end
 
 -- D: the tiles, ns: a screen of `cols` tiles in a row from byte `start` on; the rest as above
 function M.compose(bpp4, D, pal, ns, cols, start, w, h, more)
-  local clear, colours = string.char(0, 0, 0, 0), {}
-  for i, c in ipairs(pal) do
-    colours[i - 1] =
-      string.char(math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5), 255)
+  local clear, colours = CLEAR, {}
+  for i, c in ipairs(bytes(pal)) do
+    colours[i - 1] = c
   end
   if more and more.swap then
     local new = {}
@@ -348,32 +395,46 @@ function M.compose(bpp4, D, pal, ns, cols, start, w, h, more)
       if cols <= 32 then return ty * cols + tx end
       return 1024 * (rshift(ty, 5) * rshift(cols, 5) + rshift(tx, 5)) + band(ty, 31) * 32 + band(tx, 31)
     end
-  local out = {}
-  local empty = clear:rep(8)
-  for y = 0, h * 8 - 1 do
-    for tx = 0, w - 1 do
-      local e = ns:u16(start + 2 * cell(x0 + tx, y0 + rshift(y, 3)))
-      local D, n = D, band(e, 0x3FF)
-      if tile then
-        D, n = tile(n, D)
-      end
-      if not D then
-        out[#out + 1] = empty
-      else
-        for x = 0, 7 do
-          local X, Y = x, y % 8
-          if band(e, 0x400) ~= 0 then X = 7 - X end
-          if band(e, 0x800) ~= 0 then Y = 7 - Y end
-          local q, v = n * (bpp4 and 32 or 64) + (bpp4 and Y * 4 + rshift(X, 1) or Y * 8 + X), 0
-          if q < D.n then
-            v = D:u8(q)
-            if bpp4 then
-              v = X % 2 == 1 and rshift(v, 4) or band(v, 15)
-              if v ~= 0 then v = v + rshift(e, 12) * 16 end
-            end
+  local out, empty, known, size = {}, {}, {}, bpp4 and 32 or 64
+  for y = 0, 7 do
+    empty[y] = clear:rep(8)
+  end
+  -- What a cell shows: its eight rows. Most of a picture are cells that come again and again.
+  local function paint(e)
+    local from, n = D, band(e, 0x3FF)
+    if tile then
+      from, n = tile(n, D)
+    end
+    if not from then return empty end
+    local rows, row, bank = {}, {}, bpp4 and rshift(e, 12) * 16 or 0
+    for y = 0, 7 do
+      local Y = band(e, 0x800) ~= 0 and 7 - y or y
+      for x = 0, 7 do
+        local X = band(e, 0x400) ~= 0 and 7 - x or x
+        local q, v = n * size + (bpp4 and Y * 4 + rshift(X, 1) or Y * 8 + X), 0
+        if q < from.n then
+          v = from:u8(q)
+          if bpp4 then
+            v = X % 2 == 1 and rshift(v, 4) or band(v, 15)
+            if v ~= 0 then v = v + bank end
           end
-          out[#out + 1] = v ~= 0 and colours[v] or clear
         end
+        row[x + 1] = v ~= 0 and colours[v] or clear
+      end
+      rows[y] = table.concat(row, "", 1, 8)
+    end
+    return rows
+  end
+  local line = {}
+  for ty = 0, h - 1 do
+    for tx = 0, w - 1 do
+      local e = ns:u16(start + 2 * cell(x0 + tx, y0 + ty))
+      known[e] = known[e] or paint(e)
+      line[tx] = known[e]
+    end
+    for y = 0, 7 do
+      for tx = 0, w - 1 do
+        out[#out + 1] = line[tx][y]
       end
     end
   end

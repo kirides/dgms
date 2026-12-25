@@ -247,13 +247,21 @@ local function arrow(x, y, up, colour)
   love.graphics.polygon("fill", x - 5, y, x + 5, y, x, y + d * 1.5)
 end
 
+local function sharpness(z) return View.sharp and math.floor(z * View.density() + 0.5) or 1 end
+
+-- Makes one of the pictures a balloon needs, before somebody speaks. true: there is nothing left to do
+function D.warm()
+  if not (App.fonts and Balloon.has()) then return true end
+  return Balloon.warm(sharpness(zoom()))
+end
+
 function D:drawBalloon(X, Y, tail, up)
   local lg, z, t = love.graphics, zoom(), App.content.game.talk
   local named, text, before = self.name and self.name ~= "", self:part()
   if self:typing() then text = first(text, self.shown) end
   lg.push()
   lg.scale(z)
-  local k = View.sharp and math.floor(z * View.density() + 0.5) or 1
+  local k = sharpness(z)
   Balloon.frame(X, Y, tail, up, self.who.face, named, k)
   if not View.sharp then
     if named then Balloon.name(self.name, X, Y) end
@@ -334,7 +342,7 @@ function D:drawBoxes()
   local f = boxes.font
   for _, b in ipairs(boxes) do
     local part = "choice" .. (boxes.tall and ".tall" or "") .. (b[5] == self.cursor and ".on" or "")
-    local image = Parts.image(part, math.floor(b[3] / z), math.floor(b[4] / z))
+    local image = Parts.image(part, math.max(1, math.floor(b[3] / z)), math.max(1, math.floor(b[4] / z)))
     lg.setColor(1, 1, 1)
     if image then lg.draw(image, b[1], b[2], 0, z) end
     local text = self.options[b[5]]:gsub("^%s+", ""):gsub("%s*\n%s*", "\n")

@@ -225,7 +225,6 @@ end
 -- the level of the target does not matter for the chance to hit
 do
   local x, y = mon("x", 50), mon("y", 50, true)
-  local want
   y.level = 90
   local function at(v)
     return function(n) return n == 1000 and v or 1 end

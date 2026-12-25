@@ -5,6 +5,7 @@
 --   Lang.say("msg/3/17", original, insert)   a text of the game when it is needed; original: a function that reads it
 --     from the ROM
 -- What a language does not have is shown in English, for words of the game as the ROM has them.
+local Log = require("src.log")
 local Names = require("src.names")
 local L = { code = "en", game = nil, official = false } -- official: Digimon have their official names
 local own, base = {}, {} -- our words in the language and in English
@@ -68,7 +69,7 @@ local function load(code, game)
         local text = read("lang/" .. code .. "/" .. name)
         if text and ending:find("gz", 1, true) then
           local ok, plain = pcall(love.data.decompress, "string", "gzip", text)
-          if not ok then print(("lang/%s/%s is damaged: %s"):format(code, name, tostring(plain))) end
+          if not ok then Log.warn("lang", "lang/%s/%s is damaged: %s", code, name, tostring(plain)) end
           text = ok and plain or nil
         end
         if text then L.parse(text, out) end
@@ -79,9 +80,15 @@ local function load(code, game)
 end
 
 -- The words of a game. What the language lacks is there in English, if the engine has it: not every ROM is English.
+-- Only that stays in memory of the English ones.
 local function ofGame(code, game)
   local out = load(code, game)
-  return code == "en" and out or setmetatable(out, { __index = load("en", game) })
+  if code == "en" then return out end
+  local rest = {}
+  for id, text in pairs(load("en", game)) do
+    if out[id] == nil then rest[id] = text end
+  end
+  return setmetatable(out, { __index = rest })
 end
 
 -- The bytes of a packed file with something else than words, lang/<code>/<name>: that of the language or the English
@@ -89,8 +96,9 @@ end
 function L.file(name)
   if not (love and love.data) then return nil end
   local s = read("lang/" .. L.code .. "/" .. name) or read("lang/en/" .. name)
-  local ok, plain = pcall(love.data.decompress, "string", "gzip", s or "")
-  return s and ok and plain or nil
+  if not s then return nil end -- LÖVE never comes back from unpacking nothing
+  local ok, plain = pcall(love.data.decompress, "string", "gzip", s)
+  return ok and plain or nil
 end
 
 -- { { code, name }, ... } of all languages there are, English first. The name is the word "language.name" in it.

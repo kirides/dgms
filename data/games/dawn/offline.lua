@@ -1,6 +1,7 @@
--- What Digimon World Dawn and Dusk give only by trading or matching with the other game, made available alone; read by src/offline.lua.
--- The same changes as the mod "dawn-dusk-offline" of the Digital World Patcher. One list for both: each game has places of its own, and
--- the wild ones that live only in the places of one game appear at the same depth in those of the other.
+-- What Digimon World Dawn and Dusk give only by trading or matching with the other game, made available alone; read by
+-- src/offline.lua. The same changes as the mod "dawn-dusk-offline" of the Digital World Patcher. One list for both:
+-- each game has places of its own, and the wild ones that live only in the places of one game appear at the same depth
+-- in those of the other.
 return {
   gates = true,
   wild = {

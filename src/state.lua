@@ -2,6 +2,7 @@
 local Rules = require("data.rules")
 local Items = require("src.items")
 local Lang = require("src.lang")
+local Log = require("src.log")
 local Mods = require("src.mods")
 local named
 local St = {}
@@ -561,12 +562,14 @@ function St.load(content)
   local name = saveName(content)
   if not love.filesystem.getInfo(name) then return nil end
   local ok, data = pcall(function() return love.filesystem.load(name)() end)
-  if not ok or type(data) ~= "table" then return nil end
+  if not ok or type(data) ~= "table" then error(Lang.text("saves.damaged"), 0) end
   return St.restore(data, content)
 end
 
 -- Completes what a save holds, ours or one of the original (src/sav.lua), and gives it back.
 function St.restore(data, content)
+  local wrong = require("src.heal").state(data, content)
+  if #wrong > 0 then Log.warn("save", "%d things could not be: %s", #wrong, table.concat(wrong, " "):sub(1, 400)) end
   Mods.fit(data, content)
   -- Rules may have changed since the save, so keep HP within the current maximum.
   for _, l in ipairs({ "party", "reserve", "farm" }) do

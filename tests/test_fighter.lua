@@ -5,6 +5,7 @@ love = love or { graphics = {}, keyboard = {}, system = { getOS = function() ret
 local nitro, App, Classic = require("src.rom.nitro"), require("src.app"), require("src.ui.battle.classic")
 
 local plain = nitro.sprite
+local function files() end
 nitro.sprite = function() return { w = 82, h = 78, px = {}, x = -45, y = 29 } end
 local function s16(...)
   local t = {}
@@ -14,24 +15,35 @@ local function s16(...)
   end
   return table.concat(t)
 end
-local f = nitro.fighter(s16(144, 1, 0, -32, 10, -20, 0, 12, -1, -1))
+local f = nitro.fighter(s16(144, 1, 0, -32, 10, -20, 0, 12, -1, -1), files)
 assert(f.shadow == 1 and f.middle[1] == 0 and f.middle[2] == -32 and f.y == -67 and f.x == -45)
 assert(f.poses.stand.ticks == 12 and f.poses.stand[1][1] == 0 and not f.poses.attack)
-f = nitro.fighter(s16(144, 1, 0, -32, 10, -20, 0, 12, 1, 16, -1, -1, 3, 12, 4, 24, -1, -1, 3, 40, -1, -1))
+f = nitro.fighter(s16(144, 1, 0, -32, 10, -20, 0, 12, 1, 16, -1, -1, 3, 12, 4, 24, -1, -1, 3, 40, -1, -1), files)
 assert(
   f.poses.stand.ticks == 28 and f.poses.attack[2][1] == 4 and f.poses.attack.ticks == 36 and f.poses.hurt[1][1] == 3
 )
 assert(f.picture(0) == f and f.picture(1) ~= f)
-local acting = f
-f = nitro.fighter(nil)
+f = nitro.fighter(nil, files)
 assert(f.y == -67 and f.shadow == nil, "a figure without a head file still stands")
-local asked
+local asked, read = {}, 0
 nitro.sprite = function(_, _, _, cell, first)
-  asked = { cell, first }
-  return { w = 1, h = 1, px = {}, x = 0, y = 0 }
+  asked[cell] = first
+  return { w = cell, h = 1, x = 0, y = 0 }
 end
-acting.picture(3)
-assert(asked[1] == 3 and asked[2] == 3 * 144 * 64, "each picture has its own cell and its own tiles")
+local function counted() read = read + 1 end
+local head = s16(144, 1, 0, -32, 10, -20, 0, 12, 1, 16, -1, -1, 3, 12, 4, 24, -1, -1, 3, 40, -1, -1)
+f = nitro.fighter(head, counted)
+assert(asked[3] == 3 * 144 * 64 and f.picture(3).w == 3, "each picture has its own cell and its own tiles")
+assert(f.picture(3).y == -96 and f.y == -96 and read == 1, "the files are read once for all of them")
+-- on the disk: all together, and those an older version kept one by one are taken over
+local disk = { [0] = { w = 10, y = 0 }, [3] = { w = 13, y = 0 } }
+local function keep(n, make)
+  if disk[n] == nil and make then disk[n] = make() end
+  return disk[n]
+end
+asked = {}
+f = nitro.fighter(head, counted, keep)
+assert(f.w == 10 and f.picture(3).w == 13 and f.picture(1).w == 1 and not asked[3] and disk.all[4].w == 4)
 nitro.sprite = plain
 
 local tall = { x = -40, y = -150, w = 80, h = 160, middle = { 4, -64 } }

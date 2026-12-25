@@ -1,15 +1,17 @@
 -- The saves of one game in the launcher: a card for each with name, place, time and team, and what can be done with it.
+local Log = require("src.log")
 local T = require("src.lang").text
 local View = require("src.core.view")
 local Input = require("src.core.input")
 local G = require("src.gfx")
 local App = require("src.app")
+local Disk = require("src.diskcache")
 local Library = require("src.library")
 local Saves = require("src.saves")
 local Games = require("src.games")
 local Mods = require("src.mods")
 local Settings = require("src.settings")
-local Pick = require("src.ui.filepick")
+local Export = require("src.ui.export")
 local Layout = require("src.ui.layout")
 local D = require("src.ui.launch")
 local C, color, button = D.C, D.color, D.button
@@ -22,7 +24,7 @@ local CARD, GAP = 55, 6
 -- title: the launcher (src/scenes/title.lua); g: { game, saves }; slot: the one to begin with
 function S.new(title, g, slot)
   local self = setmetatable({ title = title, g = g, sel = 1, act = 1, top = 0, spots = {} }, S)
-  local ok, content = pcall(Library.open, g.game) -- for the names and pictures of the team
+  local ok, content = Log.try("library", Library.open, g.game) -- for the names and pictures of the team
   if ok then self.content = content end
   local newest = slot or g.save and g.save.slot
   self:refresh()
@@ -46,21 +48,10 @@ local function clock(seconds) return ("%d:%02d"):format(math.floor(seconds / 360
 -- Asks where to put a file and writes it. ending, kind: of the file, and what the dialog calls it
 function S:put(bytes, name, ending, kind)
   local t = self.title
-  local ok = Pick.save(T("slots.exporttitle"), T(kind), ending, name, function(path, why)
-    if not path then return t:say(T("slots.exportfailed", tostring(why)), true) end
-    if Pick.isPath(path) and not path:match("%.[%w]+$") then path = path .. "." .. ending end
-    local fine, wrong = Library.writeFile(path, bytes)
-    if fine then
-      t:say(T("slots.exported", (path:match("[^/\\]+$") or path)))
-    else
-      t:say(T("slots.exportfailed", tostring(wrong)), true)
-    end
-  end)
-  if ok then return end
-  love.filesystem.createDirectory("exports") -- no dialog here: into the save folder, and show it
-  if not love.filesystem.write("exports/" .. name, bytes) then return t:say(T("slots.exportfailed2"), true) end
-  t:say(T("slots.exportedto", love.filesystem.getSaveDirectory()) .. "/exports/" .. name)
-  pcall(love.system.openURL, "file://" .. love.filesystem.getSaveDirectory() .. "/exports")
+  Export.put(bytes, name, ending, T("slots.exporttitle"), T(kind), {
+    done = function(where) t:say(T("slots.exported", where)) end,
+    failed = function(why) t:say(T("slots.exportfailed", why), true) end,
+  })
 end
 
 -- As our own file, as one for the original, or both in a .zip. Says first what the original has no place for.
@@ -72,7 +63,7 @@ function S:export(save)
   else
     savName = T("sav.out.game")
   end
-  local rows, text = {}, nil
+  local rows, text = {}
   if sav then
     rows[1] = {
       label = T("slots.exportzip"),
@@ -184,13 +175,15 @@ end
 function S:actions()
   local t, g, save = self.title, self.g, self:current()
   local mods = #Mods.list(g.game) > 0 and { T("mods.title"), function() self:showMods() end } or nil
+  local fill = Disk.on() and { T("slots.fill"), function() t:askFill(g.game) end } or nil
   if not save then
     return {
       { T("slots.newgame"), function() t:play(g.game, true) end },
       { T("launch.importsave"), function() t:askSave() end },
       { T("slots.backups"), function() self:showBackups() end },
       { T("slots.readagain"), function() t:readAgain(g.game) end },
-      mods,
+      mods or fill,
+      mods and fill,
     }
   end
   return {

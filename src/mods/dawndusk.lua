@@ -31,7 +31,7 @@ for t = 2, 10 do
 end
 
 local function round(v) return math.floor(v + 0.5) end
-local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
+local clamp = require("src.num").clamp
 
 return function(add)
   local mod, content = add.mod, add.content
@@ -87,18 +87,18 @@ return function(add)
 
   local function stage(id) return armor[id] and 5 or Quests.stage(guest, id) end
   -- The conditions of a digivolution of there, here
-  local function conditions(link)
+  local function conditions(l)
     local out = {}
-    for _, n in ipairs(link.needs) do
+    for _, n in ipairs(l.needs) do
       local t, v = NEEDS[n.type], n.value
       if n.type >= 2 and n.type <= 10 then
         v = math.floor(v / 10)
       elseif STATS[n.type] then
-        v = round(v * B.stats[stage(link.from)][STATS[n.type]]) -- the same share of what it has itself
+        v = round(v * B.stats[stage(l.from)][STATS[n.type]]) -- the same share of what it has itself
       elseif n.type == 20 then
         v = mod.items[v]
       elseif n.type == 21 or n.type == 22 then
-        v = v ~= link.to and species(v) -- never the form itself: nobody could begin
+        v = v ~= l.to and species(v) -- never the form itself: nobody could begin
       end
       if t and v then out[#out + 1] = { type = t, value = v } end
     end

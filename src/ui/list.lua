@@ -146,14 +146,14 @@ function L:draw(x, y, w, h, active)
       if cut then View.scissor(x - 2, y, w + 4, h) end -- what draws the chosen row may have ended it
       if r.icon then Icons.draw(r.icon, x + 3, ry + (row - 17) / 2, 16, r.dim and 0.8 or 1) end
       lg.setColor(r.dim and (i == self.sel and { 0.85, 0.96, 0.9 } or C.dim) or { 1, 1, 1 })
-      local at, label, lf = r.icon ~= nil and 23 or 5, r.label, f
+      local at = r.icon ~= nil and 23 or 5
       if r.mark then
         lg.setColor(C.mark)
         lg.circle("fill", x + at + 3, ry + (row - 1) / 2, 2.5)
         lg.setColor(1, 1, 1)
       end
       if r.mark ~= nil then at = at + 10 end
-      label, lf = Layout.fit(label, w - at - (r.right and 11 + f:getWidth(r.right) or 5), f, App.fonts.tiny)
+      local label, lf = Layout.fit(r.label, w - at - (r.right and 11 + f:getWidth(r.right) or 5), f, App.fonts.tiny)
       lg.setFont(lf)
       lg.print(label, x + at, ry + (lf == f and down or Layout.middle(0, row - 1, lf)))
       lg.setFont(f)

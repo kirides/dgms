@@ -12,6 +12,7 @@ local Sound = require("src.sound")
 local G = require("src.gfx")
 local RomText = require("src.ui.romtext")
 local St = require("src.state")
+local Num = require("src.num")
 local lg = love and love.graphics
 local C = {}
 C.__index = C
@@ -142,7 +143,7 @@ end
 function C:strength()
   local d, t = self.def, self.ticks
   if t <= d.fade or self:last() then return math.min(1, t / d.fade) end
-  return math.max(0, math.min(1, 1 - (t - d.fade - d.stay) / d.fade))
+  return Num.clamp(1 - (t - d.fade - d.stay) / d.fade, 0, 1)
 end
 
 local function font() return App.content.battleParts.font("font00") end
@@ -219,17 +220,19 @@ function SCREENS.parade(self)
   end
 end
 
+-- The words of a page fade as one picture
+local function sheet(self)
+  self.sheet = self.sheet or lg.newCanvas(W, H, { dpiscale = 1 })
+  lg.setCanvas(self.sheet)
+  lg.clear(0, 0, 0, 0)
+  self:words(0, self.def.text)
+end
+
 function SCREENS.pages(self)
   local at = math.floor(self.clock * 0.25) % H -- the pattern begins again after one screen
   picture(self.def.ground, at)
   picture(self.def.ground, at - H)
   picture(self.def.back)
-  self.sheet = self.sheet or lg.newCanvas(W, H, { dpiscale = 1 })
-  local old = lg.getCanvas()
-  lg.setCanvas(self.sheet)
-  lg.clear(0, 0, 0, 0)
-  self:words(0, self.def.text)
-  lg.setCanvas(old)
   local s = self:strength()
   lg.setBlendMode("alpha", "premultiplied")
   lg.setColor(s, s, s, s)
@@ -273,24 +276,32 @@ function C:pointer(x, y)
   end
 end
 
-function C:draw()
-  lg.setColor(0, 0, 0)
-  lg.rectangle("fill", 0, 0, View.w, View.h)
-  local list, k = self:places()
+-- Draws the screens, see Scenes.prepare
+function C:prepare()
   self.canvas = self.canvas or {}
-  for i, s in ipairs(list) do
+  lg.push("all")
+  for i, s in ipairs((self:places())) do
+    lg.reset()
     if not self.canvas[i] then
       self.canvas[i] = lg.newCanvas(W, H, { dpiscale = 1 })
       self.canvas[i]:setFilter("nearest", "nearest")
     end
-    local old = lg.getCanvas()
-    lg.push("all")
-    lg.reset()
+    if s[1] == "pages" then sheet(self) end
     lg.setCanvas(self.canvas[i])
     lg.clear(0, 0, 0, 1)
     SCREENS[s[1]](self)
-    lg.setCanvas(old)
-    lg.pop()
+  end
+  lg.pop()
+  self.ready = true
+end
+
+function C:draw()
+  if not self.ready then self:prepare() end
+  self.ready = false
+  lg.setColor(0, 0, 0)
+  lg.rectangle("fill", 0, 0, View.w, View.h)
+  local list, k = self:places()
+  for i, s in ipairs(list) do
     lg.setColor(1, 1, 1, math.max(0, self.light))
     lg.draw(self.canvas[i], s[2], s[3], 0, k)
   end

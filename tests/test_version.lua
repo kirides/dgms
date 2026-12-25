@@ -1,4 +1,5 @@
--- The version history: every entry is well formed, and its changes are numbered without a gap. luajit tests/test_version.lua
+-- The version history: every entry is well formed, and its changes are numbered without a gap. luajit
+-- tests/test_version.lua
 package.path = "./?.lua;" .. package.path
 local packed
 love = { filesystem = { read = function(name) return name == "version.txt" and packed or nil end } }

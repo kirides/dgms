@@ -7,6 +7,9 @@ The letters themselves are unchanged. The font comes with the engine because the
 
 signs.ttf: star, note, heart, arrows and infinity, own drawings of this project, made by tools/signs.py.
 
+buttons.ttf: the buttons of controllers, made by tools/signs.py from the Input Prompts by the Meritite Union
+(https://github.com/meritite-union/input-prompts, CC0). START, BACK, SELECT, SHARE and OPTIONS are own drawings with the letters of NotoSans-Bold.ttf (OFL.txt).
+
 Oxanium-Bold.ttf is Oxanium by The Oxanium Project Authors (https://github.com/sevmeyer/oxanium), under the SIL Open Font License
 (OFL-Oxanium.txt). Changed for this engine by tools/bold.py: one weight out of the variable font, only Latin letters, and the heights of a line.
 The command wheel of battles, its cards and the theme "Cyber Sleuth" use it.

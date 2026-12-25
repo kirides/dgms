@@ -166,7 +166,7 @@ function W:draw()
   end
   lg.setFont(App.fonts.small)
   lg.setColor(0.7, 0.8, 0.9)
-  lg.printf(Input.tell("primary") .. ": " .. T("key.choose"), 0, h * 0.3 + 176, w, "center")
+  lg.printf(Input.named(Input.tell("primary"), T("key.choose")), 0, h * 0.3 + 176, w, "center")
 end
 
 return W

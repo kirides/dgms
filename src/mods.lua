@@ -5,6 +5,7 @@
 --   that saves stay good and two mods that bring the same one share it.
 --   Pictures and sounds come from another imported game, a guest. Their numbers there plus the bank of the guest are
 --   the numbers here: content.fieldSprite(BANK + 5) is picture 5 of the first guest.
+local Log = require("src.log")
 local Lang = require("src.lang")
 local T = Lang.text
 local M = { FIRST = 10000, all = {} }
@@ -221,7 +222,7 @@ function M.apply(content)
           u[1][u[2]] = u[3]
         end
         content.modError = tostring(why)
-        print(("mod %s: %s"):format(mod.id, tostring(why)))
+        Log.warn("mod", "%s: %s", mod.id, tostring(why))
       end
     end
   end

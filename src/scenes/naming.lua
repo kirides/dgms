@@ -1,6 +1,7 @@
 -- Enter a name or a password: with the arrows or a stick on the keys, by tapping them, or by typing.
 -- def = { title, max = letters, text = what stands there first, digits = only numbers, exact = all letters are needed,
--- default = what the key "Default" of the original's keyboard writes, or a function that returns it; else the text that stands there first,
+-- default = what the key "Default" of the original's keyboard writes, or a function that returns it; else the text that
+-- stands there first,
 -- back = may be left without an answer, start = of a new game (its ground lies behind), done = function(text or nil) }
 local T = require("src.lang").text
 local utf8 = require("utf8")
@@ -138,6 +139,23 @@ function N:typed(c)
   end
 end
 
+-- To the key "Done", from where the confirm button ends it
+function N:toDone()
+  for i, r in ipairs(self.rows) do
+    for j, k in ipairs(r) do
+      if k.call == "finish" then
+        self.row, self.col = i, j
+      end
+    end
+  end
+end
+
+-- What stands on a key; on "Done" with a controller also the button that leads there
+function N.label(key)
+  local button = key.call == "finish" and Input.device == "pad" and Input.hint("menu")
+  return button and Input.named(button, key.label) or key.label
+end
+
 function N:pressed(a, isRepeat)
   local r = self.rows[self.row]
   if a ~= "finish" and a ~= "delete" then self.typing = false end
@@ -163,8 +181,10 @@ function N:pressed(a, isRepeat)
     end -- Return
   elseif a == "primary" then
     self:press(r[self.col])
-  elseif a == "secondary" or a == "menu" then
-    if a == "secondary" and self.text ~= "" then
+  elseif a == "menu" then
+    self:toDone()
+  elseif a == "secondary" then
+    if self.text ~= "" then
       self:delete()
     elseif self.def.back then
       self:close(nil)
@@ -204,7 +224,7 @@ function N:draw()
   local x, y = math.floor((W - w) / 2), math.floor((H - h) / 2)
   G.panel(x, y, w, h, 1)
   G.text(self.def.title, x + 16, y + 12, { 1, 0.9, 0.5 }, App.fonts.normal)
-  self.cross = self.def.back and { x + w - 32, y + 8 } or nil
+  self.cross = self.def.back and Input.device ~= "pad" and { x + w - 32, y + 8 } or nil
   if self.cross then
     lg.setColor(C.cross)
     lg.rectangle("fill", x + w - 32, y + 8, 22, 22, 4, 4)
@@ -245,17 +265,17 @@ function N:draw()
       end
       lg.setFont(last and App.fonts.normal or App.fonts.talk)
       lg.setColor(1, 1, 1, k.call == "finish" and not self:ready() and 0.35 or 1)
-      lg.printf(k.label, key.x, key.y + (last and 7 or 5), key.w, "center")
+      lg.printf(N.label(k), key.x, key.y + (last and 7 or 5), key.w, "center")
     end
   end
   if touch then return end
   G.text(
-    ("%s: %s   %s: %s"):format(
+    Input.named(
       self.typing and Input.device == "key" and "Return" or Input.tell("primary"),
-      T(self.typing and Input.device == "key" and "key.done" or "key.press"),
-      Input.hint("secondary") or T("name.delete"),
-      T("key.delete")
-    ),
+      T(self.typing and Input.device == "key" and "key.done" or "key.press")
+    )
+      .. "   "
+      .. Input.named(Input.hint("secondary") or T("name.delete"), T("key.delete")),
     x + 16,
     y + h - 20,
     { 0.7, 0.8, 0.9 },

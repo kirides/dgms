@@ -1,11 +1,12 @@
--- The scripts of Digimon Story: Lost Evolution, as an object like that of src/rom/mapscript.lua (requests and host calls
--- are described there). Read from the handlers behind the table at 0x02153074; a command that is not listed is skipped by
--- its argument count.
+-- The scripts of Digimon Story: Lost Evolution, as an object like that of src/rom/mapscript.lua (requests and host
+-- calls are described there). Read from the handlers behind the table at 0x02153074; a command that is not listed is
+-- skipped by its argument count.
 --
 -- Words of 32 bits. A script sets its place up, then goes round in its main loop: 0x38 runs what the player set off.
--- Zones (0x34), people (0x35), wild ones (0x63) and the menu (0x45) each have a script of their own; that one runs first
--- and says with 0x37 what the main loop has to do then. Arguments from 0x80000000 on read one of the 8 local variables.
--- Directions count from 0 up clockwise, positions are numbers of the points of the place. Speeds: 4096 is a pixel.
+-- Zones (0x34), people (0x35), wild ones (0x63) and the menu (0x45) each have a script of their own; that one runs
+-- first and says with 0x37 what the main loop has to do then. Arguments from 0x80000000 on read one of the 8 local
+-- variables. Directions count from 0 up clockwise, positions are numbers of the points of the place. Speeds: 4096 is a
+-- pixel.
 local bit = require("bit")
 local mapscript = require("src.rom.mapscript")
 local band, rshift = bit.band, bit.rshift
@@ -71,8 +72,8 @@ local VM = setmetatable({}, { __index = mapscript })
 VM.__index = VM
 VM.TALK = 1000 -- zones have numbers up to 800 here
 
--- env: code, points, zones, zone(corners) -> rectangle, start, place, flags, vars, items, host, text(id, inserts, slot),
--- person(n) -> { sprite, name, face, species } of a character, itemName(id), mapOf(number of a file) -> place
+-- env: code, points, zones, zone(corners) -> rectangle, start, place, flags, vars, items, host, text(id, inserts,
+-- slot), person(n) -> { sprite, name, face, species } of a character, itemName(id), mapOf(number of a file) -> place
 function M.new(env)
   local s = setmetatable(mapscript.new(env), VM)
   s.talks, s.areas = {}, {}
@@ -307,6 +308,7 @@ on(53, function(s, v, a)
       pose = math.floor(v(6) / 2) % 2 == 1 and 100 + v(5) or nil, -- a movement instead of a direction
       depth = 7 - v(7),
       layer = v(8),
+      open = v(6) % 2 == 0, -- nobody bumps into it, such as an opened gate (0x0209E34C)
     })
   end
 end)
@@ -548,7 +550,12 @@ on(43, function(s, v) -- from 10000 on: that sound stops
 end)
 on(189, function(s) s:tell("cleared") end) -- the save after the ending (0x020A45C4)
 on(44, function(s, v) -- until that sound is over
-  local left = s:tell("soundLeft", v(1)) or 0
+  local left, unknown = s:tell("soundLeft", v(1))
+  while unknown do -- it is still being made
+    pause(1)
+    left, unknown = s:tell("soundLeft", v(1))
+  end
+  left = left or 0
   if left > 0 then pause(math.ceil(left * 60)) end
 end)
 

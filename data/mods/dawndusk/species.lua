@@ -1,6 +1,6 @@
 -- Digimon that both games have: number in Dawn and Dusk = number in World DS. Found by their names in the ROMs; where
--- the names differ (Raramon is Lalamon) or are cut off, the battle pictures were compared. All other Digimon of Dawn and
--- Dusk are new to World DS.
+-- the names differ (Raramon is Lalamon) or are cut off, the battle pictures were compared. All other Digimon of Dawn
+-- and Dusk are new to World DS.
 -- stylua: ignore
 return {
   [66] = 0, [67] = 1, [68] = 2, [69] = 3, [70] = 4, [71] = 5, [72] = 6, [73] = 7,

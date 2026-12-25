@@ -79,8 +79,8 @@ function M.items(a9, cfg, name, help)
   return out
 end
 
--- Five s8 for each shop: its lists of things to use, to wear, of goods, of tools, and what kind of shop it is. A list is
--- s16 up to -1. code, base: the overlay with the shops
+-- Five s8 for each shop: its lists of things to use, to wear, of goods, of tools, and what kind of shop it is. A list
+-- is s16 up to -1. code, base: the overlay with the shops
 function M.shops(code, base, cfg, items)
   local r, out = Bytes.new(code), {}
   local function list(n, wanted)
@@ -109,11 +109,11 @@ function M.shops(code, base, cfg, items)
 end
 
 -- 264 bytes each: 6 x s32 lines about it (its title, what it is about, then what it takes), u8 +18 stars, s8 +1B steps
--- before it can be reported, 3 x s16 +1C items and +22 how many, s32 +28 money, +2C points, flags +30 accepted, +34 told
--- by the one who asked, +38 done, 16 x s16 +3C items that go away with it, 16 x s32 +5C flags that do, +9C, +AA the
--- Digimon that has to be there and its personality, +A0, +A4 two flags it takes, s16 +A8 quests done, s32 +AC the flag
--- that puts it on the list, +B0 number of the port nearby, +B8 who asks, +BC the script of the talk with it, 8 x s8 +C0
--- steps with 8 x s32 +C8 texts and +E8 flags.
+-- before it can be reported, 3 x s16 +1C items and +22 how many, s32 +28 money, +2C points, flags +30 accepted, +34
+-- told by the one who asked, +38 done, 16 x s16 +3C items that go away with it, 16 x s32 +5C flags that do, +9C, +AA
+-- the Digimon that has to be there and its personality, +A0, +A4 two flags it takes, s16 +A8 quests done, s32 +AC the
+-- flag that puts it on the list, +B0 number of the port nearby, +B8 who asks, +BC the script of the talk with it, 8 x
+-- s8 +C0 steps with 8 x s32 +C8 texts and +E8 flags.
 local function flat(s) return (Words.flat(s):gsub("  +", " ")) end
 function M.quests(bytes, text)
   local r, out = Bytes.new(bytes), {}

@@ -3,11 +3,15 @@
 --   ready                the first picture is there
 --   open  .nds,.zip      choose a file; accept as in HTML
 --   save  /web/out/name  offer this file as a download; the page removes it
+--   copy  /web/out/name  put the text of this file on the clipboard; the page removes it
+--   share /web/out/name  let the player choose an app for this file; the page removes it
+--   reload               start the page anew, after an error
 --   full  1 or 0         fill the screen or not
 -- From the page: lines in the file /web/events, which is gone once they are read:
 --   picked  path         the chosen file
 --   dropped path         a file that was dropped on the page
 --   full    1 or 0       the browser has changed it
+--   share   1            this browser can share files
 --   back                 the back button or gesture of a phone
 -- Files from the page lie in memory in /web/files; Web.done(path) lets go of one.
 -- The page stores the save folder in the browser by itself after something was written.
@@ -26,6 +30,21 @@ end
 
 function Web.place(name) return OUT .. name end
 function Web.offer(path) tell("save", path) end
+
+-- Text for the page. word: "copy" or "share". Returns whether it got it.
+local function hand(word, name, text)
+  local f = io.open(OUT .. name, "wb")
+  if not f then return false end
+  f:write(text)
+  f:close()
+  tell(word, OUT .. name)
+  return true
+end
+
+function Web.copy(text) return hand("copy", "bug-report.txt", text) end
+function Web.share(name, text) return hand("share", name, text) end -- only when Web.shares
+
+function Web.reload() tell("reload") end
 
 function Web.done(path)
   if Web.on and path and path:sub(1, #FILES) == FILES then os.remove(path) end
@@ -67,6 +86,7 @@ local act = {
       Web.done(path)
     end
   end,
+  share = function(v) Web.shares = v == "1" end,
   back = function() require("src.core.input").emit("secondary") end,
   full = function(v)
     full = v == "1"

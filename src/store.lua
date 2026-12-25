@@ -1,6 +1,6 @@
 -- What the library (src/library.lua) keeps of a game, and how the engine content is made from it.
 -- Store.parts(game): what is kept, in order: { name, version, label, write = function(content, out, step, rom) }.
---   content: what the reader of the game made from the ROM. out(path, bytes) writes a file of this part; step(done) is
+--   content: what the reader of the game made from the ROM. out(path, bytes, more) writes a file of this part, more: adds to it; step(done) is
 --     called now and
 --   then with 0 to 1, so that the launcher can draw. Raise `version` when the engine needs more or other data than
 --     older versions
@@ -15,7 +15,8 @@ local T = require("src.lang").text
 local Pack = require("src.rom.pack")
 -- packed: the copy is kept in compressed blocks (src/rom/pack.lua). In a browser, where storage is short and all of it
 -- is loaded at the start.
-local Store = { packed = require("src.web").on }
+-- pieces: the ROM is copied piece by piece, never all of it in memory. On a PS Vita, which has little.
+local Store = { packed = require("src.web").on, pieces = love ~= nil and love._os == "Vita" }
 
 local function name() return Store.packed and "game.pack" or "game.nds" end
 
@@ -25,7 +26,15 @@ function Store.parts()
       name = "rom",
       version = 1,
       label = T("launch.copying"),
-      write = function(_, out, step, rom) out(name(), Store.packed and Pack.pack(rom, step) or rom) end,
+      write = function(_, out, step, rom)
+        if Store.packed then return out(name(), Pack.pack(rom, step)) end
+        if type(rom) == "string" then return out(name(), rom) end
+        local PIECE = 0x40000
+        for at = 0, rom.n - 1, PIECE do
+          out(name(), rom:str(at, math.min(PIECE, rom.n - at)), at > 0)
+          step(at / rom.n)
+        end
+      end,
     },
   }
 end

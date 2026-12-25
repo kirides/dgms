@@ -11,9 +11,10 @@
 --   -1 end
 -- The middle of the target is at 128, 96, for the party, whose cards stand at the lower edge, at 128, 160.
 --
--- A file of BTLEFFPK.PAK: "FRMD", u32 frames, _, _, u32 width, u32 height (tiles), then 12 bytes per frame: s16 ticks (0:
--- as many as the one before), screen, tiles, colours (-1: those of the one before), eva, evb. Behind that the parts, each
--- with a name of eight letters and u32 size (filled up to four): "[SCRN..]" screens, "[NCGD..]" tiles, "[NCLD..]" colours.
+-- A file of BTLEFFPK.PAK: "FRMD", u32 frames, _, _, u32 width, u32 height (tiles), then 12 bytes per frame: s16 ticks
+-- (0: as many as the one before), screen, tiles, colours (-1: those of the one before), eva, evb. Behind that the
+-- parts, each with a name of eight letters and u32 size (filled up to four): "[SCRN..]" screens, "[NCGD..]" tiles,
+-- "[NCLD..]" colours.
 local Bytes = require("src.rom.bytes")
 local nitro = require("src.rom.nitro")
 local M = {}

@@ -3,6 +3,7 @@
 --   "pad:<button>"     a controller button (LÖVE gamepad names: a = bottom, b = right, x = left, y = top)
 --   "axis:<axis>+/-"   a stick or trigger direction
 -- A player's own controls are saved to bindings.lua in the save folder and replace the ones here per action.
+local vita = love ~= nil and love._os == "Vita" -- it has no triggers, and its sticks are no buttons
 return {
   bindings = {
     up = { "key:w", "key:up", "pad:dpup", "axis:lefty-" },
@@ -16,11 +17,12 @@ return {
     tab_next = { "key:e", "key:pagedown", "pad:rightshoulder" },
     farm = { "key:v", "pad:back" }, -- the farm at the top right, on and off
     fullscreen = { "key:f11" },
+    perf = { "key:f3", vita and "axis:rightx-" or nil }, -- frames per second, all numbers, off (src/perf.lua)
     -- fast forward (src/speed.lua): on and off, one step faster, one step slower.
     -- Keys go by position: the plus and minus of a US keyboard, of the number pad and of a German keyboard.
-    fast = { "key:f", "pad:rightstick" },
-    faster = { "key:kp+", "key:=", "key:]", "axis:triggerright+" },
-    slower = { "key:kp-", "key:-", "key:/", "axis:triggerleft+" },
+    fast = { "key:f", vita and "axis:rightx+" or "pad:rightstick" },
+    faster = { "key:kp+", "key:=", "key:]", vita and "axis:righty-" or "axis:triggerright+" },
+    slower = { "key:kp-", "key:-", "key:/", vita and "axis:righty+" or "axis:triggerleft+" },
   },
   deadzone = 0.22, -- stick travel ignored around the centre
   press = 0.55,

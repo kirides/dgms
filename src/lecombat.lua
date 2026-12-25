@@ -1,12 +1,13 @@
--- The rules of a fight in Digimon Story: Lost Evolution (overlay 2, addresses at each part), where they differ from those
--- of the older games in src/combat.lua: turns go round by speed, damage and hits have formulas of their own, friendship
--- counts, and defeat costs less. Same functions with the same arguments and results, so the battle does not care;
--- game.law names the file. Everything else is taken over from there.
+-- The rules of a fight in Digimon Story: Lost Evolution (overlay 2, addresses at each part), where they differ from
+-- those of the older games in src/combat.lua: turns go round by speed, damage and hits have formulas of their own,
+-- friendship counts, and defeat costs less. Same functions with the same arguments and results, so the battle does not
+-- care; game.law names the file. Everything else is taken over from there.
 --
--- A fighter has besides: loyalty (friendship, 1 to 100), degree (how many stages it has gone up and down in all), stage,
--- stunned = true when it loses its next turn, and own = { hit, crit } of an enemy.
+-- A fighter has besides: loyalty (friendship, 1 to 100), degree (how many stages it has gone up and down in all),
+-- stage, stunned = true when it loses its next turn, and own = { hit, crit } of an enemy.
 local Combat = require("src.combat")
 local Rules = require("data.rules")
+local Num = require("src.num")
 local L = setmetatable({}, { __index = Combat })
 
 local STATUS = {
@@ -49,6 +50,9 @@ local function widen(content, enemies)
     sum, any = sum + m.wide, any or m.wide > 1
   end
   if not any then return end
+  while sum > 5 do -- there are five places; the groups of the game always fit
+    sum = sum - table.remove(enemies).wide
+  end
   local place = math.max(0, math.floor((5 - sum) / 2)) + 1
   for _, m in ipairs(enemies) do
     m.parts = {}
@@ -103,7 +107,7 @@ function L.clear(units)
     m.stunned = nil
     if not m.enemy then
       local down = m.hp <= 0
-      m.hp, m.loyalty = down and 1 or m.hp, math.max(1, math.min(100, friendship(m) + (down and -4 or 1)))
+      m.hp, m.loyalty = down and 1 or m.hp, Num.clamp(friendship(m) + (down and -4 or 1), 1, 100)
     end
   end
 end
@@ -202,7 +206,7 @@ end
 local function hurt(m, n)
   m = body(m)
   if m.hp <= 0 then return end
-  m.hp = math.max(0, math.min(m.stats.hp, m.hp - n))
+  m.hp = Num.clamp(m.hp - n, 0, m.stats.hp)
   if m.hp == 0 then
     m.status, m.stunned = nil, nil
   end
@@ -268,7 +272,7 @@ function L.damage(a, d, skill, power, rng)
   local against = d.resist and d.resist[skill.element] or 500
   if against < 500 then atk = atk * 1.5 end
   if against > 500 then def = def * 1.65 end
-  local n = math.max(1, math.min(9999, whole((atk - def) * (L.STAGES[a.stage or 3] or 1))))
+  local n = Num.clamp(whole((atk - def) * (L.STAGES[a.stage or 3] or 1)), 1, 9999)
   local crit = math.floor(a.level / 24) + skill.crit + (a.own and a.own.crit or 0) + gear(a, "crit") > rng(100) - 1
   if crit then n = math.min(9999, 2 * n) end
   if d.guarding then n = math.max(1, math.floor(n / 2)) end
@@ -341,6 +345,40 @@ local function help(a, m, skill, r)
   if revived then m.hp = math.max(1, m.hp) end
 end
 
+-- Skills that strike nobody: they heal, help, or harm in another way
+local function assist(a, skill, targets, rng, r)
+  for _, m in ipairs(Combat.whole(targets)) do
+    if skill.kind == 2 then
+      help(a, m, skill, r)
+    elseif skill.own or hits(a, body(m), skill, rng) then
+      sideEffects(a, m, skill, rng, r)
+    else
+      r[#r + 1] = { who = body(m), miss = true }
+    end
+  end
+end
+
+-- One hit of the skill at m with everything that follows. Answers the damage, and what m strikes back.
+local function strike(a, m, skill, power, rng, r)
+  local who, returned = body(m), 0
+  if not hits(a, who, skill, rng) then
+    r[#r + 1] = { who = who, miss = true }
+    return 0, 0
+  end
+  local dmg, crit, mark = L.damage(a, who, skill, power, rng)
+  hurt(who, dmg)
+  r[#r + 1] = { who = who, damage = dmg, crit = crit, mark = mark, down = who.hp == 0 }
+  if who.hp == 0 then return dmg, 0 end
+  if who.mods and who.mods.counter and rng(100) <= 50 then returned = math.max(1, math.floor(dmg * 0.55)) end
+  sideEffects(a, m, skill, rng, r)
+  local stun = (skill.stagger or 0) * (100 - math.min(100, resistance(who, Combat.STAGGER))) / 100
+  if who.hp > 0 and not who.stunned and stun > rng(100) - 1 then
+    who.stunned = true
+    r[#r + 1] = { who = who, status = Combat.STAGGER }
+  end
+  return dmg, returned
+end
+
 -- Results as those of Combat.use.
 function L.use(a, skill, targets, rng)
   local r = {}
@@ -348,42 +386,17 @@ function L.use(a, skill, targets, rng)
   if a.sp and a.sp >= 0 then a.sp = math.max(0, a.sp - L.cost(a, skill)) end
   local hit = skill.kind == 0 and Combat.effect(skill, 1)
   if not hit then
-    for _, m in ipairs(Combat.whole(targets)) do
-      if skill.kind == 2 then
-        help(a, m, skill, r)
-      elseif skill.own or hits(a, body(m), skill, rng) then
-        sideEffects(a, m, skill, rng, r)
-      else
-        r[#r + 1] = { who = body(m), miss = true }
-      end
-    end
+    assist(a, skill, targets, rng, r)
     return r
   end
-  local hp, sp = Combat.effect(skill, 2), Combat.effect(skill, 3)
+  local hp, sp = Combat.effect(skill, 2), Combat.effect(skill, 3) -- percent of the damage that comes back
   local back, returned = 0, 0
   for _, m in ipairs(targets) do -- each place of a wide one for itself
-    local who = body(m)
-    if who.hp > 0 then
-      if not hits(a, who, skill, rng) then
-        r[#r + 1] = { who = who, miss = true }
-      else
-        local dmg, crit, mark = L.damage(a, who, skill, hit.value, rng)
-        hurt(who, dmg)
-        r[#r + 1] = { who = who, damage = dmg, crit = crit, mark = mark, down = who.hp == 0 }
-        if hp then back = back + math.floor(dmg * hp.value / 100) end
-        if sp and a.sp >= 0 then a.sp = math.min(a.stats.sp, a.sp + math.floor(dmg * sp.value / 100)) end
-        if who.hp > 0 then
-          if who.mods and who.mods.counter and rng(100) <= 50 then
-            returned = returned + math.max(1, math.floor(dmg * 0.55))
-          end
-          sideEffects(a, m, skill, rng, r)
-          local stun = (skill.stagger or 0) * (100 - math.min(100, resistance(who, Combat.STAGGER))) / 100
-          if who.hp > 0 and not who.stunned and stun > rng(100) - 1 then
-            who.stunned = true
-            r[#r + 1] = { who = who, status = Combat.STAGGER }
-          end
-        end
-      end
+    if body(m).hp > 0 then
+      local dmg, own = strike(a, m, skill, hit.value, rng, r)
+      returned = returned + own
+      if hp then back = back + math.floor(dmg * hp.value / 100) end
+      if sp and a.sp >= 0 then a.sp = math.min(a.stats.sp, a.sp + math.floor(dmg * sp.value / 100)) end
     end
   end
   if back > 0 then

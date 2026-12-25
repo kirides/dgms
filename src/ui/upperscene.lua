@@ -45,7 +45,8 @@ function M:bottom()
   return y + h + 3
 end
 
-function M:draw(t)
+-- Draws the picture in it, see Scenes.prepare
+function M:prepare(t)
   if self.shown == 0 or not self.scene then return end
   local lg, field = love.graphics, self.scene.field
   field.t, field.pane = t, U
@@ -61,6 +62,14 @@ function M:draw(t)
   field:draw()
   lg.setCanvas(old)
   lg.pop()
+  self.ready = true
+end
+
+function M:draw(t)
+  if self.shown == 0 or not self.scene then return end
+  if not self.ready then self:prepare(t) end
+  self.ready = false
+  local lg = love.graphics
   local x, y, w, h, k = self:rect()
   local alpha = self.over and self.shown or 1
   lg.setColor(0.03, 0.08, 0.17, 0.8 * alpha)

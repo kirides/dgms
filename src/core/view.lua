@@ -3,6 +3,7 @@
 -- Everything is drawn at the resolution of the window; pictures keep their pixels. sharp: letters are smooth, otherwise
 -- they have pixels, too. touch: on a phone the view is less high, down to `small` as long as it stays `roomy` wide, so
 -- that everything is larger there.
+local Batch = require("src.core.batch")
 local V = {
   sharp = true,
   h = 360,
@@ -64,11 +65,21 @@ function V.fillZoom(w, h, mapW)
   return math.max(k, math.min(V.w / mapW, V.h / h))
 end
 
+-- Where the view fills the window, up to a px at the right or lower edge, there is no canvas and V.direct is set:
+-- everything is drawn straight into the window. Many graphics chips of phones and consoles draw in tiles, and each
+-- canvas costs them a round through the memory. Not where a unit of the window is not a px: there V.scissor could not
+-- cut at every px. Nor at 1.5, 2.5 and so on: there the middle of a px of the window lies between two of a picture, and
+-- the lines of the patterns would get another width.
 local function canvas(W, H)
   local k, d = V.density(), love.graphics.getDPIScale()
   local w, h =
     math.max(1, math.min(math.ceil(W * d), math.ceil(V.w * k - 0.001))),
     math.max(1, math.min(math.ceil(H * d), math.ceil(V.h * k - 0.001)))
+  V.direct = d == 1 and V.scale % 1 ~= 0.5 and V.ox == 0 and V.oy == 0
+  if V.direct then
+    V.canvasKey, V.canvas = nil, nil
+    return
+  end
   local key = w .. "x" .. h
   if V.canvasKey == key and V.canvas then return end
   V.canvasKey, V.canvas = key, love.graphics.newCanvas(w, h, { dpiscale = 1 })
@@ -86,9 +97,11 @@ function V.resize()
       V.scale = math.floor(V.scale + 0.5)
     end
   end
-  canvas(W, H)
   local d = love.graphics.getDPIScale()
-  V.ox, V.oy = math.floor((W - V.w * V.scale) / 2 * d) / d, math.floor((H - V.h * V.scale) / 2 * d) / d
+  -- + 0.001: a rounding error must not move it by a px
+  local function middle(all, part) return math.floor((all - part * V.scale) / 2 * d + 0.001) / d end
+  V.ox, V.oy = middle(W, V.w), middle(H, V.h)
+  canvas(W, H)
 end
 
 function V.setSharp(on)
@@ -103,20 +116,32 @@ function V.setTouch(on)
   V.resize()
 end
 
+-- A picture: V.begin(), then everything is drawn, V.leave(), and V.finish() when the window is to be drawn. Between
+-- begin and leave no other canvas should be drawn in each picture, but before: see Scenes.prepare.
 function V.begin()
+  V.later = {}
   love.graphics.setCanvas(V.canvas)
   love.graphics.clear(0.05, 0.06, 0.09, 1)
+  Batch.begin()
   love.graphics.origin()
+  -- The window is drawn upside down, so what ends in the middle of a px would take or leave that px the other way round
+  if V.direct then love.graphics.translate(0, 1 / 512) end
   love.graphics.scale(V.zoom())
 end
 
-function V.finish()
+function V.leave()
+  Batch.finish()
   love.graphics.origin()
   love.graphics.setCanvas()
-  love.graphics.clear(0, 0, 0, 1)
+end
+
+function V.finish()
   love.graphics.setColor(1, 1, 1, 1)
-  local k = 1 / love.graphics.getDPIScale()
-  love.graphics.draw(V.canvas, V.ox, V.oy, 0, k, k)
+  if not V.direct then
+    love.graphics.clear(0, 0, 0, 1)
+    local k = 1 / love.graphics.getDPIScale()
+    love.graphics.draw(V.canvas, V.ox, V.oy, 0, k, k)
+  end
   for i, paint in ipairs(V.later) do
     V.later[i] = nil
     paint()
@@ -125,8 +150,9 @@ function V.finish()
 end
 
 -- A small screen with px of its own, like the upper screen of the DS: w x h px, shown about `size` px of the view wide
--- in whole px of the window, in both kinds of letters. Returns its size in px of the view; then V.screen(canvas, x, y,
--- k, alpha) shows a canvas of w x h px there in this frame, above everything else.
+-- in whole px of the window, in both kinds of letters. Returns its size in px of the view, the last one for each of its
+-- px. Then V.enlarge(canvas, k) is called when the canvas was drawn, before V.begin, and V.screen(image, x, y, k, alpha,
+-- m) with the two values it returns shows it there in this frame, above everything else.
 V.later = {}
 function V.screenSize(w, h, size)
   local d = V.density()
@@ -134,8 +160,12 @@ function V.screenSize(w, h, size)
   return w * n / d, h * n / d, n / d
 end
 local big
--- for uneven sizes: m times as large, then smoothly smaller, so that all its px look alike
-local function enlarged(canvas, m)
+-- For uneven sizes: m times as large, then smoothly smaller, so that all its px look alike. For others the canvas as it
+-- is, and 1.
+function V.enlarge(canvas, k)
+  local n = k * V.density()
+  local m = math.ceil(n - 0.01)
+  if m - n <= 0.01 then return canvas, 1 end
   local lg, w, h = love.graphics, canvas:getWidth() * m, canvas:getHeight() * m
   if not big or big:getWidth() ~= w or big:getHeight() ~= h then
     big = lg.newCanvas(w, h, { dpiscale = 1 })
@@ -147,31 +177,16 @@ local function enlarged(canvas, m)
   lg.clear(0, 0, 0, 0)
   lg.setBlendMode("replace", "premultiplied")
   lg.draw(canvas, 0, 0, 0, m, m)
-  lg.setCanvas()
   lg.pop()
-  return big
+  return big, m
 end
 
-function V.screen(canvas, x, y, k, alpha)
+function V.screen(image, x, y, k, alpha, m)
   V.later[#V.later + 1] = function()
     local d = love.graphics.getDPIScale()
     local function whole(v) return math.floor(v * d + 0.5) / d end
-    local n = k * V.density()
-    local m = math.ceil(n - 0.01)
-    if m - n > 0.01 then
-      canvas = enlarged(canvas, m)
-    else
-      m = 1
-    end
     love.graphics.setColor(1, 1, 1, alpha or 1)
-    love.graphics.draw(
-      canvas,
-      whole(V.ox + x * V.scale),
-      whole(V.oy + y * V.scale),
-      0,
-      k * V.scale / m,
-      k * V.scale / m
-    )
+    love.graphics.draw(image, whole(V.ox + x * V.scale), whole(V.oy + y * V.scale), 0, k * V.scale / m, k * V.scale / m)
   end
 end
 
@@ -208,22 +223,6 @@ function V.offscreen(before, w, h, paint)
 end
 
 function V.drawOffscreen(it, x, y) love.graphics.draw(it.canvas, x, y, 0, 1 / it.k, 1 / it.k) end
-
--- Letters are smooth, so they blur when they begin between two px of the screen. This makes every print begin on a
--- whole one.
-function V.install()
-  local lg = love.graphics
-  for _, name in ipairs({ "print", "printf" }) do
-    local plain = lg[name]
-    lg[name] = function(text, x, y, ...)
-      if type(x) == "number" and type(y) == "number" then
-        local px, py = lg.transformPoint(x, y)
-        x, y = lg.inverseTransformPoint(math.floor(px + 0.5), math.floor(py + 0.5))
-      end
-      return plain(text, x, y, ...)
-    end
-  end
-end
 
 function V.toVirtual(x, y) return (x - V.ox) / V.scale, (y - V.oy) / V.scale end
 

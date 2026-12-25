@@ -63,8 +63,8 @@ return {
       ["progress.ranks"] = { id = "rank", at = 2645, count = 6 },
     },
   },
-  -- Effects are sequences like the tunes, which start at number 272 (0x02121A60). Read from the code, not heard: the menu
-  -- effects by the button in front of them, "battle" at 0x02121F0C (one of three by chance), "win" at 0x022563F8.
+  -- Effects are sequences like the tunes, which start at number 272 (0x02121A60). Read from the code, not heard: the
+  -- menu effects by the button in front of them, "battle" at 0x02121F0C (one of three by chance), "win" at 0x022563F8.
   sounds = {
     file = "sound_data.sdat",
     tunes = 272,

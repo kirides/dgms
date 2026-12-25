@@ -437,127 +437,145 @@ function Menu:drawMembers(x, y, w, room)
   end
 end
 
--- The main page
-function Menu:drawMain()
-  local look = Theme.look()
-  if look and look.main then
-    look.main(self, SIGNS, HINTS)
-    return Skin.cross(math.floor(View.w * 0.42))
-  end
-  local W, H, st, small = View.w, View.h, App.state, App.fonts.small
-  local more = math.max(0, H - 360) -- a square window has more height: things stand further apart
-  local step, short = math.floor(more / 8), H < 330 -- short: a phone, where they stand closer together
-  Skin.background(self.t)
-  self.backRect = Skin.footer(T("menu.main"))
+-- The main page of our own look, in parts. `o` says how much room there is: { short = a phone, where things stand
+-- closer together, more = how much higher than usual the window is, step = what of it goes between two lines }
+local function room()
+  local more = math.max(0, View.h - 360)
+  return { more = more, step = math.floor(more / 8), short = View.h < 330 }
+end
+
+-- The lines around the title at the top
+local function drawTop()
+  local W, mid = View.w, View.w / 2
   lg.setColor(C.deviceLine)
   lg.setLineWidth(1.5)
-  local mid = W / 2
   lg.line(0, 9, mid - 92, 9, mid - 76, 3, mid + 76, 3, mid + 92, 9, W, 9)
   lg.line(0, 25, mid - 72, 25, mid - 60, 31, mid + 60, 31, mid + 72, 25, W, 25)
   lg.setLineWidth(1)
   Skin.fancy(T("menu.digivice"), 0, 9, C.device, App.fonts.talk, "center", W)
+end
 
-  Skin.cross()
-
-  self.teamRects = {}
-  local pw, x = math.min(270, math.floor((W - 30) * 0.44)), 10
-  for i, m in ipairs(st.party) do
-    local y = short and 36 + (i - 1) * 40 or 40 + (i - 1) * (42 + step)
-    self.teamRects[i] = { x, y, pw, 40, m = m }
-    local own = Parts.draw("member", x, y, pw)
+-- A card for each of the team, below each other
+function Menu:drawTeam(o, x, w)
+  local small = App.fonts.small
+  for i, m in ipairs(App.state.party) do
+    local y = o.short and 36 + (i - 1) * 40 or 40 + (i - 1) * (42 + o.step)
+    self.teamRects[i] = { x, y, w, 40, m = m }
+    local own = Parts.draw("member", x, y, w)
     if not own then
       lg.setColor(C.strip)
-      lg.polygon("fill", x + 16, y, x + pw - 12, y, x + pw, y + 38, x + 16, y + 38)
+      lg.polygon("fill", x + 16, y, x + w - 12, y, x + w, y + 38, x + 16, y + 38)
       lg.setColor(C.rule)
-      lg.rectangle("fill", x + 14, y + 38, pw - 14, 1.5)
+      lg.rectangle("fill", x + 14, y + 38, w - 14, 1.5)
     end
     Skin.face(m.id, x + 19, y + 19, own and 15 or 19, m.hp > 0)
-    local up = own and 2 or 0 -- its numbers stay inside the card
     G.text(m.name, x + 44, y + 3, nil, App.fonts.normal)
     local level = T("lv", m.level)
-    G.text(level, x + pw - 16 - small:getWidth(level), y + 4, { 0.75, 0.95, 1 }, small)
-    require("src.ui.badges").draw("race", m.id, x + pw - 35 - small:getWidth(level), y + 2)
-    local gw = (pw - 72) / 2
-    Skin.gauge(T("stat.hp"), m.hp, m.stats.hp, x + 44, y + 19 - up, gw, C.hp)
-    Skin.gauge(T("stat.sp"), m.sp, m.stats.sp, x + 54 + gw, y + 19 - up, gw, C.mp)
+    G.text(level, x + w - 16 - small:getWidth(level), y + 4, { 0.75, 0.95, 1 }, small)
+    require("src.ui.badges").draw("race", m.id, x + w - 35 - small:getWidth(level), y + 2)
+    local gauge, gy = (w - 72) / 2, y + (own and 17 or 19) -- inside the card of the original
+    Skin.gauge(T("stat.hp"), m.hp, m.stats.hp, x + 44, gy, gauge, C.hp)
+    Skin.gauge(T("stat.sp"), m.sp, m.stats.sp, x + 54 + gauge, gy, gauge, C.mp)
   end
+end
 
-  local rx, rw = x + pw + 14, math.floor((W - pw - 44) * 0.46)
-  local ry = short and 50 or 56
-  Skin.fancy(T("menu.reserve"), rx + 2, ry - 16, C.reserve, small)
-  Skin.card("blue", rx, ry, rw, 106 + 2 * step)
-  for i, m in ipairs(st.reserve) do
-    local y = ry + 4 + (i - 1) * 33
-    self.teamRects[#self.teamRects + 1] = { rx, y, rw, 32, m = m }
-    Skin.face(m.id, rx + 20, y + 16, 14, m.hp > 0)
-    G.text(m.name, rx + 39, y + 3, nil, small:getWidth(m.name) <= rw - 44 and small or App.fonts.tiny)
-    G.text(T("lv", m.level), rx + 39, y + 16, { 0.85, 0.95, 1 }, small)
+-- One card for those who wait
+function Menu:drawReserve(o, x, w)
+  local small, y = App.fonts.small, o.short and 50 or 56
+  Skin.fancy(T("menu.reserve"), x + 2, y - 16, C.reserve, small)
+  Skin.card("blue", x, y, w, 106 + 2 * o.step)
+  for i, m in ipairs(App.state.reserve) do
+    local ry = y + 4 + (i - 1) * 33
+    self.teamRects[#self.teamRects + 1] = { x, ry, w, 32, m = m }
+    Skin.face(m.id, x + 20, ry + 16, 14, m.hp > 0)
+    G.text(m.name, x + 39, ry + 3, nil, small:getWidth(m.name) <= w - 44 and small or App.fonts.tiny)
+    G.text(T("lv", m.level), x + 39, ry + 16, { 0.85, 0.95, 1 }, small)
   end
+end
 
-  local ix = rx + rw + 14
-  local iw, yy = W - ix - 10, Input.touchMode and 48 or 44
+-- Money, food and the place
+function Menu:drawInfo(o, x, w)
+  local st, small = App.state, App.fonts.small
+  local y = Input.touchMode and 48 or 44
   local function info(label, value, unit)
-    Skin.label(label, ix, yy)
-    local f = small:getWidth(value .. " " .. unit) <= iw and App.fonts.normal or small
-    if f:getWidth(value .. " " .. unit) > iw then f = small end
-    G.text(value, ix + iw - f:getWidth(unit == "" and value or value .. " " .. unit), yy + 13, nil, f)
-    if unit ~= "" then G.text(unit, ix + iw - f:getWidth(unit), yy + 13, { 0.6, 1, 0.3 }, f) end
+    Skin.label(label, x, y)
+    local f = small:getWidth(value .. " " .. unit) <= w and App.fonts.normal or small
+    if f:getWidth(value .. " " .. unit) > w then f = small end
+    G.text(value, x + w - f:getWidth(unit == "" and value or value .. " " .. unit), y + 13, nil, f)
+    if unit ~= "" then G.text(unit, x + w - f:getWidth(unit), y + 13, { 0.6, 1, 0.3 }, f) end
     lg.setColor(C.rule)
-    lg.rectangle("fill", ix, yy + 29, iw, 1.5)
-    yy = yy + (short and 35 or 40) + step
+    lg.rectangle("fill", x, y + 29, w, 1.5)
+    y = y + (o.short and 35 or 40) + o.step
   end
   info(T("menu.money"), tostring(st.money or 0), T("menu.bit"))
   if not (App.content.farm and App.content.farm.music) then
     info(T("menu.food"), tostring(st.food or 0), T("menu.kg"))
   end
   if self.place and self.place ~= "" then info(T("menu.location"), self.place, "") end
+end
 
+-- The pages one can go to, four in a row
+function Menu:drawSigns(o)
   self.signRects = {}
-  local sw, top = math.floor((W - 20) / 4), short and 160 or 178 + math.floor(more * 0.42)
+  local w, top = math.floor((View.w - 20) / 4), o.short and 160 or 178 + math.floor(o.more * 0.42)
+  local high = o.short and 47 or 54 + o.step
   for i, s in ipairs(SIGNS) do
-    local r = { 10 + (i - 1) % 4 * sw, top + math.floor((i - 1) / 4) * (short and 47 or 54 + step), sw - 10, 44 }
-    self.signRects[i] = r
-    Skin.sign(
-      T(s),
-      r[1],
-      r[2],
-      r[3],
-      r[4],
-      i == self.at,
-      self.t,
-      SIGNS[i]:match("%w+$"),
-      SIGNS[i]:match("equip") and require("src.ui.icons").category("weapon")
-    )
+    local x, y = 10 + (i - 1) % 4 * w, top + math.floor((i - 1) / 4) * high
+    self.signRects[i] = { x, y, w - 10, 44 }
+    local icon = s:match("equip") and require("src.ui.icons").category("weapon")
+    Skin.sign(T(s), x, y, w - 10, 44, i == self.at, self.t, s:match("%w+$"), icon)
   end
-  if short then -- no room for the hint, only for what has happened
+end
+
+-- The line at the bottom: what the chosen page is for, or what has just happened
+function Menu:drawHint(o)
+  if o.short then -- no room for the hint, only for what has happened
     if self.note then require("src.ui.hud").toast(self.note, 1) end
     return
   end
-  local hy = 288 + math.floor(more * 0.75)
+  local W, y, look, small = View.w, 288 + math.floor(o.more * 0.75), Theme.look(), App.fonts.small
   if look then
-    look.hint(26, hy, W - 52, 30)
-  elseif not require("src.ui.parts").draw("hint", 26, hy + 4, W - 52) then
+    look.hint(26, y, W - 52, 30)
+  elseif not Parts.draw("hint", 26, y + 4, W - 52) then
     lg.setColor(C.hint)
-    lg.rectangle("fill", 26, hy, W - 52, 30)
-    lg.setColor(C.hintDot)
+    lg.rectangle("fill", 26, y, W - 52, 30)
+    lg.setColor(C.hintDot) -- a pattern of squares that runs out from both ends
     for k = 0, 9 do
       for r = 0, 4 do
         if (k + r) % 2 == 0 and k < 5 - r % 3 then
-          lg.rectangle("fill", 26 + k * 6, hy + r * 6, 6, 6)
-          lg.rectangle("fill", W - 32 - k * 6, hy + r * 6, 6, 6)
+          lg.rectangle("fill", 26 + k * 6, y + r * 6, 6, 6)
+          lg.rectangle("fill", W - 32 - k * 6, y + r * 6, 6, 6)
         end
       end
     end
   end
   lg.setFont(small)
   local hint = self.note or T(HINTS[self.at])
-  G.text(
-    hint,
-    math.floor((W - small:getWidth(hint)) / 2),
-    Layout.middle(hy - 1, 30, small),
-    self.note and C.note or nil,
-    small
-  )
+  local x = math.floor((W - small:getWidth(hint)) / 2)
+  G.text(hint, x, Layout.middle(y - 1, 30, small), self.note and C.note or nil, small)
+end
+
+function Menu:drawMain()
+  local look = Theme.look()
+  if look and look.main then
+    look.main(self, SIGNS, HINTS)
+    return Skin.cross(math.floor(View.w * 0.42))
+  end
+  local o, W = room(), View.w
+  Skin.background(self.t)
+  self.backRect = Skin.footer(Input.device == "pad" and Skin.keys("primary", "choose") or T("menu.main"))
+  drawTop()
+  Skin.cross()
+
+  self.teamRects = {}
+  local team = math.min(270, math.floor((W - 30) * 0.44))
+  local waiting = math.floor((W - team - 44) * 0.46)
+  local info = team + waiting + 38
+  self:drawTeam(o, 10, team)
+  self:drawReserve(o, team + 24, waiting)
+  self:drawInfo(o, info, W - info - 10)
+  self:drawSigns(o)
+  self:drawHint(o)
 end
 
 function Menu:hint()
@@ -576,7 +594,7 @@ function Menu:draw()
   local name = TABS[self.tab]
   local hint, note = self:hint()
   local title = self.gallery and T("eggs.title") or T("menu." .. name)
-  local x, y, w, h, back = Skin.page(title, hint, note, title, self.t)
+  local x, y, w, h, back = Skin.page(title, hint, note, self.gallery and title or Skin.turns(title), self.t)
   self.backRect = back
   if self.pages[name] then return self.pages[name]:draw(x, y, w, h) end
   if self.tab == 1 then

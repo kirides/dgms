@@ -106,6 +106,8 @@ function C:draw()
   for i, t in ipairs(self.def.tabs) do
     self:button(t.name, x + 10 + (i - 1) * 80, y + 8, 74, i == self.tab, "choose", i)
   end
+  local turns = Skin.turns("") -- the buttons that change the tab
+  G.text(turns, x + 10 + #self.def.tabs * 80, Layout.middle(y + 8, 22, App.fonts.normal), nil, App.fonts.normal)
   love.graphics.setFont(App.fonts.normal)
   love.graphics.setColor(1, 1, 1)
   love.graphics.printf(T("bit", st.money or 0), x, y + 12, w - 12, "right")
@@ -129,59 +131,80 @@ end
 
 -- The two counters of the farms -----------------------------------------------
 local WHY = { money = "counter.money", room = "noroom", best = "counter.best", price = "counter.price" }
+-- What can be made better, how much of it a farm has, and the titles above the boards of an island
+local KIND = {
+  size = "counter.size",
+  exp = "counter.exp",
+  food = "counter.food",
+  digimon = "counter.digimon",
+  memory = "counter.memory",
+}
+local UNIT = {
+  memory = "counter.unit.memory",
+  digimon = "counter.unit.digimon",
+  goods = "counter.unit.goods",
+  exp = "counter.unit.exp",
+  food = "counter.unit.food",
+}
+local BOARDS = { terrain = "counter.terrain", music = "counter.music" }
+
+-- Why a deal did not work, in words
+local function refusal(why) return T(WHY[why] or "notpossible") end
+local function dear(price) return price > (App.state.money or 0) end
+local function farmName(i) return ("%d. %s"):format(i, Farm.name(App.state, App.content, i)) end
+
+-- Tab "Buy" of the goods: what the counter has today
+local function goodsToBuy(stock)
+  local rows = {}
+  for _, k in ipairs(stock) do
+    local g = App.content.farm.goods[k]
+    local price = g.levels[1].price
+    rows[#rows + 1] = {
+      label = g.name,
+      icon = Icons.good(k, 1),
+      right = tostring(price),
+      dim = dear(price),
+      ask = T("counter.buyask", price),
+      draw = function(x, y, w) Text.lines(Text.goods(k, 1), x, y, w) end,
+      act = function()
+        local ok, why = Farm.buyGood(App.state, App.content, k)
+        return ok and T("counter.bought", g.name) or refusal(why), ok
+      end,
+    }
+  end
+  return rows
+end
+
+-- Tab "Sell" of the goods: those in store
+local function goodsToSell()
+  local rows = {}
+  for _, o in ipairs(Farm.goods(App.state)) do
+    local g = App.content.farm.goods[o.kind]
+    local price = g.levels[o.level].sell
+    rows[#rows + 1] = {
+      icon = Icons.good(o.kind, o.level),
+      label = App.content.farm.music and g.name or T("counter.goodlevel", g.name, o.level),
+      right = tostring(price),
+      ask = T("counter.sellask", price),
+      draw = function(x, y, w) Text.lines(Text.goods(o.kind, o.level, o.left), x, y, w) end,
+      act = function()
+        Farm.sellGood(App.state, App.content, o)
+        return T("counter.sold", g.name), true
+      end,
+    }
+  end
+  return rows
+end
 
 function C.goods(kind, done)
-  local st, content = App.state, App.content
-  local stock = Items.stock(st, content, kind, love.math.random)
+  local content = App.content
+  local stock = Items.stock(App.state, content, kind, love.math.random).goods
   local def = {
     name = content.shops[kind].name,
     done = done,
     tabs = {
-      {
-        name = T("counter.buy"),
-        rows = function()
-          local rows = {}
-          for _, k in ipairs(stock.goods) do
-            local g = content.farm.goods[k]
-            rows[#rows + 1] = {
-              label = g.name,
-              icon = Icons.good(k, 1),
-              right = tostring(g.levels[1].price),
-              dim = g.levels[1].price > (st.money or 0),
-              ask = T("counter.buyask", g.levels[1].price),
-              draw = function(x, y, w) Text.lines(Text.goods(k, 1), x, y, w) end,
-              act = function()
-                local ok, why = Farm.buyGood(st, content, k)
-                return ok and T("counter.bought", g.name) or T(WHY[why] or "notpossible"), ok
-              end,
-            }
-          end
-          return rows
-        end,
-      },
-      {
-        name = T("counter.sell"),
-        empty = T("counter.nogoods"),
-        rows = function()
-          local rows = {}
-          for _, o in ipairs(Farm.goods(st)) do
-            local g = content.farm.goods[o.kind]
-            local price = g.levels[o.level].sell
-            rows[#rows + 1] = {
-              icon = Icons.good(o.kind, o.level),
-              label = content.farm.music and g.name or T("counter.goodlevel", g.name, o.level),
-              right = tostring(price),
-              ask = T("counter.sellask", price),
-              draw = function(x, y, w) Text.lines(Text.goods(o.kind, o.level, o.left), x, y, w) end,
-              act = function()
-                Farm.sellGood(st, content, o)
-                return T("counter.sold", g.name)
-              end,
-            }
-          end
-          return rows
-        end,
-      },
+      { name = T("counter.buy"), rows = function() return goodsToBuy(stock) end },
+      { name = T("counter.sell"), empty = T("counter.nogoods"), rows = goodsToSell },
     },
   }
   if content.game.farm.service then -- one shop for all of it
@@ -193,143 +216,54 @@ function C.goods(kind, done)
   return C.new(def)
 end
 
--- Without done only what it has
-function C.service(kind, done)
-  local st, content = App.state, App.content
-  local KIND = {
-    size = T("counter.size"),
-    exp = T("counter.exp"),
-    food = T("counter.food"),
-    digimon = T("counter.digimon"),
-    memory = T("counter.memory"),
-  }
-  local UNIT = {
-    memory = "counter.unit.memory",
-    digimon = "counter.unit.digimon",
-    goods = "counter.unit.goods",
-    exp = "counter.unit.exp",
-    food = "counter.unit.food",
-  }
-  local function farmName(i) return ("%d. %s"):format(i, Farm.name(st, content, i)) end
-  local def = {
-    name = content.shops[kind].name,
-    done = done,
-    tabs = {
-      {
-        name = T("counter.renovate"),
-        empty = T("farmpage.none"),
-        rows = content.farm.music and function() return C.boards(farmName, KIND, UNIT) end or function()
-          local rows = {}
-          for i in ipairs(st.farms or {}) do
-            rows[#rows + 1] = { title = farmName(i) }
-            for _, o in ipairs(Farm.renovations(st, content, i)) do
-              rows[#rows + 1] = {
-                label = KIND[o.kind],
-                right = o.price and tostring(o.price) or T("counter.isbest"),
-                dim = not o.price or o.price > (st.money or 0),
-                ask = o.price and T("counter.renovateask", o.price),
-                draw = function(x, y, w)
-                  local lines = { farmName(i) }
-                  for _, k in ipairs({ "digimon", "goods", "exp", "food" }) do
-                    if o.now and o.now[k] then
-                      lines[#lines + 1] = T(UNIT[k], o.now[k] .. (o.next and o.next[k] and " > " .. o.next[k] or ""))
-                    end
-                  end
-                  Text.lines(lines, x, y, w)
-                end,
-                act = o.price
-                  and function()
-                    local ok, why = Farm.renovate(st, content, i, o.kind)
-                    return ok and T("counter.done") or T(WHY[why] or "notpossible"), ok
-                  end,
-              }
+-- Tab "Renovate": what can be made better on each farm. o: { kind, now, next, price }, see Farm.renovations
+local function renovations()
+  local rows = {}
+  for i in ipairs(App.state.farms or {}) do
+    rows[#rows + 1] = { title = farmName(i) }
+    for _, o in ipairs(Farm.renovations(App.state, App.content, i)) do
+      rows[#rows + 1] = {
+        label = T(KIND[o.kind]),
+        right = o.price and tostring(o.price) or T("counter.isbest"),
+        dim = not o.price or dear(o.price),
+        ask = o.price and T("counter.renovateask", o.price),
+        draw = function(x, y, w)
+          local lines = { farmName(i) }
+          for _, k in ipairs({ "digimon", "goods", "exp", "food" }) do
+            if o.now and o.now[k] then
+              local after = o.next and o.next[k] and " > " .. o.next[k] or ""
+              lines[#lines + 1] = T(UNIT[k], o.now[k] .. after)
             end
           end
-          return rows
+          Text.lines(lines, x, y, w)
         end,
-      },
-      {
-        name = T("counter.buy"),
-        empty = T("counter.most"),
-        rows = function()
-          local rows = {}
-          for _, o in ipairs(Farm.offers(st, content)) do
-            local label = o.food and T("counter.kgfood", o.food) or content.farm.types[o.type].name
-            rows[#rows + 1] = {
-              label = label,
-              right = tostring(o.price),
-              dim = o.price > (st.money or 0),
-              ask = T("counter.buyask", o.price),
-              draw = function(x, y, w)
-                local lines = o.food and { T("counter.havekg", st.food or 0) } or Text.farm(o.type)
-                if not o.food then lines[#lines + 1] = T("counter.havefarms", #st.farms, content.game.farm.max) end
-                Text.lines(lines, x, y, w)
-              end,
-              act = function()
-                local ok, why = Farm.buy(st, content, o)
-                return ok and T("counter.boughtit", label) or T(WHY[why] or "notpossible"), ok
-              end,
-            }
-          end
-          return rows
+        act = o.price and function()
+          local ok, why = Farm.renovate(App.state, App.content, i, o.kind)
+          return ok and T("counter.done") or refusal(why), ok
         end,
-      },
-      {
-        name = T("counter.sell"),
-        empty = T("farmpage.none"),
-        rows = function()
-          local rows = {}
-          for i, f in ipairs(st.farms or {}) do
-            local worth = Farm.worth(st, content, i)
-            rows[#rows + 1] = {
-              label = farmName(i),
-              right = worth and tostring(worth) or "stays",
-              dim = not worth,
-              ask = worth and T("counter.sellask", worth),
-              draw = function(x, y, w)
-                local lines = Text.farm(f.type, f)
-                lines[#lines + 1] = worth and T("counter.move") or T("counter.cant")
-                Text.lines(lines, x, y, w)
-              end,
-              act = worth
-                and function()
-                  local ok, why = Farm.sell(st, content, i)
-                  return ok and T("counter.soldit") or why == "room" and T("counter.nomove") or T(
-                    WHY[why] or "notpossible"
-                  ),
-                    ok
-                end,
-            }
-          end
-          return rows
-        end,
-      },
-    },
-  }
-  if content.farm.music then table.remove(def.tabs) end -- nobody buys an island back
-  return done and C.new(def) or def
+      }
+    end
+  end
+  return rows
 end
 
--- Renovating a farm island: more room, and boards for the ground and the music
-function C.boards(farmName, kinds, units)
+-- The same for a farm island: more room, and boards for the ground and the music
+local function boards()
   local st, content, rows = App.state, App.content, {}
   for i, f in ipairs(st.farms or {}) do
     local before
     for _, o in ipairs(Farm.renovations(st, content, i)) do
-      if o.kind == "digimon" or before ~= o.kind and (o.kind == "terrain" or o.kind == "music") then
-        rows[#rows + 1] = {
-          title = o.kind == "terrain" and T("counter.terrain", farmName(i))
-            or o.kind == "music" and T("counter.music", farmName(i))
-            or farmName(i),
-        }
+      local board = BOARDS[o.kind]
+      if o.kind == "digimon" or board and before ~= o.kind then -- a title above each group
+        rows[#rows + 1] = { title = board and T(board, farmName(i)) or farmName(i) }
       end
       before = o.kind
       rows[#rows + 1] = {
-        label = o.name and o.level and o.name .. " " .. T("lv", o.level) or o.name or kinds[o.kind],
+        label = o.name and o.level and o.name .. " " .. T("lv", o.level) or o.name or T(KIND[o.kind]),
         right = o.set and T("counter.inuse") or o.own and T("counter.yours") or o.price and tostring(o.price) or T(
           "counter.isbest"
         ),
-        dim = o.set or not o.price or o.price > (st.money or 0),
+        dim = o.set or not o.price or dear(o.price),
         ask = o.price and (o.own and T("counter.useboard") or T("counter.buyask", o.price)),
         draw = function(x, y, w)
           local lines = { farmName(i) }
@@ -337,11 +271,12 @@ function C.boards(farmName, kinds, units)
             lines = Text.farm(o.id, f)
             table.insert(lines, 1, farmName(i))
           elseif o.kind == "music" then
-            local board = content.farm.music[o.id]
-            lines[2] = board.exp and T("effect.expday", Text.rates(board.exp, "%d"))
-              or T("effect.growth", Text.rates(board.rate, "%+d%%"))
+            local tune = content.farm.music[o.id]
+            lines[2] = tune.exp and T("effect.expday", Text.rates(tune.exp, "%d"))
+              or T("effect.growth", Text.rates(tune.rate, "%+d%%"))
           else
-            lines[2] = T(units[o.kind], o.now[o.kind] .. (o.next and " > " .. o.next[o.kind] or ""))
+            local after = o.next and " > " .. o.next[o.kind] or ""
+            lines[2] = T(UNIT[o.kind], o.now[o.kind] .. after)
           end
           Text.lines(lines, x, y, w)
         end,
@@ -349,14 +284,80 @@ function C.boards(farmName, kinds, units)
             and not o.set
             and function()
               local ok, why = Farm.renovate(st, content, i, o.kind, o.id)
-              return ok and T("counter.done") or why == "room" and T("counter.toomuch") or T(WHY[why] or "notpossible"),
-                ok
+              return ok and T("counter.done") or why == "room" and T("counter.toomuch") or refusal(why), ok
             end
           or nil,
       }
     end
   end
   return rows
+end
+
+-- Tab "Buy": more farms, and food for them
+local function farmsToBuy()
+  local st, content, rows = App.state, App.content, {}
+  for _, o in ipairs(Farm.offers(st, content)) do
+    local label = o.food and T("counter.kgfood", o.food) or content.farm.types[o.type].name
+    rows[#rows + 1] = {
+      label = label,
+      right = tostring(o.price),
+      dim = dear(o.price),
+      ask = T("counter.buyask", o.price),
+      draw = function(x, y, w)
+        local lines = o.food and { T("counter.havekg", st.food or 0) } or Text.farm(o.type)
+        if not o.food then lines[#lines + 1] = T("counter.havefarms", #st.farms, content.game.farm.max) end
+        Text.lines(lines, x, y, w)
+      end,
+      act = function()
+        local ok, why = Farm.buy(st, content, o)
+        return ok and T("counter.boughtit", label) or refusal(why), ok
+      end,
+    }
+  end
+  return rows
+end
+
+-- Tab "Sell": the farms one has; the first one stays
+local function farmsToSell()
+  local st, content, rows = App.state, App.content, {}
+  for i, f in ipairs(st.farms or {}) do
+    local worth = Farm.worth(st, content, i)
+    rows[#rows + 1] = {
+      label = farmName(i),
+      right = worth and tostring(worth) or T("counter.stays"),
+      dim = not worth,
+      ask = worth and T("counter.sellask", worth),
+      draw = function(x, y, w)
+        local lines = Text.farm(f.type, f)
+        lines[#lines + 1] = worth and T("counter.move") or T("counter.cant")
+        Text.lines(lines, x, y, w)
+      end,
+      act = worth
+        and function()
+          local ok, why = Farm.sell(st, content, i)
+          return ok and T("counter.soldit") or why == "room" and T("counter.nomove") or refusal(why), ok
+        end,
+    }
+  end
+  return rows
+end
+
+-- Without done only what it has
+function C.service(kind, done)
+  local content = App.content
+  local islands = content.farm.music
+  local def = {
+    name = content.shops[kind].name,
+    done = done,
+    tabs = {
+      { name = T("counter.renovate"), empty = T("farmpage.none"), rows = islands and boards or renovations },
+      { name = T("counter.buy"), empty = T("counter.most"), rows = farmsToBuy },
+    },
+  }
+  if not islands then -- nobody buys an island back
+    def.tabs[3] = { name = T("counter.sell"), empty = T("farmpage.none"), rows = farmsToSell }
+  end
+  return done and C.new(def) or def
 end
 
 return C

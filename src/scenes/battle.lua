@@ -1,6 +1,7 @@
 -- A battle: its course and what the player can choose. What happens in a fight is in src/combat.lua, numbers and
 -- formulas in data/rules.lua, how it looks and where a click goes in src/ui/battle/ (the player chooses one in the
 -- settings).
+local Log = require("src.log")
 local T = require("src.lang").text
 local Input = require("src.core.input")
 local Scenes = require("src.core.scenes")
@@ -20,6 +21,7 @@ local Sound = require("src.sound")
 local Cast = require("src.ui.cast")
 local ItemText = require("src.ui.itemtext")
 local Opening = require("src.ui.battle.opening")
+local Gauge = require("src.ui.battle.gauge")
 local View = require("src.core.view")
 local Layout = require("data.ui.battle")
 
@@ -91,6 +93,7 @@ function Battle.new(wild, done, tune, background)
       ids[i] = #wild.slots > 0 and pickWeighted(wild.slots).species or 0
     end
   end
+  Log.info("battle", "%s%s", table.concat(ids, ","), wild.fixed and ", story" or "")
   local large = {} -- species with the HP -> its other parts by place, fighters of their own (src/combat.lua)
   for i, id in ipairs(ids) do
     local place, main =
@@ -141,6 +144,7 @@ function Battle.new(wild, done, tune, background)
   )
   self.t, self.fx = 0, {}
   self.choice = nil
+  Gauge.clear()
   return self
 end
 
@@ -521,6 +525,7 @@ end
 function Battle:change(m)
   local old = self.actor
   St.swap(App.state, old, m)
+  Gauge.forget(old)
   m.sp = m.sp or m.stats.sp
   self.law.replace(App.content, self.units, old, m)
   St.arrange(self.party)
@@ -716,87 +721,86 @@ function Battle:command(id)
   end
 end
 
-function Battle:win()
-  Sound.scene(self.fixed and "win" or "winWild") -- of a battle of the story and of one with wild Digimon (0x0222E578)
-  if self.rules.noReward then
-    self.message, self.results, self.phase, self.leaveT = T("battle.won"), {}, "leave", 0
-    return
-  end
-  local state, content, lines = App.state, App.content, {}
-  local all = {} -- those who wait earn as much as those who fight
-  for _, l in ipairs({ self.party, not self.rules.noReserve and state.reserve or {} }) do
-    for _, m in ipairs(l) do
-      all[#all + 1] = m
-    end
-  end
-  local beaten = {}
-  for _, e in ipairs(self.enemies) do
-    if not e.fled then beaten[#beaten + 1] = e end
-  end
-  local function best(key)
-    local n = 0
-    for _, m in ipairs(all) do
-      n = math.max(n, m.gear and m.gear[key] or 0)
-    end
-    return n
-  end
-  local function shown(m)
-    local s = {}
-    for k, v in pairs(m.stats) do
-      s[k] = v
-    end
-    return { level = m.level, hp = m.hp, sp = m.sp, stats = s, aptitude = m.aptitude, loyalty = m.loyalty }
-  end
-  local gain = { items = {}, team = {}, food = 0 } -- for the pages of the classic look, see src/ui/battle/results.lua
-  local races, exp, moreExp = {}, 0, best("exp")
-  for _, e in ipairs(beaten) do
-    local wild = content.species[e.id].wild
-    for r, n in pairs(wild and wild.exp or { [0] = Rules.expReward(e) }) do
-      n = math.floor(n * (100 + moreExp) / 100)
-      races[r], exp = (races[r] or 0) + n, exp + n
-    end
-  end
+-- What a battle brings, in parts. `gain` is for the pages of the classic look (src/ui/battle/results.lua): { items,
+-- team, food, exp = { [family] = EXP }, total, money }; `lines` are the sentences of the other looks, lines.items[line]
+-- = the thing whose picture stands beside it.
+
+-- The best that somebody wears for `key`, like more EXP
+local function bestGear(all, key)
+  local n = 0
   for _, m in ipairs(all) do
-    local sp = content.species[m.id]
-    local function leaves(level)
-      return level < math.min(99, m.aptitude or 99) and Rules.expPerLevel(level, sp, content.growth) or 0
-    end
-    local one = {
-      m = m,
-      level = m.level,
-      need = math.max(0, leaves(m.level) - (m.exp or 0)),
-      levels = {},
-      down = m.hp <= 0,
-      before = shown(m),
-    }
-    gain.team[#gain.team + 1] = one
-    if m.hp > 0 then
-      if not self.law.friends then m.loyalty = math.min(100, (m.loyalty or Rules.loyalty) + 1) end
-      local knew = m.moves and #m.moves
-      if Farm.grow(state, content, m, races) > 0 then lines[#lines + 1] = T("battle.reached", m.name, m.level) end
-      for i = (knew or 0) + 1, knew and #m.moves or 0 do
-        one.learned = T("battle.learned", m.name, content.skills[m.moves[i]].name)
-        lines[#lines + 1] = one.learned
-      end
-      for level = one.level + 1, m.level do
-        one.levels[#one.levels + 1] = leaves(level)
-      end
-      one.after = shown(m)
+    n = math.max(n, m.gear and m.gear[key] or 0)
+  end
+  return n
+end
+
+-- How a Digimon is before or after it grows
+local function snapshot(m)
+  local s = {}
+  for k, v in pairs(m.stats) do
+    s[k] = v
+  end
+  return { level = m.level, hp = m.hp, sp = m.sp, stats = s, aptitude = m.aptitude, loyalty = m.loyalty }
+end
+
+-- EXP by family, and in all
+local function earned(beaten, more)
+  local races, total = {}, 0
+  for _, e in ipairs(beaten) do
+    local wild = App.content.species[e.id].wild
+    for r, n in pairs(wild and wild.exp or { [0] = Rules.expReward(e) }) do
+      n = math.floor(n * (100 + more) / 100)
+      races[r], total = (races[r] or 0) + n, total + n
     end
   end
-  -- Money, food and things they carried (each with its own chance, 0x0222D8F8).
-  local money, more, luck, found = 0, best("money"), best("drop") / 1000, 0
+  return races, total
+end
+
+-- One of the team gets its EXP. Answers what the page about it shows.
+function Battle:grow(m, races, lines)
+  local content = App.content
+  local sp = content.species[m.id]
+  local function leaves(level) -- the EXP that a level takes, 0 on the last one
+    return level < math.min(99, m.aptitude or 99) and Rules.expPerLevel(level, sp, content.growth) or 0
+  end
+  local one = {
+    m = m,
+    level = m.level,
+    need = math.max(0, leaves(m.level) - (m.exp or 0)),
+    levels = {},
+    down = m.hp <= 0,
+    before = snapshot(m),
+  }
+  if one.down then return one end
+  if not self.law.friends then m.loyalty = math.min(100, (m.loyalty or Rules.loyalty) + 1) end
+  local knew = m.moves and #m.moves
+  if Farm.grow(App.state, content, m, races) > 0 then lines[#lines + 1] = T("battle.reached", m.name, m.level) end
+  for i = (knew or 0) + 1, knew and #m.moves or 0 do
+    one.learned = T("battle.learned", m.name, content.skills[m.moves[i]].name)
+    lines[#lines + 1] = one.learned
+  end
+  for level = one.level + 1, m.level do
+    one.levels[#one.levels + 1] = leaves(level)
+  end
+  one.after = snapshot(m)
+  return one
+end
+
+-- Money, food and things that the beaten ones carried, each with its own chance (0x0222D8F8). Answers the money.
+local MOST_THINGS = 3 -- of one battle, and one of each enemy: the second it can carry wins (0x0224D3A0)
+local function spoils(beaten, all, gain, lines)
+  local state, content = App.state, App.content
+  local money, more, luck = 0, bestGear(all, "money"), bestGear(all, "drop") / 1000
   for _, e in ipairs(beaten) do
-    local w = App.content.species[e.id].wild
+    local w = content.species[e.id].wild
     if w then
       money = money + math.floor(w.money * (100 + more) / 100)
       local food = math.max(0, w.food)
       for _, part in pairs(e.parts or {}) do
-        food = food + math.max(0, App.content.species[part.id].wild.food)
+        food = food + math.max(0, content.species[part.id].wild.food)
       end
       state.food = math.min(Rules.maxMoney, (state.food or 0) + food)
       gain.food = gain.food + food
-      -- One thing each, the second it can carry wins; three in all (0x0224D3A0).
       local item
       for _, d in ipairs(w.drops) do
         if love.math.random() < d.rate + luck then item = d.item end
@@ -806,30 +810,54 @@ function Battle:win()
         item, bits = Encounter.loot(content.loot[e.loot.list], e.loot.rare, rng)
         money = money + math.floor((bits or 0) * (100 + more) / 100)
       end
-      if item and content.items and found < 3 and Items.add(state, content, item) > 0 then
-        found = found + 1
-        gain.items[found] = item
+      if item and content.items and #gain.items < MOST_THINGS and Items.add(state, content, item) > 0 then
+        gain.items[#gain.items + 1] = item
         lines[#lines + 1] = T("battle.got", content.itemName(item))
         lines.items = lines.items or {}
         lines.items[#lines] = item
       end
     end
   end
-  Items.pay(state, money)
-  if money > 0 then -- the pictures of the items move down with their lines
-    local items = lines.items
-    if items then
-      lines.items = {}
-      for i, item in pairs(items) do
-        lines.items[i + 1] = item
-      end
-    end
-    table.insert(lines, 1, T("battle.money", money))
+  return money
+end
+
+-- A sentence before all others; the pictures of the things move down with their lines
+local function putFirst(lines, text)
+  local moved = {}
+  for i, item in pairs(lines.items or {}) do
+    moved[i + 1] = item
   end
-  self.message = T("battle.victory", exp)
-  self.results = lines
+  lines.items = lines.items and moved
+  table.insert(lines, 1, text)
+end
+
+function Battle:win()
+  Sound.scene(self.fixed and "win" or "winWild") -- of a battle of the story and of one with wild Digimon (0x0222E578)
+  if self.rules.noReward then
+    self.message, self.results, self.phase, self.leaveT = T("battle.won"), {}, "leave", 0
+    return
+  end
+  local all, beaten = {}, {}
+  for _, l in ipairs({ self.party, not self.rules.noReserve and App.state.reserve or {} }) do
+    for _, m in ipairs(l) do -- those who wait earn as much as those who fight
+      all[#all + 1] = m
+    end
+  end
+  for _, e in ipairs(self.enemies) do
+    if not e.fled then beaten[#beaten + 1] = e end
+  end
+
+  local lines, gain = {}, { items = {}, team = {}, food = 0 }
+  gain.exp, gain.total = earned(beaten, bestGear(all, "exp"))
+  for i, m in ipairs(all) do
+    gain.team[i] = self:grow(m, gain.exp, lines)
+  end
+  gain.money = spoils(beaten, all, gain, lines)
+  Items.pay(App.state, gain.money)
+  if gain.money > 0 then putFirst(lines, T("battle.money", gain.money)) end
+
+  self.message, self.results = T("battle.victory", gain.total), lines
   self.phase, self.leaveT = "leave", -0.8
-  gain.exp, gain.total, gain.money = races, exp, money
   local pages = self:look().results
   if pages then
     self.pages, self.phase = pages(gain), "results"
@@ -870,6 +898,8 @@ function Battle:update(dt)
     self.strike.t = self.strike.t + dt
     if self.strike.t > 1 then self.strike = nil end
   end
+  Gauge.update(self.enemies, dt, Layout.drain)
+  Gauge.update(self.party, dt, Layout.drain)
   if self:look().update then self:look().update(self, dt) end
   if self.phase == "intro" then
     local over = self.opening:update(dt, Sound.opening)

@@ -16,6 +16,12 @@ for _, name in ipairs({ "src.rom.maps", "src.rom.dwmaps" }) do
     return new(r, files, cfg)
   end
 end
+local LeMaps = require("src.rom.lemaps") -- Lost Evolution: only { person, text, itemName }
+local leNew = LeMaps.new
+function LeMaps.new(cfg)
+  say = cfg.say
+  return leNew(cfg)
+end
 local content = require("src.games").load(bytes)
 
 local function add(sum, text)
@@ -26,7 +32,8 @@ local function add(sum, text)
 end
 
 local function byName(a, b)
-  if type(a) == type(b) and type(a) == "number" then return a < b end
+  if type(a) ~= type(b) then return type(a) < type(b) end -- one order for tables with numbers and texts as keys
+  if type(a) == "number" then return a < b end
   return tostring(a) < tostring(b)
 end
 
@@ -102,11 +109,12 @@ if content.game.menu then
   each("menuPart", function(i) return content.menuPart(parts[i]) end, 1, #parts)
 end
 local member = { name = "Somebody", id = 3 }
-local talk = say({ name = "Player", party = { member } })
+local talk = say({ name = "Player", party = { member }, flags = {} })
 local slots = { [0] = "a", "b", "c", "d", "e", "f", "g", "h" }
 each("talk.names", talk.names, 0, 1600)
 each("talk.face", talk.face, 0, 1600)
 each("talk.member", talk.member, 0, 3)
+each("talk.person", talk.person, 0, 1600)
 if talk.menu then
   for style = 0, 3 do
     each("talk.menu " .. style, function(i) return talk.menu(style, i) end, 0, 300)
@@ -121,4 +129,6 @@ end
 local maps, last = content.maps, content.maps.count - 1
 each("maps.info", maps.info, 0, last)
 each("maps.groups", maps.groups, 0, last)
+each("maps.person", maps.person, 0, 1400) -- behind the last one stands garbage
+each("maps.sheet", maps.sheet, 0, 130)
 each("maps.load", maps.load, 0, last)

@@ -54,6 +54,12 @@ assert(n.row == #n.rows and n.col == 1)
 do_(n, "right", "right", "primary")
 assert(got == "Bo")
 
+n = open({ title = "?", max = 8, back = true })
+do_(n, "primary", "menu", "menu")
+assert(calls == 0 and n.rows[n.row][n.col].call == "finish", "Start goes to Done and no further")
+do_(n, "primary")
+assert(got == "A" and calls == 1)
+
 n = open({ title = "?", max = 3, back = true })
 do_(n, "secondary")
 assert(calls == 1 and got == nil, "back without a name")

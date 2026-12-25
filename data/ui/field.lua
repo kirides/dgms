@@ -32,8 +32,8 @@ return {
   },
   -- scenes of the upper screen of Dawn and Dusk (src/ui/upperscene.lua): w x h px in a window `top` px from the upper
   -- edge, with `below` px of the view left for the words; steps it takes to come and to go
-  -- side, clear: a picture that belongs to what somebody does below, as in the opening of World DS, keeps `side` px from
-  -- the left edge, and the view moves until the player is `clear` px to the right of it
+  -- side, clear: a picture that belongs to what somebody does below, as in the opening of World DS, keeps `side` px
+  -- from the left edge, and the view moves until the player is `clear` px to the right of it
   upper = { w = 256, h = 192, top = 8, below = 90, come = 20, go = 30, side = 10, clear = 56 },
   minimap = 96, -- longest side of the minimap
   -- the farm in its place (src/ui/farmview.lua): the upper screen of the original, w x h px, about `size` px of the

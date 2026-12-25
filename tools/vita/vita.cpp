@@ -1,0 +1,152 @@
+#include <string.h>
+#include <malloc.h>
+#include <lua.hpp>
+#include <psp2/io/stat.h>
+#include <psp2/kernel/sysmem.h>
+#include <psp2/power.h>
+#include <SDL.h>
+#include <vitaGL.h>
+
+// The heap is set in love.cpp. LÖVE's Lua code nests deeper than the 256 KB stack a Vita program gets.
+extern "C" unsigned int sceUserMainThreadStackSize = 2 * 1024 * 1024;
+
+// Functions of OpenGL ES 2 that vitaGL does not have. LÖVE calls some of them without asking first.
+static void precision(GLenum, GLenum, GLint *range, GLint *bits)
+{
+	range[0] = range[1] = 127; // floats of 32 bits, also in pixel shaders
+	*bits = 23;
+}
+static void nothing() {} // what LÖVE would read has been set to 0 by it before
+
+void *vita_getProcAddress(const char *name)
+{
+	static const char *const without[] = {"glBlendColor", "glDetachShader", "glGetRenderbufferParameteriv", "glGetTexParameterfv",
+		"glGetTexParameteriv", "glGetUniformfv", "glGetUniformiv", "glSampleCoverage", "glValidateProgram"};
+	if (!strcmp(name, "glGetShaderPrecisionFormat"))
+		return (void *) precision;
+	for (const char *n : without)
+		if (!strcmp(name, n))
+			return (void *) nothing;
+	return nullptr;
+}
+
+// vitaGL cannot draw anything without Sony's shader compiler, and would end the app without a word.
+// Without this the console runs an app at 333 MHz (graphics 111), to save power. These are the usual highest values for homebrew.
+void vita_clocks()
+{
+	scePowerSetArmClockFrequency(444);
+	scePowerSetBusClockFrequency(222);
+	scePowerSetGpuClockFrequency(222);
+	scePowerSetGpuXbarClockFrequency(166);
+}
+
+bool vita_canDraw()
+{
+	SceIoStat info;
+	if (sceIoGetstat("ur0:/data/libshacccg.suprx", &info) >= 0 || sceIoGetstat("ur0:/data/external/libshacccg.suprx", &info) >= 0)
+		return true;
+	SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "libshacccg.suprx",
+		"This app needs the shader compiler of the console at ur0:/data/libshacccg.suprx.", nullptr);
+	return false;
+}
+
+// LuaJIT frees its memory for compiled code with the function for ordinary memory. The 16 MB an app may have for code would stay counted as
+// used, and after some rounds of throwing old code away the compiler would be off. (-Wl,--wrap in CMakeLists.txt puts these in between.)
+extern "C" SceUID __real_sceKernelAllocMemBlockForVM(const char *name, SceSize size);
+extern "C" int __real_sceKernelFreeMemBlock(SceUID uid);
+static SceUID codeBlocks[16]; // of 1 MB at least; only the main thread compiles
+
+extern "C" SceUID __wrap_sceKernelAllocMemBlockForVM(const char *name, SceSize size)
+{
+	SceUID uid = __real_sceKernelAllocMemBlockForVM(name, size);
+	for (SceUID &block : codeBlocks)
+		if (uid > 0 && !block)
+		{
+			block = uid;
+			break;
+		}
+	return uid;
+}
+
+extern "C" int __wrap_sceKernelFreeMemBlock(SceUID uid)
+{
+	for (SceUID &block : codeBlocks)
+		if (uid > 0 && block == uid)
+		{
+			block = 0;
+			return sceKernelFreeMemBlockForVM(uid);
+		}
+	return __real_sceKernelFreeMemBlock(uid);
+}
+
+// The memory for code is writable or executable as a whole. LuaJIT asks for writable again when it needs a further area while it writes, which
+// Vita3K refuses (probably the console too), and LuaJIT takes that for a failure that ends the app.
+extern "C" int __real_sceKernelOpenVMDomain(void);
+extern "C" int __real_sceKernelCloseVMDomain(void);
+static bool writable = false;
+
+extern "C" int __wrap_sceKernelOpenVMDomain(void)
+{
+	int result = writable ? 0 : __real_sceKernelOpenVMDomain();
+	writable = writable || result >= 0;
+	return result;
+}
+
+extern "C" int __wrap_sceKernelCloseVMDomain(void)
+{
+	int result = writable ? __real_sceKernelCloseVMDomain() : 0;
+	writable = writable && result < 0;
+	return result;
+}
+
+// The FreeType of VitaSDK's package was built when a jmp_buf had 92 bytes. Today's setjmp writes 104, over the limits FreeType then checks the
+// tables of a font against: it refused all of them, and only fonts that name their letters had any (no "★" in signs.ttf). This one fits into 92,
+// for whatever uses it here. What it leaves out, s29 to s31, matters only after a longjmp, which FreeType makes when a font is broken.
+__asm__(R"(
+	.text
+	.syntax unified
+	.arm
+	.align 2
+	.fpu neon
+	.global __wrap_setjmp
+	.type __wrap_setjmp, %function
+__wrap_setjmp:
+	mov ip, sp
+	stmia r0!, {r4-r11, ip, lr}
+	vstmia r0!, {d8-d13}
+	vstr s28, [r0]
+	mov r0, #0
+	bx lr
+	.global __wrap_longjmp
+	.type __wrap_longjmp, %function
+__wrap_longjmp:
+	ldmia r0!, {r4-r11, ip, lr}
+	mov sp, ip
+	vldmia r0!, {d8-d13}
+	vldr s28, [r0]
+	movs r0, r1
+	moveq r0, #1
+	bx lr
+	.thumb
+)");
+
+// require("vita.memory")() -> bytes: heap in use, heap taken so far, then free of main memory, of video memory, of the part with whole pages,
+// then free and size of vitaGL's own share of video memory and of main memory (0 without a picture); then MHz of the processor and of the graphics chip
+static int memory(lua_State *L)
+{
+	struct mallinfo heap = mallinfo();
+	SceKernelFreeMemorySizeInfo left = {sizeof(left)};
+	sceKernelGetFreeMemorySize(&left);
+	const double all[] = {(double) heap.uordblks, (double) heap.arena, (double) left.size_user, (double) left.size_cdram, (double) left.size_phycont,
+		(double) vglMemFree(VGL_MEM_VRAM), (double) vglMemTotal(VGL_MEM_VRAM), (double) vglMemFree(VGL_MEM_RAM), (double) vglMemTotal(VGL_MEM_RAM),
+		(double) scePowerGetArmClockFrequency(), (double) scePowerGetGpuClockFrequency()};
+	for (double n : all)
+		lua_pushnumber(L, n);
+	return sizeof(all) / sizeof(all[0]);
+}
+
+extern "C" int luaopen_vita_memory(lua_State *L)
+{
+	lua_pushcfunction(L, memory);
+	return 1;
+}

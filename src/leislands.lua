@@ -4,6 +4,7 @@
 local Items = require("src.items")
 local F = require("src.farm")
 local Islands = require("src.islands")
+local Num = require("src.num")
 local I = setmetatable({}, { __index = Islands })
 
 local function cfg(content) return content.game.farm end
@@ -125,7 +126,7 @@ function I.chance(state, content, g, m)
   local n = w.chance
     + (list.stages[content.species[m.id].base.stage] or 0)
     + (list.levels[math.floor(m.level / 10)] or 0)
-  return math.max(0, math.min(100, n))
+  return Num.clamp(n, 0, 100)
 end
 
 -- What m made: quality 1 (best) to 3 and the thing, or nil (0x0210FFBC)
@@ -166,7 +167,7 @@ local function find(content, m, rng)
   local e, stage = cfg(content).expedition, content.species[m.id].base.stage
   if stage < 1 or stage > e.stages then return nil end
   if rng(e.of) - 1 > math.max(e.least, m.loyalty or 0) then return nil end
-  local row = math.max(0, math.min(e.count - 1, math.floor(m.level / 3) - (rng(3) - 1)))
+  local row = Num.clamp(math.floor(m.level / 3) - (rng(3) - 1), 0, e.count - 1)
   return content.farm.finds[row][stage], content.farm.finds[row].exp
 end
 

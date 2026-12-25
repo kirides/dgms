@@ -1,5 +1,6 @@
--- Which Digimon a single player can get, with and without the fixes of src/offline.lua, worked out from a real ROM (not part of the normal tests).
--- ROM path: environment variable DWDS_ROM, of any of the three games. Levels, stats, story flags and items count as reachable.
+-- Which Digimon a single player can get, with and without the fixes of src/offline.lua, worked out from a real ROM (not
+-- part of the normal tests). ROM path: environment variable DWDS_ROM, of any of the three games. Levels, stats, story
+-- flags and items count as reachable.
 package.path = "./?.lua;" .. package.path
 local Fixes, Offline = require("src.fixes"), require("src.offline")
 local path = assert(os.getenv("DWDS_ROM"), "set DWDS_ROM to the ROM path")
@@ -9,7 +10,8 @@ f:close()
 local content = require("src.games").load(rom)
 local game = content.game
 
--- gifts: species from scripts: scan data or the Digimon itself. closed: dungeons of the other game. never: can't be had in any way.
+-- gifts: species from scripts: scan data or the Digimon itself. closed: dungeons of the other game. never: can't be had
+-- in any way.
 -- off: a flag that is always on, so whoever wants it off never comes. groups: the last one that scripts use.
 local KNOWN = {
   dwds = {

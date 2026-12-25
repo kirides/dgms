@@ -438,3 +438,6 @@ Missing:
 - **The opening of World DS** (decided 2026-12-24): the school's computer room plays as in the original (melonDS), by the game's own script (script 0,
   0x4116 to 0x4692, then place 15), after gender and name. The computer's screen, the upper one of the DS, stands in the window of the upper
   scenes, at the left. Start does not skip it there, so nothing does here; the texts go on one by one.
+- **Place 0 of World DS** has no name, no picture and no triggers, and none of the 930 exits leads there; a new game begins at 16. So no player
+  gets there, and the engine treats it as a place that does not exist. Place 0 of Dawn and Dusk is a real one.
+- **Share and Save to Downloads on Android**: the calls were checked against a Java on the PC and against the function list of Android 16, not on a phone.

@@ -1,6 +1,6 @@
--- The menu page DigiFarm of Digimon Story: Lost Evolution (content.game.farm.page): the farm islands, and all Digimon in
--- lists by group, from which each can be moved to another group. Left and right turn the group. Same form as the pages
--- in src/ui/bag.lua.
+-- The menu page DigiFarm of Digimon Story: Lost Evolution (content.game.farm.page): the farm islands, and all Digimon
+-- in lists by group, from which each can be moved to another group. Left and right turn the group. Same form as the
+-- pages in src/ui/bag.lua.
 local T = require("src.lang").text
 local Rules = require("data.rules")
 local App = require("src.app")
@@ -189,6 +189,28 @@ function P:picture(i, x, y, w, h)
   View.scissor()
 end
 
+-- The families that learn most on an island, up to `right`: their signs, or their names where the game has none
+function P:best(i, right, y, w)
+  local races = App.content.game.races
+  local exp, most = {}, 0
+  for race = 0, #races do
+    exp[race] = (Farm.exp(App.state, App.content, i, race) or {})[0] or 0
+    most = math.max(most, exp[race])
+  end
+  local names, x = {}, right - 16
+  for race = #races, 0, -1 do
+    if exp[race] == most and most > 0 then
+      if Badges.race(race, x, y) then
+        x = x - 20
+      else
+        table.insert(names, 1, races[race])
+      end
+    end
+  end
+  local line, f = Layout.fit(table.concat(names, ", "), w, App.fonts.small, App.fonts.tiny)
+  G.text(line, right - f:getWidth(line), y + 1, nil, f)
+end
+
 -- What an island is like, and who lives there
 function P:island(i, x, y, w, h)
   local st, content, small = App.state, App.content, App.fonts.small
@@ -206,25 +228,7 @@ function P:island(i, x, y, w, h)
     local ry = top + (k - 1) * 18
     G.text(r[1], x + 9, ry + 1, nil, small)
     if r[2] then G.text(r[2], x + w - 10 - small:getWidth(r[2]), ry + 1, nil, small) end
-    if r.signs then
-      local exp, most = {}, 0
-      for race = 0, #content.game.races do
-        exp[race] = (Farm.exp(st, content, i, race) or {})[0] or 0
-        most = math.max(most, exp[race])
-      end
-      local names, sx = {}, x + w - 26
-      for race = #content.game.races, 0, -1 do
-        if exp[race] == most and most > 0 then
-          if Badges.race(race, sx, ry) then
-            sx = sx - 20
-          else
-            table.insert(names, 1, content.game.races[race])
-          end
-        end
-      end
-      local line, lf = Layout.fit(table.concat(names, ", "), w - 110, small, App.fonts.tiny)
-      G.text(line, x + w - 10 - lf:getWidth(line), ry + 1, nil, lf)
-    end
+    if r.signs then self:best(i, x + w - 10, ry, w - 110) end
   end
   local by = y + 23 + #rows * 18 + 12
   local bh = y + h - by

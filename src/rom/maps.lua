@@ -35,6 +35,9 @@ local band, rshift = bit.band, bit.rshift
 local char, floor = string.char, math.floor
 
 local M = {}
+-- Pictures are put together in plain memory where LuaJIT compiles that: a place has a million px.
+local found, ffi = pcall(require, "ffi")
+M.memory = found and jit ~= nil and jit.status() == true
 local NONE = 0xFFFF
 
 -- One layer -> { w, h, rgba } where rgba is a string for love.image.newImageData(w, h, "rgba8", rgba).
@@ -97,15 +100,14 @@ function M.colours(pal, cycles, frames)
   return table.concat(out, "", 0, 255)
 end
 
--- moving: { [colour] = true }; a picture that uses one of them also gets `index`, one byte per pixel (0 = empty)
+-- A picture in 256 colours: { w, h, index, palette, moves }. index: one byte for each px, the number of its colour (0 =
+-- empty); that is a quarter of what the colours themselves take. moving: { [colour] = true }, moves: uses one of them
 function M.picture(c, p, s, moving)
   local C, P, S = Bytes.new(c), Bytes.new(p), Bytes.new(s)
   local w, h = S:u16(0), S:u16(2)
-  local pal, clear = M.palette(P), char(0, 0, 0, 0)
   local tw, th = w / 8, h / 8
   local used = false
-  -- colour(number of the colour, 0 = empty) -> bytes of one pixel
-  local function paint(colour)
+  local function paint()
     local rows, cache = {}, {} -- cache: map entry -> 8 strings of 8 pixels
     local function tile(e)
       local t = cache[e]
@@ -120,7 +122,7 @@ function M.picture(c, p, s, moving)
           local b = q < C.n and C:u8(q) or 0
           local v = X % 2 == 1 and rshift(b, 4) or band(b, 15)
           if moving and v ~= 0 and moving[pr + v] then used = true end
-          row[x + 1] = colour(v ~= 0 and pr + v or 0)
+          row[x + 1] = char(v ~= 0 and pr + v or 0)
         end
         t[y] = table.concat(row)
       end
@@ -142,9 +144,52 @@ function M.picture(c, p, s, moving)
     end
     return table.concat(rows)
   end
-  local pic = { w = w, h = h, rgba = paint(function(i) return i ~= 0 and pal[i] or clear end) }
-  if used then pic.index = paint(char) end
-  return pic
+  local function quick()
+    local out, tiles, known, count = ffi.new("uint8_t[?]", w * h), ffi.new("uint8_t[?]", w * h), {}, 0
+    local from, to = ffi.cast("uint32_t *", tiles), ffi.cast("uint32_t *", out)
+    local src, map = ffi.cast("const uint8_t *", C.s), ffi.cast("const uint8_t *", S.s)
+    for ty = 0, th - 1 do
+      for tx = 0, tw - 1 do
+        local at = 4 + 2 * (ty * tw + tx)
+        local e = map[at] + 256 * map[at + 1]
+        local t = known[e]
+        if not t then
+          t, count = count, count + 1
+          known[e] = t
+          local first, across, down = 4 + band(e, 0x3FF) * 32, band(e, 0x400) ~= 0 and 7 or 0, band(e, 0x800) ~= 0 and 7 or 0
+          local bank = rshift(e, 12) * 16
+          for i = 0, 63 do
+            local q = first + rshift(i, 1)
+            local v = q < C.n and src[q] or 0
+            v = i % 2 == 1 and rshift(v, 4) or band(v, 15)
+            if v ~= 0 then
+              v = v + bank
+              if moving and moving[v] then used = true end
+              tiles[64 * t + 8 * bit.bxor(rshift(i, 3), down) + bit.bxor(band(i, 7), across)] = v
+            end
+          end
+        end
+        local a, b, step = 16 * t, (ty * 8 * w + tx * 8) / 4, w / 4
+        for _ = 0, 7 do
+          to[b], to[b + 1] = from[a], from[a + 1]
+          a, b = a + 2, b + step
+        end
+      end
+    end
+    return ffi.string(out, w * h)
+  end
+  local whole = w % 8 == 0 and h % 8 == 0 and S.n >= 4 + 2 * tw * th
+  local index = M.memory and whole and quick() or paint()
+  return { w = w, h = h, index = index, palette = M.palette(P), moves = used }
+end
+
+-- The bytes of its colours
+function M.rgba(pic)
+  local clear, of = char(0, 0, 0, 0), {}
+  for i = 0, 255 do
+    of[char(i)] = i > 0 and pic.palette[i] or clear
+  end
+  return (pic.index:gsub("[%z\1-\255]", of))
 end
 
 -- Collision mask -> function(x, y) in pixels, true = blocked. Outside the map is blocked.
@@ -173,10 +218,10 @@ function M.zoneGrid(s)
 end
 
 -- Everything of a picture by its number; file(name) returns an unpacked file or nil. names: the layers the program
--- draws, "abc" without it.
-function M.read(file, n, names)
+-- draws, "abc" without it; keep: as in src/diskcache.lua.
+function M.read(file, n, names, keep)
   local cfgd = Bytes.new(file(n .. ".d"))
-  local map = { layers = {}, spriteOver = cfgd:u16(0x28) < 3 }
+  local map = { layers = {}, number = n, keep = keep, spriteOver = cfgd:u16(0x28) < 3 }
   local p = file(n .. "a.p")
   local moving = {}
   map.cycles = M.cycles(cfgd)
@@ -187,10 +232,16 @@ function M.read(file, n, names)
   end
   map.palette = p and M.palette(Bytes.new(p))
   for i, l in ipairs({ "a", "b", "c" }) do
-    local c, s = file(n .. l .. ".c"), file(n .. l .. ".s")
-    if c and p and s and (names or "abc"):find(l) then
+    local function make()
+      local c, s = file(n .. l .. ".c"), file(n .. l .. ".s")
+      if not (c and s) then return false end
       local pic = M.picture(c, p, s, moving)
-      pic.name = l
+      pic.palette = nil -- all layers have the same
+      return pic
+    end
+    local pic = p and (names or "abc"):find(l) and (keep and keep("map-" .. n .. l, make) or not keep and make())
+    if pic then
+      pic.name, pic.palette = l, map.palette
       if cfgd:u16(12 * i - 2) ~= 0 then pic.blend = { cfgd:u16(0x24) / 16, cfgd:u16(0x26) / 16 } end
       map.layers[#map.layers + 1] = pic
     end
@@ -285,6 +336,7 @@ end
 -- Trigger rectangles, exits and picture number of one place.
 -- triggers[k] = { x1, y1, x2, y2 (cells, inclusive), dirs = {up,left,down,right}, always, button }
 -- exits[k] = { map = script index, trigger = rectangle to arrive in }
+-- team: the script has the team follow the player (0x2B; everywhere but in the Computer Room, and never on a condition)
 local function describe(r, ops, starts, index)
   local seen = M.reach(r, ops, starts[index])
   local order = {}
@@ -300,6 +352,8 @@ local function describe(r, ops, starts, index)
       d.picture = a[1]
     elseif i.op == 0x21 then
       d.triggers[a[1]] = rectangle(a)
+    elseif i.op == 0x2B then
+      d.team = true
     end
   end
   -- "if variable 2 (the rectangle just entered) == k" ... jump to another place
@@ -448,7 +502,8 @@ function M.new(r, files, cfg)
       Words.put(d, "name", cfg.name(d.index))
       info[index] = d
     end
-    return info[index]
+    -- place 0 of World DS is empty: no picture, and none of the exits leads there
+    return info[index].picture and info[index] or nil
   end
 
   -- flags: set of story flags, { [0x71] = true, ... }
@@ -549,7 +604,7 @@ function M.new(r, files, cfg)
   end
 
   -- The same for a picture by its number; some belong to no place (the farms).
-  function maps.picture(n) return M.read(file, n) end
+  function maps.picture(n) return M.read(file, n, nil, cfg.keep) end
   function maps.sizes(n) return M.sizes(file, n) end
   return maps
 end

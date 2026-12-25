@@ -167,7 +167,8 @@ function Shop:drawWearers(it, x, y, w, bottom)
     for _, m in ipairs(l) do
       if y + 14 > bottom then return end
       local ok, why = Items.canWear(content, m, it.id)
-      local text, color = nil, { 0.55, 0.6, 0.68 }
+      local text
+      local color = { 0.55, 0.6, 0.68 }
       if ok then
         local worn = m.equip and m.equip[it.category] and content.items[m.equip[it.category]]
         if worn == it then
@@ -204,6 +205,8 @@ function Shop:draw()
   for i, t in ipairs(TABS) do
     self:button(T(t), x + 10 + (i - 1) * 76, y + 8, 70, i == self.tab, "choose", i)
   end
+  local turns = Skin.turns("") -- the buttons that change the tab
+  G.text(turns, x + 10 + #TABS * 76, Layout.middle(y + 8, 22, App.fonts.normal), nil, App.fonts.normal)
   love.graphics.setFont(App.fonts.normal)
   love.graphics.setColor(1, 1, 1)
   love.graphics.printf(T("bit", App.state.money), x, y + 12, w - 12, "right")

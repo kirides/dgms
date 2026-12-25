@@ -94,7 +94,7 @@ function H:draw(top, bottom)
   local text, tone = t:message()
   color(text and tone or C.mute)
   local hint = Input.hint("secondary")
-  lg.printf(text or hint and hint .. ": " .. T("key.back") or "", x, bottom + 10, w, "center")
+  lg.printf(text or hint and Input.named(hint, T("key.back")) or "", x, bottom + 10, w, "center")
 end
 
 return H

@@ -7,6 +7,7 @@ local Fonts = require("src.fonts")
 local Settings = require("src.settings")
 local Input = require("src.core.input")
 local Layout = require("src.ui.layout")
+local Layers = require("src.ui.layers")
 local H = {}
 local CARD, LEAST, ROW = 118, 84, 40 -- a party card at its usual size, the narrowest one, and from one row to the next
 
@@ -24,7 +25,7 @@ end
 -- right: how much of the width something else takes at the top right
 function H.party(right)
   local left = 8
-  if Input.touchMode then
+  if H.menuShown() then
     local x, _, mw = H.menuRect()
     left = x + mw + 10
   end
@@ -48,15 +49,16 @@ function H.partyCards(across, w)
   end
 end
 
--- Name plus a small copy of the map. px, py: player position in map pixels.
+-- Name plus a small copy of the map, on the colour `back`. px, py: player position in map pixels.
 local mapRect
-function H.minimap(name, image, w, h, px, py, size, alpha)
+function H.minimap(name, map, back, px, py, size, alpha)
   if alpha <= 0 then return end
+  local w, h = map.w, map.h
   local scale, s = Settings.mapScale, size / math.max(w, h)
   local look = require("src.ui.theme").look()
   if look and look.minimap then
     Fonts.scaled(scale, function()
-      local r = look.minimap(name, image, w, h, px, py, size, alpha, View.w / scale)
+      local r = look.minimap(name, Layers.picture(map, back), w, h, px, py, size, alpha, View.w / scale)
       mapRect = { r[1] * scale, r[2] * scale, r[3] * scale, r[4] * scale }
     end)
     return
@@ -64,14 +66,13 @@ function H.minimap(name, image, w, h, px, py, size, alpha)
   local mw, mh = w * s, h * s
   local x, y = View.w / scale - mw - 4 - 8 / scale, 8 / scale
   mapRect = { (x - 4) * scale, y * scale, (mw + 8) * scale, (mh + 20) * scale }
-  Fonts.scaled(scale, function() H.map(name, image, x, y, mw, mh, s, px, py, alpha) end)
+  Fonts.scaled(scale, function() H.map(name, map, back, x, y, mw, mh, s, px, py, alpha) end)
 end
 
-function H.map(name, image, x, y, mw, mh, s, px, py, alpha)
+function H.map(name, map, back, x, y, mw, mh, s, px, py, alpha)
   G.panel(x - 4, y, mw + 8, mh + 20, 0.88 * alpha)
   G.text(name, x, y + 2, { 1, 1, 1, alpha }, App.fonts.small)
-  love.graphics.setColor(1, 1, 1, alpha)
-  love.graphics.draw(image, x, y + 16, 0, s, s)
+  Layers.little(map, back, x, y + 16, s, alpha)
   love.graphics.setColor(1, 0.3, 0.3, alpha)
   love.graphics.rectangle("fill", x + px * s - 2, y + 16 + py * s - 2, 4, 4)
 end
@@ -99,17 +100,17 @@ function H.toast(text, alpha)
   end)
 end
 
--- For a finger it is larger and stands at the top left, away from the buttons and the edges.
+-- The button MENU is only for a finger: keys and controllers have one of their own. It stands at the top left, away from
+-- the other buttons and the edges.
+function H.menuShown() return Input.device == "touch" end
+
 function H.menuRect()
-  if Input.touchMode then
-    local scale = math.max(1.35, Settings.uiScale)
-    return 30, 12, 66 * scale, 22 * scale, scale
-  end
-  local scale = Settings.uiScale
-  return View.w - 8 - 66 * scale, View.h - 8 - 22 * scale, 66 * scale, 22 * scale, scale
+  local scale = math.max(1.35, Settings.uiScale)
+  return 30, 12, 66 * scale, 22 * scale, scale
 end
 
 function H.menuButton()
+  if not H.menuShown() then return end
   local x, y, _, _, scale = H.menuRect()
   love.graphics.push()
   love.graphics.translate(x, y)
@@ -123,6 +124,7 @@ function H.menuButton()
 end
 
 function H.onMenu(px, py)
+  if not H.menuShown() then return false end
   local x, y, w, h = H.menuRect()
   return px >= x and px <= x + w and py >= y and py <= y + h
 end

@@ -14,9 +14,10 @@ local blue, sand, none = "\82\189\255\255", "\255\222\148\255", "\0\0\0\0"
 local function see(...)
   return (Water.mask(...):gsub(".", function(c) return c == "\255" and "w" or "." end))
 end
-local low =
-  { w = 4, h = 2, rgba = blue .. blue .. sand .. none .. blue .. sand .. sand .. none, index = "\0\0\7\0\0\8\7\0" }
-local high = { w = 2, h = 2, rgba = sand .. none .. none .. blue }
+local colours = { [1] = blue, [2] = sand, [7] = blue, [8] = sand }
+local low = { w = 4, h = 2, index = "\1\1\7\0\1\8\7\0", palette = { blue, sand, [7] = sand, [8] = sand } }
+low.palette[9] = none
+local high = { w = 2, h = 2, index = "\2\0\0\1", palette = colours }
 for _, memory in ipairs(Water.memory and { true, false } or { false }) do -- both ways of reading
   Water.memory, high.blend = memory, nil
   assert(see({ low }, 4, 2, { colours = { "52bdff" } }, {}) == "ww..w...")
@@ -72,5 +73,24 @@ for n, rule in pairs(require("data.games.dwds.water")) do
   for _, c in ipairs(rule.colours or rule.light) do
     assert(c:match("^%x%x%x%x%x%x$"), n .. ": " .. c)
   end
+end
+-- Without reflections nothing is made for them; turned on in a place, they come, and go again
+do
+  local Settings, rule = require("src.settings"), { colours = { "52bdff" }, high = 0 }
+  local was = { love.graphics.newImage, love.image }
+  love.graphics.newImage = function() return { setFilter = function() end } end
+  love.image = { newImageData = function() end }
+  local function map() return { layers = { { name = "a", w = 1, h = 1, rgba = blue } } } end
+  Settings.reflections = false
+  local m = Water.prepare(map(), rule)
+  Water.switch(m, map)
+  assert(not m.water and m.dry == rule)
+  Settings.reflections = true
+  Water.switch(m, map)
+  assert(m.water and m.water.rule == rule and not m.dry)
+  Settings.reflections = false
+  Water.switch(m, map)
+  assert(not m.water and m.dry == rule)
+  Settings.reflections, love.graphics.newImage, love.image = true, was[1], was[2]
 end
 print("water tests passed")

@@ -1,13 +1,13 @@
--- What the original games give only over wireless can be had alone. Data: data/games/<id>/offline.lua, after the offline mods of the
--- Digital World Patcher. Each list there is a fix of its own (src/fixes.lua) under the same id. It changes the tables of the loaded game,
--- so nobody else has to know about it; off = as in the ROM.
---   routes = { { from, to, level, type, value, back = true }, ... }: World DS, a digivolution instead of the one `from` has to the same
---     form, else one more; back: `to` degenerates to `from`
+-- What the original games give only over wireless can be had alone. Data: data/games/<id>/offline.lua, after the
+-- offline mods of the Digital World Patcher. Each list there is a fix of its own (src/fixes.lua) under the same id. It
+-- changes the tables of the loaded game, so nobody else has to know about it; off = as in the ROM.
+--   routes = { { from, to, level, type, value, back = true }, ... }: World DS, a digivolution instead of the one `from`
+--     has to the same form, else one more; back: `to` degenerates to `from`
 --   gates = true: Dawn and Dusk, a form no longer asks to have befriended that very form before
---   wild: World DS { { areas = { ... }, species =, rate =, step = }, ... }: one more formation in the groups of these areas whose
---     greatest step is `step`; its rate is taken from the most frequent one.
---     Dawn and Dusk { { species =, from =, to = }, ... }: group `to` gets the entry that group `from` has for a species, without its
---     conditions, as those are flags of the other game's story
+--   wild: World DS { { areas = { ... }, species =, rate =, step = }, ... }: one more formation in the groups of these
+--     areas whose greatest step is `step`; its rate is taken from the most frequent one.
+--     Dawn and Dusk { { species =, from =, to = }, ... }: group `to` gets the entry that group `from` has for a
+--     species, without its conditions, as those are flags of the other game's story
 local Fixes = require("src.fixes")
 local M = {}
 

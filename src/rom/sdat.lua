@@ -12,6 +12,7 @@ local bit = require("bit")
 local Bytes = require("src.rom.bytes")
 local band, rshift = bit.band, bit.rshift
 local M = {}
+local MOST = 1e6 -- numbers of samples that stay, 8 MB with LuaJIT
 
 local INDEX = { [0] = -1, -1, -1, -1, 2, 4, 6, 8 }
 local STEP = { [0] = 7 }
@@ -156,9 +157,46 @@ function M.open(s, first)
     return { code = code, base = base, start = base + code:u32(e), bank = code:u16(e + 4), volume = code:u8(e + 6) }
   end
 
-  local waves, found = {}, {}
+  local waves, found, turn = {}, {}, 0 -- waves[k] = { wave, the turn it was asked for last }
+  -- Before another tune begins: the samples of tunes long gone go. They are the largest thing of all in memory, a list
+  -- of numbers each, up to 56 MB together in Lost Evolution. Those of the tune before stay: it often comes back, as
+  -- after a battle. most: how many numbers may stay in all
+  function A.tidy(most)
+    local list, sum = {}, 0
+    for k, w in pairs(waves) do
+      list[#list + 1], sum = k, sum + w[1].n
+    end
+    table.sort(list, function(a, b) return waves[a][2] < waves[b][2] end)
+    local gone = {}
+    for _, k in ipairs(list) do
+      if sum <= (most or MOST) or waves[k][2] >= turn then break end
+      sum = sum - waves[k][1].n
+      gone[waves[k][1]], waves[k] = true, nil
+    end
+    for id, d in pairs(found) do
+      if d and d.wave and gone[d.wave] then found[id] = nil end
+    end
+    turn = turn + 1
+    return sum
+  end
+
+  -- The files of a bank as strings, for a synthesizer that is not written in Lua (src/mixer.lua): the instruments, and
+  -- a list of up to four with samples, false where there is none. nil: no such bank
+  function A.files(bank)
+    local e = entry(2, bank)
+    if not e then return nil end
+    local list = {}
+    for i = 0, 3 do
+      local a = r:u16(e + 4 + 2 * i)
+      local w = a ~= 0xFFFF and entry(3, a)
+      list[i + 1] = w and file(r:u16(w)).s or false
+    end
+    return file(r:u16(e)).s, list
+  end
+
   function A.instrument(bank, program, key)
     local id = bank * 0x1000000 + program * 256 + key
+    if found[id] and found[id].wave then waves[found[id].from][2] = turn end
     if found[id] == nil then
       local e = entry(2, bank)
       local d = e and M.instrument(file(r:u16(e)), program, key) or false
@@ -170,8 +208,9 @@ function M.open(s, first)
           d = false
         else
           local k = a * 65536 + d.number
-          waves[k] = waves[k] or M.wave(swar, swar:u32(0x3C + 4 * d.number))
-          d.wave = waves[k]
+          waves[k] = waves[k] or { M.wave(swar, swar:u32(0x3C + 4 * d.number)) }
+          waves[k][2] = turn
+          d.wave, d.from = waves[k][1], k
         end
       end
       found[id] = d

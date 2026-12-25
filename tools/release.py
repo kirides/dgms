@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publishes this checkout as a new version for the Android app, which fetches the game from a web server.
+"""Publishes this checkout as a new version for the apps on Android and the PS Vita, which fetch the game from a web server.
 
     python tools/release.py --to X:\\www\\digitalworld     packs the game and adds it to index.json in that folder
     python tools/release.py                                the same again, the folder is remembered
@@ -7,14 +7,22 @@
 The folder is plain files; any web server can show it. Its address is what the app asks (tools/android/wrapper.py --server, or typed into
 the app). Needs only Python. The app starts a new version only when its checksum fits, and goes back to the last one when it does not run.
 """
-import argparse, datetime, hashlib, io, json, os, pathlib, subprocess, zipfile
+import argparse, datetime, gzip, hashlib, io, json, os, pathlib, subprocess, zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 KEPT = ROOT / "build" / "release.json"
 LAST = ROOT / "build" / "version.json"                      # the version that was packed last
 GAME = ["main.lua", "conf.lua", "src", "data", "lang", "assets"]
 NEEDS = 1                                                   # the lowest WRAPPER (tools/android/loader/loader/versions.lua) this game runs on
-KEEP = 5                                                    # so many versions stay on the server
+NEEDS_VITA = 1                                              # the same for the app of the PS Vita, which has the same loader
+KEEP = 15                                                   # so many versions stay on the server
+
+
+def packed(name, data):
+    """Name and bytes of a file as it is handed out: the words of lang/ are packed with gzip, which src/lang.lua reads as well."""
+    if name.startswith("lang/") and name.endswith(".txt"):
+        return name + ".gz", gzip.compress(data, 9, mtime=0)
+    return name, data
 
 
 def pack(root, names, more={}):
@@ -28,8 +36,10 @@ def pack(root, names, more={}):
         for f in sorted(files, key=lambda f: f.relative_to(root).as_posix()):
             if f.suffix.lower() in (".nds", ".sav", ".dsv"):
                 raise SystemExit(f"{f} is a game file and must not go into the package")
-            info = zipfile.ZipInfo(f.relative_to(root).as_posix(), (2000, 1, 1, 0, 0, 0))
-            z.writestr(info, f.read_bytes(), zipfile.ZIP_DEFLATED)
+            name, data = packed(f.relative_to(root).as_posix(), f.read_bytes())
+            if name in z.namelist():
+                raise SystemExit(f"{name} would be there twice, plain and packed")
+            z.writestr(zipfile.ZipInfo(name, (2000, 1, 1, 0, 0, 0)), data, zipfile.ZIP_DEFLATED)
         for name in sorted(more):
             z.writestr(zipfile.ZipInfo(name, (2000, 1, 1, 0, 0, 0)), more[name], zipfile.ZIP_DEFLATED)
     return out.getvalue()
@@ -77,7 +87,7 @@ def release(folder, now):
     if versions and versions[0]["code"] >= code:
         raise SystemExit("There is a version of this minute already, or a newer one.")
     file = f"digital-world-{name}.zip"
-    versions.insert(0, {"version": name, "code": code, "url": file, "sha256": digest, "size": len(data), "wrapper": NEEDS, "notes": commit()})
+    versions.insert(0, {"version": name, "code": code, "url": file, "sha256": digest, "size": len(data), "wrapper": NEEDS, "vita": NEEDS_VITA, "notes": commit()})
     write(folder / file, data)                              # the index comes last: everything it names is there
     write(index, json.dumps({"name": "Digital World", "versions": versions[:KEEP]}, ensure_ascii=False, indent=1).encode())
     for v in versions[KEEP:]:

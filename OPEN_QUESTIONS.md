@@ -3,9 +3,9 @@
 Points that analysis has not settled, each with what the engine assumes until the owner decides or checks.
 Add new ones at the top of their section. Move settled ones to the end with the answer.
 
-Count after round 17: 6 entries are for the owner and 6 are under "Not found in the ROM yet": music by ear (two entries), the start of a battle that was
+Count after round 18: 4 entries are for the owner and 6 are under "Not found in the ROM yet": music by ear (two entries), the start of a battle that was
 changed on purpose, how hard late fights are (World DS), where the view stands in the opening (World DS) and the second scene (Dawn and Dusk).
-Lost Evolution has a list of its own, most of it assumptions. Round 17 played its beginning in melonDS and settled six of them.
+Lost Evolution has a list of its own, most of it assumptions. Round 18 settled its farm, its DigiPorts and the scene of a digivolution.
 
 ## For the owner to decide or try
 
@@ -21,13 +21,6 @@ Lost Evolution has a list of its own, most of it assumptions. Round 17 played it
 - **Comparing with the originals.** A round of comparisons in melonDS is done, see "Compared with the running originals" under Settled.
   Most scenes and Dusk's battles on the screen were not part of it. Sound: after the fix for lost notes the owner said it is ok; that was about the music in general,
   no tune or effect was checked by itself.
-- **View size.** The owner found the game zoomed in too far. Since then maps show at least 288 x 216 map pixels and there is a size setting from 50 to 200 %.
-  He has not said yet whether that is right now.
-
-- **Items without effect in a battle.** World DS lets one use an item that does nothing (a revival on somebody who stands): it shows MISS
-  and the turn is gone. Dawn lets one do so as well: the turn is gone, nothing is shown and the item stays in the bag (both seen in melonDS). Ours
-  dims such items and refuses them, so no turn is lost. *Assumed:* that is the kinder way and stays.
-
 ## Digimon Story: Lost Evolution (2026-12-24, first version)
 
 An automatic player has gone from the start of free play to the ending and on into the time after it. Its team was level 60 and its enemies
@@ -53,19 +46,14 @@ Missing:
 - **Badges of the families** on the Digimon pages were matched to their pictures by eye.
 - **Layers of maps.** Which of two layers lies above people is read from the map's header. Compared with melonDS on twelve places of all four
   kinds and right on each; the other two-layer maps (182 pictures) follow the same two numbers.
-- **The scene of a digivolution** has a picture of green signs that wander, and flowers of light over the figure (seen in melonDS). Ours shows
-  the change on the page itself; the tune is that of the original.
 - **Legend Tamer.** The examination asks for 127,500 tamer points, all 48 quests give about 95,000, the rest came from link battles. The fix
   "Legend Tamer without wireless" (on at first) lets one with 48 finished quests take it.
 - **Page of the forms** (settled): one step back and one on, forms that lack a plate or a thing on the way are green shapes without a name
   and out of reach, going back has conditions as well. Read from the code (0x0210C354, 0x020F4DD0), agrees with pictures from melonDS.
 - **Plates** count as set into their tree as soon as one owns them. The small game that repairs a dirty Bug Plate is a use of the tool in the bag.
-- **DigiPort** is a plain list of places instead of the picture with buttons.
-- **Farm.** How often the islands give something and who gets a turn is taken from Dawn. Of the two lists of prices the dearer one is that of
-  the terrain boards.
-- **Work on the farm.** The tables for trainings, workshops and the Expedition Team are read from the ROM. Assumed: a Digimon has five trainings a
-  day, it stays at its workshop until it is called away, and what it makes is decided when the day ends. The original's program mixes up machine and
-  water Digimon when it doubles the EXP of a training; here its texts count.
+- **DigiPort:** the choice of the part of the world is a plain list; the original has three pictures for it (sprites 156 to 159).
+- **Work on the farm.** Assumed: a Digimon stays at its workshop until it is called away, and what it makes is decided when the day ends. The
+  original's program mixes up machine and water Digimon when it doubles the EXP of a training; here its texts count.
 - **Battle rules.** Effects that change the defence are read but were not seen to do anything in the formula; an enemy that fills several places is hit once for
   each; sleep does not end by a hit; effect number 20 is unknown and does nothing.
 - **Tune 43** is asked for by two scenes of the program (0x020F00B0, 0x020F09B8) that have not been seen yet; ours never plays it.
@@ -107,6 +95,18 @@ Missing:
 
 ## Settled
 
+- **View size** (settled, round 18): the owner finds the maps right as they are now, at least 288 x 216 map pixels with a size from 50 to 200 %.
+- **Items without effect in a battle** (settled, round 18): the owner keeps ours. Such an item is dimmed and refused, no turn is lost. In World DS it
+  shows MISS and the turn is gone, in Dawn the turn is gone and the item stays in the bag (both seen in melonDS).
+- **Farm of Lost Evolution** (settled, round 18, read from the code; the clock measured in melonDS). A day has eight periods of 4500 ticks, ten minutes
+  in real time, which run in menus and battles as well and stand still on the farm only. Whose turn it is and what comes of it (0x02112094,
+  0x021122A0) depends on the number of goods on the island (table 0x0215C0AC); finds bring 100, 500 or 1000 of money. The original forgets islands
+  that come after an empty one, ours does not. A training takes one of 5 strength and gives 2 friendship unless it fails; the DigiMeal, once a day
+  (0x02249524), gives 1, 3 or 5 strength; friendship grows by 5 a day (0x02112AA4). The terrain boards ask the dearer list of prices (0x020CBB74).
+- **DigiPorts of Lost Evolution** (settled, round 18): the two maps of the world with their 26 places, seen in melonDS (`data/games/lostevo/ports.lua`).
+- **Scene of a digivolution in Lost Evolution** (settled, round 18). The film behind it is an archive, `NCG_MOVIE/MV0002.bin`. Both scenes that play it
+  (a change of form 0x020F6430, a DigiEgg that hatches 0x020ED670) take this one, `MV0001.bin` is never shown. Steps and words come from the code, the times
+  were measured in melonDS on a digivolution. Hatching was only read, not seen. In ours the words stand on bands over the film, and one can skip to the burst.
 - **Lost Evolution next to melonDS** (round 17, played from the start of free play; other places by turning an exit there):
   - *Steps between wild battles* are no steps: a counter of 50,000 goes down in each moving frame by a number between the two of the group, rolled
     again every 100 frames (0x020AA4CC). About 5 seconds of walking at Heritage Cape. Ours had battles far too often.

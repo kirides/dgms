@@ -43,4 +43,23 @@ assert(f.picture(9):sub(-4) == "\0\255\0\255")
 assert(Film.at(f, 0, 40) == 0 and Film.at(f, 15, 40) == 3 and Film.at(f, 16, 40) == 0 and Film.at(f, 39, 40) == 1)
 assert(Film.at(f, 40, 40) == 4 and Film.at(f, 63, 40) == 9 and Film.at(f, 64, 40) == 0)
 assert(select(2, Film.at(f, 63, 40)) == -1 and select(2, Film.at(f, 70, 40)) == 6)
+-- in an archive (Lost Evolution): screen, colours, tiles, each packed with copies of three lengths
+local lz = require("src.rom.lz")
+local function long(n, body) return "\17" .. string.char(n % 256, math.floor(n / 256), 0) .. body end
+assert(lz.longer(long(6, "\32ab\48\1")) == "ababab")
+assert(lz.longer(long(1 + 0x12, "\64a\0\16\0")) == ("a"):rep(0x13))
+assert(lz.longer(long(1 + 0x113, "\64a\16\0\32\0")) == ("a"):rep(0x114))
+local function plain(s) -- packed without any copy
+  return long(#s, (s:gsub("........", "\0%0"):gsub("^$", "")))
+end
+local list = { [0] = plain(screen .. ("\0"):rep(-#screen % 8)), plain(pal .. ("\0"):rep(-#pal % 8)) }
+for k = 0, 2 do
+  local t = tiles("\0", k < 2 and "\1" or "\2")
+  list[k + 2] = plain(t .. ("\0"):rep(-#t % 8))
+end
+local packed = Film.pak({ round = 2, ticks = 4, y = 8, h = 16 }, {
+  count = 5,
+  read = function(i) return list[i] end,
+})(0)
+assert(packed.count == 3 and packed.picture(0) == p and packed.picture(2) == f.picture(9))
 print("ok")

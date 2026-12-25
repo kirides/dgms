@@ -1,0 +1,127 @@
+name: Engines
+
+# Builds the engines of the packages for Windows and the PS Vita, for packages.yml and release.yml, which put the game into them.
+#   An engine takes a while, so it is kept until something it is made of changes (GitHub also drops it after a week without use).
+#   fresh: builds a new engine from nothing, in another folder, to see whether it comes out the same. Nothing to do when one is kept: it has
+#   been compared before.
+
+on:
+  workflow_call:
+    inputs:
+      fresh:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    env:
+      CCACHE: 4.12.2                                       # https://github.com/ccache/ccache
+      CCACHE_SHA256: 82c1b130b25cc162531dc7a062dc5ea99349cd536bc9eba8a66d976802d66516
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Look for a kept engine
+        id: kept
+        uses: actions/cache@v6
+        with:
+          lookup-only: ${{ inputs.fresh }}
+          path: build/windows/engine.zip
+          key: windows-${{ hashFiles('tools/windows/engine.sh', 'tools/web/icons/icon-192.png') }}
+
+      # What the compiler made last time, for when the engine has changed: then only the changed files are compiled
+      - name: Look for compiled files
+        if: ${{ !inputs.fresh && steps.kept.outputs.cache-hit != 'true' }}
+        uses: actions/cache@v6
+        with:
+          path: build/ccache
+          key: windows-ccache-${{ hashFiles('tools/windows/engine.sh', 'tools/web/icons/icon-192.png') }}
+          restore-keys: windows-ccache-
+
+      - name: Build it
+        if: steps.kept.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/build/ccache
+          FRESH: ${{ inputs.fresh }}
+          CCACHE_COMPILERCHECK: content                    # dates differ from one machine to the next
+          CCACHE_SLOPPINESS: include_file_mtime,include_file_ctime
+        run: |
+          T=$(cygpath -u "$RUNNER_TEMP") NAME=ccache-$CCACHE-windows-x86_64
+          if [ "$FRESH" = true ]; then WORK="$T/fresh" tools/windows/engine.sh; exit; fi
+          curl -sSfL -o "$T/ccache.zip" "https://github.com/ccache/ccache/releases/download/v$CCACHE/$NAME.zip"
+          echo "$CCACHE_SHA256  $T/ccache.zip" | sha256sum -c
+          7z x -bd -y -o"$(cygpath -w "$T")" "$(cygpath -w "$T/ccache.zip")" >/dev/null
+          export PATH="$T/$NAME:$PATH"
+          WORK="$T/love" tools/windows/engine.sh
+          ccache --show-stats
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: engine-windows${{ inputs.fresh && '-fresh' || '' }}
+          path: build/windows/engine.zip
+          if-no-files-found: ${{ inputs.fresh && 'ignore' || 'error' }}
+          retention-days: 1
+
+  vita:
+    runs-on: ubuntu-24.04
+    env:
+      VITASDK: /opt/vitasdk
+      VITASDK_CHANNEL: '2026.08'
+      VDPM: 3e1cef9b2cfea36dba0ce7b03f32ee6c52499e3b       # of https://github.com/vitasdk/vdpm
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Look for a kept engine
+        id: kept
+        uses: actions/cache@v6
+        with:
+          lookup-only: ${{ inputs.fresh }}
+          path: |
+            build/vita/eboot.bin
+            build/vita/build.txt
+          key: vita-${{ env.VITASDK_CHANNEL }}-${{ hashFiles('tools/vita/engine.sh', 'tools/vita/CMakeLists.txt', 'tools/vita/*.patch', 'tools/vita/*.cpp', 'tools/vita/*.h') }}
+
+      # What the compiler made last time, for when the engine has changed: then only the changed files are compiled
+      - name: Look for compiled files
+        if: ${{ !inputs.fresh && steps.kept.outputs.cache-hit != 'true' }}
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ccache
+          key: vita-ccache-${{ env.VITASDK_CHANNEL }}-${{ hashFiles('tools/vita/engine.sh', 'tools/vita/CMakeLists.txt', 'tools/vita/*.patch', 'tools/vita/*.cpp', 'tools/vita/*.h') }}
+          restore-keys: vita-ccache-${{ env.VITASDK_CHANNEL }}-
+
+      - name: Install VitaSDK
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -qy ninja-build ccache
+          git init -q "$RUNNER_TEMP/vdpm" && cd "$RUNNER_TEMP/vdpm"
+          git fetch -q --depth 1 https://github.com/vitasdk/vdpm "$VDPM" && git checkout -q FETCH_HEAD
+          sudo install -d -o "$USER" /opt
+          ./bootstrap-vitasdk.sh --install-dir "$VITASDK"
+          export PATH="$VITASDK/bin:$PATH" VDPM_NONINTERACTIVE=1
+          vdpm install luajit sdl2_vitagl vitaGL openal-soft freetype libmodplug mpg123 libvorbis libogg libtheora zlib libpng bzip2 curl
+
+      - name: Build it
+        if: steps.kept.outputs.cache-hit != 'true'
+        env:
+          FRESH: ${{ inputs.fresh }}
+          CCACHE_COMPILERCHECK: content                    # the SDK is unpacked anew each time, so its dates say nothing
+          CCACHE_SLOPPINESS: include_file_mtime,include_file_ctime
+        run: |
+          export PATH="$VITASDK/bin:$PATH"
+          if [ "$FRESH" = true ]; then sudo apt-get remove -qy ccache; WORK="$RUNNER_TEMP/fresh" sh tools/vita/engine.sh; exit; fi
+          WORK="$RUNNER_TEMP/love" sh tools/vita/engine.sh
+          ccache --show-stats
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: engine-vita${{ inputs.fresh && '-fresh' || '' }}
+          path: |
+            build/vita/eboot.bin
+            build/vita/build.txt
+          if-no-files-found: ${{ inputs.fresh && 'ignore' || 'error' }}
+          retention-days: 1

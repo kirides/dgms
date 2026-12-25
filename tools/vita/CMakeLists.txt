@@ -6,6 +6,9 @@ set(LOVE_DIR "" CACHE PATH "checkout of love-vita")
 set(VITAGL_DIR "" CACHE PATH "checkout of vitaGL")
 set(S ${LOVE_DIR}/src)
 set(CMAKE_CXX_STANDARD 11)
+# The same source gives the same bytes, in whatever folder it is (docs/reproducible.md)
+add_compile_options(-ffile-prefix-map=${LOVE_DIR}=love -ffile-prefix-map=${VITAGL_DIR}=vitaGL -ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=vita
+  -ffile-prefix-map=${VITASDK}=vitasdk)
 set(CMAKE_CXX_EXTENSIONS ON)
 
 file(GLOB_RECURSE SRC ${S}/common/*.c* ${S}/modules/*.c*)

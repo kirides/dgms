@@ -1,0 +1,30 @@
+# Building a release again
+
+The same source gives the same files, byte for byte, so anyone can check that a download was made from the source in this repository.
+
+## What makes sure of it
+
+- LÖVE, its libraries, VitaSDK and ccache are pinned by commit, release or checksum.
+- The linker writes no time, and the programs hold no folder of the machine that built them.
+- The zips have a fixed order and fixed dates. The version, which is the date and time of the release, is the only thing that depends on the clock.
+- The root certificates of the Vita app are in the repository (`tools/vita/roots.pem`, from certifi).
+- When an engine changes, the workflow "Packages" builds it twice, the second time from nothing and in another folder, and fails when the two differ.
+
+`build.txt` in the packages names the sources and tools an engine was built with. GitHub's machines get newer compilers from time to time, and another compiler gives
+another engine, so compare `build.txt` first.
+
+## Checking a release
+
+1. Check out the commit of the release's tag.
+2. Build the engines as in `.github/workflows/engines.yml`: `tools/windows/engine.sh` on Windows, `tools/vita/engine.sh` on Linux.
+3. Pack them on Linux with the date and time of the version, here 2026.12.25-1223:
+
+       export TZ=Europe/Berlin
+       export SOURCE_DATE_EPOCH=$(date -d '2026-12-25 12:23' +%s)
+       python3 tools/windows/package.py
+       python3 tools/vita/package.py
+
+4. Compare the SHA-256 checksums with those GitHub shows beside each file of the release. Python with another zlib packs the same files a little differently;
+   then compare what is inside.
+
+Releases up to 2026.12.25-1223 were made before this and can't be compared.

@@ -11,11 +11,11 @@ tools/release.py. The version packed here comes along, so it also starts without
 Needs only Python, and build/vita/eboot.bin, which tools/vita/engine.sh makes. Install the .vpk with VitaShell. The console has to run
 homebrew and to have Sony's shader compiler at ur0:/data/libshacccg.suprx, as every app with vitaGL.
 """
-import argparse, datetime, pathlib, re, ssl, struct, sys, zipfile
+import argparse, pathlib, re, ssl, struct, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
-from release import loader, pack_game
+from release import clock, loader, pack_game, write_zip
 
 HERE = pathlib.Path(__file__).resolve().parent
 OUT = ROOT / "build" / "vita"
@@ -50,13 +50,9 @@ def param(code):
 
 
 def certificates():
-    """Whom https trusts: Mozilla's list, which comes with Python's pip, in the form that https.cpp reads."""
-    try:
-        from pip._vendor import certifi
-    except ImportError:
-        import certifi
+    """Whom https trusts: Mozilla's list in the form that https.cpp reads. roots.pem is cacert.pem of certifi 2026.11.20 from pypi.org."""
     out = b""
-    for pem in re.findall(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", pathlib.Path(certifi.where()).read_text("utf-8"), re.S):
+    for pem in re.findall(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", (HERE / "roots.pem").read_text("utf-8"), re.S):
         der = ssl.PEM_cert_to_DER_cert(pem)
         name = subject(der)
         out += struct.pack("<II", len(name), len(der)) + name + der
@@ -81,15 +77,16 @@ def subject(der):
 def build(engine, target, server):
     if not engine.exists():
         raise SystemExit(f"{engine} is missing: make it with tools/vita/engine.sh")
-    game = _, code, name = pack_game(datetime.datetime.now(datetime.timezone.utc))
+    game = _, code, name = pack_game(clock())
     files = {"sce_sys/param.sfo": param(code), "eboot.bin": engine.read_bytes(), "game.love": loader(server, game), "roots.bin": certificates()}
+    how = engine.with_name("build.txt")                     # what the engine was built with
+    if how.exists():
+        files["build.txt"] = how.read_bytes()
     for f in sorted((HERE / "sce_sys").rglob("*")):
         if f.is_file():
             files[f.relative_to(HERE).as_posix()] = f.read_bytes()
     target.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
-        for path, data in files.items():
-            z.writestr(zipfile.ZipInfo(path, (2000, 1, 1, 0, 0, 0)), data, zipfile.ZIP_DEFLATED)
+    write_zip(target, files.items())
     return name
 
 

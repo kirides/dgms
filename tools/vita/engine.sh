@@ -36,4 +36,7 @@ if command -v ccache >/dev/null; then CACHE="-DCMAKE_C_COMPILER_LAUNCHER=ccache 
 cmake -G Ninja -S "$HERE" -B "$WORK/build" -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake" -DLOVE_DIR="$SRC" -DVITAGL_DIR="$GL" -DCMAKE_BUILD_TYPE=Release $CACHE
 cmake --build "$WORK/build"
 cp "$WORK/build/eboot.bin" "$OUT/eboot.bin"
-ls -l "$OUT/eboot.bin"
+{ echo "L0Wigh/love-vita $COMMIT"; echo "Rinnegatamante/vitaGL $VITAGL"
+  find "$VITASDK" -path '*/local/*/desc' | sed 's|/desc$||; s|.*/||' | LC_ALL=C sort; } > "$OUT/build.txt"     # the packages of VitaSDK
+cat "$OUT/build.txt"
+sha256sum "$OUT/eboot.bin"

@@ -15,6 +15,7 @@ mkdir -p "$OUT" "$WORK"
 fetch() {                                                  # address, commit, folder
   if [ ! -d "$3/.git" ]; then
     git init -q "$3"
+    git -C "$3" config core.autocrlf false                # the sources as they are, whatever git is set to here
     git -C "$3" fetch -q --depth 1 "$1" "$2"
     git -C "$3" checkout -q FETCH_HEAD
   fi
@@ -42,24 +43,35 @@ rm -rf "$WORK/install" "$WORK/engine"
 # from a batch file.
 VS=$("$(cygpath -u 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe')" -latest -products '*' \
   -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath)
+# The same source gives the same bytes (docs/reproducible.md): no time in what the linker writes, no folders of this machine in the program
+export LINK='-Brepro -PDBALTPATH:%_PDB%'
+export CFLAGS="-d1trimfile:$(cygpath -w "$WORK")" CXXFLAGS="-d1trimfile:$(cygpath -w "$WORK")"
 CACHE=
-if command -v ccache >/dev/null; then CACHE="-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"; fi     # compile only what has changed
+if command -v ccache >/dev/null; then                      # compile only what has changed
+  CACHE="-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
+fi
 cat > "$WORK/build.bat" <<BAT
-call "$VS\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+@call "$VS\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
 cmake -G Ninja -S "$(cygpath -m "$WORK/mega")" -B "$(cygpath -m "$WORK/ninja")" -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl ^
   -DCMAKE_INSTALL_PREFIX="$(cygpath -m "$WORK/install")" -DHB_BUILD_SUBSET=OFF -DSDL_TEST_LIBRARY=OFF $CACHE || exit /b 1
 cmake --build "$(cygpath -m "$WORK/ninja")" --target install || exit /b 1
+@set VCToolsVersion > "$(cygpath -w "$WORK/tools.txt")"
+@set WindowsSDKVersion >> "$(cygpath -w "$WORK/tools.txt")"
 BAT
 cmd //c "$(cygpath -w "$WORK/build.bat")"
 mkdir "$WORK/engine"
 cp "$WORK/install/love.exe" "$WORK"/install/*.dll "$WORK/engine/"
 cp "$WORK/mega/libs/love/license.txt" "$WORK/engine/license-love.txt"
+{ echo "love2d/love $LOVE"; echo "love2d/megasource $MEGA"; tr -d '\r' < "$WORK/tools.txt"; } > "$WORK/engine/build.txt"
+cat "$WORK/engine/build.txt"
 
 rm -f "$OUT/engine.zip"
-"$PYTHON" - "$WORK/engine" "$OUT/engine.zip" <<'PY'
-import pathlib, sys, zipfile
-with zipfile.ZipFile(sys.argv[2], "w", zipfile.ZIP_DEFLATED) as z:
-    for f in sorted(pathlib.Path(sys.argv[1]).iterdir()):
-        z.write(f, f.name)
-        print(f.name, f.stat().st_size)
+"$PYTHON" - "$WORK/engine" "$OUT/engine.zip" "$HERE/.." <<'PY'
+import hashlib, pathlib, sys
+sys.path.insert(0, sys.argv[3])
+from release import write_zip
+files = {f.name: f.read_bytes() for f in pathlib.Path(sys.argv[1]).iterdir()}
+write_zip(sys.argv[2], sorted(files.items()))
+for name, data in sorted(files.items()):
+    print(name, len(data), hashlib.sha256(data).hexdigest())
 PY

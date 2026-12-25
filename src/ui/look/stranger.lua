@@ -13,6 +13,7 @@ local Skin = require("src.ui.skin")
 local Gauge = require("src.ui.battle.gauge")
 local U = require("data.themes.stranger")
 local C = U.colours
+local Reuse = require("src.reuse")
 local set, fill, box, put, picture = Paint.set, Paint.fill, Paint.box, Paint.put, Paint.picture
 local lg = love and love.graphics
 local TAU = 2 * math.pi
@@ -23,27 +24,30 @@ local M = { HP = C.amber, battle = {} }
 -- Four small dots around a box
 local function dots(x, y, w, h, a)
   set(C.white, a or 0.9)
-  for _, p in ipairs({ { x, y }, { x + w, y }, { x, y + h }, { x + w, y + h } }) do
-    lg.rectangle("fill", p[1] - 0.8, p[2] - 0.8, 1.6, 1.6)
+  for i = 0, 3 do
+    lg.rectangle("fill", x + i % 2 * w - 0.8, y + math.floor(i / 2) * h - 0.8, 1.6, 1.6)
   end
+end
+
+-- The glass of a slab
+local function slabGround(bw, bh, alpha, around)
+  local l, t, _, b = Paint.edges(bw, bh)
+  Paint.shaded(Paint.rect(bw, bh), { 0.075, 0.085, 0.11, alpha }, { 0.035, 0.042, 0.06, alpha })
+  fill(l, t, bw, 0.7, C.line, 0.55)
+  fill(l, b - 0.7, bw, 0.7, C.line, 0.55)
+  if around then
+    set({ 0.8, 0.84, 0.9 }, 0.85 * alpha)
+    lg.setLineWidth(1)
+    lg.rectangle("line", l + 0.5, t + 0.5, bw - 1, bh - 1)
+  end
+  dots(l, t, bw, bh)
 end
 
 -- A slab of dark glass: thin lines above and below, dots around it
 -- around: a line on all four sides, for what stands over other things
 local function slab(name, x, y, w, h, alpha, around)
   alpha = Paint.glass(alpha)
-  box("ts." .. name, x, y, w, h, 4, 1, function(bw, bh)
-    local l, t, _, b = Paint.edges(bw, bh)
-    Paint.shaded(Paint.rect(bw, bh), { 0.075, 0.085, 0.11, alpha }, { 0.035, 0.042, 0.06, alpha })
-    fill(l, t, bw, 0.7, C.line, 0.55)
-    fill(l, b - 0.7, bw, 0.7, C.line, 0.55)
-    if around then
-      set({ 0.8, 0.84, 0.9 }, 0.85 * alpha)
-      lg.setLineWidth(1)
-      lg.rectangle("line", l + 0.5, t + 0.5, bw - 1, bh - 1)
-    end
-    dots(l, t, bw, bh)
-  end)
+  box("ts." .. name, x, y, w, h, 4, 1, slabGround, alpha, around)
 end
 
 -- Two boxes, one in the other, as around everything that is chosen
@@ -250,9 +254,11 @@ function M.button(text, x, y, w, on)
   lg.print(text, Layout.centred(text, font, x, w), Layout.middle(y, 22, font))
 end
 
+local LIGHT, DARK = { 0.24, 0.25, 0.28, 1 }, { 0.12, 0.13, 0.16, 1 }
 function M.chosen(x, y, w, h, faint)
   local a = faint and 0.45 or 1
-  Paint.band(x, y, w, h, { 0.24, 0.25, 0.28, a }, { 0.12, 0.13, 0.16, a }, true)
+  LIGHT[4], DARK[4] = a, a
+  Paint.band(x, y, w, h, LIGHT, DARK, true)
   frame(x, y, w, h, a)
 end
 
@@ -275,7 +281,7 @@ local function ringed(r, c)
 end
 
 local function face(m, x, y, r, c, name)
-  put(picture("ts.face" .. name .. r, 2 * r + 24, 2 * r + 24, function() ringed(r, c) end), x, y)
+  put(picture("ts.face" .. name .. r, 2 * r + 24, 2 * r + 24, ringed, r, c), x, y)
   G.digimon(App.content, m.id, x, y + r * 0.72, r * 1.45, false, m.hp > 0 and 1 or 0.35)
 end
 
@@ -285,32 +291,39 @@ local function bar(x, y, w, part, c, h)
   fill(x, y, w * Layout.clamp(part, 0, 1), h, c)
 end
 
+-- Behind one of the team
+local function memberGround(bw, bh)
+  Paint.shaded(
+    Paint.rect(bw, bh),
+    { 0.03, 0.035, 0.05, Paint.glass(0.94) },
+    { 0.09, 0.1, 0.13, Paint.glass(0.9) },
+    true
+  )
+  local l, _, _, b = Paint.edges(bw, bh)
+  fill(l, b - 0.7, bw, 0.7, C.line, 0.45)
+end
+
+-- The gauge around a level
+local function levelGauge(gr)
+  Paint.disc(gr, { 0.05, 0.06, 0.08 }, { 0.02, 0.025, 0.035 })
+  Paint.arc(gr, 2, 0.6, TAU - 0.6, C.line, 0.9)
+  Paint.ticks(24, gr - 3.6, gr - 2, 25, C.white, 0.35)
+end
+
+local LEVEL, LOW = { 14, 9, classic = { "small" } }, { 10, 9, classic = { "small" } }
 -- One of the team, h px high: with both values, or only its level when it is low
 local function member(m, x, y, w, h)
   local small, tiny, full = App.fonts.small, App.fonts.tiny, h >= 40
   local r = full and 17 or 11
-  box("ts.member", x + r, y, w - r, h - 3, 3, 1, function(bw, bh)
-    Paint.shaded(
-      Paint.rect(bw, bh),
-      { 0.03, 0.035, 0.05, Paint.glass(0.94) },
-      { 0.09, 0.1, 0.13, Paint.glass(0.9) },
-      true
-    )
-    local l, _, _, b = Paint.edges(bw, bh)
-    fill(l, b - 0.7, bw, 0.7, C.line, 0.45)
-  end)
+  box("ts.member", x + r, y, w - r, h - 3, 3, 1, memberGround)
   local my = y + (h - 3) / 2
   face(m, x + r + 2, my, r, full and C.orange or C.line, full and "on" or "off")
   local gr = full and 15 or 10 -- the level in a gauge
   local gx = x + w - gr - 6
-  local gauge = picture("ts.level" .. gr, 2 * gr + 8, 2 * gr + 8, function()
-    Paint.disc(gr, { 0.05, 0.06, 0.08 }, { 0.02, 0.025, 0.035 })
-    Paint.arc(gr, 2, 0.6, TAU - 0.6, C.line, 0.9)
-    Paint.ticks(24, gr - 3.6, gr - 2, 25, C.white, 0.35)
-  end)
+  local gauge = picture("ts.level" .. gr, 2 * gr + 8, 2 * gr + 8, levelGauge, gr)
   put(gauge, gx, my)
   local lv = tostring(m.level)
-  local level = Paint.fitting(lv, 2 * gr - 4, Paint.TECH, { full and 14 or 10, 9, classic = { "small" } })
+  local level = Paint.fitting(lv, 2 * gr - 4, Paint.TECH, full and LEVEL or LOW)
   if full then
     lg.setFont(tiny)
     set(C.grey)
@@ -324,12 +337,16 @@ local function member(m, x, y, w, h)
   local name, f = Layout.fit(m.name, tw, full and Paint.font(Paint.BOLD, 11, "small") or small, tiny)
   if not full then return G.text(name, tx, Layout.middle(y, h - 3, f), nil, f) end
   G.text(name, tx, y + 1, nil, f)
-  for i, v in ipairs({ { T("stat.hp"), m.hp, m.stats.hp, C.amber }, { T("stat.sp"), m.sp, m.stats.sp, C.white } }) do
+  for i = 1, 2 do
+    local word, n, most, colour = "stat.sp", m.sp, m.stats.sp, C.white
+    if i == 1 then
+      word, n, most, colour = "stat.hp", m.hp, m.stats.hp, C.amber
+    end
     local yy = y + 5 + i * 12
-    local s = ("%d / %d"):format(v[2], v[3])
-    G.text(v[1], tx, yy - 1, C.grey, tiny)
+    local s = ("%d / %d"):format(n, most)
+    G.text(T(word), tx, yy - 1, C.grey, tiny)
     G.text(s, tx + tw - tiny:getWidth(s), yy - 1, nil, tiny)
-    bar(tx, yy + 9, tw, v[2] / math.max(1, v[3]), v[4], 1.6)
+    bar(tx, yy + 9, tw, n / math.max(1, most), colour, 1.6)
   end
 end
 
@@ -346,6 +363,42 @@ local function sweep(r)
   lg.draw(lg.newMesh(v, "strip", "static"))
 end
 local shownAt
+-- The disc of the main page
+local function mainDisc(r)
+  Paint.disc(r + 26, { 0.02, 0.025, 0.04, 0.9 }, { 0.02, 0.025, 0.04, 0.45 })
+  Paint.arc(r, 24, 0, TAU, { 0.1, 0.11, 0.14 }, 0.9)
+  Paint.arc(r + 13, 0.8, 0, TAU, C.line, 0.7)
+  Paint.arc(r - 13, 0.8, 0, TAU, C.line, 0.5)
+  Paint.arc(r + 26, 0.8, 0, TAU, C.line, 0.6)
+  Paint.ticks(120, r + 20, r + 24, 5, C.line, 0.6)
+  for i, k in ipairs({ 0.42, 0.33, 0.22 }) do
+    Paint.lit(r * k, 1.4, 0, TAU, i == 2 and C.white or C.amber, C.orange)
+  end
+  Paint.disc(r * 0.16, { 1, 0.9, 0.6 }, { 1, 0.5, 0.1 })
+end
+
+-- Three arcs that turn around it
+local function mainOrbit(r)
+  for i = 0, 2 do
+    Paint.arc(r + 30, 1.2, i * TAU / 3, i * TAU / 3 + 1.2, C.amber, 0.8)
+  end
+end
+
+-- One of the commands
+local function sign(on, name)
+  if on then
+    Paint.disc(18, { 1, 0.72, 0.15 }, { 1, 0.45, 0.05 })
+    Paint.lit(18, 1.8, 0, TAU, C.white, C.amber)
+  else
+    Paint.disc(14, { 0.16, 0.18, 0.22 }, { 0.06, 0.07, 0.1 })
+    Paint.arc(14, 1, 0, TAU, C.line, 0.9)
+  end
+  set(C.white)
+  if on then lg.scale(1.2) end
+  glyph[name]()
+end
+
+local SIGN = { 9, 8, 7, classic = { "tiny" } }
 function M.main(self, signs, hints)
   local W, H, st, small, tiny = View.w, View.h, App.state, App.fonts.small, App.fonts.tiny
   M.background(self.t)
@@ -363,51 +416,25 @@ function M.main(self, signs, hints)
   local r = math.min(half / 2 - 34, (H - 150) / 2)
   local cx, cy = half / 2 + 2, 50 + (H - 84) / 2
   local size = 2 * r + 80
-  local disc = picture("ts.disc", size, size, function()
-    Paint.disc(r + 26, { 0.02, 0.025, 0.04, 0.9 }, { 0.02, 0.025, 0.04, 0.45 })
-    Paint.arc(r, 24, 0, TAU, { 0.1, 0.11, 0.14 }, 0.9)
-    Paint.arc(r + 13, 0.8, 0, TAU, C.line, 0.7)
-    Paint.arc(r - 13, 0.8, 0, TAU, C.line, 0.5)
-    Paint.arc(r + 26, 0.8, 0, TAU, C.line, 0.6)
-    Paint.ticks(120, r + 20, r + 24, 5, C.line, 0.6)
-    for i, k in ipairs({ 0.42, 0.33, 0.22 }) do
-      Paint.lit(r * k, 1.4, 0, TAU, i == 2 and C.white or C.amber, C.orange)
-    end
-    Paint.disc(r * 0.16, { 1, 0.9, 0.6 }, { 1, 0.5, 0.1 })
-  end)
+  local disc = picture("ts.disc", size, size, mainDisc, r)
   put(disc, cx, cy)
   local function angle(i) return -TAU / 4 + (i - 1) * TAU / #signs end
   local to = angle(self.at) -- the light runs after the choice on the shorter way
   shownAt = shownAt or to
   local by = (to - shownAt + math.pi) % TAU - math.pi
   shownAt = shownAt + by * math.min(1, love.timer.getDelta() * 12)
-  put(picture("ts.sweep", size, size, function() sweep(r) end), cx, cy, shownAt)
-  local orbit = picture("ts.orbit", size, size, function()
-    for i = 0, 2 do
-      Paint.arc(r + 30, 1.2, i * TAU / 3, i * TAU / 3 + 1.2, C.amber, 0.8)
-    end
-  end)
+  put(picture("ts.sweep", size, size, sweep, r), cx, cy, shownAt)
+  local orbit = picture("ts.orbit", size, size, mainOrbit, r)
   put(orbit, cx, cy, self.t * 0.2)
-  self.signRects = {}
+  self.signRects = Reuse.clear(self.signRects)
   for i, s in ipairs(signs) do
     local a, on = angle(i), i == self.at
     local x, y = cx + math.cos(a) * r, cy + math.sin(a) * r
     local name = s:match("%w+$")
-    local button = picture("ts.sign" .. name .. (on and "on" or ""), 52, 52, function()
-      if on then
-        Paint.disc(18, { 1, 0.72, 0.15 }, { 1, 0.45, 0.05 })
-        Paint.lit(18, 1.8, 0, TAU, C.white, C.amber)
-      else
-        Paint.disc(14, { 0.16, 0.18, 0.22 }, { 0.06, 0.07, 0.1 })
-        Paint.arc(14, 1, 0, TAU, C.line, 0.9)
-      end
-      set(C.white)
-      if on then lg.scale(1.2) end
-      glyph[name]()
-    end)
+    local button = picture("ts.sign" .. name .. (on and "on" or ""), 52, 52, sign, on, name)
     put(button, x, y, nil, 1)
-    if not on then Paint.label(T(s), x, y + 20, 66, Paint.BOLD, { 9, 8, 7, classic = { "tiny" } }, C.white, C.dark) end
-    self.signRects[i] = { x - 24, y - 18, 48, 42 }
+    if not on then Paint.label(T(s), x, y + 20, 66, Paint.BOLD, SIGN, C.white, C.dark) end
+    Reuse.box(self.signRects, x - 24, y - 18, 48, 42)
   end
 
   -- the team, and the rest of it below; the money above
@@ -424,11 +451,11 @@ function M.main(self, signs, hints)
   end
   fill(x, 25, w, 0.8, C.line, 0.7)
   fill(x, 24.6, 30, 1.6, C.amber)
-  self.teamRects = {}
+  self.teamRects = Reuse.clear(self.teamRects)
   local tall = math.min(52, math.floor((H - 26 - 30 - 22 - 3 * 30) / 3))
   local y = 30
   for _, m in ipairs(st.party) do
-    self.teamRects[#self.teamRects + 1] = { x, y, w, tall - 3, m = m }
+    Reuse.box(self.teamRects, x, y, w, tall - 3).m = m
     member(m, x, y, w, tall)
     y = y + tall
   end
@@ -437,7 +464,7 @@ function M.main(self, signs, hints)
     G.text(T("menu.reserve"), x + 6, Layout.middle(y + 2, 13, tiny), U.skin.title, tiny)
     y = y + 19
     for _, m in ipairs(st.reserve) do
-      self.teamRects[#self.teamRects + 1] = { x, y, w, 27, m = m }
+      Reuse.box(self.teamRects, x, y, w, 27).m = m
       member(m, x, y, w, 30)
       y = y + 30
     end
@@ -476,31 +503,59 @@ local function sector(on)
   Paint.arc(a + 2.5, 0.7, -PART, PART, C.white, 0.35)
 end
 
+-- What lies still below the wheel
+local function wheelGround()
+  Paint.disc(WHEEL.orbit, { 0, 0, 0, 0.55 }, { 0, 0, 0, 0 })
+  Paint.arc(WHEEL.outer + 6, 0.8, 0, TAU, C.white, 0.4)
+  Paint.arc(WHEEL.orbit - 2, 0.7, 0, TAU, C.white, 0.22)
+  Paint.ticks(90, WHEEL.outer + 8, WHEEL.outer + 11, 6, C.white, 0.35)
+  for i = 0, 3 do
+    Paint.arc(WHEEL.outer + 3.5, 1.8, i * TAU / 4 + 0.08, (i + 1) * TAU / 4 - 0.08, C.amber, 0.9)
+  end
+end
+
+-- What turns around it
+local function wheelLines()
+  for i = 0, 2 do
+    Paint.arc(WHEEL.orbit - 2, 1.8, i * TAU / 3, i * TAU / 3 + 0.7, C.amber, 0.9)
+  end
+  for i = 0, 2 do
+    local a = i * TAU / 3 + 0.78
+    set(C.white, 0.9)
+    lg.circle("fill", math.cos(a) * (WHEEL.orbit - 2), math.sin(a) * (WHEEL.orbit - 2), 1.4)
+  end
+end
+
+-- Its middle
+local function wheelMiddle(middle)
+  if middle then
+    for i = 6, 1, -1 do
+      Paint.disc(WHEEL.disc + i * 1.6, { 1, 0.5, 0.05, 0.08 }, { 1, 0.4, 0, 0.08 })
+    end
+  end
+  Paint.disc(WHEEL.disc + 2.5, C.dark, C.dark)
+  if middle then
+    Paint.disc(WHEEL.disc, { 1, 0.78, 0.2 }, { 0.95, 0.36, 0.02 })
+  else
+    Paint.disc(WHEEL.disc, { 0.62, 0.34, 0.06 }, { 0.3, 0.13, 0.02 })
+  end
+  Paint.arc(WHEEL.disc, 1.4, 0, TAU, middle and { 1, 0.95, 0.7 } or C.amber, 0.95)
+  Paint.arc(WHEEL.disc - 4, 0.6, 0, TAU, C.white, 0.5)
+end
+
+local MIDDLE = { 15, 13.5, 12, 11, 10, 9, classic = { "small", "tiny" } }
+local EMBER, GLOW = { 0.35, 0.1, 0 }, { 0.4, 0.13, 0 } -- edges of letters on orange
+local there = {} -- the plate at each angle
 function B.wheel.draw(cx, cy, buttons, choice, active, t)
   local alpha, size = active and 1 or 0.4, 2 * WHEEL.orbit + 24
   local pulse = 0.85 + 0.15 * math.sin(t * 5)
-  local wheel = picture("ts.wheel", size, size, function()
-    Paint.disc(WHEEL.orbit, { 0, 0, 0, 0.55 }, { 0, 0, 0, 0 })
-    Paint.arc(WHEEL.outer + 6, 0.8, 0, TAU, C.white, 0.4)
-    Paint.arc(WHEEL.orbit - 2, 0.7, 0, TAU, C.white, 0.22)
-    Paint.ticks(90, WHEEL.outer + 8, WHEEL.outer + 11, 6, C.white, 0.35)
-    for i = 0, 3 do
-      Paint.arc(WHEEL.outer + 3.5, 1.8, i * TAU / 4 + 0.08, (i + 1) * TAU / 4 - 0.08, C.amber, 0.9)
-    end
-  end)
+  local wheel = picture("ts.wheel", size, size, wheelGround)
   put(wheel, cx, cy, 0, alpha)
-  local lines = picture("ts.lines", size, size, function()
-    for i = 0, 2 do
-      Paint.arc(WHEEL.orbit - 2, 1.8, i * TAU / 3, i * TAU / 3 + 0.7, C.amber, 0.9)
-    end
-    for i = 0, 2 do
-      local a = i * TAU / 3 + 0.78
-      set(C.white, 0.9)
-      lg.circle("fill", math.cos(a) * (WHEEL.orbit - 2), math.sin(a) * (WHEEL.orbit - 2), 1.4)
-    end
-  end)
+  local lines = picture("ts.lines", size, size, wheelLines)
   put(lines, cx, cy, active and t * 0.35 or 0, alpha)
-  local there = {}
+  for a in pairs(there) do
+    there[a] = nil
+  end
   for _, b in ipairs(buttons) do
     there[b.angle] = b
   end
@@ -508,7 +563,7 @@ function B.wheel.draw(cx, cy, buttons, choice, active, t)
     local a = i * 90 - 90
     local b = there[a]
     local on = active and b and choice == b.id
-    local quarter = picture(on and "ts.sector.on" or "ts.sector", size, size, function() sector(on) end)
+    local quarter = picture(on and "ts.sector.on" or "ts.sector", size, size, sector, on)
     put(quarter, cx, cy, math.rad(a), alpha * (b and 1 or 0.4) * (on and pulse or 1))
   end
   for _, b in ipairs(buttons) do
@@ -516,30 +571,16 @@ function B.wheel.draw(cx, cy, buttons, choice, active, t)
     local a = math.rad(b.angle)
     local far = (WHEEL.inner + WHEEL.outer) / 2 + 1
     local x, y, side = cx + math.cos(a) * far, cy + math.sin(a) * far, b.angle % 180 == 0
-    local ly, edge = y - (Classic.hinted(b) and 4 or 0), on and { 0.4, 0.13, 0 } or C.dark
+    local ly, edge = y - (Classic.hinted(b) and 4 or 0), on and GLOW or C.dark
     Paint.label(T(b.label), x, ly, side and 42 or 58, Paint.BOLD, WHEEL.letters, C.white, edge, alpha)
     Classic.hint(b, x, y + 7, on and C.white or C.cream, alpha, 3)
   end
   local middle = active and not choice
-  local core = picture(middle and "ts.middle.on" or "ts.middle", size, size, function()
-    if middle then
-      for i = 6, 1, -1 do
-        Paint.disc(WHEEL.disc + i * 1.6, { 1, 0.5, 0.05, 0.08 }, { 1, 0.4, 0, 0.08 })
-      end
-    end
-    Paint.disc(WHEEL.disc + 2.5, C.dark, C.dark)
-    if middle then
-      Paint.disc(WHEEL.disc, { 1, 0.78, 0.2 }, { 0.95, 0.36, 0.02 })
-    else
-      Paint.disc(WHEEL.disc, { 0.62, 0.34, 0.06 }, { 0.3, 0.13, 0.02 })
-    end
-    Paint.arc(WHEEL.disc, 1.4, 0, TAU, middle and { 1, 0.95, 0.7 } or C.amber, 0.95)
-    Paint.arc(WHEEL.disc - 4, 0.6, 0, TAU, C.white, 0.5)
-  end)
+  local core = picture(middle and "ts.middle.on" or "ts.middle", size, size, wheelMiddle, middle)
   put(core, cx, cy, 0, alpha * (middle and pulse or 1))
   local hint = Classic.hinted(Center)
-  local sizes, edge = { 15, 13.5, 12, 11, 10, 9, classic = { "small", "tiny" } }, { 0.35, 0.1, 0 }
-  Paint.label(T(Center.label), cx, cy - (hint and 3 or 0), 2 * WHEEL.inner + 2, Paint.BOLD, sizes, C.white, edge, alpha)
+  local wide = 2 * WHEEL.inner + 2
+  Paint.label(T(Center.label), cx, cy - (hint and 3 or 0), wide, Paint.BOLD, MIDDLE, C.white, EMBER, alpha)
   Classic.hint(Center, cx, cy + 9, C.white, alpha, 4)
 end
 
@@ -555,83 +596,92 @@ end
 
 function B.cards(n) return stackAt(n), true end
 
+-- The card of a fighter
+local function fighterGround(bw, bh, active)
+  local p = Paint.slant(bw, bh, U.cards.lean)
+  if active then
+    Paint.halo(p, 4, 2, C.orange, 0.1)
+    Paint.shaded(p, { 1, 0.55, 0.06, 0.97 }, { 0.72, 0.26, 0.01, 0.97 })
+    Paint.outline(p, 1.2, { 1, 0.9, 0.55 })
+  else
+    Paint.shaded(p, { 0.1, 0.11, 0.14, 0.92 }, { 0.035, 0.04, 0.055, 0.94 })
+    Paint.outline(p, 0.8, C.line, 0.8)
+  end
+  fill(-bw / 2 + U.cards.lean + 1, -bh / 2, 22, 1.8, active and C.white or C.amber)
+end
+
+local NAME, NUMBER = { 10, 9, 8, 7, classic = { "small", "tiny" } }, { 9, 8, 7, classic = { "tiny" } }
+local YELLOW = { 1, 0.95, 0.55 }
 function B.card(m, r, active)
   local x, y, w, h = r[1], r[2], r[3], r[4]
-  box(active and "ts.card.on" or "ts.card.off", x, y, w, h, 6, 1, function(bw, bh)
-    local p = Paint.slant(bw, bh, U.cards.lean)
-    if active then
-      Paint.halo(p, 4, 2, C.orange, 0.1)
-      Paint.shaded(p, { 1, 0.55, 0.06, 0.97 }, { 0.72, 0.26, 0.01, 0.97 })
-      Paint.outline(p, 1.2, { 1, 0.9, 0.55 })
-    else
-      Paint.shaded(p, { 0.1, 0.11, 0.14, 0.92 }, { 0.035, 0.04, 0.055, 0.94 })
-      Paint.outline(p, 0.8, C.line, 0.8)
-    end
-    fill(-bw / 2 + U.cards.lean + 1, -bh / 2, 22, 1.8, active and C.white or C.amber)
-  end)
+  box(active and "ts.card.on" or "ts.card.off", x, y, w, h, 6, 1, fighterGround, active)
   G.digimon(App.content, m.id, x + 20, y + h - 4, 27, true, m.hp > 0 and 1 or 0.3)
   local tx, tw = x + 38, w - 45
-  local edge = active and { 0.35, 0.1, 0 } or C.dark
-  local small = { 9, 8, 7, classic = { "tiny" } }
-  local num = Paint.fitting("0", 20, Paint.BOLD, small)
+  local edge = active and EMBER or C.dark
+  local num = Paint.fitting("0", 20, Paint.BOLD, NUMBER)
   local lv = T("lv", m.level)
-  local f = Paint.fitting(m.name, tw - num:getWidth(lv) - 5, Paint.BOLD, { 10, 9, 8, 7, classic = { "small", "tiny" } })
+  local f = Paint.fitting(m.name, tw - num:getWidth(lv) - 5, Paint.BOLD, NAME)
   Paint.line((Layout.fit(m.name, tw - num:getWidth(lv) - 5, f)), tx + 2, y + 8.5, "left", f, C.white, edge, 1, 0.8)
   Paint.line(lv, tx + tw, y + 8.5, "right", num, active and C.white or C.cream, edge, 1, 0.6)
   local hp = Gauge.share(m, "hp")
-  for i, v in ipairs({
-    { m.hp, hp, hp > 0.25 and (active and { 1, 0.95, 0.55 } or C.amber) or C.danger },
-    { m.sp or 0, Gauge.share(m, "sp"), C.white },
-  }) do
-    local yy, s = y + 11 + i * 10, tostring(v[1])
+  for i = 1, 2 do
+    local n, part, colour = m.sp or 0, Gauge.share(m, "sp"), C.white
+    if i == 1 then
+      n, part, colour = m.hp, hp, hp > 0.25 and (active and YELLOW or C.amber) or C.danger
+    end
+    local yy, s = y + 11 + i * 10, tostring(n)
     fill(tx, yy - 2, tw - 26, 4, C.dark, 0.75)
-    bar(tx + 0.5, yy - 1.5, tw - 27, v[2], v[3], 3)
+    bar(tx + 0.5, yy - 1.5, tw - 27, part, colour, 3)
     Paint.line(s, tx + tw, yy, "right", num, C.white, edge, 1, 0.6)
   end
 end
 
+-- A circle of the turn order
+local function turnCircle(r, c, first, foe)
+  Paint.disc(r + 1.5, C.dark, C.dark)
+  Paint.disc(r, foe and { 0.4, 0.06, 0.1 } or { 0.3, 0.2, 0.05 }, { 0.04, 0.04, 0.05 })
+  Paint.lit(r, first and 2.2 or 1.5, 0, TAU, c, c)
+  if first then
+    for k = 0, 11 do
+      local a = k * TAU / 12
+      Paint.arc(r + 3.5, 2, a, a + 0.26, c, 0.95)
+    end
+  end
+end
+
+-- The x of that arc at a height of yy, far: where it ends
+local function bend(yy, far)
+  local R, k = U.rail, 1 - yy / far
+  return View.w - 12 - R.large / 2 + R.bend * (1 - k * k) - 6
+end
+local stops, arc = Reuse.list(), {} -- { x, y, radius } of the circles; the points of the line
+
 -- Circles on an arc down the right side; the one whose turn it is stands at its end, the largest
 function B.rail(order)
   local R, n = U.rail, #order
-  local points, y = {}, 8 + (n - 1) * (R.small + R.gap)
+  local points, y = Reuse.clear(stops), 8 + (n - 1) * (R.small + R.gap)
   local far = y + R.large
-  local function at(yy)
-    local k = 1 - yy / far
-    return View.w - 12 - R.large / 2 + R.bend * (1 - k * k) - 6
-  end
   for i = 1, n do
     local s = i == 1 and R.large or R.small
-    points[i] = { at(y + s / 2), y + s / 2, s / 2 }
+    Reuse.box(points, bend(y + s / 2, far), y + s / 2, s / 2)
     y = y - R.small - R.gap
   end
-  local line = {}
   for i = 0, 24 do
     local yy = far * i / 24
-    line[#line + 1] = at(yy)
-    line[#line + 1] = yy
+    arc[2 * i + 1], arc[2 * i + 2] = bend(yy, far), yy
   end
   lg.setLineStyle("smooth")
   set(C.dark, 0.5)
   lg.setLineWidth(4)
-  lg.line(line)
+  lg.line(arc)
   set(C.amber, 0.85)
   lg.setLineWidth(1.2)
-  lg.line(line)
+  lg.line(arc)
   for i = n, 1, -1 do
     local m, p = order[i], points[i]
     local r, c = p[3], order[i].enemy and C.foe or C.amber
     local kind = (i == 1 and "1" or "") .. (m.enemy and "foe" or "own")
-    local circle = picture("ts.turn" .. kind, 2 * r + 20, 2 * r + 20, function()
-      Paint.disc(r + 1.5, C.dark, C.dark)
-      Paint.disc(r, m.enemy and { 0.4, 0.06, 0.1 } or { 0.3, 0.2, 0.05 }, { 0.04, 0.04, 0.05 })
-      Paint.lit(r, i == 1 and 2.2 or 1.5, 0, TAU, c, c)
-      if i == 1 then
-        for k = 0, 11 do
-          local a = k * TAU / 12
-          Paint.arc(r + 3.5, 2, a, a + 0.26, c, 0.95)
-        end
-      end
-    end)
+    local circle = picture("ts.turn" .. kind, 2 * r + 20, 2 * r + 20, turnCircle, r, c, i == 1, m.enemy)
     put(circle, p[1], p[2])
     G.digimon(App.content, m.id, p[1], p[2] + r * 0.72, r * 1.5, not m.enemy)
   end

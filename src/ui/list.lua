@@ -119,6 +119,7 @@ function L:thumb(off)
   return self.box[2] + (h - bar) * math.min(1, (self.top * row + off) / math.max(1, most)), bar
 end
 
+local DIM, WHITE = { 0.85, 0.96, 0.9 }, { 1, 1, 1 } -- a chosen row that cannot be used, and the usual ones
 function L:draw(x, y, w, h, active)
   local lg, f, row = love.graphics, App.fonts.small, L.row()
   if self.framed then
@@ -147,7 +148,7 @@ function L:draw(x, y, w, h, active)
       if cut then View.scissor(x - 2, y, w + 4, h) end -- what draws the chosen row may have ended it
       if r.icon then Icons.draw(r.icon, x + 3, ry + (row - 17) / 2, 16, r.dim and 0.8 or 1) end
       if r.sign then Badges.draw("race", r.sign, x + 3, ry + math.floor((row - 17) / 2)) end
-      lg.setColor(r.dim and (i == self.sel and { 0.85, 0.96, 0.9 } or C.dim) or { 1, 1, 1 })
+      lg.setColor(r.dim and (i == self.sel and DIM or C.dim) or WHITE)
       local at = (r.icon ~= nil or r.sign) and 23 or 5
       if r.mark then
         lg.setColor(C.mark)

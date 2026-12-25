@@ -10,6 +10,7 @@ local Paint = require("src.ui.paint")
 local Layout = require("src.ui.layout")
 local Gate = require("data.ui.gate")
 local U = require("data.themes.cyber")
+local Reuse = require("src.reuse")
 local C, K = U.colours, U.skin
 local set, fill, box, put, picture = Paint.set, Paint.fill, Paint.box, Paint.put, Paint.picture
 local lg = love and love.graphics
@@ -32,41 +33,56 @@ local function bar(x, y, w, h, part, c) Paint.bar(x, y, w, h, part, c, C.night, 
 
 -- The main page ---------------------------------------------------------------
 
+-- The dark strip with its wings
+local function stripGround(bw, bh)
+  local l, t, r, b = Paint.edges(bw, bh)
+  Paint.shaded({ l, t, r, t, r - 12, b, l + 12, b }, { 0.03, 0.2, 0.46 }, { 0.02, 0.09, 0.26 })
+  set(C.white, 0.9)
+  for _, d in ipairs({ -1, 1 }) do
+    lg.polygon("fill", d * bw / 2, t, d * (r - 26), t, d * (r - 31), t + 2.4, d * (r - 3), t + 2.4)
+    lg.polygon("fill", d * (r - 12), b, d * (r - 34), b, d * (r - 30), b - 2, d * (r - 11), b - 2)
+  end
+end
+
 -- A dark strip with wings of light at both sides, as over the team
 local function strip(text, x, y, w)
-  box("cs.strip", x, y, w, 18, 4, 1, function(bw, bh)
-    local l, t, r, b = Paint.edges(bw, bh)
-    Paint.shaded({ l, t, r, t, r - 12, b, l + 12, b }, { 0.03, 0.2, 0.46 }, { 0.02, 0.09, 0.26 })
-    set(C.white, 0.9)
-    for _, d in ipairs({ -1, 1 }) do
-      lg.polygon("fill", d * bw / 2, t, d * (r - 26), t, d * (r - 31), t + 2.4, d * (r - 3), t + 2.4)
-      lg.polygon("fill", d * (r - 12), b, d * (r - 34), b, d * (r - 30), b - 2, d * (r - 11), b - 2)
-    end
-  end)
+  box("cs.strip", x, y, w, 18, 4, 1, stripGround)
   local sizes = { 13, 11.5, 10, 9, classic = { "small", "tiny" } }
   Paint.label(text, x + w / 2, y + 9, w - 66, Paint.TECH, sizes, C.white, C.night)
 end
 
+-- The card of one of the team
+local function teamGround(bw, bh, foot, low)
+  if foot > 0 then -- the strip with the name is shorter than the card and ends in a slope
+    local l, _, _, b = Paint.edges(bw, bh)
+    local top, slope = b - foot - 1, bw * 0.28
+    local q = { l, top, slope + foot, top, slope, b, l, b }
+    Paint.shaded(q, { 0.9, 0.97, 1 }, { 0.72, 0.87, 0.95 })
+    Paint.outline(q, 1.2, { 0.82, 0.95, 1 })
+    lg.translate(0, -foot / 2)
+    bh = bh - foot
+  end
+  local p = Paint.cut(bw, bh, 1.5, low and 5 or 8)
+  Paint.halo(p, 3, 1.8, C.glow, 0.1)
+  Paint.shaded(p, { 0.03, 0.15, 0.38, 0.96 }, { 0.02, 0.07, 0.22, 0.96 })
+  Paint.outline(p, 1.4, { 0.82, 0.95, 1 })
+  Paint.outline(Paint.cut(bw, bh, 1.5, low and 5 or 8, 2.6), 0.6, C.cyan, 0.5)
+end
+
+-- The ring around a level
+local function levelRing(r)
+  Paint.disc(r, { 0.04, 0.3, 0.6 }, { 0.01, 0.08, 0.24 })
+  Paint.arc(r, 1.2, 0, TAU, C.cyan, 0.9)
+  Paint.arc(r + 2.6, 1.6, 2.4, 4.2, C.cyan, 0.7)
+  Paint.arc(r + 2.6, 1.6, -0.7, 0.9, C.cyan, 0.7)
+end
+
+local LEVEL, NUMBER = { 13, 11, 9, classic = { "small", "tiny" } }, { 9.5, classic = { "tiny" } }
 -- One of the team: a dark card with a bright rim and the name on a strip at its foot; low: one of the reserve, with its
 -- values only as bars
 local function member(m, x, y, w, h, low)
   local foot = low and 0 or 13
-  box("cs.team" .. (low and "low" or ""), x, y, w, h, 5, 1, function(bw, bh)
-    if foot > 0 then -- the strip with the name is shorter than the card and ends in a slope
-      local l, _, _, b = Paint.edges(bw, bh)
-      local top, slope = b - foot - 1, bw * 0.28
-      local q = { l, top, slope + foot, top, slope, b, l, b }
-      Paint.shaded(q, { 0.9, 0.97, 1 }, { 0.72, 0.87, 0.95 })
-      Paint.outline(q, 1.2, { 0.82, 0.95, 1 })
-      lg.translate(0, -foot / 2)
-      bh = bh - foot
-    end
-    local p = Paint.cut(bw, bh, 1.5, low and 5 or 8)
-    Paint.halo(p, 3, 1.8, C.glow, 0.1)
-    Paint.shaded(p, { 0.03, 0.15, 0.38, 0.96 }, { 0.02, 0.07, 0.22, 0.96 })
-    Paint.outline(p, 1.4, { 0.82, 0.95, 1 })
-    Paint.outline(Paint.cut(bw, bh, 1.5, low and 5 or 8, 2.6), 0.6, C.cyan, 0.5)
-  end)
+  box("cs.team" .. (low and "low" or ""), x, y, w, h, 5, 1, teamGround, foot, low)
   local small, tiny = App.fonts.small, App.fonts.tiny
   local top = h - foot
   local fx = x + (low and 15 or 24)
@@ -78,15 +94,9 @@ local function member(m, x, y, w, h, low)
   local gx, tx = x + 58, x + (low and 30 or 78)
   local lv = tostring(m.level)
   if not low then
-    local ring = picture("cs.level" .. r, 40, 40, function()
-      Paint.disc(r, { 0.04, 0.3, 0.6 }, { 0.01, 0.08, 0.24 })
-      Paint.arc(r, 1.2, 0, TAU, C.cyan, 0.9)
-      Paint.arc(r + 2.6, 1.6, 2.4, 4.2, C.cyan, 0.7)
-      Paint.arc(r + 2.6, 1.6, -0.7, 0.9, C.cyan, 0.7)
-    end)
+    local ring = picture("cs.level" .. r, 40, 40, levelRing, r)
     put(ring, gx, y + top / 2)
-    local sizes = { 13, 11, 9, classic = { "small", "tiny" } }
-    Paint.label(lv, gx, y + top / 2, 2 * r - 2, Paint.TECH, sizes, C.white, C.night)
+    Paint.label(lv, gx, y + top / 2, 2 * r - 2, Paint.TECH, LEVEL, C.white, C.night)
     local name, f = Layout.fit(m.name, w * 0.78 - 14, small, tiny)
     lg.setFont(f)
     lg.setColor(0.02, 0.09, 0.25)
@@ -99,24 +109,26 @@ local function member(m, x, y, w, h, low)
     G.text(word, x + w - 7 - lw, Layout.middle(y, h - 5, tiny), K.label[1], tiny)
   end
   local bw = x + w - 9 - tx
-  local num = Paint.fitting("0", 20, Paint.TECH, { 9.5, classic = { "tiny" } })
-  for i, v in ipairs({
-    { T("stat.hp"), m.hp, m.stats.hp, m.hp > m.stats.hp * 0.25 and K.hp or C.danger },
-    { T("stat.sp"), m.sp or 0, m.stats.sp, K.mp },
-  }) do
-    local part = v[2] / math.max(1, v[3])
+  local num = Paint.fitting("0", 20, Paint.TECH, NUMBER)
+  for i = 1, 2 do
+    local word, n, most, colour = "stat.sp", m.sp or 0, m.stats.sp, K.mp
+    if i == 1 then
+      word, n, most, colour = "stat.hp", m.hp, m.stats.hp, m.hp > m.stats.hp * 0.25 and K.hp or C.danger
+    end
+    local part = n / math.max(1, most)
     if low then
-      bar(tx + (i - 1) * (bw / 2 + 2), y + h - 6.5, bw / 2 - 2, 2, part, v[4])
+      bar(tx + (i - 1) * (bw / 2 + 2), y + h - 6.5, bw / 2 - 2, 2, part, colour)
     else
       local mid = y + top * (i == 1 and 0.28 or 0.73)
-      local s = ("%d/%d"):format(v[2], v[3])
-      Paint.line(v[1], tx, mid - 2, "left", num, K.label[1], C.night, 1, 0.7)
+      local s = ("%d/%d"):format(n, most)
+      Paint.line(T(word), tx, mid - 2, "left", num, K.label[1], C.night, 1, 0.7)
       Paint.line(s, tx + bw, mid - 2, "right", num, C.white, C.night, 1, 0.7)
-      bar(tx, mid + 4, bw, 2, part, v[4])
+      bar(tx, mid + 4, bw, 2, part, colour)
     end
   end
 end
 
+local SIGN = { 8.5, 7.5, classic = { "tiny" } }
 -- The ring that holds the signs, r: from the middle to the signs
 local function ground(r)
   Paint.disc(r + 32, { 0, 0.06, 0.2, 0.9 }, { 0, 0.06, 0.2, 0 })
@@ -183,6 +195,13 @@ local function pointer(name, w)
 end
 
 local turned
+-- Behind the money
+local function walletGround(bw, bh)
+  local l, t, right, b = Paint.edges(bw, bh)
+  Paint.shaded({ l, t, right, t, right - 12, b, l, b }, { 0.03, 0.2, 0.46 }, { 0.02, 0.08, 0.24 })
+  fill(l, b - 1, bw - 12, 1, C.cyan, 0.9)
+end
+
 function M.main(self, signs, hints)
   local W, H, st, small, tiny = View.w, View.h, App.state, App.fonts.small, App.fonts.tiny
   M.background(self.t)
@@ -196,35 +215,38 @@ function M.main(self, signs, hints)
   local r = math.min(half / 2 - 36, (H - 26 - foot - 36) / 2 - 34)
   local cx, cy = half / 2 + 2, 38 + (H - 26 - foot - 38) / 2
   local size = 2 * r + 76
-  put(picture("cs.ringground", size, size, function() ground(r) end), cx, cy)
+  put(picture("cs.ringground", size, size, ground, r), cx, cy)
   local step = TAU / #signs
   local to = (self.at - 1) * step -- the chosen sign stands at the left; the ring turns on the shorter way
   turned = turned or to
   local by = (to - turned + math.pi) % TAU - math.pi
   turned = turned + by * math.min(1, love.timer.getDelta() * 12)
-  put(picture("cs.ringrim", size, size, function() rim(r) end), cx, cy, -turned + self.t * 0.05)
-  self.signRects = {}
+  put(picture("cs.ringrim", size, size, rim, r), cx, cy, -turned + self.t * 0.05)
+  self.signRects = Reuse.clear(self.signRects)
   for i, s in ipairs(signs) do
     local a, on, name = math.pi + (i - 1) * step - turned, i == self.at, s:match("%w+$")
     local x, y = cx + math.cos(a) * r, cy + math.sin(a) * r
     if on then
       x, y = cx - r, cy
     end
-    self.signRects[i] = { x - 20, y - 18, 40, 38 }
+    if on then
+      Reuse.box(self.signRects, cx - r - 22, cy - 22, 2 * r - 4, 44)
+    else
+      Reuse.box(self.signRects, x - 20, y - 18, 40, 38)
+    end
     if not on then
-      put(picture("cs.sign" .. name, 48, 48, function() sign(name) end), x, y)
-      Paint.label(T(s), x, y + 19.5, 62, Paint.BOLD, { 8.5, 7.5, classic = { "tiny" } }, C.white, C.night)
+      put(picture("cs.sign" .. name, 48, 48, sign, name), x, y)
+      Paint.label(T(s), x, y + 19.5, 62, Paint.BOLD, SIGN, C.white, C.night)
     end
   end
   local name = signs[self.at]:match("%w+$")
   local x1, x2 = cx - r + 10, cx + r - 26
-  self.signRects[self.at] = { cx - r - 22, cy - 22, x2 - cx + r + 22, 44 }
   local long, mid = x2 - x1, (x1 + x2) / 2
-  local arrow = picture("cs.pointer" .. name .. math.floor(long), long + 16, 40, function() pointer(name, long) end)
+  local arrow = picture("cs.pointer" .. name .. math.floor(long), long + 16, 40, pointer, name, long)
   put(arrow, mid, cy)
   local sizes = { 18, 16, 14, 12, 10, classic = { "talk", "small", "tiny" } }
   Paint.label(T(signs[self.at]), mid + 2, cy, long - 36, Paint.TECH, sizes, C.white, C.night)
-  local chosen = picture("cs.signon" .. name, 64, 64, function() sign(name, true) end)
+  local chosen = picture("cs.signon" .. name, 64, 64, sign, name, true)
   put(chosen, cx - r, cy, nil, 0.9 + 0.1 * math.sin(self.t * 5))
 
   local y0 = H - 26 - foot + 2 -- money, food and the place
@@ -235,11 +257,7 @@ function M.main(self, signs, hints)
   local label = T("menu.money")
   local lw = small:getWidth(label) + 14
   local vw = small:getWidth(words) + 30
-  box("cs.wallet", 0, y0, lw + vw, 17, 2, 1, function(bw, bh)
-    local l, t, right, b = Paint.edges(bw, bh)
-    Paint.shaded({ l, t, right, t, right - 12, b, l, b }, { 0.03, 0.2, 0.46 }, { 0.02, 0.08, 0.24 })
-    fill(l, b - 1, bw - 12, 1, C.cyan, 0.9)
-  end)
+  box("cs.wallet", 0, y0, lw + vw, 17, 2, 1, walletGround)
   G.text(label, 8, Layout.middle(y0, 17, small), C.gold, small)
   G.text(words, lw + 4, Layout.middle(y0, 17, small), nil, small)
 
@@ -253,12 +271,12 @@ function M.main(self, signs, hints)
   end
   strip(T("menu.fighting"), x, y, w)
   y = y + 24
-  self.teamRects = {}
+  self.teamRects = Reuse.clear(self.teamRects)
   local bottom, n = H - 32, #st.reserve
   local rest = n > 0 and 24 + n * 27 or 0
   local tall = math.min(54, math.floor((bottom - rest - y) / math.max(3, #st.party)))
   for _, m in ipairs(st.party) do
-    self.teamRects[#self.teamRects + 1] = { x, y, w, tall - 5, m = m }
+    Reuse.box(self.teamRects, x, y, w, tall - 5).m = m
     member(m, x, y, w, tall - 5)
     y = y + tall
   end
@@ -266,7 +284,7 @@ function M.main(self, signs, hints)
     strip(T("menu.reserve"), x, y + 1, w)
     y = y + 24
     for _, m in ipairs(st.reserve) do
-      self.teamRects[#self.teamRects + 1] = { x, y, w, 24, m = m }
+      Reuse.box(self.teamRects, x, y, w, 24).m = m
       member(m, x, y, w, 24, true)
       y = y + 27
     end
@@ -282,42 +300,54 @@ function M.placeName(name, k)
   Paint.print(name, 14 - 10 * (1 - k), 10, f, C.white, { 0.02, 0.08, 0.22 }, k, 1.3)
 end
 
+local corners = {} -- of the round map, used again in each picture
+local function corner(i, x, y, u, v)
+  local c = corners[i] or {}
+  corners[i], c[1], c[2], c[3], c[4] = c, x, y, u, v
+end
+
 -- A round map with the player in its middle; r: its radius. Returns the room it takes: { x, y, w, h }
 local round
+-- The dark disc below the map
+local function mapGlass(r)
+  local middle, edge = { 0.02, 0.14, 0.32, 0.88 }, { 0.01, 0.06, 0.18, 0.92 }
+  Paint.disc(r, middle, edge)
+end
+
+-- The ring around the map
+local function mapRim(r)
+  Paint.arc(r, 4, 0, TAU, C.night, 0.6)
+  Paint.lit(r, 1.8, 0, TAU, { 0.6, 0.93, 1 }, C.glow)
+  Paint.arc(r - 4, 0.7, 0, TAU, C.cyan, 0.5)
+  Paint.arc(r + 4, 1.6, 0.4, 1.5, C.cyan, 0.9)
+  Paint.arc(r + 4, 1.6, 3.5, 4.6, C.cyan, 0.9)
+end
+
 function M.minimap(name, image, w, h, px, py, size, alpha, width)
   local r = size / 2 + 2
   local cx, cy = width - r - 9, r + 9
   local s = size * U.minimap.near / math.max(w, h)
   local room = 2 * r + 16
-  local glass = picture("cs.map" .. r, room, room, function()
-    local middle, edge = { 0.02, 0.14, 0.32, 0.88 }, { 0.01, 0.06, 0.18, 0.92 }
-    Paint.disc(r, middle, edge)
-  end)
+  local glass = picture("cs.map" .. r, room, room, mapGlass, r)
   put(glass, cx, cy, nil, alpha)
   -- a disc that carries the picture; where the map ends, its edge is drawn in
   local N, iw, ih = 64, image:getDimensions()
-  local v = { { cx, cy, px / iw, py / ih } }
+  corner(1, cx, cy, px / iw, py / ih)
   for i = 0, N do
     local a = i / N * TAU
     local mx = Layout.clamp(px + math.cos(a) * r / s, 0, w)
     local my = Layout.clamp(py + math.sin(a) * r / s, 0, h)
-    v[i + 2] = { cx + (mx - px) * s, cy + (my - py) * s, mx / iw, my / ih }
+    corner(i + 2, cx + (mx - px) * s, cy + (my - py) * s, mx / iw, my / ih)
   end
   if round then
-    round:setVertices(v)
+    round:setVertices(corners)
   else
-    round = lg.newMesh(v, "fan", "stream")
+    round = lg.newMesh(corners, "fan", "stream")
   end
   round:setTexture(image)
   lg.setColor(0.75, 0.92, 1, 0.92 * alpha)
   lg.draw(round)
-  local edge = picture("cs.maprim" .. r, room, room, function()
-    Paint.arc(r, 4, 0, TAU, C.night, 0.6)
-    Paint.lit(r, 1.8, 0, TAU, { 0.6, 0.93, 1 }, C.glow)
-    Paint.arc(r - 4, 0.7, 0, TAU, C.cyan, 0.5)
-    Paint.arc(r + 4, 1.6, 0.4, 1.5, C.cyan, 0.9)
-    Paint.arc(r + 4, 1.6, 3.5, 4.6, C.cyan, 0.9)
-  end)
+  local edge = picture("cs.maprim" .. r, room, room, mapRim, r)
   put(edge, cx, cy, nil, alpha)
   set(C.night, alpha)
   lg.circle("fill", cx, cy, 4)
@@ -420,7 +450,7 @@ function gate.draw(self, late)
   local x, y, z, ix, iy = places()
   lg.push()
   lg.translate(0, late * H)
-  put(Paint.ground("cs.sky:" .. W .. ":" .. H, W, H, function() sky(W, H, x, y) end), W / 2, H / 2)
+  put(Paint.ground("cs.sky:" .. W .. ":" .. H, W, H, sky, W, H, x, y), W / 2, H / 2)
   self.shown = self.shown and self.shown + (self.cursor - self.shown) * math.min(1, love.timer.getDelta() * 14)
     or self.cursor
   if math.abs(self.shown - self.cursor) < 0.01 then self.shown = self.cursor end

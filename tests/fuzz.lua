@@ -74,7 +74,7 @@ local SIZES = {
 } -- stylua: ignore
 local WORDS = { "a", "Z", "9", " ", "ä", "ß", "€", "漢", "😀", "%", "\\", '"', "{1}", "{player}", "\n", "" }
 
--- options: "seed=7,events=2000,jump=1,rest=1,broken=1"; tour=1 is for tests/memory.py
+-- options: "seed=7,events=2000,jump=1,rest=1,broken=1"; tour=1 is for tests/memory.py, garbage=1 for tests/garbage.py
 local function parse(text)
   local o = { seed = 1, events = 1500 }
   for key, value in text:gmatch("(%w+)=([^,]+)") do
@@ -498,6 +498,7 @@ function M.install(text)
     if o.rest then require("src.rest").on = true end
     love.load(love.arg.parseGameArguments(arg))
     love.audio.setVolume(0)
+    if o.garbage then return require("tests.garbage").run(note, finish) end
     if o.tour then return require("tests.memory").run(o.tour, note, finish) end
     local worst = 0
     return function()

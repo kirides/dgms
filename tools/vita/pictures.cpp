@@ -1,5 +1,5 @@
 // convert.cpp for src/native.lua, on the calling thread or on two of its own:
-//   P = require("vita.pictures")   P.version: src/native.lua leaves out one that it does not know
+//   P = require("dgms.pictures")   P.version: src/native.lua leaves out one that it does not know
 //   P.run(name, ...) -> results          the names are in WORKS below, with what they take
 //   job = P.start(name, ...)   job:done() -> true when it is ready   job:finish() -> results, waits for them   job:close() gives it up
 //   P.wait(ms): until a job is ready, at most so long; does one itself if none of the threads has begun with it
@@ -14,13 +14,9 @@
 #include <exception>
 #include <new>
 #include <lua.hpp>
-#include <SDL.h>
 #include "libraries/lz4/lz4.h" // of LÖVE
-#ifdef __vita__
-#include <psp2/kernel/cpu.h>
-#include <psp2/kernel/threadmgr.h>
-#endif
 #include "convert.h"
+#include "threads.h"
 
 using namespace convert;
 
@@ -532,8 +528,9 @@ struct Job
 	size_t size = 0;
 };
 
-SDL_mutex *mutex;
-SDL_cond *added, *ready;
+// Never destroyed: the threads wait for them until the program ends
+threads::Mutex &mutex = *new threads::Mutex;
+threads::Condition &added = *new threads::Condition, &ready = *new threads::Condition;
 std::deque<Job *> queue;
 bool news;     // something has become ready since wait() looked last
 size_t held; // only the main thread
@@ -554,27 +551,23 @@ bool attempt(Work *w) // memory can run out on any thread
 void work(Job *j)
 {
 	j->state = BUSY;
-	SDL_UnlockMutex(mutex);
+	mutex.unlock();
 	bool fine = attempt(j->work);
-	SDL_LockMutex(mutex);
+	mutex.lock();
 	j->fine = fine;
 	j->state = READY;
 	news = true;
-	SDL_CondBroadcast(ready);
+	ready.all();
 }
 
 int crew(void *)
 {
-#ifdef __vita__
-	// The game usually runs on core 0. The sound (mixer.cpp, priority 170) and all else goes first.
-	sceKernelChangeThreadCpuAffinityMask(sceKernelGetThreadId(), SCE_KERNEL_CPU_MASK_USER_1 | SCE_KERNEL_CPU_MASK_USER_2);
-	sceKernelChangeThreadPriority(sceKernelGetThreadId(), 180);
-#endif
-	SDL_LockMutex(mutex);
+	threads::settle();
+	mutex.lock();
 	for (;;)
 	{
 		while (queue.empty())
-			SDL_CondWait(added, mutex);
+			added.wait(mutex);
 		Job *j = queue.front();
 		queue.pop_front();
 		work(j);
@@ -582,26 +575,19 @@ int crew(void *)
 	return 0;
 }
 
-bool threads()
+bool ableToHelp()
 {
 	static int running = -1;
 	if (running < 0)
 	{
-		mutex = SDL_CreateMutex();
-		added = SDL_CreateCond();
-		ready = SDL_CreateCond();
 		running = 0;
 		for (int i = 0; i < THREADS; i++)
-			if (SDL_Thread *t = SDL_CreateThreadWithStackSize(crew, "pictures", 128 * 1024, nullptr))
-			{
-				SDL_DetachThread(t);
-				running++;
-			}
+			running += threads::start(crew);
 	}
 	return running > 0;
 }
 
-Job *place(lua_State *L) { return (Job *) luaL_checkudata(L, 1, "vita.pictures"); }
+Job *place(lua_State *L) { return (Job *) luaL_checkudata(L, 1, "dgms.pictures"); }
 
 void leave(Job *j)
 {
@@ -610,13 +596,13 @@ void leave(Job *j)
 	j->work->stop = true;
 	if (j->state == WAITING || j->state == BUSY)
 	{
-		SDL_LockMutex(mutex); // it may have gone on until now
+		mutex.lock(); // it may have gone on until now
 		if (j->state == WAITING)
 			queue.erase(std::find(queue.begin(), queue.end(), j));
 		else
 			while (j->state == BUSY)
-				SDL_CondWait(ready, mutex);
-		SDL_UnlockMutex(mutex);
+				ready.wait(mutex);
+		mutex.unlock();
 	}
 	held -= j->size;
 	delete j->work;
@@ -640,7 +626,7 @@ Job *begin(lua_State *L)
 	luaL_argcheck(L, make, 1, "not known");
 	int top = lua_gettop(L);
 	Job *j = new (lua_newuserdata(L, sizeof(Job))) Job;
-	luaL_getmetatable(L, "vita.pictures");
+	luaL_getmetatable(L, "dgms.pictures");
 	lua_setmetatable(L, -2);
 	lua_insert(L, 1); // out of the way of what counts from the end
 	lua_remove(L, 2); // the name: arguments begin at 2 as before
@@ -685,7 +671,7 @@ int run(lua_State *L)
 int start(lua_State *L)
 {
 	Job *j = begin(L);
-	if (j->size < SMALL || !threads())
+	if (j->size < SMALL || !ableToHelp())
 	{
 		j->fine = attempt(j->work);
 		j->state = READY;
@@ -700,11 +686,11 @@ int start(lua_State *L)
 			lua_rawseti(L, -2, i - 1);
 		}
 		lua_setfenv(L, 1);
-		SDL_LockMutex(mutex);
+		mutex.lock();
 		j->state = WAITING;
 		queue.push_back(j);
-		SDL_CondSignal(added);
-		SDL_UnlockMutex(mutex);
+		added.one();
+		mutex.unlock();
 	}
 	lua_settop(L, 1);
 	return 1;
@@ -727,15 +713,15 @@ int finish(lua_State *L)
 	luaL_argcheck(L, j->work, 1, "closed");
 	if (!over(j))
 	{
-		SDL_LockMutex(mutex);
+		mutex.lock();
 		if (j->state == WAITING)
 		{
 			queue.erase(std::find(queue.begin(), queue.end(), j));
 			work(j);
 		}
 		while (j->state != READY)
-			SDL_CondWait(ready, mutex);
-		SDL_UnlockMutex(mutex);
+			ready.wait(mutex);
+		mutex.unlock();
 	}
 	return results(L, j);
 }
@@ -743,9 +729,9 @@ int finish(lua_State *L)
 int wait(lua_State *L)
 {
 	int ms = (int) number(L, 1);
-	if (!threads())
+	if (!ableToHelp())
 		return 0;
-	SDL_LockMutex(mutex);
+	mutex.lock();
 	if (!news && !queue.empty())
 	{
 		Job *j = queue.front();
@@ -753,9 +739,9 @@ int wait(lua_State *L)
 		work(j);
 	}
 	else if (!news)
-		SDL_CondWaitTimeout(ready, mutex, ms);
+		ready.wait(mutex, ms);
 	news = false;
-	SDL_UnlockMutex(mutex);
+	mutex.unlock();
 	return 0;
 }
 
@@ -767,11 +753,11 @@ int holds(lua_State *L)
 
 } // namespace
 
-extern "C" int luaopen_vita_pictures(lua_State *L)
+extern "C" int luaopen_dgms_pictures(lua_State *L)
 {
 	static const luaL_Reg methods[] = {{"done", done}, {"finish", finish}, {"close", close}, {"__gc", close}, {nullptr, nullptr}};
 	static const luaL_Reg functions[] = {{"run", run}, {"start", start}, {"wait", wait}, {"held", holds}, {nullptr, nullptr}};
-	luaL_newmetatable(L, "vita.pictures");
+	luaL_newmetatable(L, "dgms.pictures");
 	lua_pushvalue(L, -1);
 	lua_setfield(L, -2, "__index");
 	luaL_setfuncs(L, methods, 0);

@@ -87,7 +87,7 @@ A version is the date and time a package was made, for example `2026.12.24-1045`
 
 **Unit tests** run without LÖVE, for example `luajit tests/test_rom.lua`.
 
-**The C++ of the Vita** is compared with the Lua code on any PC with a compiler, LuaJIT, SDL 2 and LZ4:
+**The C++ of the Vita** is compared with the Lua code on any PC with a compiler, LuaJIT and LZ4:
 
     sh tests/native.sh /tmp/pictures.so
     luajit tests/test_native.lua /tmp/pictures.so

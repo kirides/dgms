@@ -1,7 +1,7 @@
 -- "Prepare pictures" (src/fill.lua) puts the same on the disk with C++ and several tasks at a time as without, and stops
 -- when it is told to:  luajit tests/test_fill.lua [library of tests/native.sh] [places]
 package.path = "./?.lua;" .. package.path
-if arg[1] then package.preload["vita.pictures"] = assert(package.loadlib(arg[1], "luaopen_vita_pictures")) end
+if arg[1] then package.preload["dgms.pictures"] = assert(package.loadlib(arg[1], "luaopen_dgms_pictures")) end
 local PLACES = tonumber(arg[2]) or 12
 local files, ffi = {}, require("ffi")
 ffi.cdef("typedef struct { long s, ns; } spec; int clock_gettime(int, spec *);")

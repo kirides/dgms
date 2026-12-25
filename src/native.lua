@@ -1,10 +1,10 @@
--- Work with many px that the engine of the PS Vita does in C++ (tools/vita/pictures.cpp, which lists it). Elsewhere, and with
--- an older engine, there is none of it and the Lua code beside each call does the same: whoever changes one has to change
--- the other, tests/test_native.lua compares them.
+-- Work with many px that the engine does in C++ if it has the module dgms.pictures, as that of the PS Vita has
+-- (tools/vita/pictures.cpp, which lists it). Elsewhere, and with an older engine, the Lua code beside each call does the
+-- same: whoever changes one has to change the other, tests/test_native.lua compares them.
 --   if Native.there then return Native.call("lz", s) end
 -- In a task (Native.task) others go on while a call is worked on by another core.
 local VERSION = 1
-local ok, engine = pcall(require, "vita.pictures")
+local ok, engine = pcall(require, "dgms.pictures")
 local N = { engine = ok and type(engine) == "table" and engine.version == VERSION and engine or nil }
 N.there = N.engine ~= nil
 local tasks = setmetatable({}, { __mode = "k" }) -- the coroutines of N.task

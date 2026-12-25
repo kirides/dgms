@@ -1,6 +1,6 @@
 -- What the engine of the PS Vita does in C++ (src/native.lua) against the Lua code, on made up pictures and broken files:
 --   luajit tests/test_native.lua [library]
--- Without a library it builds one, with g++ or clang++ and the headers of LuaJIT and SDL 2; LZ4 comes from the system.
+-- Without a library it builds one, with g++ or clang++ and the headers of LuaJIT; LZ4 comes from the system.
 -- Where that is not there, only the Lua code runs.
 package.path = "./?.lua;" .. package.path
 local ffi = require("ffi")
@@ -13,9 +13,9 @@ if not path then
     return
   end
 end
-local open = assert(package.loadlib(path, "luaopen_vita_pictures"))
-package.preload["vita.pictures"] = open
-local engine = require("vita.pictures")
+local open = assert(package.loadlib(path, "luaopen_dgms_pictures"))
+package.preload["dgms.pictures"] = open
+local engine = require("dgms.pictures")
 local Native = require("src.native")
 assert(Native.there, "the version of src/native.lua is not that of pictures.cpp")
 

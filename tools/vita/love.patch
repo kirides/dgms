@@ -46,7 +46,7 @@ index 593759c..49c34a4 100644
 +#ifdef __vita__
 +extern "C" int luaopen_vita_memory(lua_State *L); // tools/vita/vita.cpp
 +extern "C" int luaopen_vita_synth(lua_State *L); // tools/vita/mixer.cpp
-+extern "C" int luaopen_vita_pictures(lua_State *L); // tools/vita/pictures.cpp
++extern "C" int luaopen_dgms_pictures(lua_State *L); // tools/vita/pictures.cpp
 +#endif
 +
  static int love_preload(lua_State *L, lua_CFunction f, const char *name)
@@ -59,7 +59,7 @@ index 593759c..49c34a4 100644
 +#ifdef __vita__
 +	love_preload(L, luaopen_vita_memory, "vita.memory");
 +	love_preload(L, luaopen_vita_synth, "vita.synth");
-+	love_preload(L, luaopen_vita_pictures, "vita.pictures");
++	love_preload(L, luaopen_dgms_pictures, "dgms.pictures");
 +#endif
  	lua_getglobal(L, "require");
  	lua_pushstring(L, "love.jitsetup");

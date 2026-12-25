@@ -6,17 +6,17 @@ local floor = math.floor
 local scale, ox, oy, turned, stack = 1, 0, 0, false, {}
 local letters, objects, asked = {}, 0, 0
 local lg = {}
-for _, name in ipairs({ "setColor", "setFont", "setCanvas", "draw", "printf", "reset", "rectangle" }) do
+for _, name in ipairs({ "setColor", "setFont", "setCanvas", "present", "draw", "printf", "reset", "rectangle" }) do
   lg[name] = function() end
 end
 local function letter(x, y) letters[#letters + 1] = ("%d,%d"):format(floor(x + 0.5), floor(y + 0.5)) end
-function lg.realPoint(x, y)
+local function realPoint(x, y)
   if turned then return -y * scale + ox, x * scale + oy end
   return x * scale + ox, y * scale + oy
 end
 function lg.transformPoint(x, y)
   asked = asked + 1
-  return lg.realPoint(x, y)
+  return realPoint(x, y)
 end
 function lg.inverseTransformPoint(x, y)
   if turned then return (y - oy) / scale, -(x - ox) / scale end
@@ -35,10 +35,12 @@ function lg.pop()
   local s = table.remove(stack)
   scale, ox, oy, turned = s[1], s[2], s[3], s[4]
 end
-function lg.print(_, x, y) letter(lg.realPoint(x, y)) end
+function lg.print(_, x, y) letter(realPoint(x, y)) end
+local draws = 0
 function lg.draw(it, x, y)
+  draws = draws + 1
   for _, at in ipairs(it.at) do
-    letter(lg.realPoint(x + at[1], y + at[2]))
+    letter(realPoint(x + at[1], y + at[2]))
   end
 end
 function lg.newText()
@@ -68,6 +70,7 @@ local function picture(paint)
   Batch.begin()
   paint()
   Batch.finish()
+  lg.present()
   return table.concat(letters, " ")
 end
 
@@ -87,6 +90,7 @@ for _, k in ipairs({ 1, 1.25, 1.5, 2, 2.3, 3 }) do
   local first, had = picture(paint), objects
   local second = picture(paint)
   assert(objects > had, "made in the second picture")
+  assert(picture(paint) == second and picture(paint) == second, "and later")
   assert(#letters == 4 * 9 and first == second, ("scale %g:\n%s\n%s"):format(k, first, second))
   Words.clear()
   assert(objects == 0 and Words.count == 0 and Words.bytes == 0, "all freed")
@@ -100,9 +104,23 @@ local function many()
 end
 picture(many)
 picture(many)
-asked = 0
 picture(many)
-assert(asked == 3 + 20 and objects == 20, asked)
+asked, draws = 0, 0
+local all = picture(many)
+assert(asked == 3 + 20 and draws == 1, "one question for each word, one draw call for all of them")
+picture(function()
+  many()
+  lg.rectangle("fill", 0, 0, 1, 1)
+  word("word1", 10, 20)
+end)
+assert(#letters == 21 * 9 and table.concat(letters, " ", 1, 20 * 9) == all)
+for _ = 1, 2 * Words.LONG + 2 do
+  draws = 0
+  picture(many)
+end
+assert(objects == 1 and draws == 1, "those that are not drawn alone any more go: " .. objects)
+picture(function() word("word3", 10, 60) end)
+assert(objects == 2 and #letters == 9, "and come back")
 
 -- What fades, slides or counts gets none, and is still drawn; nor does what is turned
 Words.clear()

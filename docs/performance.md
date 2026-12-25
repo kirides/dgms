@@ -33,6 +33,10 @@ Every call of LÖVE costs time on a slow processor, and `print` the most. Words 
 `G.text`) are therefore kept as one object each (`src/core/words.lua`) once they looked the same in two frames, up to 3 MB. Text that fades, slides or counts is
 still drawn letter by letter. The browser version has no such objects.
 
+Words that follow each other in the same font go to the graphics chip in one draw call, and LÖVE is told a colour, font or blend mode only when something is
+drawn with it (`src/core/late.lua`). Widths and line breaks of texts are remembered (`src/core/measure.lua`), so the lines of `getWrap` must not be changed.
+`python tests/garbage.py` shows calls, draw calls, memory and garbage of each screen, and which lines cause them.
+
 The pause log (`src/slow.lua`) only times what makes something, never what is called many times in each frame.
 
 When writing a scene, draw canvases that change every frame in `prepare` (`src/core/scenes.lua`), not in `draw`.

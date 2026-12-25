@@ -77,6 +77,7 @@ return {
     counter = 0, -- the main menu and the item shop (both seen in melonDS)
     menu = { move = 0, ok = 1, back = 2, no = 3, turn = 3 },
     words = { count = 17, levelUp = 18 },
+    skills = { at = 0x0213F800, count = 85 }, -- the sounds that skills ask for; the battle has the same at 0x0225F63C
   },
   without = { spirit = true, stress = true }, -- values of a Digimon that this game does not have
   law = "src.lecombat", -- the rules of its battles

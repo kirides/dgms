@@ -7,8 +7,11 @@
 --   4 show(sprite, x, y): a sprite, number SPRITES + n; its middle in pixels
 --   5 show(id, x, y): a picture sequence; its upper left corner in tiles
 --   8 show(id): a sequence as large as the screen, behind the others
---   6 effect(n)   7 until all pictures are over   10 shake(_, how far, ticks)   9 always before 8 or 10, not known
+--   6 sound(n): not an effect yet, n counts in the table M.new gets   7 until all pictures are over
+--   9 place(own, screen): whether 5 and 8 count from the corner of the screen, not from the target; always 0, 1
+--   10 wave(1: sideways, how far, speed in tenths): the lines of what fills the screen sway from here on   11 no more
 --   -1 end
+-- (0x0208ED34 is the part of the program that follows them.)
 -- The middle of the target is at 128, 96, for the party, whose cards stand at the lower edge, at 128, 160.
 --
 -- A file of BTLEFFPK.PAK: "FRMD", u32 frames, _, _, u32 width, u32 height (tiles), then 12 bytes per frame: s16 ticks
@@ -21,10 +24,10 @@ local M = {}
 local SPRITES = 1339 -- 1001 is the first of its sprites
 local KINDS = { ["[SCRN"] = "screens", ["[NCGD"] = "tiles", ["[NCLD"] = "colours" }
 
--- Plays one script on paper, see M.timeline in src/rom/skillfx.lua; besides that shakes = { { at, by, ticks } }, and
--- `whole` on what fills the screen.
-function M.timeline(rows, ticks)
-  local out = { shows = {}, effects = {}, dims = {}, moves = { {}, {} }, shakes = {}, length = 0 }
+-- Plays one script on paper, see M.timeline in src/rom/skillfx.lua; besides that wave = { at, by, speed, over = the
+-- tick it ends }, and `whole` on what fills the screen. sounds: the table for 6.
+function M.timeline(rows, ticks, sounds)
+  local out = { shows = {}, effects = {}, dims = {}, moves = { {}, {} }, length = 0 }
   local t, ends, dark, faded = 0, 0, 0, 0
   local function show(id, x, y, sprite, whole)
     local n = ticks(id, sprite)
@@ -47,11 +50,14 @@ function M.timeline(rows, ticks)
     elseif o == 8 then
       show(r[2], 0, 0, nil, true)
     elseif o == 6 then
-      out.effects[#out.effects + 1] = { at = t, n = r[2] }
+      local n = sounds[r[2]] or -1
+      if n >= 0 then out.effects[#out.effects + 1] = { at = t, n = n } end
     elseif o == 7 then
       t = math.max(t, ends) + 1
     elseif o == 10 then
-      out.shakes[#out.shakes + 1] = { at = t, by = r[3], ticks = r[4] }
+      out.wave = out.wave or { at = t, by = r[3], speed = r[4] / 10 }
+    elseif o == 11 and out.wave then
+      out.wave.over = out.wave.over or t
     end
   end
   -- the same picture several times at once, one per target: column i of n
@@ -99,8 +105,8 @@ function M.sequence(s)
   return d
 end
 
--- scripts: BTLEFF.BIN, read(i): file i of BTLEFFPK.PAK, sprite(n): a menu sprite
-function M.new(scripts, read, sprite)
+-- scripts: BTLEFF.BIN, read(i): file i of BTLEFFPK.PAK, sprite(n): a menu sprite, sounds: { [0] = effect, ... }
+function M.new(scripts, read, sprite, sounds)
   local r, seqs, lines = Bytes.new(scripts), {}, {}
   local fx = { sprite = sprite }
   local count = r:u32(0) / 4
@@ -133,7 +139,7 @@ function M.new(scripts, read, sprite)
             end
             s = fx.sequence(id)
             return s and s.ticks or 0
-          end)
+          end, sounds)
         or false
       if rows then
         lines[i].x, lines[i].y = 128, party and 160 or 96

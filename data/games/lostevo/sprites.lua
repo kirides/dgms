@@ -77,7 +77,7 @@ return {
     support = { atk = 1809, def = 1810, spd = 1812 },
   },
   results = { skip = 1797, next = 1796, titles = 1798, arrow = 116, more = 187 },
-  -- signs in front of names: the races in another order than their names, then the stages
+  -- signs in front of names: the cells of the animations 0 to 8 for the races (0x02106018), 24 to 30 for the stages
   badges = {
     sprite = 55,
     stages = 18,

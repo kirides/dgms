@@ -545,7 +545,11 @@ local function addSprites(rom, content)
       if not effects then
         local file = rom.files["BTLEFF.BIN"]
         local list = rom.r:slice(file[1], file[2])
-        effects = require("src.rom.leeffects").new(list, pak("BTLEFFPK").read, content.menuSprite)
+        local own, sounds = rom.game.sounds.skills, {}
+        for i = 0, own.count - 1 do
+          sounds[i] = rom.main:s16(own.at + 2 * i)
+        end
+        effects = require("src.rom.leeffects").new(list, pak("BTLEFFPK").read, content.menuSprite, sounds)
       end
       return effects[key]
     end,

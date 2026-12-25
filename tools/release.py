@@ -13,15 +13,18 @@ The folder is plain files; any web server can show it, and on the same PC the ap
 which leaves the files to upload in FOLDER, the zip and digital-world.love (the app for a PC), and names their addresses at the release in
 index.json. Needs only Python. The app starts a new version only when its checksum fits, and goes back to the last one when it does not run.
 """
-import argparse, datetime, gzip, hashlib, io, json, os, pathlib, subprocess, time, urllib.parse, zipfile
+import argparse, datetime, gzip, hashlib, io, json, os, pathlib, re, subprocess, time, urllib.parse, zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 KEPT = ROOT / "build" / "release.json"
 LAST = ROOT / "build" / "version.json"                      # the version that was packed last
 LOADER = ROOT / "tools" / "android" / "loader"
-NATIVE = ROOT / "build" / "native"                          # the C++ of the game for PCs, by tools/native/library.sh
+NATIVE = ROOT / "build" / "native"                          # the C++ of the game, by tools/native/library.sh
 SHARED = {"loader/channel.lua": "src/channel.lua", "loader/textedit.lua": "src/textedit.lua"}   # what the loader has of the game
 GAME = ["main.lua", "conf.lua", "src", "data", "lang", "assets"]
+# The C++ in the zip of the game, where src/cpp.lua looks for it -> what tools/native/library.sh makes. The PS Vita has it in its program.
+LIBRARIES = {"native/windows-x64/dgms.dll": "dgms.dll", "native/linux-x64/dgms.so": "dgms.so", "native/android-arm64/dgms.so": "dgms-android.so"}
+VITA = ROOT / "build" / "vita"                              # the program of the PS Vita app, by tools/vita/engine.sh
 NEEDS = 1                                                   # the lowest WRAPPER (tools/android/loader/loader/versions.lua) this game runs on
 NEEDS_VITA = 1                                              # the same for the app of the PS Vita, which has the same loader
 KEEP = 15                                                   # so many versions stay on the server
@@ -85,18 +88,23 @@ def commit():
     return done.stdout.decode(errors="replace").strip()[:400]
 
 
-def pack_game(now):
-    """The game as it is handed out: its bytes, code and version. version.txt in it holds the version, which the launcher shows. A game that
+def pack_game(now, libraries=True):
+    """The game as it is handed out: its bytes, code and version. libraries: with its C++, which the browser can't use. version.txt in it holds the version, which the launcher shows. A game that
     has not changed since it was last packed here keeps its version, for the app and the browser alike, so it is no update. Not with
     SOURCE_DATE_EPOCH, which asks for one version."""
-    digest = hashlib.sha256(pack(ROOT, GAME)).hexdigest()
+    more = {}
+    for name, file in LIBRARIES.items():
+        for data in native(file).values():
+            more[name] = data
+    digest = hashlib.sha256(pack(ROOT, GAME, more) + (vita_engine()[0] or "").encode()).hexdigest()
     last = json.loads(LAST.read_text("utf-8")) if LAST.exists() else {}
     if last.get("game") != digest or os.environ.get("SOURCE_DATE_EPOCH"):
         code, name = version(now)
         last = {"game": digest, "code": code, "version": name}
         LAST.parent.mkdir(exist_ok=True)
         LAST.write_text(json.dumps(last), "utf-8")
-    return pack(ROOT, GAME, {"version.txt": last["version"].encode()}), last["code"], last["version"]
+    more = {**(more if libraries else {}), "version.txt": last["version"].encode()}
+    return pack(ROOT, GAME, more), last["code"], last["version"]
 
 
 def native(name):
@@ -108,10 +116,20 @@ def native(name):
     return {}
 
 
-def loader(server=None, game=None, more={}):
+def vita_engine():
+    """The program of the PS Vita app that belongs to this version: id and bytes, or nothing. The app replaces its own with it (src/engine.lua)."""
+    program, how = VITA / "eboot.bin", VITA / "build.txt"
+    found = re.search(r"^engine ([0-9a-f]+)$", how.read_text("utf-8"), re.M) if program.exists() and how.exists() else None
+    if found:
+        return found[1], program.read_bytes()
+    print("Without the program of the PS Vita app: tools/vita/engine.sh makes it")
+    return None, b""
+
+
+def loader(server=None, game=None):
     """The app without the engine, as a .love file. server: the update channel it begins with, otherwise that of src/channel.lua. game: what
-    pack_game() returns, to start without a server. more: name -> bytes of other files."""
-    more = {**more, **{name: (ROOT / file).read_bytes() for name, file in SHARED.items()}}
+    pack_game() returns, to start without a server."""
+    more = {name: (ROOT / file).read_bytes() for name, file in SHARED.items()}
     if server:
         more["loader/address.lua"] = f"return {json.dumps(server)}\n".encode()
     if game:
@@ -130,15 +148,24 @@ def save(index, versions):
     write(index, json.dumps({"name": "Digital World", "versions": versions[:KEEP]}, ensure_ascii=False, indent=1).encode())
 
 
-def entry(versions, game, url, notes):
-    """What the index says of this version, once it is clear that it is newer than those there."""
+def entry(versions, game, url, notes, engine):
+    """What the index says of this version, once it is clear that it is newer than those there. engine: name, id and bytes of the Vita's program."""
     data, code, name = game
     digest = hashlib.sha256(data).hexdigest()
     if versions and versions[0]["sha256"] == digest:
         raise SystemExit(f"Nothing has changed since version {versions[0]['version']}.")
     if versions and versions[0]["code"] >= code:
         raise SystemExit("There is a version of this minute already, or a newer one.")
-    return {"version": name, "code": code, "url": url, "sha256": digest, "size": len(data), "wrapper": NEEDS, "vita": NEEDS_VITA, "notes": notes}
+    new = {"version": name, "code": code, "url": url, "sha256": digest, "size": len(data), "wrapper": NEEDS, "vita": NEEDS_VITA, "notes": notes}
+    if engine:
+        url, id, data = engine
+        new["engine"] = {"vita": {"id": id, "url": url, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}}
+    return new
+
+
+def names(version):
+    """The files of a version in the folder of a web server."""
+    return {version["url"], *(e["url"] for e in version.get("engine", {}).values())}
 
 
 def release(folder, now):
@@ -147,11 +174,17 @@ def release(folder, now):
     versions = read(index)
     game = data, _, name = pack_game(now)
     file = f"digital-world-{name}.zip"
-    versions.insert(0, entry(versions, game, file, commit()))
+    id, program = vita_engine()
+    engine = (f"digital-world-vita-{id}.bin", id, program) if id else None
+    versions.insert(0, entry(versions, game, file, commit(), engine))
     write(folder / file, data)                              # the index comes last: everything it names is there
+    if engine:
+        write(folder / engine[0], program)
     save(index, versions)
+    kept = {name for v in versions[:KEEP] for name in names(v)}
     for v in versions[KEEP:]:
-        (folder / v["url"]).unlink(missing_ok=True)
+        for name in names(v) - kept:                        # several versions may have the same engine
+            (folder / name).unlink(missing_ok=True)
     return folder / file, len(data)
 
 
@@ -160,12 +193,15 @@ def github(repository, index, folder, now, tag=None, notes=None):
     versions = read(index)
     game = data, _, name = pack_game(now)
     tag, file = tag or name, f"digital-world-{name}.zip"
-    url = f"https://github.com/{repository}/releases/download/{urllib.parse.quote(tag, safe='')}/{file}"
-    new = entry(versions, game, url, (notes or commit()).strip()[:400])
+    place = f"https://github.com/{repository}/releases/download/{urllib.parse.quote(tag, safe='')}/"
+    id, program = vita_engine()
+    engine = f"digital-world-vita-{id}.bin"
+    new = entry(versions, game, place + file, (notes or commit()).strip()[:400], id and (place + engine, id, program))
     folder.mkdir(parents=True, exist_ok=True)
+    if id:
+        write(folder / engine, program)
     write(folder / file, data)
-    linux = {f"native/linux-x64/{file}": data for file, data in native("dgms.so").items()}     # src/cpp.lua loads it from there
-    write(folder / "digital-world.love", loader(game=game, more=linux))
+    write(folder / "digital-world.love", loader(game=game))
     save(index, [{**new, "tag": tag}] + [v for v in versions if v.get("tag") != tag])
     return tag
 

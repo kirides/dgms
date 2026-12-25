@@ -3,6 +3,7 @@
 #include <lua.hpp>
 #include <psp2/io/stat.h>
 #include <psp2/kernel/sysmem.h>
+#include <psp2/appmgr.h>
 #include <psp2/power.h>
 #include <SDL.h>
 #include <vitaGL.h>
@@ -149,5 +150,23 @@ static int memory(lua_State *L)
 extern "C" int luaopen_vita_memory(lua_State *L)
 {
 	lua_pushcfunction(L, memory);
+	return 1;
+}
+
+// vita.app.exec("app0:other.bin"): that program of the app goes on instead of this one. Comes back only with what went wrong.
+static int exec(lua_State *L)
+{
+	lua_pushinteger(L, sceAppMgrLoadExec(luaL_checkstring(L, 1), nullptr, nullptr));
+	return 1;
+}
+
+// require("vita.app").id: which program this is, by engine.sh. src/engine.lua compares it with what a version of the game wants.
+extern "C" int luaopen_vita_app(lua_State *L)
+{
+	lua_newtable(L);
+	lua_pushstring(L, ENGINE_ID);
+	lua_setfield(L, -2, "id");
+	lua_pushcfunction(L, exec);
+	lua_setfield(L, -2, "exec");
 	return 1;
 }

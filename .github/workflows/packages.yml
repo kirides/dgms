@@ -89,7 +89,7 @@ jobs:
           python3 tools/windows/package.py --to dist/digital-world-windows-x64.zip
           python3 tools/vita/package.py --to dist/digital-world.vpk
           python3 tools/release.py --github "$GITHUB_REPOSITORY" --index build/index.json --to build/release
-          cp build/release/digital-world.love dist/
+          cp build/release/* build/index.json dist/
 
       - uses: actions/upload-artifact@v7
         with:

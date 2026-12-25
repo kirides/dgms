@@ -1,10 +1,11 @@
 -- A scrolling list with a cursor, shared by the shop, the bag and the equipment screen.
 -- Rows are { label, right = text, dim = true for grey, icon = picture (see src/ui/icons.lua) or false for its room,
--- mark = true for a dot before the label or false for its room, ... } or { title = "Weapons" }, which cannot be chosen.
+-- sign = id of a species whose family sign stands there, mark = true for a dot before the label or false for its room, ... } or { title = "Weapons" }, which cannot be chosen.
 local App = require("src.app")
 local Input = require("src.core.input")
 local View = require("src.core.view")
 local Icons = require("src.ui.icons")
+local Badges = require("src.ui.badges")
 local C = require("data.ui.skin")
 local Layout = require("src.ui.layout")
 local L = {}
@@ -145,8 +146,9 @@ function L:draw(x, y, w, h, active)
       end
       if cut then View.scissor(x - 2, y, w + 4, h) end -- what draws the chosen row may have ended it
       if r.icon then Icons.draw(r.icon, x + 3, ry + (row - 17) / 2, 16, r.dim and 0.8 or 1) end
+      if r.sign then Badges.draw("race", r.sign, x + 3, ry + math.floor((row - 17) / 2)) end
       lg.setColor(r.dim and (i == self.sel and { 0.85, 0.96, 0.9 } or C.dim) or { 1, 1, 1 })
-      local at = r.icon ~= nil and 23 or 5
+      local at = (r.icon ~= nil or r.sign) and 23 or 5
       if r.mark then
         lg.setColor(C.mark)
         lg.circle("fill", x + at + 3, ry + (row - 1) / 2, 2.5)

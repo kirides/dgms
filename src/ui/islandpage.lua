@@ -1,6 +1,6 @@
 -- The menu page DigiFarm of Digimon Story: Lost Evolution (content.game.farm.page): the farm islands, and all Digimon
 -- in lists by group, from which each can be moved to another group. Left and right turn the group. Same form as the
--- pages in src/ui/bag.lua.
+-- pages in src/ui/bag.lua. The original has a page "Owned Digimon" for the lists, behind Tamer Info.
 local T = require("src.lang").text
 local Rules = require("data.rules")
 local App = require("src.app")
@@ -21,6 +21,30 @@ local lg = love.graphics
 local P = {}
 P.__index = P
 local BAR = 26 -- height of the selector
+
+-- In which order the lists are, as in the original: the highest level first, species by their family, and whoever is
+-- equal stays as it was. Kept until the game ends.
+local ORDERS = { "bygroup", "bylevel", "byspecies", "byname" }
+local order = 1
+local BEFORE = {
+  bylevel = function(a, b) return a.level > b.level end,
+  byspecies = function(a, b)
+    local sp = App.content.species
+    return (sp[a.id].race or 99) < (sp[b.id].race or 99)
+  end,
+  byname = function(a, b) return a.name:lower() < b.name:lower() end,
+}
+local function sort(rows)
+  local before, at = BEFORE[ORDERS[order]], {}
+  if not before then return end
+  for i, r in ipairs(rows) do
+    at[r] = i
+  end
+  table.sort(rows, function(a, b)
+    if before(a.m, b.m) then return true end
+    return not before(b.m, a.m) and at[a] < at[b]
+  end)
+end
 
 function P.new() return setmetatable({ at = 1, t = 0, list = List.new(nil, true) }, P) end
 
@@ -57,6 +81,7 @@ function P:refresh()
       rows[i] = { label = Farm.name(st, content, i), right = T("farmpage.count", #Farm.digimon(st, i)), i = i }
     end
   else
+    local signs = Badges.has()
     for _, l in ipairs({ "party", "reserve", "farm" }) do
       for _, m in ipairs(st[l]) do
         local here = g[1] == "all"
@@ -64,8 +89,15 @@ function P:refresh()
           or g[1] == "team" and m.away
           or g[1] == "bank" and l == "farm" and not m.farm and not m.away
           or g[1] == "farm" and l == "farm" and m.farm == g.farm
-        if here then rows[#rows + 1] = { label = m.name, m = m, from = l, right = whereabouts(m, l) } end
+        if here then
+          local right = T("lv", m.level) .. "  " .. whereabouts(m, l)
+          rows[#rows + 1] = { label = m.name, m = m, from = l, right = right, sign = signs and m.id or nil }
+        end
       end
+    end
+    sort(rows)
+    if #rows > 1 then
+      table.insert(rows, 1, { label = T("islands.order"), right = T("islands." .. ORDERS[order]), order = true })
     end
   end
   self.list:set(rows)
@@ -98,6 +130,7 @@ function P:turn(by)
   self.at = (self.at - 1 + by) % #self.all + 1
   self.ask, self.list.sel, self.list.top = nil, 1, 0
   self:refresh()
+  if #self.list.rows > 1 and self.list.rows[1].order then self.list.sel = 2 end
 end
 
 function P:pressed(a)
@@ -112,7 +145,11 @@ function P:pressed(a)
     self.ask = nil
     return true
   elseif a == "primary" and row then
-    if row.i then
+    if row.order then
+      order = order % #ORDERS + 1
+      Sound.answer("choose")
+      self:refresh()
+    elseif row.i then
       Scenes.push(require("src.scenes.farm").new(row.i))
     elseif self.ask then
       local way = self.ask:current()
@@ -262,7 +299,7 @@ function P:draw(x, y, w, h)
   end
   self.list:draw(x, ly, lw, lh, not self.ask)
   if not row then return G.text(T("islands.nobody"), x + 10, ly + 8, nil, App.fonts.small) end
-  require("src.ui.digimonpage").brief(row.m, dx, y, dw, h)
+  require("src.ui.digimonpage").brief(row.m or self.list.rows[2].m, dx, y, dw, h)
   if self.ask then
     local high = math.min(#self.ask.rows * List.row() + 2 * List.FRAME, h - 30)
     local px, pw = dx + math.max(0, math.floor((dw - 220) / 2)), math.min(dw, 220)

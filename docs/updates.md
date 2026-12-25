@@ -19,8 +19,8 @@ Run the workflow "Release" from the Actions tab (`.github/workflows/release.yml`
 `update-info`, which is what the apps read. Releases published by hand are added as well, deleted ones are removed, and pre-releases are ignored.
 
 Each release holds the Windows zip, the VPK, `digital-world.love` and the zip that installed apps fetch. The APK is missing, because it needs the signing key.
-`.github/workflows/packages.yml` builds the engines for Windows and the Vita. They are kept between releases; when they have to be built again, a release takes
-some minutes longer.
+`.github/workflows/packages.yml` builds the engines for Windows and the Vita, once when something they are made of changes on `main`. They are kept between releases
+(GitHub drops them after a week without use); when they have to be built again, a release takes some minutes longer.
 
 ## Publishing to a web server or folder
 

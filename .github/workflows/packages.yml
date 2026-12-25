@@ -4,8 +4,17 @@ name: Packages
 #   An engine takes a while, so it is kept until something it is made of changes (GitHub also drops it after a week without a release).
 #   A pull request that changes them gets both packages as a download, to try them before they are in a release.
 
+#   A change on main builds them at once, so that the next release finds them: it can't use what a pull request has kept.
+
 on:
   workflow_call:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/packages.yml
+      - tools/vita/**
+      - tools/windows/engine.sh
+      - tools/web/icons/icon-192.png
   pull_request:
     paths:
       - .github/workflows/packages.yml
@@ -13,9 +22,15 @@ on:
       - tools/android/loader/**
       - tools/vita/**
       - tools/windows/**
+      - tools/web/icons/icon-192.png
 
 permissions:
   contents: read
+
+# Only the newest state of a pull request is worth building
+concurrency:
+  group: packages-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   windows:
@@ -58,10 +73,19 @@ jobs:
           path: build/vita/eboot.bin
           key: vita-${{ env.VITASDK_CHANNEL }}-${{ hashFiles('tools/vita/engine.sh', 'tools/vita/CMakeLists.txt', 'tools/vita/*.patch', 'tools/vita/*.cpp', 'tools/vita/*.h') }}
 
+      # What the compiler made last time, for when the engine has changed: then only the changed files are compiled
+      - name: Look for compiled files
+        if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ccache
+          key: vita-ccache-${{ env.VITASDK_CHANNEL }}-${{ hashFiles('tools/vita/engine.sh', 'tools/vita/CMakeLists.txt', 'tools/vita/*.patch', 'tools/vita/*.cpp', 'tools/vita/*.h') }}
+          restore-keys: vita-ccache-${{ env.VITASDK_CHANNEL }}-
+
       - name: Install VitaSDK
         if: steps.kept.outputs.cache-hit != 'true'
         run: |
-          sudo apt-get update -q && sudo apt-get install -qy ninja-build
+          sudo apt-get update -q && sudo apt-get install -qy ninja-build ccache
           git init -q "$RUNNER_TEMP/vdpm" && cd "$RUNNER_TEMP/vdpm"
           git fetch -q --depth 1 https://github.com/vitasdk/vdpm "$VDPM" && git checkout -q FETCH_HEAD
           sudo install -d -o "$USER" /opt
@@ -71,7 +95,25 @@ jobs:
 
       - name: Build it
         if: steps.kept.outputs.cache-hit != 'true'
-        run: PATH="$VITASDK/bin:$PATH" WORK="$RUNNER_TEMP/love" sh tools/vita/engine.sh
+        env:
+          CCACHE_COMPILERCHECK: content                    # the SDK is unpacked anew each time, so its dates say nothing
+          CCACHE_SLOPPINESS: include_file_mtime,include_file_ctime
+        run: |
+          PATH="$VITASDK/bin:$PATH" WORK="$RUNNER_TEMP/love" sh tools/vita/engine.sh
+          ccache --show-stats
+      - name: DIAGNOSE
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          sort "$RUNNER_TEMP/love/build/.ninja_log" | awk 'NF>3{printf "%.1f %s\n",($2-$1)/1000,$4}' | sort -rn | head -40
+          awk 'NF>3{s+=$2-$1}END{print "total cpu-ish",s/1000}' "$RUNNER_TEMP/love/build/.ninja_log"
+          C=$($VITASDK/bin/arm-vita-eabi-gcc -print-prog-name=cc1plus); file "$C"; ldd "$C" || true
+          $VITASDK/bin/arm-vita-eabi-gcc -v 2>&1 | tail -5
+          cd "$RUNNER_TEMP/love/love-vita/src"; M=libraries/glslang/glslang/MachineIndependent
+          A="$VITASDK/bin/arm-vita-eabi-g++ -w -std=gnu++11 -DNDEBUG -DHAS_SOCKLEN_T -mcpu=cortex-a9 -mfpu=neon -fno-strict-aliasing -I. -Imodules -Ilibraries -c -o /dev/null"
+          (time $A -O1 $M/glslang_tab.cpp) 2>&1 | grep real
+          (time $A -O2 $M/glslang_tab.cpp) 2>&1 | grep real
+          $A -O3 -ftime-report $M/glslang_tab.cpp 2>&1 | grep -E '\( *([3-9]|[1-9][0-9]|100)%\)|TOTAL'
+          $A -O3 -ftime-report $M/ParseHelper.cpp 2>&1 | grep -E '\( *([3-9]|[1-9][0-9]|100)%\)|TOTAL'
 
       - uses: actions/upload-artifact@v7
         with:

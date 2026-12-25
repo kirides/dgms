@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the engine for Windows (64 bit): LÖVE 12 with the game's name and icon, and the libraries it needs. Only needed when LÖVE or the icon
-# change; package.py puts the game in. Runs in Git Bash and needs cmake, Python and Visual Studio with C++.
+# change; package.py puts the game in. Runs in Git Bash and needs Python and Visual Studio with C++, which brings cmake and ninja.
 #
 #   WORK=/path/outside/the/repository tools/windows/engine.sh      -> build/windows/engine.zip
 set -eu
@@ -38,8 +38,17 @@ if "Digital World" not in rc:
 PY
 
 rm -rf "$WORK/install" "$WORK/engine"
-cmake -S "$WORK/mega" -B "$WORK/build" -A x64 -DCMAKE_INSTALL_PREFIX="$(cygpath -m "$WORK/install")"
-cmake --build "$WORK/build" --config Release --target install --parallel
+# Ninja keeps all cores busy; Visual Studio's own build waits for one library after the other. It needs Visual Studio's variables, so it runs
+# from a batch file.
+VS=$("$(cygpath -u 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe')" -latest -products '*' \
+  -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath)
+cat > "$WORK/build.bat" <<BAT
+call "$VS\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+cmake -G Ninja -S "$(cygpath -m "$WORK/mega")" -B "$(cygpath -m "$WORK/ninja")" -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl ^
+  -DCMAKE_INSTALL_PREFIX="$(cygpath -m "$WORK/install")" -DHB_BUILD_SUBSET=OFF -DSDL_TEST_LIBRARY=OFF || exit /b 1
+cmake --build "$(cygpath -m "$WORK/ninja")" --target install || exit /b 1
+BAT
+cmd //c "$(cygpath -w "$WORK/build.bat")"
 mkdir "$WORK/engine"
 cp "$WORK/install/love.exe" "$WORK"/install/*.dll "$WORK/engine/"
 cp "$WORK/mega/libs/love/license.txt" "$WORK/engine/license-love.txt"

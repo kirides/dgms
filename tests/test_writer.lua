@@ -153,7 +153,12 @@ Disk.update()
 assert(not files[BIN] and keep("a", never) == "A", "from memory while it is written")
 keep("b", text("B"))
 now = 4
-Disk.update() -- waits for the first
+Disk.update() -- does not wait for the first
+assert(not files[BIN])
+work(2)
+Writer.update()
+now = 6
+Disk.update()
 assert(#files[BIN] == 5 and keep("b", never) == "B" and keep("a", never) == "A")
 assert(#files[BIN] == 10 and opened == 1, "a file is read when all is written")
 Disk.flush()
@@ -174,6 +179,26 @@ Disk = require("src.diskcache")
 local later = Disk.keeper("dawn")
 for i = 1, 40 do
   assert(later("n" .. i, never) == ("x"):rep(i), "another run finds them")
+end
+-- A slow disk: up to 2 MB wait, then one is left out, but not when it is to have all
+local slow = ("s"):rep(400 * 1024)
+for i = 1, 9 do
+  later("slow" .. i, text(slow .. i))
+end
+for i = 1, 6 do
+  assert(later("slow" .. i, never) == slow .. i)
+end
+assert(later("slow9") == nil and not files[BIN]:find(slow, 1, true), "the game has not waited")
+Disk.flush()
+assert(later("slow1", never) == slow .. 1 and later("slow6", never) == slow .. 6)
+Disk.patient = true
+for i = 9, 20 do
+  later("slow" .. i, text(slow .. i))
+end
+Disk.patient = false
+Disk.flush()
+for i = 9, 20 do
+  assert(later("slow" .. i, never) == slow .. i)
 end
 later("large", text(("y"):rep(600 * 1024)))
 Disk.clear("dawn")

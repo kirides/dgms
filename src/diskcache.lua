@@ -17,7 +17,9 @@ local VERSION = 2 -- raise it when a reader makes something else of the same byt
 -- queued = { [name of new] = true }, waiting = bytes, busy }; busy: the thread writes its files
 local ready, books, broken = false, {}, false
 local ENOUGH, REST = 512 * 1024, 1 -- what is new is written together: from so many bytes on, or after so many seconds
+local MOST = 2 * 1024 * 1024 -- so many bytes of a folder may wait while the disk is slow
 local due
+Disk.patient = false -- what is new waits for the disk then; else it is not kept beyond MOST, and made anew another time
 local BIN, IDX = "/pictures.bin", "/pictures.idx"
 Disk.reads, Disk.writes = 0, 0
 Disk.unpacking = 0 -- seconds of `reading` that were not spent on the memory card
@@ -164,7 +166,11 @@ end
 
 -- Writes what is new, all of it at once. later: on the thread of src/writer.lua; until then it is read from memory.
 local function flush(folder, book, later)
-  if book.busy or not later then Writer.wait() end -- one after the other, so that not much is kept in memory
+  if later and book.busy then -- one after the other
+    due = clock() + REST
+    return
+  end
+  if not later then Writer.wait() end
   if #book.new == 0 or broken then return end
   shut(book) -- not open twice at the same time
   fs().createDirectory(folder)
@@ -207,7 +213,11 @@ function Disk.update()
   if due and clock() >= due then Disk.flush(true) end
 end
 
-local function add(folder, book, name, s)
+local function add(folder, book, name, s, patient)
+  if book.busy and book.waiting + #s > (patient and ENOUGH or MOST) then
+    if not patient then return end
+    Writer.wait()
+  end
   if not book.queued[name] then
     book.new[#book.new + 1], book.queued[name] = name, true
   end
@@ -246,7 +256,7 @@ local function write(folder, name, v)
     s = s and love.data.compress("string", "lz4", s, 1) -- 9 takes ten times as long
   end
   if not s then return end
-  add(folder, open(folder), name, s)
+  add(folder, open(folder), name, s, Disk.patient)
   Disk.writes = Disk.writes + 1
   Disk.writing = Disk.writing + clock() - start
 end
@@ -267,7 +277,7 @@ function Disk.moves(game)
         out[#out + 1] = function()
           local book = open(folder)
           local s = not book.at[file] and fs().read(folder .. "/" .. file)
-          if s then add(folder, book, file, s) end
+          if s then add(folder, book, file, s, true) end
         end
       end
       out[#out + 1] = Disk.flush

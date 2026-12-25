@@ -4,7 +4,7 @@ The same source gives the same files, byte for byte, so anyone can check that a 
 
 ## What makes sure of it
 
-- LÖVE, its libraries, VitaSDK and ccache are pinned by commit, release or checksum.
+- LÖVE and its libraries are pinned by commit, ccache by checksum. VitaSDK is pinned to a release, whose packages can still get fixes.
 - The linker writes no time, and the programs hold no folder of the machine that built them.
 - The zips have a fixed order and fixed dates. The version, which is the date and time of the release, is the only thing that depends on the clock.
 - The root certificates of the Vita app are in the repository (`tools/vita/roots.pem`, from certifi).

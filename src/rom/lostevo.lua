@@ -522,7 +522,11 @@ local function addSprites(rom, content)
   end, rom.keep)
   content.fieldSprite = Shared.kept(function(n)
     local sp = content.menuSprite(n)
-    return sp and M.walker(sp, rom.game.maps.body)
+    if not sp then return nil end
+    local out = M.walker(sp, rom.game.maps.body)
+    local size = nitro.marks(pak("SPR_NCER").read(n))[2] or 0
+    if size > 0 then out.below = M.shadow(content.menuSprite(rom.game.shadow), size) end
+    return out
   end, 80)
   content.sprite = Shared.kept(function(id)
     local n = content.species[id] and content.species[id].sprite
@@ -736,6 +740,12 @@ local WAY = {} -- our number of a direction -> theirs
 for n = 0, 7 do
   WAY[lescript.dir(n)] = n
 end
+-- The shadow below somebody: sp has one movement for each size
+function M.shadow(sp, size)
+  local of = sp and sp.anims[size]
+  return of and { w = sp.w, h = sp.h, count = sp.count, rgba = sp.rgba, anims = { [0] = of } } or nil
+end
+
 function M.walker(sp, body)
   local out = { w = sp.w, h = sp.h, count = sp.count, rgba = sp.rgba, anims = {}, body = body }
   local n = 0

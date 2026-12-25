@@ -509,29 +509,66 @@ function Battle:aim(skill)
   self.phase, self.cursor, self.message = "target", self:again(self.targets, at, skill), skill.name
 end
 
--- "Change" (Lost Evolution): one from the reserve takes its place, which ends the turn. Whether the original asks for
--- the turn, too, was not seen.
+-- "Change" (Lost Evolution): one from the reserve takes the place of anybody in front, fallen or not, as often as one
+-- likes; all of it together is one turn, and who comes in acts from the next round on (seen in melonDS). The original
+-- lets in the fallen, too, ours does not.
 function Battle:waiting() return self.rules.noReserve and {} or alive(App.state.reserve or {}) end
 
-function Battle:openReserve()
+function Battle:openReserve(message)
+  self.leaves, self.swapped = nil, message ~= nil
+  if #self.party == 1 and not message then return self:openRelief(self.party[1]) end
+  local rows, at = { message and { label = T("battle.changedone"), done = true } }, 1
+  for _, m in ipairs(self.party) do
+    rows[#rows + 1] = { label = m.name, right = T("lv", m.level), mon = m }
+    if m == self.actor and not message then at = #rows end
+  end
+  self.bag, self.first, self.changes = List.new(rows), nil, true
+  self.bag.sel = at
+  self.phase, self.message = "bag", message or T("battle.wholeaves")
+end
+
+function Battle:openRelief(old)
   local rows = {}
   for _, m in ipairs(App.state.reserve or {}) do
     rows[#rows + 1] = { label = m.name, right = T("lv", m.level), mon = m, dim = m.hp <= 0 }
   end
+  self.leaves = old
   self.bag, self.first, self.changes = List.new(rows), nil, true
   self.phase, self.message = "bag", T("battle.whochange")
 end
 
-function Battle:change(m)
-  local old = self.actor
+function Battle:pickChange(row)
+  if row.done then return self:leaveBag() end
+  if not self.leaves then return self:openRelief(row.mon) end
+  if row.dim then
+    self.message = T("battle.useless")
+    return
+  end
+  local old, m = self.leaves, row.mon
   St.swap(App.state, old, m)
   Gauge.forget(old)
   m.sp = m.sp or m.stats.sp
   self.law.replace(App.content, self.units, old, m)
   St.arrange(self.party)
-  self.last, self.changes, self.actor, self.acting = nil, nil, m, m
-  self:say(T("battle.changed", old.name, m.name), "")
-  self:wait(self:look().pause or 0.5)
+  self.last = nil
+  if old == self.actor then
+    self.actor, self.acting = m, m
+  end
+  self:openReserve(T("battle.changed", old.name, m.name))
+end
+
+-- Back from the list: of the items to the commands, of a change one step, and after a change the turn is over.
+function Battle:leaveBag()
+  if self.changes and self.leaves and (self.swapped or #self.party > 1) then
+    return self:openReserve(self.swapped and T("battle.wholeaves") or nil)
+  end
+  self.leaves, self.phase = nil, "command"
+  if not self.changes then return end
+  self.changes = nil
+  if self.swapped then
+    self.swapped = nil
+    self:wait(self:look().pause or 0.5)
+  end
 end
 
 -- "Auto" (Lost Evolution): it does something by itself, for this one turn (seen in melonDS)
@@ -577,11 +614,7 @@ end
 
 function Battle:pickItem()
   local row = self.bag:current()
-  if self.changes then
-    if not row.dim then return self:change(row.mon) end
-    self.message = T("battle.useless")
-    return
-  end
+  if self.changes then return self:pickChange(row) end
   if row.dim then
     self.message = T("battle.useless")
     return
@@ -974,7 +1007,7 @@ function Battle:pressed(a, isRepeat)
     elseif a == "primary" then
       self:pickItem()
     elseif a == "secondary" then
-      self.phase = "command"
+      self:leaveBag()
     end
   elseif self.phase == "target" then
     local n, look = #self.targets, self:look()

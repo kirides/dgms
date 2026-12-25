@@ -328,6 +328,22 @@ function M.animated(cg, pl, ce, an)
   return out
 end
 
+-- Numbers the makers wrote to the cells of a NCER (its part "UCAT"), as decimal digits. Lost Evolution has them for people:
+-- { how much room they need, size of the shadow, x and y of what stands over the head } (0x02085490, 0x02085530).
+function M.marks(ce)
+  local k = M.sections(ce).KBEC
+  local at = k and k.n >= 24 and k:u32(20) or 0
+  if at == 0 or at + 16 > k.n or k:str(at, 4) ~= "TACU" then return {} end
+  at = at + 8
+  local out, list = {}, at + k:u32(at + 4)
+  for i = 0, k:u16(at) - 1 do
+    local v = k:s16(at + k:u32(list + 4 * i)) -- they are never longer
+    local n = tonumber(("%x"):format(math.abs(v))) or 0 -- 0x26 means 26
+    out[i + 1] = v < 0 and -n or n
+  end
+  return out
+end
+
 -- read(n) returns the four files of sprite n. Answers a function that gives sprite n, nil for those that are broken.
 -- The last ones stay (src/cache.lua); keep: as in src/diskcache.lua.
 function M.library(read, keep)

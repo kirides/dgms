@@ -161,5 +161,28 @@ for _, w in ipairs({ 480, 640, 840 }) do
   assert(giant.zoom >= 1 and giant.pos[1] + 143 * scale <= w - 43 and giant.pos[2] <= 360 * L.boss.lowest)
   local px, py = M.stand(b, giant.parts[2])
   assert(math.abs(px - giant.pos[1]) < 143 * scale and py <= giant.pos[2])
+  -- only the parts that are hit glow, up to the middle between two of them
+  giant.parts[4] = { enemy = true, place = 4, main = giant }
+  M.layoutUnits(b)
+  local far = (M.stand(b, giant.parts[4]) - giant.pos[1]) / giant.zoom / 2
+  local function parts(...)
+    local places = {}
+    for _, p in ipairs({ ... }) do
+      places[p] = true
+    end
+    return M.hitParts(b, giant, places)
+  end
+  local function near(x, y) return x == y or math.abs(x - y) < 1e-6 end
+  local mid, left, both = parts(3), parts(1, 2), parts(2, 4)
+  assert(#mid == 1 and near(mid[1][1], -far) and near(mid[1][2], far), "the middle one")
+  assert(#left == 1 and left[1][1] == -math.huge and near(left[1][2], -far), "the left one")
+  assert(#both == 2 and near(both[1][2], -far) and near(both[2][1], far) and both[2][2] == math.huge, "both sides")
+  assert(parts(2, 3, 4) == nil and M.hitParts(b, { enemy = true, place = 3 }, { [3] = true }) == nil, "all of it")
 end
+
+-- the team stands in front of a boss, however far down that one reaches
+local boss, tamer, one = { enemy = true, pos = { 0, 288 } }, { tamer = true, pos = { 0, 290 } }, { pos = { 0, 200 } }
+local order = { tamer, one, boss }
+table.sort(order, M.behind)
+assert(order[1] == boss and order[2] == one and order[3] == tamer, "the boss is behind")
 print("battle look tests passed")

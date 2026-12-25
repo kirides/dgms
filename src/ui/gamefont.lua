@@ -83,7 +83,7 @@ end
 -- One row of letters with a line of colour between them, as love.graphics.newImageFont wants it: w, pixels, the letters
 -- in their order. other(text): a letter { w, ink(x, y) } with y counted from the top of a line, for those the font does
 -- not have.
-function M.sheet(font, height, baseline, other)
+function M.sheet(font, height, baseline, other, extra)
   local letters, foot = M.letters(font)
   local cells, names, w = {}, {}, 1
   local wanted, more, seen = {}, {}, {}
@@ -92,6 +92,9 @@ function M.sheet(font, height, baseline, other)
   end
   for ch in pairs(letters) do -- and what else the game writes with, such as kana; not "bit", which is one sign there
     if not seen[ch] and ch:find("^[\194-\244][\128-\191]*$") then more[#more + 1] = ch end
+  end
+  for _, ch in ipairs(extra or {}) do -- those of the language
+    if not seen[ch] and not letters[ch] then more[#more + 1] = ch end
   end
   table.sort(more)
   for _, ch in ipairs(more) do
@@ -119,15 +122,21 @@ function M.sheet(font, height, baseline, other)
   return w, table.concat(out), table.concat(names)
 end
 
--- like: the font of LÖVE it stands in for; size: that of the letters it has to borrow.
-function M.new(font, like, size)
+-- like: the font of LÖVE it stands in for; size: that of the letters it has to borrow. file: a font to borrow them from
+-- before ours, or nil; extra: { letters } that are wanted, too
+function M.new(font, like, size, file, extra)
   local Fonts = require("src.fonts")
-  local letters = love.font.newTrueTypeRasterizer(Fonts.FILE, size, "mono")
-  local buttons = love.font.newTrueTypeRasterizer(Fonts.BUTTONS, size, "mono")
+  local rasters = {}
+  for _, name in ipairs({ file or Fonts.FILE, Fonts.FILE, Fonts.BUTTONS }) do
+    rasters[#rasters + 1] = love.font.newTrueTypeRasterizer(Fonts.file(name), size, "mono")
+  end
   local base = math.floor(like:getBaseline() + 0.5)
   local function other(ch)
-    local raster = letters:hasGlyphs(ch) and letters or buttons
-    if not raster:hasGlyphs(ch) then return end
+    local raster
+    for _, r in ipairs(rasters) do
+      raster = raster or r:hasGlyphs(ch) and r
+    end
+    if not raster then return end
     local g = raster:getGlyphData(ch)
     local w, h, s = g:getWidth(), g:getHeight(), g:getString()
     local left, top = g:getBearing()
@@ -141,7 +150,7 @@ function M.new(font, like, size)
     }
   end
   local height = math.floor(like:getHeight() + 0.5)
-  local w, pixels, names = M.sheet(font, height, base, other)
+  local w, pixels, names = M.sheet(font, height, base, other, extra)
   return love.graphics.newImageFont(love.image.newImageData(w, height, "rgba8", pixels), names)
 end
 

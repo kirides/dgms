@@ -4,6 +4,8 @@
 local Log = require("src.log")
 local App = require("src.app")
 local View = require("src.core.view")
+local Lang = require("src.lang")
+local LangFont = require("src.langfont")
 local F = {
   FILE = "assets/fonts/NotoSans-Regular.ttf", -- not the built-in font: that differs between versions; with kana (tools/kana.py)
   SIGNS = "assets/fonts/signs.ttf", -- star, note, heart, arrows (tools/signs.py)
@@ -13,6 +15,7 @@ local SIZES = { tiny = 8, small = 10, normal = 12, talk = 14, big = 18, title = 
 local TOUCH = { tiny = 9, small = 11, normal = 13 } -- on a phone
 -- these come from the game in "classic"; the number: size of letters it does not have
 local GAMES = { small = 10, normal = 10, talk = 12 }
+local MOST = 600 -- letters beyond the usual ones
 local made, now = {}, nil -- { { key, fonts }, ... }, the ones in use first
 local larger = {} -- the same for parts of the screen that are drawn larger or smaller, by their scale
 
@@ -20,6 +23,8 @@ local larger = {} -- the same for parts of the screen that are drawn larger or s
 -- and keep a copy with each.
 local files = {}
 function F.file(name)
+  local own = LangFont.data(name)
+  if own then return own end
   files[name] = files[name] or love.filesystem.newFileData(name)
   return files[name]
 end
@@ -34,7 +39,10 @@ end
 function F.refresh()
   local k = View.sharp and View.density() or 1
   local game = not View.sharp and ofGame() or nil
-  local key = (View.sharp and tostring(k) or tostring(game or "classic")) .. (View.touch and " touch" or "")
+  local key = (View.sharp and tostring(k) or tostring(game or "classic"))
+    .. (View.touch and " touch" or "")
+    .. " "
+    .. Lang.turn
   if key == now then return end
   now, larger = key, {}
   -- The last ones stay as well: with a finger letters are larger, and one may change to buttons and back at any time.
@@ -51,14 +59,22 @@ end
 
 -- k: px of the screen for one of the letters' own; game: the font of the game or nil
 function F.make(k, game)
-  local set = {}
+  local set, own = {}, LangFont.get()
+  local lang = not View.sharp and own.pixel or own.main
+  -- Too many letters for one row of them (src/ui/gamefont.lua), or the language has its own pixels
+  if own.pixel or #own.letters > MOST then game = nil end
   k = math.max(k, 0.25) -- a window may be a few px large; there are no letters of 0 px
   for name, size in pairs(SIZES) do
     size = View.touch and TOUCH[name] or size
     local how = View.sharp and "normal" or "mono"
-    local f = love.graphics.newFont(F.file(F.FILE), size, how, k)
+    local first, second = F.FILE, lang and lang.name
+    if lang and lang.whole then
+      first, second = second, first
+    end
+    local f = love.graphics.newFont(F.file(first), size, how, k)
     -- for signs it does not have
     f:setFallbacks(
+      love.graphics.newFont(F.file(second or F.SIGNS), size, how, k),
       love.graphics.newFont(F.file(F.SIGNS), size, how, k),
       love.graphics.newFont(F.file(F.BUTTONS), size, "none", k), -- too fine for pixels without shades
       love.graphics.newFont(size, how, k)
@@ -69,12 +85,12 @@ function F.make(k, game)
       f:setFilter("nearest", "nearest")
     end
     if game and GAMES[name] then
-      local ok, own = pcall(require("src.ui.gamefont").new, game, f, GAMES[name])
+      local ok, pixels = pcall(require("src.ui.gamefont").new, game, f, GAMES[name], lang and lang.name, own.letters)
       if ok then
-        f = own
+        f = pixels
         f:setFilter("nearest", "nearest")
       else
-        Log.warn("fonts", "letters of the game: %s", tostring(own))
+        Log.warn("fonts", "letters of the game: %s", tostring(pixels))
       end
     end
     set[name] = f
@@ -83,6 +99,14 @@ function F.make(k, game)
   local size = View.touch and TOUCH.small or SIZES.small
   set.buttons = love.graphics.newFont(F.file(F.BUTTONS), size, "none", k)
   return set
+end
+
+-- What to write with instead of one of our fonts for headings: another file when it lacks the letters of the language
+function F.pick(file, bold)
+  local own = LangFont.get()
+  if bold and own.bold then return own.bold.name end
+  if #own.letters == 0 or not LangFont.lacks(love.graphics.newFont(F.file(file), 12)) then return file end
+  return own.main and own.main.whole and own.main.name or F.FILE
 end
 
 -- paint() draws at `scale` times the usual size, with letters as sharp as elsewhere.

@@ -118,6 +118,10 @@ return {
   besideWalkers = 48, -- the same for enemies without a walking sprite, when the others are shown with theirs
   enemyWidth = 140, -- room of an enemy beside others, for each place it takes; larger ones are made smaller
   lowest = 0.64, -- how far down the feet of the only enemy may be when it is tall
+  -- The only enemy of a story battle in its battle art: zoom times as large as others, as far as there is room between
+  -- top (px, below its bar) and lowest (its feet, like the one above: the taller, the nearer to the team). In whole px
+  -- of the screen if it is at least `least` times as large then
+  boss = { zoom = 1.5, top = 40, lowest = 0.8, least = 1.1 },
   fxZoom = 1.5, -- pictures of skills; a DS sprite is 64 pixels high
   -- How a battle begins (src/ui/battle/opening.lua), in seconds; taken from a recording of the original, which waits
   -- longer in white.

@@ -1,6 +1,12 @@
 -- Where everybody stands in the modern battle screen and how large: luajit tests/test_battlelook.lua
 package.path = "./?.lua;" .. package.path
-love = love or { graphics = {}, keyboard = {}, system = { getOS = function() return "Windows" end }, timer = {} }
+love = love
+  or {
+    graphics = { getDPIScale = function() return 1 end },
+    keyboard = {},
+    system = { getOS = function() return "Windows" end },
+    timer = {},
+  }
 local M, L, View = require("src.ui.battle.modern"), require("data.ui.battle"), require("src.core.view")
 local App, G, Cast = require("src.app"), require("src.gfx"), require("src.ui.cast")
 
@@ -78,8 +84,14 @@ for _, c in ipairs({ { true, true, true }, { true, false, false }, { false, fals
   local boss = { id = 1, place = 3, enemy = true, boss = true }
   M.layoutUnits({ party = {}, enemies = { boss } })
   assert((boss.box ~= nil) == c[3], "a single boss")
-  assert(not boss.box or boss.box == M.box(60, 80, L.spriteSize, 999, 999), "in its usual size")
+  assert(not boss.box or boss.box == M.box(60, 80, L.spriteSize, 999, 999) and boss.zoom == L.boss.zoom, "larger")
 end
+-- as large as there is room, in whole px of the screen where that still makes a difference, and never smaller
+View.scale = 2
+assert(M.bossZoom(100, 100, 1, 300, 300) == 1.5 and M.bossZoom(100, 154, 1, 300, 248) == 1.5)
+assert(M.bossZoom(100, 180, 1, 300, 248) == 248 / 180, "whole px would be no larger than before")
+assert(M.bossZoom(100, 100, 1, 90, 300) == 1)
+View.scale = 1
 Settings.smallEnemies, Settings.bossArt = true, true
 
 -- what a skill will reach is shown with the empty places, and only while a target is chosen
@@ -136,5 +148,18 @@ do
   assert(pressed == 3)
   s.phase = "command"
   assert(M.aimed(s) == nil)
+end
+
+-- a single giant grows, stays on the screen, and its parts are aimed at where they are seen
+for _, w in ipairs({ 480, 640, 840 }) do
+  View.w = w
+  local giant = { id = 2, place = 3, enemy = true, boss = true, parts = { [2] = { enemy = true, place = 2 } } }
+  giant.parts[2].main = giant
+  local b = { party = {}, enemies = { giant } }
+  M.layoutUnits(b)
+  local scale = giant.box / 286 * giant.zoom
+  assert(giant.zoom >= 1 and giant.pos[1] + 143 * scale <= w - 43 and giant.pos[2] <= 360 * L.boss.lowest)
+  local px, py = M.stand(b, giant.parts[2])
+  assert(math.abs(px - giant.pos[1]) < 143 * scale and py <= giant.pos[2])
 end
 print("battle look tests passed")

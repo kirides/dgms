@@ -65,6 +65,11 @@ function W.quest(state, content)
   local q = Quests.active(state, content)
   return q and Quests.state(state, q)
 end
+-- Near which port it goes on, once one was told about it (0x020ADB50)
+function W.questPort(state, content)
+  local q = Quests.active(state, content)
+  return q and state.flags[q.flags.met] and q.port or nil
+end
 function W.told(state, content)
   local q = Quests.active(state, content)
   if q then state.flags[q.flags.met] = true end

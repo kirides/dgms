@@ -949,6 +949,7 @@ gate.new = NEU!!
 gate.where = Wähle dein Ziel
 gate.species = Dort leben
 gate.map = Weltkarte
+gate.base = Digibase
 
 # Calumon's report about the farms
 report.arrived = Der DigiReport ist da! Möchtest du ihn ansehen?

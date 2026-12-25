@@ -65,10 +65,15 @@ do
   op(119, 4)
   op(0)
   code = code:sub(1, at.jump) .. u32(at.over) .. code:sub(at.jump + 5)
-  local flags = { [300] = true, [302] = true, [361] = true, [362] = true }
+  local flags = { [300] = true, [302] = true, [330] = true, [332] = true, [360] = true, [362] = true }
   local asked = {}
+  local ports = {}
+  for i = 0, 25 do
+    ports[i] = { name = "P" .. i, about = "", x = 10 * i, y = 300 - 10 * i }
+  end
   local host = {
     own = function(_, what, a)
+      if what == "questPort" then return 1 end
       asked[#asked + 1] = what .. a
       return what == "able" and 88 or 7
     end,
@@ -83,17 +88,22 @@ do
     zones = {},
     host = host,
     portName = function(i) return "port " .. i end,
+    ports = { ports = ports, goals = { { x = 7, y = 8, second = false } } },
     place = 1,
   })
   local r = vm:resume()
   assert(r.type == "choice" and #r.options == 3, r.type)
   assert(r.options[1] == "port 53" and r.options[2] == "port 55" and r.question == "port 0")
+  local map = r.areas
+  assert(#map == 2 and map[2].k == 2 and map[2].x == 20 and map[1].new and #map.unknown == 10, "the ports on the map")
+  assert(map.goal.x == 7 and not map.second and map.ports, "where the quest leads to")
   assert(vm.locals[0] == 88 and vm.locals[1] == 88 and vm.locals[2] == 7)
   assert(flags[500] and not flags[501], "a test that fails jumps")
   assert(table.concat(asked, " ") == "able4 query5")
   r = vm:resume(1)
   assert(vm.locals[3] == 2, "the number of the port, not of the row")
-  assert(r.type == "choice" and r.options[2] == "port 2")
+  assert(flags[330] and not flags[332], "one has been there")
+  assert(r.type == "choice" and #r.options == 3 and r.options[2] == "port 2" and not r.areas, "the base and one continent")
   vm:resume(2) -- back
   assert(vm.locals[4] == -1)
   vm.areas[800], vm.talks[3] = 4, 8

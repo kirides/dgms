@@ -21,6 +21,7 @@ What differs between the games, and what can be modded, is in `data/`.
 | `src/mods.lua`, `data/mods/` | [Mods](../data/mods/README.md) |
 | `src/heal.lua` | Repairs damaged or edited saves when they are loaded |
 | `src/log.lua`, `src/report.lua`, `src/crash.lua` | Log, bug report, error screen |
+| `src/writer.lua` | Appends to the log and the picture cache on a thread |
 | `src/perf.lua` | [Performance overlay](performance.md) |
 | `src/android.lua`, `src/web.lua` | What the game asks of Android and of the web page |
 

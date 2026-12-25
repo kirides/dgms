@@ -8,11 +8,14 @@
 -- beside it, as older versions made them. The folder may be deleted at any time.
 local Log = require("src.log")
 local Native = require("src.native")
+local Writer = require("src.writer")
 local function settings() return require("src.settings") end -- not needed by tests without a game
 local Disk = {}
 local DIR = "cache"
 local VERSION = 2 -- raise it when a reader makes something else of the same bytes
-local ready, books, broken = false, {}, false -- books: by folder { at = { [name] = { from, n } or bytes }, size, file, loose, new = { names }, waiting = bytes }
+-- books: by folder { at = { [name] = { from, n } or bytes }, size, file, loose, new = { names },
+-- queued = { [name of new] = true }, waiting = bytes, busy }; busy: the thread writes its files
+local ready, books, broken = false, {}, false
 local ENOUGH, REST = 512 * 1024, 1 -- what is new is written together: from so many bytes on, or after so many seconds
 local due
 local BIN, IDX = "/pictures.bin", "/pictures.idx"
@@ -92,6 +95,7 @@ end
 
 -- Forgets what is kept of a game; without one, of all
 function Disk.clear(game)
+  Writer.wait()
   for _, book in pairs(books) do
     if book.file then book.file:close() end
   end
@@ -114,7 +118,7 @@ end
 local function open(folder)
   local book = books[folder]
   if book then return book end
-  book = { at = {}, loose = true, new = {}, waiting = 0 }
+  book = { at = {}, loose = true, new = {}, queued = {}, waiting = 0 }
   books[folder] = book
   local list = fs().read(folder .. IDX)
   if not list then
@@ -146,6 +150,7 @@ local function bytes(folder, book, name)
   local at = book.at[name]
   if not at then return book.loose and fs().read(folder .. "/" .. name) or nil end
   if type(at) == "string" then return at end -- not written yet
+  if book.busy then Writer.wait() end
   for _ = 1, 2 do -- a file that was open while the device slept may have to be opened again
     if not book.file then
       book.file = (fs().openFile or fs().newFile)(folder .. BIN, "r")
@@ -157,9 +162,10 @@ local function bytes(folder, book, name)
   end
 end
 
--- Writes what is new, all of it at once
-local function flush(folder, book)
-  if #book.new == 0 then return true end
+-- Writes what is new, all of it at once. later: on the thread of src/writer.lua; until then it is read from memory.
+local function flush(folder, book, later)
+  if book.busy or not later then Writer.wait() end -- one after the other, so that not much is kept in memory
+  if #book.new == 0 or broken then return end
   shut(book) -- not open twice at the same time
   fs().createDirectory(folder)
   local info, data, lines = fs().getInfo(folder .. BIN), {}, {}
@@ -170,40 +176,43 @@ local function flush(folder, book)
     lines[i] = ("%s %d %d\n"):format(name, from, #data[i])
     from = from + #data[i]
   end
-  local ok, why = fs().append(folder .. BIN, table.concat(data))
-  if ok then
-    ok, why = fs().append(folder .. IDX, table.concat(lines))
-  end
-  if not ok then -- no room: the game goes on without
-    broken = true
-    Log.warn("cache", "%s not written: %s", folder, tostring(why))
-    return false
-  end
-  for name, place in pairs(places) do
-    book.at[name] = place
-  end
-  book.new, book.waiting = {}, 0
-  return true
+  local names = book.new
+  book.new, book.queued, book.waiting, book.busy = {}, {}, 0, true
+  Writer.append({ folder .. BIN, table.concat(data), folder .. IDX, table.concat(lines) }, function(ok, why)
+    book.busy = nil
+    if not ok then -- no room: the game goes on without
+      broken = true
+      Log.warn("cache", "%s not written: %s", folder, tostring(why))
+      return
+    end
+    for i, name in ipairs(names) do
+      if book.at[name] == data[i] then book.at[name] = places[name] end -- else it was made anew meanwhile
+    end
+  end)
+  if not later then Writer.wait() end
 end
 
-function Disk.flush()
+-- later: as above. Else all is written when this returns.
+function Disk.flush(later)
   due = nil
   local start = clock()
   for folder, book in pairs(books) do
-    if not broken then flush(folder, book) end
+    flush(folder, book, later)
   end
   Disk.writing = Disk.writing + clock() - start
 end
 
 -- Once for each frame
 function Disk.update()
-  if due and clock() >= due then Disk.flush() end
+  if due and clock() >= due then Disk.flush(true) end
 end
 
 local function add(folder, book, name, s)
-  if type(book.at[name]) ~= "string" then book.new[#book.new + 1] = name end
+  if not book.queued[name] then
+    book.new[#book.new + 1], book.queued[name] = name, true
+  end
   book.at[name], book.waiting, due = s, book.waiting + #s, clock() + REST
-  if book.waiting >= ENOUGH then flush(folder, book) end
+  if book.waiting >= ENOUGH then flush(folder, book, true) end
 end
 
 local function read(folder, name)
@@ -268,6 +277,7 @@ function Disk.moves(game)
         end
       end
       out[#out + 1] = function()
+        Writer.wait()
         if not broken and fs().append(folder .. IDX, "#\n") then open(folder).loose = false end
       end
     end

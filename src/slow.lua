@@ -28,9 +28,11 @@ function S.watch(t, key, name, when)
   end
 end
 
+-- Only what is seldom called: watching something reads the clock twice, which is noticeable for what is drawn hundreds of
+-- times in each picture. New pictures of Digimon, figures and boxes show up as newImage and newCanvas.
 function S.install()
   local lg = love.graphics
-  for _, key in ipairs({ "newCanvas", "setCanvas", "newImage", "newFont", "newShader", "newMesh", "print", "printf" }) do
+  for _, key in ipairs({ "newCanvas", "setCanvas", "newImage", "newFont", "newShader", "newMesh" }) do
     S.watch(lg, key)
   end
   S.watch(love.data, "decompress")
@@ -38,11 +40,8 @@ function S.install()
     S.watch(love.filesystem, key, "file " .. key)
   end
   S.watch(_G, "collectgarbage", "cleaning up", function(what) return what == nil or what == "collect" end)
-  S.watch(require("src.ui.paint"), "picture", "painted pictures")
   S.watch(require("src.ui.paint"), "ground", "grounds")
-  S.watch(require("src.gfx"), "image", "Digimon")
   S.watch(require("src.gfx"), "picture", "backdrops")
-  S.watch(require("src.gfx"), "fieldSprite", "figures")
   S.watch(require("src.saves"), "write", "saving")
 end
 

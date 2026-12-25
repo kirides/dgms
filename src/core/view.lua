@@ -45,7 +45,8 @@ end
 
 -- Px of the screen per px of the view, and px of the canvas per px of the view. Windows may scale by 125 % and the
 -- like, then the window counts in larger units than the screen has px; the canvases count in px of the screen.
-function V.density() return V.scale * love.graphics.getDPIScale() end
+local dpi -- that scale while a picture is drawn: V.density is needed hundreds of times in one
+function V.density() return V.scale * (dpi or love.graphics.getDPIScale()) end
 function V.zoom() return V.density() end
 
 -- Size of one px of a map or another picture of the original in px of the view: as large as possible in whole px of the
@@ -122,6 +123,7 @@ function V.begin()
   V.later = {}
   love.graphics.setCanvas(V.canvas)
   love.graphics.clear(0.05, 0.06, 0.09, 1)
+  dpi = love.graphics.getDPIScale()
   Batch.begin()
   love.graphics.origin()
   -- The window is drawn upside down, so what ends in the middle of a px would take or leave that px the other way round
@@ -131,6 +133,7 @@ end
 
 function V.leave()
   Batch.finish()
+  dpi = nil
   love.graphics.origin()
   love.graphics.setCanvas()
 end

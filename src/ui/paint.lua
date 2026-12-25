@@ -121,17 +121,23 @@ local function opaque(x, y, w, h)
   end
 end
 
+local halves = setmetatable({}, { __mode = "k" }) -- of pictures: half their width and height
+
 -- Shows it with its middle at x, y
 function P.put(image, x, y, turn, alpha, size)
   local k, a = (size or 1) / scale, alpha or 1
+  local half = halves[image]
+  if not half then
+    half = { image:getWidth() / 2, image:getHeight() / 2 }
+    halves[image] = half
+  end
+  local w, h = half[1], half[2]
   lg.setColor(a, a, a, a) -- the pictures hold colours that are multiplied already
   lg.setBlendMode("alpha", "premultiplied")
   if not turn and k == 1 / scale then
-    x, y =
-      P.whole(x - image:getWidth() / 2 * k) + image:getWidth() / 2 * k,
-      P.whole(y - image:getHeight() / 2 * k) + image:getHeight() / 2 * k
+    x, y = P.whole(x - w * k) + w * k, P.whole(y - h * k) + h * k
   end
-  lg.draw(image, x, y, turn or 0, k, k, image:getWidth() / 2, image:getHeight() / 2)
+  lg.draw(image, x, y, turn or 0, k, k, w, h)
   local box = solids[image]
   if box and a == 1 and (turn or 0) == 0 and (size or 1) == 1 then
     Batch.covers(x + box[1], y + box[2], box[3], box[4])

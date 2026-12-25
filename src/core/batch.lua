@@ -702,12 +702,76 @@ local function outlined(op)
   real.print(text, begins(s, x, y))
 end
 
--- Letters with an outline or a shadow, as one piece: first in the colour `edge` ({ r, g, b, a }, times alpha) at each of
--- around = { dx, dy, dx, dy, ... }, then in the colour that is set. far: the largest of these numbers
-function B.outlined(text, x, y, around, far, edge, alpha)
-  alpha = (edge[4] or 1) * (alpha or 1)
-  if not noting then
-    local r, g, b, a = lg.getColor()
+-- Letters that are drawn at once: an outline is the same text up to eight times more, and each of them costs as much as
+-- the text itself. LÖVE can keep all of them as one Text, with their colours, which is then drawn in one go. That is made
+-- for what has been seen often enough: a number that goes up, or a text that fades, is a new one in each frame.
+local OFTEN, KEPT = 3, 300 -- times it was drawn plainly; looks of texts per font
+local LOOKS = 8 -- per text: it can stand in several places in several colours
+local cast = setmetatable({}, { __mode = "k" }) -- by font: { n = number of looks, of = { [text] = its looks } }
+
+local function newText(font) return (lg.newTextBatch or lg.newText)(font) end -- LÖVE 12, LÖVE 11
+
+-- Freed at once: a Text holds the corners of all its letters
+local function free(looks)
+  for i = 1, #looks do
+    if looks[i].text then looks[i].text:release() end
+  end
+end
+
+-- partX, partY: where between two px of the screen the text lies, on which depends to which px its outline goes
+local function castOf(font, text, r, g, b, edge, alpha, around, k, partX, partY)
+  local all = cast[font]
+  if not all then
+    all = { n = 0, of = {} }
+    cast[font] = all
+  end
+  local looks = all.of[text]
+  for i = 1, looks and #looks or 0 do
+    local l = looks[i]
+    if
+      l.around == around
+      and l.k == k
+      and l.r == r
+      and l.g == g
+      and l.b == b
+      and l.r2 == edge[1]
+      and l.g2 == edge[2]
+      and l.b2 == edge[3]
+      and l.alpha == alpha
+      and abs(l.partX - partX) < 1e-3
+      and abs(l.partY - partY) < 1e-3
+    then
+      l.seen = l.seen + 1
+      return l
+    end
+  end
+  if all.n >= KEPT then
+    for _, old in pairs(all.of) do
+      free(old)
+    end
+    all.n, all.of, looks = 0, {}, nil
+  elseif looks and #looks >= LOOKS then -- one that moves
+    free(looks)
+    all.n, looks = all.n - #looks, nil
+  end
+  if not looks then
+    looks = {}
+    all.of[text] = looks
+  end
+  local l = { r = r, g = g, b = b, r2 = edge[1], g2 = edge[2], b2 = edge[3], alpha = alpha, around = around, k = k }
+  l.partX, l.partY, l.seen, all.n = partX, partY, 1, all.n + 1
+  looks[#looks + 1] = l
+  return l
+end
+
+-- B.outlined where nothing is noted. Every one of the texts begins on a whole px of the screen, as in print()
+local function atonce(text, x, y, around, edge, alpha)
+  local r, g, b, a = lg.getColor()
+  local px, py = real.transformPoint(x, y)
+  local qx, qy = real.transformPoint(x + 1, y + 1)
+  local ux, uy = real.transformPoint(x + 1, y)
+  local k = qx - px
+  if k <= 0 or abs(ux - qx) > 1e-4 or abs(uy - py) > 1e-4 or abs(qy - py - k) > 1e-4 then -- turned or stretched
     lg.setColor(edge[1], edge[2], edge[3], alpha)
     for i = 1, #around, 2 do
       lg.print(text, x + around[i], y + around[i + 1])
@@ -715,7 +779,42 @@ function B.outlined(text, x, y, around, far, edge, alpha)
     lg.setColor(r, g, b, a)
     return lg.print(text, x, y)
   end
+  k = floor(k * 1024 + 0.5) / 1024 -- the difference of two large numbers is not exact
+  local X, Y = floor(px + 0.5), floor(py + 0.5)
+  local left, top = x + (X - px) / k, y + (Y - py) / k
+  local partX, partY = px - X, py - Y
+  local l = a == 1 and castOf(lg.getFont(), text, r, g, b, edge, alpha, around, k, partX, partY)
+  if l and l.seen > OFTEN then
+    if not l.text then
+      local t, c = newText(lg.getFont()), { edge[1], edge[2], edge[3], alpha }
+      for i = 1, #around, 2 do
+        t:add({ c, text }, floor(partX + around[i] * k + 0.5) / k, floor(partY + around[i + 1] * k + 0.5) / k)
+      end
+      t:add({ { r, g, b, 1 }, text }, 0, 0)
+      l.text = t
+    end
+    real.setColor(1, 1, 1, 1)
+    real.draw(l.text, left, top)
+    return real.setColor(r, g, b, a)
+  end
+  real.setColor(edge[1], edge[2], edge[3], alpha)
+  for i = 1, #around, 2 do
+    real.print(
+      text,
+      x + (floor(px + around[i] * k + 0.5) - px) / k,
+      y + (floor(py + around[i + 1] * k + 0.5) - py) / k
+    )
+  end
+  real.setColor(r, g, b, a)
+  real.print(text, left, top)
+end
+
+-- Letters with an outline or a shadow, as one piece: first in the colour `edge` ({ r, g, b, a }, times alpha) at each of
+-- around = { dx, dy, dx, dy, ... }, then in the colour that is set. far: the largest of these numbers
+function B.outlined(text, x, y, around, far, edge, alpha)
+  alpha = (edge[4] or 1) * (alpha or 1)
   text = tostring(text)
+  if not noting then return atonce(text, x, y, around, edge, alpha) end
   local font = now.font
   local op = piece(outlined, font)
   op.font, op.around, op.edge = font, around, edge

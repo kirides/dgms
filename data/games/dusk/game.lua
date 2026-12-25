@@ -28,7 +28,7 @@ return copy(dawn, {
     skillNames = 0x02109CD8,
     gainTable = 0x0211E458,
     expTable = 0x0211E600,
-    lift = 0x0211C55C,
+    lift = 0x0211C544, -- the towns of Dusk; those of Dawn follow behind (0x020E0264 names this one)
     areas = 0x0211BFE8,
     questFlags = 0x0211CE7C,
     placeNames = 0x020F0EA8,

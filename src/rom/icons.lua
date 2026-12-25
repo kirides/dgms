@@ -31,9 +31,8 @@ end
 function M.frame(sp, anim, tick)
   local f = sp and Sprites.at(sp, anim or 0, tick or 0)
   if not f then return nil end
-  local size = sp.w * sp.h * 4
-  local rgba = sp.rgba:sub(f.frame * size + 1, (f.frame + 1) * size)
-  if #rgba < size then return nil end
+  local rgba = Sprites.box(sp, f.frame)
+  if #rgba < sp.w * sp.h * 4 then return nil end
   if f.flip then
     local px = {}
     for y = 0, sp.h - 1 do

@@ -2,6 +2,7 @@
 -- data/games/<id>/menu.lua). new(parts, panel, sprite, colours) returns get(name): { w, h, rgba, l, t, r, b, out } or
 -- nil. l, t, r, b: how much stays as it is at each side when the part takes another size (compose), what is between
 -- them is repeated.
+local Sprites = require("src.rom.fieldsprites")
 local M = {}
 
 local CLEAR = string.char(0, 0, 0, 0)
@@ -107,8 +108,7 @@ function M.new(parts, panel, sprite, colours, keep)
     local s = sprite(def.sprite)
     local f = def.frame or 0
     if not s or f >= s.count then return nil end
-    local size = s.w * s.h * 4
-    return { w = s.w, h = s.h, rgba = s.rgba:sub(f * size + 1, (f + 1) * size) }
+    return { w = s.w, h = s.h, rgba = Sprites.box(s, f) }
   end
   local get
   local function make(def)

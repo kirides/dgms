@@ -8,6 +8,10 @@ and later only when LÖVE, the loader or the icon change.
     python tools/android/wrapper.py --apk digital-world.apk           only the APK
     python tools/android/wrapper.py --repo X:\\www\\fdroid\\repo --url https://my.server/fdroid/repo
     python tools/android/wrapper.py                                   the same again, folder and address are remembered
+    python tools/android/wrapper.py --apks FOLDER                     an APK for each processor in the engine package, and a universal one
+
+An APK is for 64-bit ARM; --abi x86_64 or --abi all makes it for others that the engine package has. Nothing is compiled for that. With --engine,
+named once for each, it takes the processors from several packages that were built apart.
 
 The app looks for the game in the releases on GitHub (src/channel.lua). --server https://my.server/game gives this APK another update channel,
 the folder of tools/release.py; it is not remembered. The player can change it in the launcher. F-Droid reads repositories
@@ -48,6 +52,7 @@ def java(tool, *args):
 class Key:
     def __init__(self, folder):
         self.folder, self.store, self.word = folder, folder / "key.p12", folder / "password.txt"
+        self.engine = ENGINE                                # it brings the program that signs
 
     def make(self):
         if self.store.exists():
@@ -66,7 +71,7 @@ class Key:
 
     def sign(self, source, target, *how):
         with tempfile.TemporaryDirectory() as t:
-            with zipfile.ZipFile(ENGINE) as z:
+            with zipfile.ZipFile(self.engine) as z:
                 jar = z.extract("apksigner.jar", t)
             java("java", "-jar", jar, "sign", "--ks", self.store, "--ks-key-alias", ALIAS, "--ks-pass", f"file:{self.word}",
                  "--v4-signing-enabled", "false", *how, "--in", source, "--out", target)
@@ -146,22 +151,51 @@ def put(z, name, data, stored):
     z.writestr(info, data)
 
 
-def build(key, target, now, server):
-    if not ENGINE.exists():
-        raise SystemExit(f"{ENGINE} is missing: make it with tools/android/engine.sh")
-    with zipfile.ZipFile(ENGINE) as z:
-        engine = zipfile.ZipFile(io.BytesIO(z.read("engine.apk")))
-    manifest = Manifest(engine.read("AndroidManifest.xml"))
+def processor(name):
+    return name.split("/")[1] if name.startswith("lib/") else None
+
+
+class Engine:
+    """The files of the engine packages: what they share, and the libraries of each processor."""
+    def __init__(self, paths):
+        self.files, self.abis = {}, []
+        for path in paths:
+            if not path.exists():
+                raise SystemExit(f"{path} is missing: make it with tools/android/engine.sh")
+            with zipfile.ZipFile(path) as z:
+                apk = zipfile.ZipFile(io.BytesIO(z.read("engine.apk")))
+            abis = {processor(n) for n in apk.namelist()} - {None}
+            if abis & set(self.abis):
+                raise SystemExit(f"{path}: another package has {', '.join(sorted(abis & set(self.abis)))} already")
+            self.abis += sorted(abis)
+            shared = {n for n in self.files if not processor(n)}
+            new = {i.filename: (apk.read(i), i.compress_type == zipfile.ZIP_STORED) for i in apk.infolist()}
+            if shared and (shared != {n for n in new if not processor(n)} or any(self.files[n] != new[n] for n in shared)):
+                raise SystemExit(f"{path} does not belong to {paths[0]}: more than the libraries differs. Build both from the same state.")
+            self.files.update(new)
+
+    def pick(self, wanted):
+        """Names of processors, or all"""
+        if wanted == "all":
+            return self.abis
+        missing = [a for a in wanted.split(",") if a not in self.abis]
+        if missing:
+            raise SystemExit(f"The engine package has {', '.join(self.abis)}, but not {', '.join(missing)}: tools/android/engine.sh -Pabis=...")
+        return wanted.split(",")
+
+
+def build(key, target, now, server, engine, abis):
+    manifest = Manifest(engine.files["AndroidManifest.xml"][0])
     manifest.set_version(*version(now))
     with tempfile.TemporaryDirectory() as t:
         raw = pathlib.Path(t) / "raw.apk"
         with zipfile.ZipFile(raw, "w") as out:
-            for info in engine.infolist():
-                data = bytes(manifest.data) if info.filename == "AndroidManifest.xml" else engine.read(info)
-                put(out, info.filename, data, info.compress_type == zipfile.ZIP_STORED)
+            for name, (data, stored) in sorted(engine.files.items()):
+                if processor(name) in (None, *abis):
+                    put(out, name, bytes(manifest.data) if name == "AndroidManifest.xml" else data, stored)
             put(out, "assets/game.love", loader(server), True)
         key.sign(raw, target)
-    return Manifest(manifest.data), sorted({n.split("/")[1] for n in engine.namelist() if n.startswith("lib/")})
+    return Manifest(manifest.data), sorted(abis)
 
 
 # The repository --------------------------------------------------------------------------------------------------------------
@@ -170,7 +204,7 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def publish(key, folder, url, server):
+def publish(key, folder, url, server, engine, abis):
     now = datetime.datetime.now(datetime.timezone.utc)
     stamp, print_ = int(now.timestamp() * 1000), key.fingerprint()
     folder.mkdir(parents=True, exist_ok=True)
@@ -178,7 +212,7 @@ def publish(key, folder, url, server):
     before = json.loads(index.read_text("utf-8")) if index.exists() else {"packages": {}}
     with tempfile.TemporaryDirectory() as t:
         apk = pathlib.Path(t) / "game.apk"
-        m, native = build(key, apk, now, server)
+        m, native = build(key, apk, now, server, engine, abis)
         data = apk.read_bytes()
     app, code = m.get("manifest", "package"), m.get("manifest", "versionCode")
     old = before["packages"].get(app, {})
@@ -250,6 +284,9 @@ def main():
     p.add_argument("--repo", help="folder of the F-Droid repository")
     p.add_argument("--url", help="address at which F-Droid finds that folder")
     p.add_argument("--apk", type=pathlib.Path, help="write only the APK, to this file")
+    p.add_argument("--apks", type=pathlib.Path, help="write an APK for each processor and a universal one to this folder")
+    p.add_argument("--abi", default="arm64-v8a", help="processors of the APK, with commas between them, or all (default: arm64-v8a)")
+    p.add_argument("--engine", type=pathlib.Path, action="append", help="engine package, instead of build/android/engine.zip")
     p.add_argument("--key", type=pathlib.Path, default=pathlib.Path.home() / ".digital-world-android", help="folder of the key")
     p.add_argument("--new-key", action="store_true")
     a = p.parse_args()
@@ -257,17 +294,25 @@ def main():
     if a.new_key:
         key.make()
         print(f"The key is in {a.key}. Keep a copy of this folder somewhere safe.")
-        if not (a.apk or a.repo):
+        if not (a.apk or a.apks or a.repo):
             return
     key.fingerprint()
     known = json.loads(kept.read_text("utf-8")) if kept.exists() else {}
     known.update({k: v for k, v in (("repo", a.repo and str(pathlib.Path(a.repo).absolute())), ("url", a.url and address(a.url))) if v})
     print("Update channel: " + (a.server or "the releases on GitHub"))
-    if a.apk:
-        build(key, a.apk, datetime.datetime.now(datetime.timezone.utc), a.server)
+    key.engine = a.engine[0] if a.engine else ENGINE
+    engine, now = Engine(a.engine or [ENGINE]), datetime.datetime.now(datetime.timezone.utc)
+    if a.apks:
+        a.apks.mkdir(parents=True, exist_ok=True)
+        for name, abis in [(abi, [abi]) for abi in engine.abis] + ([("universal", engine.abis)] if len(engine.abis) > 1 else []):
+            apk = a.apks / f"digital-world-{name}.apk"
+            build(key, apk, now, a.server, engine, abis)
+            print(f"{apk} ({apk.stat().st_size / 1e6:.1f} MB)")
+    elif a.apk:
+        build(key, a.apk, now, a.server, engine, engine.pick(a.abi))
         print(a.apk)
     elif known.get("repo") and known.get("url"):
-        publish(key, pathlib.Path(known["repo"]), known["url"], a.server)
+        publish(key, pathlib.Path(known["repo"]), known["url"], a.server, engine, engine.pick(a.abi))
     else:
         raise SystemExit("The first time, --repo DIR and --url https://.../repo are needed, or --apk FILE")
     kept.write_text(json.dumps(known), "utf-8")

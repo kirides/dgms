@@ -40,7 +40,7 @@ function M.find(name)
   if ok then return part end
   local os = love and love._os
   if os == "Android" then
-    ok, part = pcall(require, "lib-" .. name) -- its name as a file, see tools/android/pictures/
+    ok, part = pcall(require, "lib-" .. name) -- its name as a file, see tools/android/native/
   elseif os == "Linux" then
     ok, part = pcall(function()
       local path = unpacked()

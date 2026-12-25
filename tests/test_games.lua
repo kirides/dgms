@@ -7,6 +7,10 @@ assert(
 )
 local ok, err = pcall(Games.find, rom("XXXX"))
 assert(not ok and err:find("Dusk") and err:find("XXXX"))
+for _, region in ipairs({ "J", "P", "K" }) do -- the region does not count
+  assert(Games.find(rom("ADN" .. region)).id == "dwds" and Games.find(rom("A6R" .. region)).id == "dusk")
+end
+assert(not pcall(Games.find, "short") and not pcall(Games.find, ""))
 local dawn, dusk = Games.find(rom("A3VE")), Games.find(rom("A6RE"))
 for k, v in pairs(dawn.arm9) do
   assert(k == "skillCount" and dusk.arm9[k] == v or k ~= "skillCount" and dusk.arm9[k] ~= v, k)

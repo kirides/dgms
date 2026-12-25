@@ -3,6 +3,7 @@
 -- Addresses in the comments are those of Dawn (USA).
 local Bytes = require("src.rom.bytes")
 local Shared = require("src.rom.shared")
+local Texts = require("src.rom.dwtexts")
 local lz = require("src.rom.lz")
 local nitro = require("src.rom.nitro")
 local decodeText = require("src.rom.text")
@@ -212,7 +213,7 @@ end
 local function readSpecies(rom, skills)
   local r, a9, game, at, out = rom.r, rom.a9, rom.game, rom.game.arm9, {}
   -- the menu sprite of the small view of a battlefield
-  local function mini(id) return r:u16(a9(at.walkers) + 16 * id + 10) end
+  local function mini(id) return rom.picture(r:u16(a9(at.walkers) + 16 * id + 10)) end
   local function walker(id, word) return r:u32(a9(at.walkers) + 16 * id + 4 * word) end
   local evolving, enemies = rom.records(game.tables.sk), rom.records(game.tables.en)
   local count = #evolving
@@ -309,14 +310,16 @@ local function addTexts(rom, content)
   local r, game, at = rom.r, rom.game, rom.game.arm9
   local box = rom.files["dat/MSG.PAK"][1]
   local function blank() return " " end
-  local function open(file)
+  rom.texts = Texts.new(game.layout, function(file)
     local o, n = r:u32(box + 4 + 8 * file), r:u32(box + 8 + 8 * file)
     local s = r:slice(box + o, box + o + n % 0x80000000)
-    return Bytes.new(n >= 0x80000000 and lz.decomp(s) or s), ("%d"):format(file)
-  end
-  rom.rawMessage, rom.message = Words.messages(
+    return n >= 0x80000000 and lz.decomp(s) or s
+  end)
+  local function open(file) return Bytes.new(rom.texts.open(file)), ("%d"):format(file) end
+  rom.rawMessage, rom.message, rom.here = Words.messages(
     open,
-    function(b, from, insert) return (decodeText(b, from, b.n, game.charset, insert)) end
+    function(b, from, insert) return (decodeText(b, from, b.n, game.charset, insert)) end,
+    game.moved
   )
   function rom.plain(file, id)
     return rom.rawMessage(file, id, function() end)
@@ -366,10 +369,11 @@ local function addTexts(rom, content)
     local function read(k) return rom.entry(tab, k) end
     table.insert(content.words, { "item/%d/name", math.min(most, r:u32(rom.a9(tab)) / 4), read, first })
   end
-  function content.words.messages()
+  -- insert: what stands for control codes, a space without it
+  function content.words.messages(insert)
     local out = {}
-    for file = 0, r:u32(box) - 1 do
-      local function read(i) return (rom.rawMessage(file, i, blank)) end
+    for file = 0, rom.texts.count(r:u32(box)) - 1 do
+      local function read(i) return (rom.rawMessage(file, i, insert or blank)) end
       out[file + 1] = { ("%d"):format(file), open(file):u32(0) / 4, read }
     end
     return out
@@ -396,13 +400,15 @@ local function speaker(rom, content)
     function out.names(id) return id < 1000 and rom.person(id) or id == 1500 and player or nil end
     function out.member(n) return state.party[n + 1] or state.party[1] end
     function out.text(id, slots, marked)
+      id = rom.texts.ours(id)
       return rom.message(game.texts.maps + math.floor(id / 100), id % 100, insert(slots, marked))
     end
     -- menu sprite with the portrait of someone, beside the walking sprites (0x020306EC of Dawn)
     function out.face(id)
       local n = id < 1000 and rom.r:u16(rom.a9(at.walkers) + 16 * id + 8)
-      return n and n ~= 0xFFFF and n or nil
+      return n and n ~= 0xFFFF and rom.picture(n) or nil
     end
+    out.picture = rom.picture
     return out
   end
 end
@@ -415,6 +421,7 @@ local function addUnion(rom, content)
   function content.quest(state) return content.union[state.vars.quest or -1] end
   for id = 0, cfg.count - 1 do
     for _, s in ipairs(content.union[id].steps) do
+      s.text = rom.texts.step(s.text)
       Words.shaped(Words.flat, s, "text", rom.plain(texts.maps + math.floor(s.text / 100), s.text % 100))
     end
   end
@@ -462,19 +469,22 @@ local function packed(rom, path)
   end
 end
 
--- content.menuSprite(n): sprites of menus and battles, in the form of field sprites. A table of three numbers each, for
+-- game.more = { first, count }: the ROM lacks these of the USA version, so all behind them have a lower number there;
+-- rom.picture(n) -> our number of one that the ROM names. content.menuSprite(n): sprites of menus and battles, in the form of field sprites. A table of three numbers each, for
 -- the tiles, for cells and animations, and for the colours in dat/SPR_*.PAK (0x0207B10C).
 -- content.sprite(species): the battle sprites; five files each, of which 0 to 3 are the head, tiles, palette and cells
 local function addSprites(rom, content)
   local r, at = rom.r, rom.game.arm9
   if at.menuSprites and rom.files["dat/SPR_CHR.PAK"] then
     local function file(kind, i) return packed(rom, "dat/SPR_" .. kind .. ".PAK")(i) end
+    local more = rom.game.more
     local twins, p = {}, at.menuTwins and rom.a9(at.menuTwins)
     while p and r:u16(p) ~= 0xFFFF do
       twins[r:u16(p)] = true
       p = p + 2
     end
     content.menuSprite = nitro.library(function(n)
+      if more and n >= more[1] + more[2] then n = n - more[2] end
       if twins[n] then n = n + 1 end
       local numbers = rom.a9(at.menuSprites) + 6 * n
       local tiles, cells, colours = r:u16(numbers), r:u16(numbers + 2), r:u16(numbers + 4)
@@ -482,7 +492,12 @@ local function addSprites(rom, content)
     end, rom.keep)
   end
 
-  local fighters = packed(rom, "dat/BTCHR.PAK")
+  -- The Japanese ROMs have a file for each part instead
+  local fighters = rom.files["dat/BTCHR.PAK"] and packed(rom, "dat/BTCHR.PAK")
+    or function(i)
+      local part = i % 5 + 1
+      return rom.unpacked(("dat/btchr/%d.%s"):format(math.floor(i / 5), ("acpln"):sub(part, part)))
+    end
   content.sprite = Shared.kept(function(id)
     local k = content.species[id] and content.species[id].sprite
     if not k then return nil end
@@ -522,6 +537,7 @@ function M.load(bytes, game)
   local rom = Shared.open(bytes, game)
   local r, a9 = rom.r, rom.a9
   -- Text i of a table of u32 offsets in the program
+  function rom.picture(n) return game.more and n >= game.more[1] and n + game.more[2] or n end
   function rom.entry(tab, i) return Words.trim((decodeText(r, a9(tab) + r:u32(a9(tab) + 4 * i), nil, game.charset))) end
   function rom.person(id)
     return Lang.say("people/" .. id .. "/name", function() return rom.entry(game.arm9.peopleNames, id) end)
@@ -558,6 +574,7 @@ function M.load(bytes, game)
 
   if game.farm then
     content.farm = require("src.rom.dwfarm").load(r, a9, rom.overlay, game.farm, rom.entry, rom.item)
+    if content.farm.chat then require("src.rom.farm").renumber(content.farm.chat, rom.here) end
   end
   if game.eggs then
     local at, n = a9(game.eggs.table), game.eggs.count

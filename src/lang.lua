@@ -7,12 +7,14 @@
 -- What a language does not have is shown in English, for words of the game as the ROM has them.
 local Log = require("src.log")
 local Names = require("src.names")
-local L = { code = "en", game = nil, official = false } -- official: Digimon have their official names
+-- official: Digimon have their official names; turn: another number whenever the words have changed
+local L = { code = "en", game = nil, official = false, turn = 0 }
 local own, base = {}, {} -- our words in the language and in English
 -- The words of the games in the language, by game: the one that is played, and those a mod takes something from
 -- (Lang.guest). now: the one that Lang.bind and Lang.say mean
 local words, now = {}, ""
 local bound = {} -- { table, key, id, original, shape, game } of Lang.bind
+local heard -- see L.hear
 local index = setmetatable({}, { __mode = "k" }) -- the same: [table][key]
 
 -- Files. In LÖVE those of the game and of the save folder together, so a language can be added or completed without
@@ -159,11 +161,21 @@ end
 
 function L.bind(t, key, id, shape)
   if type(t) ~= "table" or type(t[key]) ~= "string" then return end
+  if heard then return heard(id, t[key], shape) end
   local b = { t, key, id, t[key], shape, now }
   bound[#bound + 1] = b
   index[t] = index[t] or {}
   index[t][key] = index[t][key] or b
   put(b)
+end
+
+-- f() with nothing bound: hear(id, text of the ROM, shape) gets it instead (src/langrom.lua)
+function L.hear(hear, f)
+  heard = hear
+  local out = { pcall(f) }
+  heard = nil
+  if not out[1] then error(out[2], 0) end
+  return out[2]
 end
 
 -- t[key] says what from[name] says, now and in every other language
@@ -230,7 +242,7 @@ function L.begin(game)
   for _, b in ipairs(bound) do
     b[1][b[2]] = b[4]
   end -- lists of data/games are shared by the games, so they get their originals back
-  bound, L.game, now = {}, game.id, game.id
+  bound, L.game, now, L.turn = {}, game.id, game.id, L.turn + 1
   index, words = setmetatable({}, { __mode = "k" }), { [now] = ofGame(L.code, now) }
   L.bind(game, "playerName", "player")
   for _, e in ipairs(TABLES) do
@@ -254,13 +266,32 @@ end
 
 -- Another language, at once
 function L.use(code)
-  L.code = code
+  L.code, L.turn = code, L.turn + 1
   base = load("en")
   own = code == "en" and base or load(code)
   for game in pairs(words) do
     words[game] = game ~= "" and ofGame(code, game) or {}
   end
   apply()
+end
+
+-- All letters of the language's words, ours and of the game, that not every font has: { "ą", "ж", ... }. Neither signs nor
+-- those of Western Europe.
+function L.letters()
+  local seen, out = {}, {}
+  for _, list in ipairs({ own, words[now] or {} }) do
+    for _, text in pairs(list) do
+      if text:find("[\196-\225\227-\237]") then
+        for c in text:gmatch("[\196-\237][\128-\191]+") do
+          if not seen[c] and c:byte() ~= 226 then
+            seen[c], out[#out + 1] = true, c
+          end
+        end
+      end
+    end
+  end
+  table.sort(out)
+  return out
 end
 
 -- Digimon by their official names (Dukemon) or by those the language has (Gallantmon), at once

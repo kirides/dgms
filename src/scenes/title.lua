@@ -203,7 +203,7 @@ function Title:importRom(bytes, source, all)
   end
   self.box, self.job = nil, job
   for i, g in ipairs(self.games) do
-    if g.game == job.game then
+    if g.game.id == job.game.id then
       self.row, self.col = 1, i
     end
   end
@@ -489,8 +489,45 @@ function Title:askLanguage(at)
       }
     end
   end
+  rows[#rows + 1] = { label = T("langrom.row"), act = function() self:askLanguageRom() end }
   self:ask(T("setting.language"), nil, rows)
   if at then self.box.list.sel = at end
+end
+
+-- A language out of a ROM somebody has translated (src/langrom.lua): which ROM, which language, then its letters
+function Title:askLanguageRom(looked)
+  self.box = nil
+  local ok, folder = self:choose(T("langrom.choose"), T("launch.romtype"), "nds;zip;7z;gz;tgz;tar", function(path, why)
+    reading(self, path, why, function(bytes) self:gotLanguageRom(bytes) end, true)
+  end)
+  if ok then return end
+  if not folder then return self:say(T("langrom.nofile"), true) end
+  local text = T("launch.copyrom", folder)
+  if looked then text = T("launch.stillnone") .. "\n\n" .. text end
+  self:explain(T("langrom.title"), text, function() self:askLanguageRom(true) end)
+end
+
+function Title:gotLanguageRom(bytes)
+  local LangRom = require("src.langrom")
+  local ok, job = Log.try("langrom", function()
+    if type(bytes) == "table" then return LangRom.open(bytes) end
+    return LangRom.open(Library.romIn(bytes))
+  end)
+  if type(bytes) == "table" and bytes.close then bytes.close() end
+  collectgarbage()
+  if not ok then return self:say(T("launch.notread", tostring(job)), true) end
+  local rows = {}
+  for _, l in ipairs(LangRom.languages()) do
+    rows[#rows + 1] = {
+      label = l[2],
+      right = l[1],
+      act = function()
+        if self.slots then self.slots:close() end
+        self.slots = require("src.ui.letterpage").new(self, job, l[1], l[2])
+      end,
+    }
+  end
+  self:ask(job.game.title, T("langrom.which"), rows)
 end
 
 -- A bug report to save, share or copy
@@ -730,7 +767,7 @@ function Title:drawCard(i, x, y, w, h)
   local ty = y + 94
   lg.setFont(App.fonts.small)
   local job = self.job
-  if job and job.game == g.game then
+  if job and job.game.id == g.game.id then
     color(C.cyan)
     lg.print(job.label .. " ...", x + 12, ty)
     lg.setColor(0, 0, 0, 0.5)

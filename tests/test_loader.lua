@@ -1,5 +1,6 @@
 -- The loader of the Android app: versions, the way back, and reading the index: luajit tests/test_loader.lua
-package.path = "./tools/android/loader/?.lua;" .. package.path
+package.path = "./?.lua;./tools/android/loader/?.lua;" .. package.path
+package.preload["loader.channel"] = function() return require("src.channel") end
 local files = {}
 love = {
   getVersion = function() return 12 end,
@@ -75,6 +76,12 @@ assert(#left == 2 and left[1] == 70 and left[2] == 60)
 s.address = 'https://a/"b"'
 V.save(s)
 assert(V.load().address == s.address and V.load().bad[50])
+-- The launcher of the game changes the channel while the version is on trial
+local other = V.load()
+other.address = "C:\\new"
+V.save(other)
+V.works(s, 70)
+assert(V.load().address == "C:\\new")
 
 -- Addresses
 assert(
@@ -93,6 +100,15 @@ assert(
   V.resolve("https://me:p@a/index.json", "https://b/x.zip") == "https://b/x.zip",
   "the login stays with its server"
 )
+
+assert(V.resolve("C:\\g\\index.json", "x.zip") == "C:\\g\\x.zip" and V.resolve("/g/index.json", "x.zip") == "/g/x.zip")
+assert(V.resolve("/g/index.json", "https://b/x.zip") == "https://b/x.zip")
+
+-- The channel: GitHub, unless the app came with another one or the player has typed one
+assert(V.channel({}) == "https://github.com/kirides/dgms")
+package.loaded["loader.address"] = "https://my.server"
+assert(V.channel({}) == "https://my.server" and V.channel({ address = "/x" }) == "/x")
+package.loaded["loader.address"] = nil
 
 -- The index
 local index = assert(
@@ -141,4 +157,23 @@ package.loaded["loader.versions"], love._os = nil, "Vita"
 local Vita = require("loader.versions")
 local both = { versions = { { code = 3, url = "a", sha256 = "b", wrapper = 1 }, { code = 2, url = "a", sha256 = "b", wrapper = 9, vita = 1 } } }
 assert(#Vita.offers(both) == 1 and Vita.newer(both, 0, {}).code == 2 and V.newer(both, 0, {}).code == 3)
+
+-- Its zip is read once: the bytes that were checked are what is mounted, in front of the save folder
+love.filesystem.newFileData = function(bytes, name) return { bytes, name } end
+files["app/7.zip"], files["app/7.ok"] = "game", V.hash("game")
+assert(Vita.intact(7))
+files["app/7.zip"] = "other"
+local zip, behind = Vita.source(7)
+assert(zip[1] == "game" and zip[2] == "7.zip" and behind == false and Vita.source(7)[1] == "other")
+assert(not Vita.intact(7) and Vita.bytes == nil)
+zip, behind = V.source(7)
+assert(zip == "app/7.zip" and behind == true)
+
+-- Why there was no answer, by what curl says
+local W = { noname = "name", clock = "clock %s", unsafe = "unsafe %s", slow = "slow", refused = "refused" }
+assert(V.why("", W) == nil and V.why("Could not resolve host: a.b", W) == "name")
+assert(V.why("SSL certificate OpenSSL verify result: certificate has expired (10)", W):find("^clock %d"))
+assert(V.why("SSL certificate OpenSSL verify result: self signed certificate (18)", W):find("^unsafe SSL"))
+assert(V.why("Connection timed out after 30001 milliseconds", W) == "slow")
+assert(V.why("Failed to connect to a.b port 443: Connection refused", W) == "refused" and V.why("else", W) == "else")
 print("ok")

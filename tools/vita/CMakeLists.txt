@@ -20,7 +20,7 @@ file(GLOB GL ${VITAGL_DIR}/source/*.c ${VITAGL_DIR}/source/*.cpp ${VITAGL_DIR}/s
   ${VITAGL_DIR}/source/utils/preprocessor/*.c ${VITAGL_DIR}/source/utils/preprocessor/*.cpp)
 add_library(vitagl_cached STATIC ${GL})
 target_include_directories(vitagl_cached PRIVATE ${VITAGL_DIR}/source)
-target_compile_definitions(vitagl_cached PRIVATE SKIP_ERROR_HANDLING HAVE_SHADER_CACHE VGL_GIT_HASH="a226645")
+target_compile_definitions(vitagl_cached PRIVATE SKIP_ERROR_HANDLING HAVE_SHADER_CACHE SKIP_SPLASHSCREEN VGL_GIT_HASH="a226645")
 target_compile_options(vitagl_cached PRIVATE -w -O3 -ffast-math -mtune=cortex-a9 -mfpu=neon -mfp16-format=ieee
   $<$<COMPILE_LANGUAGE:C>:-Wno-incompatible-pointer-types>)
 

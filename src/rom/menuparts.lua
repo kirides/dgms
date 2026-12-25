@@ -75,10 +75,32 @@ local STEPS = {
   end,
 }
 
+-- A number for everything a part is made from, so that one kept on the disk is made anew when its description changes
+local function sum(v, n)
+  local s
+  if type(v) == "table" then
+    local keys = {}
+    for k in pairs(v) do
+      keys[#keys + 1] = k
+    end
+    table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+    for _, k in ipairs(keys) do
+      n = sum(v[k], sum(k, n))
+    end
+    s = "{" .. #keys
+  else
+    s = tostring(v)
+  end
+  for i = 1, #s do
+    n = (n * 31 + s:byte(i)) % 4294967291
+  end
+  return n
+end
+
 -- get(name) for the parts of a game. panel(name, colours, nil, tiles) and sprite(number) read its pictures,
 -- colours[key] = { r, g, b }: what the fills of a part are changed to, since those of the original are too light for
--- thin letters.
-function M.new(parts, panel, sprite, colours)
+-- thin letters. keep: as in src/diskcache.lua, or nil.
+function M.new(parts, panel, sprite, colours, keep)
   local made = {}
   local function source(def)
     if def.panel then return panel(def.panel, def.colours, nil, def.tiles) end
@@ -133,7 +155,19 @@ function M.new(parts, panel, sprite, colours)
     }
   end
   function get(name)
-    if made[name] == nil then made[name] = parts[name] and make(parts[name]) or false end
+    if made[name] == nil then
+      local def = parts[name]
+      if not def or not keep then
+        made[name] = def and make(def) or false
+      else
+        local n = sum(def, 7)
+        for _, key in pairs(def.fills or {}) do -- in any order
+          n = (n + sum({ key, colours[key] or false }, 7)) % 4294967291
+        end
+        if def.without then n = sum(parts[def.without], n) end
+        made[name] = keep(("part-%s-%.0f"):format((name:gsub("%s", "_")), n), function() return make(def) end) or false
+      end
+    end
     return made[name] or nil
   end
   return get

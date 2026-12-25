@@ -93,6 +93,12 @@ S.list = {
   { key = "fullscreen", label = "setting.fullscreen", choices = SWITCH },
   { key = "places", label = "setting.places", choices = MEMORY },
 }
+-- A Vita has only its whole screen: anything else would cut the picture off. What an older version saved is not read then.
+if love ~= nil and love._os == "Vita" then
+  for i = #S.list, 1, -1 do
+    if S.list[i].key == "fullscreen" then table.remove(S.list, i) end
+  end
+end
 -- A browser sets the pace itself, and its files lie in memory anyway.
 if not require("src.web").on then
   local rates = { { 0, "choice.display" } }

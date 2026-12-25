@@ -4,6 +4,10 @@ if not bit then -- LÖVE without LuaJIT: the browser
   bit = require("src.bit")
   package.loaded.bit = bit
 end
+local clock = os.clock
+local began, ready = clock() -- for the log: when this began, and when love.load was done
+local Code = require("src.code")
+Code.install()
 local Web = require("src.web")
 local Batch = require("src.core.batch")
 local View = require("src.core.view")
@@ -88,6 +92,7 @@ local function listen()
   Input.onPressed = function(a, isRepeat)
     Log.press(a)
     if a == "fullscreen" then
+      if love._os == "Vita" then return end
       require("src.settings").set("fullscreen", not love.window.getFullscreen())
       return
     end
@@ -161,6 +166,7 @@ function love.load(args)
   App.opts = o
   if not auto then Sound.start() end -- scripted runs are silent
   Scenes.switch(require("src.scenes.title").new(o))
+  ready = clock()
 end
 
 local function runAuto(dt)
@@ -198,6 +204,7 @@ function love.update(dt)
   Cache.tick()
   Memory.update()
   Disk.update()
+  Code.update()
   dt = math.min(dt, 1 / 15) -- more than a picture takes at the lowest limit
   local function step()
     Scenes.update(dt)
@@ -252,17 +259,37 @@ function prepare()
   if not View.direct then picture() end
 end
 
+-- What the start took, for the log. On the Vita the clock begins with the app.
+local function started()
+  local t, now, out = LOADER and LOADER.times or {}, clock(), {}
+  for i, at in ipairs({ t[1] or began, t[2] or began, began, ready, now }) do
+    out[i] = at
+  end
+  Log.info(
+    "start",
+    "%.1f s: engine %.1f, looking for the newest version %.1f, reading the game %.1f, getting ready %.1f, first picture %.1f",
+    out[5],
+    out[1],
+    out[2] - out[1],
+    out[3] - out[2],
+    out[4] - out[3],
+    out[5] - out[4]
+  )
+  started = nil
+end
+
 function love.draw()
   if View.direct then picture() end
   View.finish()
   Perf.lap("draw")
   Slow.lap("drawing")
   Perf.draw()
+  if started then started() end
   Perf.lap("overlay")
 end
 
 function love.resize() View.resize() end
-function love.keypressed(_, scancode, isrepeat) Input.keypressed(scancode, isrepeat) end
+function love.keypressed(key, scancode, isrepeat) Input.keypressed(scancode, isrepeat, key) end
 function love.textinput(text) Input.textinput(text) end
 function love.keyreleased(_, scancode) Input.keyreleased(scancode) end
 function love.gamepadpressed(js, b) Input.gamepadpressed(js, b) end

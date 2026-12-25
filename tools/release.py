@@ -1,17 +1,25 @@
 #!/usr/bin/env python3
-"""Publishes this checkout as a new version for the apps on Android and the PS Vita, which fetch the game from a web server.
+"""Publishes this checkout as a new version for the apps on Android, the PS Vita and the PC, which fetch the game from their update channel.
 
     python tools/release.py --to X:\\www\\digitalworld     packs the game and adds it to index.json in that folder
     python tools/release.py                                the same again, the folder is remembered
 
-The folder is plain files; any web server can show it. Its address is what the app asks (tools/android/wrapper.py --server, or typed into
-the app). Needs only Python. The app starts a new version only when its checksum fits, and goes back to the last one when it does not run.
+The folder is plain files; any web server can show it, and on the same PC the app can read the folder itself. Its address is the update channel
+(typed into the launcher or the app, or tools/android/wrapper.py --server). The releases on GitHub are made by .github/workflows/release.yml with
+
+    python tools/release.py --github OWNER/NAME --index index.json --to FOLDER [--tag TAG] [--notes TEXT]
+    python tools/release.py --index index.json --drop TAG          a release was deleted
+
+which leaves the files to upload in FOLDER, the zip and digital-world.love (the app for a PC), and names their addresses at the release in
+index.json. Needs only Python. The app starts a new version only when its checksum fits, and goes back to the last one when it does not run.
 """
-import argparse, datetime, gzip, hashlib, io, json, os, pathlib, subprocess, zipfile
+import argparse, datetime, gzip, hashlib, io, json, os, pathlib, subprocess, urllib.parse, zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 KEPT = ROOT / "build" / "release.json"
 LAST = ROOT / "build" / "version.json"                      # the version that was packed last
+LOADER = ROOT / "tools" / "android" / "loader"
+SHARED = {"loader/channel.lua": "src/channel.lua", "loader/textedit.lua": "src/textedit.lua"}   # what the loader has of the game
 GAME = ["main.lua", "conf.lua", "src", "data", "lang", "assets"]
 NEEDS = 1                                                   # the lowest WRAPPER (tools/android/loader/loader/versions.lua) this game runs on
 NEEDS_VITA = 1                                              # the same for the app of the PS Vita, which has the same loader
@@ -76,33 +84,87 @@ def pack_game(now):
     return pack(ROOT, GAME, {"version.txt": last["version"].encode()}), last["code"], last["version"]
 
 
-def release(folder, now):
-    folder.mkdir(parents=True, exist_ok=True)
-    index = folder / "index.json"
-    versions = json.loads(index.read_text("utf-8"))["versions"] if index.exists() else []
-    data, code, name = pack_game(now)
+def loader(server=None, game=None):
+    """The app without the engine, as a .love file. server: the update channel it begins with, otherwise that of src/channel.lua. game: what
+    pack_game() returns, to start without a server."""
+    more = {name: (ROOT / file).read_bytes() for name, file in SHARED.items()}
+    if server:
+        more["loader/address.lua"] = f"return {json.dumps(server)}\n".encode()
+    if game:
+        data, code, name = game
+        more["game.zip"] = data
+        more["loader/bundled.lua"] = f'return {{ code = {code}, name = "{name}", sum = "{hashlib.sha256(data).hexdigest()}" }}\n'.encode()
+    return pack(LOADER, ["main.lua", "conf.lua", "loader"], more)
+
+
+def read(index):
+    return json.loads(index.read_text("utf-8"))["versions"] if index.exists() else []
+
+
+def save(index, versions):
+    index.parent.mkdir(parents=True, exist_ok=True)
+    write(index, json.dumps({"name": "Digital World", "versions": versions[:KEEP]}, ensure_ascii=False, indent=1).encode())
+
+
+def entry(versions, game, url, notes):
+    """What the index says of this version, once it is clear that it is newer than those there."""
+    data, code, name = game
     digest = hashlib.sha256(data).hexdigest()
     if versions and versions[0]["sha256"] == digest:
         raise SystemExit(f"Nothing has changed since version {versions[0]['version']}.")
     if versions and versions[0]["code"] >= code:
         raise SystemExit("There is a version of this minute already, or a newer one.")
+    return {"version": name, "code": code, "url": url, "sha256": digest, "size": len(data), "wrapper": NEEDS, "vita": NEEDS_VITA, "notes": notes}
+
+
+def release(folder, now):
+    folder.mkdir(parents=True, exist_ok=True)
+    index = folder / "index.json"
+    versions = read(index)
+    game = data, _, name = pack_game(now)
     file = f"digital-world-{name}.zip"
-    versions.insert(0, {"version": name, "code": code, "url": file, "sha256": digest, "size": len(data), "wrapper": NEEDS, "vita": NEEDS_VITA, "notes": commit()})
+    versions.insert(0, entry(versions, game, file, commit()))
     write(folder / file, data)                              # the index comes last: everything it names is there
-    write(index, json.dumps({"name": "Digital World", "versions": versions[:KEEP]}, ensure_ascii=False, indent=1).encode())
+    save(index, versions)
     for v in versions[KEEP:]:
         (folder / v["url"]).unlink(missing_ok=True)
     return folder / file, len(data)
 
 
+def github(repository, index, folder, now, tag=None, notes=None):
+    """The files of a release and its entry in the index. Returns the tag, which is the version when none is given."""
+    versions = read(index)
+    game = data, _, name = pack_game(now)
+    tag, file = tag or name, f"digital-world-{name}.zip"
+    url = f"https://github.com/{repository}/releases/download/{urllib.parse.quote(tag, safe='')}/{file}"
+    new = entry(versions, game, url, (notes or commit()).strip()[:400])
+    folder.mkdir(parents=True, exist_ok=True)
+    write(folder / file, data)
+    write(folder / "digital-world.love", loader(game=game))
+    save(index, [{**new, "tag": tag}] + [v for v in versions if v.get("tag") != tag])
+    return tag
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--to", type=pathlib.Path, help="folder that the web server shows")
+    p.add_argument("--github", metavar="OWNER/NAME", help="prepare a release of this repository")
+    p.add_argument("--index", type=pathlib.Path, help="index.json of --github and --drop")
+    p.add_argument("--tag", help="of a release that is there already")
+    p.add_argument("--notes", help="what the list of versions says; otherwise the last commit")
+    p.add_argument("--drop", metavar="TAG", help="take a release out of the index")
     a = p.parse_args()
+    now = datetime.datetime.now(datetime.timezone.utc)
+    if (a.github or a.drop) and not a.index or a.github and not a.to:
+        raise SystemExit("--github needs --index FILE and --to FOLDER, --drop needs --index FILE")
+    if a.drop:
+        return save(a.index, [v for v in read(a.index) if v.get("tag") != a.drop])
+    if a.github:
+        return print(github(a.github, a.index, a.to, now, a.tag, a.notes))
     folder = a.to or (KEPT.exists() and pathlib.Path(json.loads(KEPT.read_text("utf-8"))["to"]))
     if not folder:
         raise SystemExit("The first time, --to FOLDER is needed")
-    file, size = release(folder, datetime.datetime.now(datetime.timezone.utc))
+    file, size = release(folder, now)
     KEPT.parent.mkdir(exist_ok=True)
     KEPT.write_text(json.dumps({"to": str(folder.absolute())}), "utf-8")
     print(f"{file} ({size / 1e6:.1f} MB)")

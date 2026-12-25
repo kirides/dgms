@@ -7,6 +7,8 @@
 --   Input.isDown(action), Input.move()   held state; move() is an analog vector of length 0..1
 --   scene:typed(text)                 letters, while Input.typing is set; Backspace and Return then are "delete" and
 --                                     "finish"
+--   Input.editor(key)                 set while a line of text is edited: gets every key first, by the letter on it, also
+--                                     when it repeats; true when it was one for the text
 --   Input.hint(action)                label of the binding for the device in use: "Enter", or the sign of a button
 --                                     (src/core/pads.lua)
 --   Input.device                      what the player used last: "key" (also a mouse), "pad" or "touch"
@@ -182,7 +184,8 @@ function I.move()
 end
 
 -- LÖVE events -----------------------------------------------------------------
-function I.keypressed(scancode, isRepeat)
+function I.keypressed(scancode, isRepeat, key)
+  if I.editor and I.editor(key) then return I.use("key") end
   if isRepeat then return end
   if scancode ~= "acback" then I.use("key") end -- that is the back gesture of a phone
   if I.typing then -- letters are text then, not the actions bound to them

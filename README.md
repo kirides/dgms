@@ -61,10 +61,31 @@ When it is slow, the setting "Performance overlay" (F3, `src/perf.lua`) shows wh
 - "new per s" is what Lua throws away again: much of it means pauses for cleaning up. "made in advance" is music that waits to be heard; near 0 it stutters.
 - While it is shown, `perf.txt` in the save folder gets a row for every 2 seconds, with tabs between the columns, for comparing runs. On the Vita that is `ux0:/data/love2d/dwds-engine/perf.txt`.
 
+## Updates
+
+The apps on Android, the PS Vita and the PC are LÖVE with a small loader (`tools/android/loader`), which fetches the game itself from the **update channel**.
+The player sets it in the launcher: the version at the top right, then "Update channel". It can be
+
+- a GitHub repository, `https://github.com/<owner>/<name>`. The app reads `index.json` on its branch `update-info` over plain https, without GitHub's API,
+  and loads the zip from the release that it names. **This repository is the default.** The repository has to be public.
+- any web server, `https://...` or `http://...`: the folder with `index.json`, or the file itself. An address may hold a login
+  (`https://name:password@server/folder`), which is enough for WebDAV; `index.json` may also name files on other servers by their full address.
+- a folder on the device, `C:\folder`, `\\server\share`, `/folder` or `file://...`.
+
+`src/channel.lua` reads what was typed, `src/textedit.lua` is the line of text, `src/ui/channelpage.lua` the page.
+
+**A release on GitHub:** Actions, "Release", "Run workflow" (`.github/workflows/release.yml`). It packs `main`, makes the release and then writes `index.json` on
+`update-info`. It does the same for a release that is published by hand, and takes one that is deleted out of the index. Pre-releases stay out of it.
+
+**A folder or a web server:** `python tools/release.py --to FOLDER`, see below.
+
+**On a PC** each release holds `digital-world.love`: start it with LÖVE 12, and it keeps itself up to date. It has the save folder of a checkout, so both see
+the same games and saves.
+
 ## On Android
 
-The app (`tools/android/`) is LÖVE 12 with a small loader. The loader fetches the game itself from a web server, so a new version of the game needs no
-new APK:
+The app (`tools/android/`) is LÖVE 12 with a small loader. The loader fetches the game itself from the update channel, so a new version of the game needs no
+new APK. For a web server instead of GitHub:
 
     python tools/release.py --to X:\www\digitalworld
 
@@ -72,8 +93,7 @@ packs this checkout and adds it to `index.json` in that folder, which any web se
 
 - At every start the app asks the server for up to 4 seconds. A newer version is loaded, checked against its checksum and started. Without a connection the
   version on the device starts; if there is none, the app says after at most 25 seconds which address it could not reach. One that stops with an error in its first 5 seconds is dropped, and the one before starts again.
-- Tapping during the search opens the settings of the app: the address of the server, search again, start. An address may hold a login
-  (`https://name:password@server/folder`), which is enough for WebDAV; `index.json` may also name files on other servers by their full address.
+- Tapping during the search opens the settings of the app: the update channel, search again, start.
 - The list of versions in those settings lets the player stay on one, also an older one. The server keeps the last 15 (`KEEP` in `tools/release.py`).
 - The server decides what the app runs, so use https and let only your own people write into that folder.
 - When Android closes the app while another one is in front, the next start goes on where the player was, or before the talk or battle that was
@@ -83,9 +103,9 @@ packs this checkout and adds it to `index.json` in that folder, which any web se
 
 The app itself is built once, and again only when LÖVE, the loader or the icon change:
 
-    python tools/android/wrapper.py --new-key --server https://my.server/digitalworld --apk digital-world.apk
+    python tools/android/wrapper.py --new-key --apk digital-world.apk
 
-makes the key and an APK that knows this server. With `--repo FOLDER --url https://my.server/fdroid/repo` instead of `--apk` it goes into an F-Droid
+makes the key and an APK that takes the releases on GitHub; `--server https://my.server/digitalworld` gives it another channel to begin with. With `--repo FOLDER --url https://my.server/fdroid/repo` instead of `--apk` it goes into an F-Droid
 repository, again a folder of plain files. The key lies in `~/.digital-world-android`, never in this repository. Keep a copy: Android takes an update of the
 app only with the same key. This needs Java and `build/android/engine.zip`, which `tools/android/engine.sh` builds (Linux, Android SDK).
 
@@ -113,11 +133,15 @@ VitaSDK (the head of that file names the packages). The engine is built again on
 - The Vita has no file dialog. Copy the `.nds` files and saves to `ux0:/data/love2d/dwds-engine/import/`; the launcher lists what lies there.
 - "Prepare pictures" takes minutes there, and seconds on a PC, with the same result: prepare them on the PC and copy the folder `cache` of its save folder to
   `ux0:/data/love2d/dwds-engine/cache/`. Lost Evolution has a folder for each language. Without preparing, each picture is made when it is first seen.
-- It updates itself as the Android app does, with the same loader and the same server (`python tools/release.py`; `package.py --server` sets another
-  address). The version packed into the .vpk also starts without a server. Any button during the search opens the menu, where the player can also
+- It updates itself as the Android app does, with the same loader and the same update channel (`package.py --server` sets another
+  one to begin with). The version packed into the .vpk also starts without a server. Any button during the search opens the menu, where the player can also
   choose a version: it stays until another one or "Always the newest" is chosen. Only versions published since the Vita was supported are offered.
   A new engine or loader needs a new .vpk.
 - Reflections in water are off at first there, and nothing is made for them; they can be turned on in the settings.
+- The app brings its own TLS 1.3 (OpenSSL, `https.cpp`) and its own list of roots (`roots.bin`, made by `package.py`), so an old system needs no plugin. When the
+  server cannot be reached, the launcher and `log.txt` say why.
+- `src/code.lua` keeps the compiled Lua files in `code.bin` of the save folder, so the second start of a version is faster than the first. `log.txt` has a line `start:` with the
+  parts of the time.
 - `require("vita.memory")()` tells how much memory is in use and left (`vita.cpp`).
 - Fast forward is on the right stick: right for on and off, up for faster, down for slower. Left goes through the performance overlay.
 - LuaJIT compiles there, which LÖVE otherwise leaves off on ARM (`love.patch`, `vita.cpp`). The synthesizer runs in C++ on another core

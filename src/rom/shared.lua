@@ -91,7 +91,7 @@ function M.pictures(rom, content)
   end
   if game.menu then
     content.menuPart =
-      require("src.rom.menuparts").new(game.menu, content.battleParts.panel, content.menuSprite, skinColours(game))
+      require("src.rom.menuparts").new(game.menu, content.battleParts.panel, content.menuSprite, skinColours(game), rom.keep)
   end
   -- the pictures behind battles
   if game.battlefields then

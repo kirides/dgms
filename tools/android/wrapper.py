@@ -5,11 +5,12 @@ The app is LÖVE with a small loader (tools/android/loader) that fetches the gam
 and later only when LÖVE, the loader or the icon change.
 
     python tools/android/wrapper.py --new-key                         once: make the key that signs every version of the app
-    python tools/android/wrapper.py --server https://my.server/game --apk digital-world.apk                    only the APK
-    python tools/android/wrapper.py --server https://my.server/game --repo X:\\www\\fdroid\\repo --url https://my.server/fdroid/repo
-    python tools/android/wrapper.py                                   the same again, folder and addresses are remembered
+    python tools/android/wrapper.py --apk digital-world.apk           only the APK
+    python tools/android/wrapper.py --repo X:\\www\\fdroid\\repo --url https://my.server/fdroid/repo
+    python tools/android/wrapper.py                                   the same again, folder and address are remembered
 
---server is where the app looks for the game (the folder of tools/release.py); the player can change it in the app. F-Droid reads repositories
+The app looks for the game in the releases on GitHub (src/channel.lua). --server https://my.server/game gives this APK another update channel,
+the folder of tools/release.py; it is not remembered. The player can change it in the launcher. F-Droid reads repositories
 over http or https only, not from a network share, so a web server has to show the folder of --repo at --url.
 
 Needs Python and Java (JAVA_HOME or on the PATH), and build/android/engine.zip, which tools/android/engine.sh makes. The key lies in
@@ -20,9 +21,8 @@ import argparse, datetime, hashlib, html, io, json, os, pathlib, secrets, shutil
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
-from release import commit, pack, version, write
+from release import commit, loader, version, write
 
-LOADER = pathlib.Path(__file__).resolve().parent / "loader"
 ENGINE = ROOT / "build" / "android" / "engine.zip"
 ICON = pathlib.Path(__file__).resolve().parent / "overlay" / "res" / "drawable-nodpi" / "icon.png"
 NAME, ALIAS, NO_VERSION = "Digital World", "digitalworld", "0000.00.00-0000"
@@ -133,14 +133,6 @@ class Manifest:
                 self.data[:] = self.data.replace(old, name.encode(coding))
                 return
         raise SystemExit("The engine package has no place for the version: build it with tools/android/engine.sh")
-
-
-def loader(server):
-    with tempfile.TemporaryDirectory() as t:
-        copy = pathlib.Path(t) / "loader"
-        shutil.copytree(LOADER, copy)
-        (copy / "loader" / "address.lua").write_text(f"return {json.dumps(server)}\n", "utf-8")
-        return pack(copy, ["main.lua", "conf.lua", "loader"])
 
 
 def put(z, name, data, stored):
@@ -254,7 +246,7 @@ def address(url):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--server", help="address of the folder of tools/release.py")
+    p.add_argument("--server", help="another update channel than the releases on GitHub")
     p.add_argument("--repo", help="folder of the F-Droid repository")
     p.add_argument("--url", help="address at which F-Droid finds that folder")
     p.add_argument("--apk", type=pathlib.Path, help="write only the APK, to this file")
@@ -269,14 +261,13 @@ def main():
             return
     key.fingerprint()
     known = json.loads(kept.read_text("utf-8")) if kept.exists() else {}
-    known.update({k: v for k, v in (("server", a.server), ("repo", a.repo and str(pathlib.Path(a.repo).absolute())), ("url", a.url and address(a.url))) if v})
-    if not known.get("server"):
-        raise SystemExit("The first time, --server https://... is needed")
+    known.update({k: v for k, v in (("repo", a.repo and str(pathlib.Path(a.repo).absolute())), ("url", a.url and address(a.url))) if v})
+    print("Update channel: " + (a.server or "the releases on GitHub"))
     if a.apk:
-        build(key, a.apk, datetime.datetime.now(datetime.timezone.utc), known["server"])
+        build(key, a.apk, datetime.datetime.now(datetime.timezone.utc), a.server)
         print(a.apk)
     elif known.get("repo") and known.get("url"):
-        publish(key, pathlib.Path(known["repo"]), known["url"], known["server"])
+        publish(key, pathlib.Path(known["repo"]), known["url"], a.server)
     else:
         raise SystemExit("The first time, --repo DIR and --url https://.../repo are needed, or --apk FILE")
     kept.write_text(json.dumps(known), "utf-8")

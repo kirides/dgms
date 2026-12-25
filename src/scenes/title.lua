@@ -553,6 +553,11 @@ function Title:fill(game)
   self:say(T("fill.stop", Input.tell("secondary")))
 end
 
+-- Letters, while the update channel is edited (src/ui/channelpage.lua)
+function Title:typed(text)
+  if not self:busy() and self.slots and self.slots.typed then self.slots:typed(text) end
+end
+
 function Title:busy() return self.job or self.work or self.pack end
 
 function Title:filedropped(file)
@@ -634,6 +639,13 @@ end
 
 function Title:update(dt)
   self.t = self.t + dt
+  if LOADER and not self.job then -- the loader of the apps asks for a new version while this is shown already
+    local text, bad = LOADER.poll()
+    if text then
+      self.note, self.bad = text, bad
+      if bad then Log.warn("update", "%s", (text:gsub("^[^\n]*\n", ""))) end -- without the address of the server
+    end
+  end
   local w = self.work
   if w then
     w.wait = w.wait - 1

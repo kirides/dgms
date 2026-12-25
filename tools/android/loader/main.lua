@@ -1,18 +1,23 @@
--- The app on Android and on the PS Vita: LÖVE and this loader. It asks a server for a newer version of the game (index.json, made by
--- tools/release.py), stores its zip in the save folder and starts the newest one that works. Without a connection it
--- starts the one that is there. The player can also choose a version, which then stays. The app of the Vita brings the version of
--- the day it was made (tools/vita/package.py). The conf.lua of the game is not used here; what it sets for Android has to be in the
+-- The app on Android, on the PS Vita and on a PC: LÖVE and this loader. It asks the update channel (src/channel.lua: GitHub, a web server
+-- or a folder) for a newer version of the game (index.json, made by tools/release.py), stores its zip in the save folder and starts the newest one that works. Without a connection it
+-- starts the one that is there. The player can also choose a version, which then stays. The apps of the Vita and the PC bring the version
+-- of the day they were made. The conf.lua of the game is not used here; what it sets for Android has to be in the
 -- conf.lua of the loader, too.
+local began = os.clock()
 local V = require("loader.versions")
+local Channel, Edit = require("loader.channel"), require("loader.textedit")
 local state, phase, since, note, best, fields = V.load(), "check", 0, nil, nil, {}
-local typed -- the address while it is edited
+local typed -- the channel while it is edited (loader/textedit.lua)
+local field, dragging -- where it is drawn, for clicks: { x, y, w, h, begin of the text }
+local args, texting = {}, false -- of love.load; whether letters could be typed at the start
 local offers -- what the server has, once it has answered
 local heardOn -- the channel of the last question
 local wanted -- the version the player chose, while it is fetched
 local page, focus, buttons = 1, 1, love._os == "Vita" -- of the list; the field in focus; buttons: played with them
 -- s: how long to wait for the server; the same without a version to start instead; how long a version has to run to
 -- count as good
-local WAIT, PATIENCE, RUNS = 4, 25, 5
+local WAIT, PATIENCE, RUNS = 4, 40, 5
+if love._os == "Vita" then WAIT = 1 end -- long enough to press a button; the server is heard while the game runs
 local lg = love.graphics
 
 local WORDS = {
@@ -20,14 +25,24 @@ local WORDS = {
     check = "Looking for a new version",
     loading = "Loading version %s",
     offline = "No connection to %s",
+    noname = "Its address was not found. Is the device connected to the internet?",
+    clock = "Its certificate is not valid at the time of this device: %s. Please check date and time.",
+    unsafe = "The secure connection failed: %s",
+    slow = "It did not answer in time.",
+    refused = "It cannot be reached.",
+    next = "Version %s has been loaded. It starts the next time.",
     none = "The server has no version for this app.",
     newapp = "The newest version needs a newer app.",
     broken = "The download was damaged.",
     error = "The server answered: %s",
-    noaddress = "Which server has the game?",
+    nofile = "Can't read %s",
     start = "Start",
     again = "Check again",
-    address = "Server address",
+    address = "Update channel",
+    about = "A GitHub repository, a web server (https://...) or a folder on this device",
+    copy = "Copy",
+    all = "Select all",
+    default = "Default",
     ok = "Save",
     paste = "Paste",
     cancel = "Cancel",
@@ -49,14 +64,24 @@ local WORDS = {
     check = "Suche nach einer neuen Version",
     loading = "Version %s wird geladen",
     offline = "Keine Verbindung zu %s",
+    noname = "Die Adresse wurde nicht gefunden. Ist das Gerät mit dem Internet verbunden?",
+    clock = "Das Zertifikat gilt nicht zur Uhrzeit dieses Geräts: %s. Bitte Datum und Uhrzeit prüfen.",
+    unsafe = "Die sichere Verbindung ist fehlgeschlagen: %s",
+    slow = "Der Server hat nicht rechtzeitig geantwortet.",
+    refused = "Der Server ist nicht erreichbar.",
+    next = "Version %s ist geladen. Sie startet beim nächsten Mal.",
     none = "Der Server hat keine Version für diese App.",
     newapp = "Die neueste Version braucht eine neuere App.",
     broken = "Der Download war beschädigt.",
     error = "Der Server antwortet: %s",
-    noaddress = "Welcher Server hat das Spiel?",
+    nofile = "%s ist nicht lesbar",
     start = "Starten",
     again = "Erneut suchen",
-    address = "Serveradresse",
+    address = "Update-Kanal",
+    about = "Ein GitHub-Repository, ein Webserver (https://...) oder ein Ordner auf diesem Gerät",
+    copy = "Kopieren",
+    all = "Alles",
+    default = "Standard",
     ok = "Speichern",
     paste = "Einfügen",
     cancel = "Abbrechen",
@@ -77,12 +102,24 @@ local WORDS = {
 }
 local T = WORDS.en
 
-local function address()
-  local ok, given = pcall(require, "loader.address") -- written into the app by tools/android/wrapper.py --server
-  return state.address or ok and type(given) == "string" and V.address(given) or nil
+local function address() return V.address(V.channel(state)) or V.address(Channel.DEFAULT) end
+local function offline(text)
+  local line, why = T.offline:format((V.login(address()))), V.why(text or "", T)
+  return why and line .. "\n" .. why or line
 end
 
-local function offline() return T.offline:format((V.login(address() or ""))) end
+-- What an answer of loader/worker.lua means for the player; nil: nothing to tell. bad: something is wrong
+local function meaning(m)
+  if m[1] == "stored" then return T.next:format(V.name(m[2])), false end
+  if m[1] == "newapp" then return T.newapp, false end
+  if m[1] ~= "error" then return nil end
+  local gone = m[2]:match("^offline: ?(.*)$")
+  if gone then return offline(gone), true end
+  local path = m[2]:match("^nofile (.*)$")
+  if path then return T.nofile:format(path), true end
+  if m[2] == "checksum" then return T.broken, true end
+  return T.error:format(m[2]), true
+end
 local function menu(text)
   phase, note, focus = "menu", text, 1
 end
@@ -96,27 +133,51 @@ local function ask(from, want)
 end
 
 local function check()
-  best, wanted = V.choose(state), nil
+  wanted = nil
   local from = address()
-  if not from then return menu(T.noaddress) end
-  phase, since, note = "check", 0, T.check
+  phase, note = "check", T.check
   if state.pinned then
     ask(from, false)
   else
     ask(from)
   end
+  best, since = V.choose(state), 0 -- after the question: this takes a moment, too
 end
 
 -- From here on the game has the screen.
-local function start(code)
-  local zip = V.zip(code)
+-- m: an answer the game is to show
+local function start(code, m)
+  local zip, behind = V.source(code)
   V.starting(state, code)
-  if love.keyboard.hasTextInput() then love.keyboard.setTextInput(false) end
-  assert(love.filesystem.mount(zip, "_game"), "the file of the game cannot be read")
+  if love.keyboard.hasTextInput() ~= texting then love.keyboard.setTextInput(texting) end
+  -- main.lua of the loader has the same name, so it is read from a folder of its own
+  local function mount(folder, last)
+    if type(zip) == "string" then return love.filesystem.mount(zip, folder, last) end
+    return love.filesystem.mount(zip, code .. ".zip", folder, last)
+  end
+  assert(mount("_game", true), "the file of the game cannot be read")
   local source = assert(love.filesystem.read("_game/main.lua"))
   love.filesystem.unmount(zip)
-  assert(love.filesystem.mount(zip, "", true)) -- behind the save folder, as in a normal start
-  for _, name in ipairs({ "update", "draw", "keypressed", "textinput", "mousepressed", "gamepadpressed", "load" }) do
+  assert(mount("", behind))
+  -- For the launcher of the game: what came of the question to the server, once. Returns text, bad
+  LOADER = {
+    times = { began, os.clock() }, -- for the log: when the loader began, and when the game did
+    poll = function()
+      local now = m or heardOn and heardOn:pop()
+      m = nil
+      if now then return meaning(now) end
+    end,
+  }
+  for _, name in ipairs({
+    "update",
+    "draw",
+    "keypressed",
+    "textinput",
+    "mousepressed",
+    "mousemoved",
+    "gamepadpressed",
+    "load",
+  }) do
     love[name] = nil
   end
   lg.reset()
@@ -135,7 +196,7 @@ local function start(code)
   local mine = love.errorhandler
   assert(loadstring(source, "@main.lua"))()
   if love.errorhandler ~= mine then guard() end
-  if love.load then love.load({}, {}) end
+  if love.load then love.load(args, args) end
   local update, ran = love.update, 0
   love.update = function(dt)
     ran = ran + math.min(dt, 0.1)
@@ -188,24 +249,21 @@ local function heard(m)
     wanted = nil
     menu()
   end
-  if best and (phase == "check" or phase == "load") then return start(best) end
+  if best and (phase == "check" or phase == "load") then return start(best, m[1] ~= "stored" and m or nil) end
   if m[1] == "stored" then
     note = nil
   elseif m[1] == "none" then
     note = not best and T.none or nil
-  elseif m[1] == "newapp" then
-    note = T.newapp
-  elseif m[2] == "offline" then
-    note = offline()
-  elseif m[2] == "checksum" then
-    note = T.broken
   else
-    note = T.error:format(m[2])
+    note = meaning(m)
   end
-  if phase == "check" or phase == "load" then phase, focus = "menu", 1 end
+  if phase == "check" or phase == "load" then
+    phase, focus = "menu", 1
+  end
 end
 
-function love.load()
+function love.load(given)
+  args, texting = given or {}, love.keyboard.hasTextInput()
   local locales = love.system.getPreferredLocales and love.system.getPreferredLocales() or {}
   if not love.system.getPreferredLocales then -- LÖVE 11: as in the game
     local ok, settings = pcall(function() return love.filesystem.load("settings.lua")() end)
@@ -234,7 +292,7 @@ function love.update(dt)
   if phase == "check" and best and since > WAIT then
     start(best) -- what the thread still loads is there next time
   elseif phase == "check" and since > PATIENCE then
-    menu(offline())
+    menu(offline("timeout"))
   end
 end
 
@@ -249,11 +307,14 @@ end
 
 local function edit(on)
   focus = 1
-  phase, typed = on and "address" or "menu", on and (address() or "https://") or nil
+  phase, typed = on and "address" or "menu", on and Edit.new(V.channel(state)) or nil
+  if on then typed:selectAll() end
+  if note == T.wrong then note = nil end
   love.keyboard.setKeyRepeat(on)
-  love.keyboard.setTextInput(on)
+  love.keyboard.setTextInput(on or texting)
 end
 
+local drawField
 local function button(text, x, y, w, act, main, h, side)
   h = h or 48
   fields[#fields + 1] = { x = x, y = y, w = w, h = h, act = act }
@@ -332,9 +393,32 @@ local function drawList(w)
   lg.printf(offers and T.careful or T.offlist, 0, 334 * unit, w * unit, "center")
 end
 
+-- The text with its cursor and what is selected. px: from the left and upper edge of the safe area
+function drawField(X, Y, w)
+  local f = lg.getFont()
+  local function wide(text) return f:getWidth(text) end
+  local left, room, top = 34 * unit, (w - 68) * unit, 54 * unit - f:getHeight() / 2
+  local x = left - typed:scroll(room, wide)
+  field = { 24, 34, w - 48, 40, x = x, wide = wide }
+  lg.setScissor(X + 30 * unit, Y + 34 * unit, (w - 60) * unit, 40 * unit)
+  local from, to = typed:range()
+  if from ~= to then
+    local a, b = wide(typed.text:sub(1, from)), wide(typed.text:sub(1, to))
+    lg.setColor(0.16, 0.42, 0.7)
+    lg.rectangle("fill", x + a, top, b - a, f:getHeight())
+  end
+  lg.setColor(1, 1, 1)
+  lg.print(typed.text, x, top)
+  if love.timer.getTime() % 1 < 0.6 then
+    lg.setColor(1, 0.56, 0.16)
+    lg.rectangle("fill", x + wide(typed.text:sub(1, typed.cursor)), top, math.max(1, 1.5 * unit), f:getHeight())
+  end
+  lg.setScissor()
+end
+
 local function save()
-  local new = V.address(typed)
-  if not new then
+  local new = Channel.trim(typed.text)
+  if not V.address(new) then
     note = T.wrong
     return
   end
@@ -363,23 +447,22 @@ function love.draw()
     lg.rectangle("fill", 24 * unit, 34 * unit, (w - 48) * unit, 40 * unit, 6 * unit, 6 * unit)
     lg.setFont(font(15))
     lg.setColor(1, 1, 1)
-    local shown = typed .. "|"
-    local over = lg.getFont():getWidth(shown) - (w - 68) * unit
-    lg.setScissor(X + 30 * unit, Y + 34 * unit, (w - 60) * unit, 40 * unit)
-    lg.print(shown, 34 * unit - math.max(0, over), 45 * unit)
-    lg.setScissor()
-    local b = (w - 72) / 3
-    button(T.ok, 24, 84, b, save, true)
-    button(T.paste, 36 + b, 84, b, function()
-      local s = love.system.getClipboardText()
-      if s and s ~= "" then typed = s:gsub("%c", "") end
-    end)
-    button(T.cancel, 48 + 2 * b, 84, b, function() edit(false) end)
+    drawField(X, Y, w)
+    local b = (w - 48 - 5 * 8) / 6
+    local function row(i, text, act, main) button(text, 24 + (i - 1) * (b + 8), 84, b, act, main, 38) end
+    row(1, T.ok, save, true)
+    row(2, T.paste, function() typed:paste() end)
+    row(3, T.copy, function() typed:copy(true) end)
+    row(4, T.all, function() typed:selectAll() end)
+    row(5, T.default, function() typed:set(Channel.DEFAULT) end)
+    row(6, T.cancel, function() edit(false) end)
+    lg.setFont(font(13))
     if note == T.wrong then
-      lg.setFont(font(14))
       lg.setColor(1, 0.7, 0.4)
-      lg.print(note, 24 * unit, 140 * unit)
+    else
+      lg.setColor(0.6, 0.68, 0.78)
     end
+    lg.printf(note == T.wrong and note or T.about, 24 * unit, 134 * unit, (w - 48) * unit)
   elseif phase == "versions" then
     drawList(w)
   else
@@ -403,10 +486,8 @@ function love.draw()
         end, false, 44)
         y = y + 51
       end
-      if address() then
-        button(T.again, mid - 130, y, 260, check, false, 44)
-        y = y + 51
-      end
+      button(T.again, mid - 130, y, 260, check, false, 44)
+      y = y + 51
       button(T.address, mid - 130, y, 260, function() edit(true) end, false, 44)
     else
       for i = 0, 2 do
@@ -426,20 +507,32 @@ function love.mousepressed(x, y) -- the first finger counts as the mouse, too
   local X, Y = love.window.getSafeArea()
   x, y = (x - X) / unit, (y - Y) / unit
   buttons = false
+  if typed and x >= field[1] and x < field[1] + field[3] and y >= field[2] and y < field[2] + field[4] then
+    local _, shift = Edit.held()
+    typed:press(x * unit - field.x, field.wide, love.timer.getTime(), shift)
+    dragging = true
+    if not love.keyboard.hasTextInput() then love.keyboard.setTextInput(true) end -- the player had put it away
+    return
+  end
+  dragging = false
   for _, f in ipairs(fields) do
     if x >= f.x and x < f.x + f.w and y >= f.y and y < f.y + f.h then return f.act() end
   end
 end
 
+function love.mousemoved(x)
+  if not (typed and dragging and love.mouse.isDown(1)) then return end
+  typed:drag(x - love.window.getSafeArea() - field.x, field.wide)
+end
+
 function love.textinput(text)
-  if typed then typed = typed .. text end
+  if typed then typed:insert(text) end
 end
 
 function love.keypressed(key)
   if typed then
-    if key == "backspace" then
-      typed = typed:gsub("[%z\1-\127\194-\244][\128-\191]*$", "")
-    elseif key == "return" or key == "kpenter" then
+    if typed:key(key, Edit.held()) then return end
+    if key == "return" or key == "kpenter" then
       save()
     elseif key == "escape" or key == "appback" or key == "acback" then
       edit(false)

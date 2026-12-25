@@ -1,0 +1,85 @@
+name: Release
+
+# Publishes the game as a release, and tells the apps about it: they read index.json on the branch update-info, which this workflow writes.
+#   Run it by hand from the Actions tab ("Run workflow"): it makes the release of main, named after the date and time.
+#   Or publish a release on the Releases page: it adds the files to that one. A pre-release stays out of the index, so no app takes it.
+#   A release that is deleted leaves the index, too.
+
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: 'What is new, one line (otherwise the last commit)'
+        type: string
+        default: ''
+  release:
+    types: [published, deleted]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  INDEX: info/index.json
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.action == 'published' && format('refs/tags/{0}', github.event.release.tag_name) || github.event.repository.default_branch }}
+
+      - name: Fetch the index
+        run: |
+          git clone -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" info
+          cd info
+          git switch -q update-info 2>/dev/null || { git switch -q --orphan update-info; }
+
+      - name: Pack the game
+        if: github.event.action != 'deleted'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          TITLE: ${{ github.event.release.name }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          python3 tools/release.py --github "$GITHUB_REPOSITORY" --index "$INDEX" --to dist --tag "$TAG" --notes "${NOTES:-$TITLE}"
+
+      - name: Upload it
+        if: github.event.action != 'deleted'
+        run: |
+          tag=$(jq -r '.versions[0].tag' "$INDEX")
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            {
+              jq -r '.versions[0].notes' "$INDEX"
+              echo
+              echo 'The apps on Android, the PS Vita and the PC fetch this version by themselves.'
+              echo 'On a PC, `digital-world.love` starts with [LÖVE 12](https://github.com/love2d/love) and keeps itself up to date. It holds no game files: import your own ROM.'
+            } > notes.md
+            gh release create "$tag" dist/* --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --title "$tag" --notes-file notes.md
+          else
+            gh release upload "$tag" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          fi
+
+      - name: Take it out of the index
+        if: github.event.action == 'deleted'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          python3 tools/release.py --index "$INDEX" --drop "$TAG"
+
+      # Last, when everything it names is there
+      - name: Publish the index
+        run: |
+          cd info
+          git add index.json
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -qm "index.json: $(jq -r '.versions[0].version // "empty"' index.json)"
+          git push -q origin update-info

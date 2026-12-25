@@ -2,25 +2,23 @@
 """Builds the PS Vita app: a .vpk with the engine, the game and the bubble of the home screen.
 
     python tools/vita/package.py                         -> build/vita/digital-world.vpk
-    python tools/vita/package.py --server https://my.server/game      the address it asks for newer versions, remembered
+    python tools/vita/package.py --server https://my.server/game      another update channel than the releases on GitHub
     python tools/vita/package.py --engine eboot.bin --to X:\\vita\\digital-world.vpk
 
-Like the Android app it starts with the loader (tools/android/loader), which fetches newer versions from that server, see tools/release.py. The
-version packed here comes along, so it also starts without a server. Without --server it takes the address of the Android app, if there is one.
+Like the Android app it starts with the loader (tools/android/loader), which fetches newer versions from the update channel, see
+tools/release.py. The version packed here comes along, so it also starts without a connection. The player can change the channel in the launcher.
 
 Needs only Python, and build/vita/eboot.bin, which tools/vita/engine.sh makes. Install the .vpk with VitaShell. The console has to run
 homebrew and to have Sony's shader compiler at ur0:/data/libshacccg.suprx, as every app with vitaGL.
 """
-import argparse, datetime, hashlib, json, pathlib, struct, sys, zipfile
+import argparse, datetime, pathlib, re, ssl, struct, sys, zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
-from release import pack, pack_game
+from release import loader, pack_game
 
 HERE = pathlib.Path(__file__).resolve().parent
 OUT = ROOT / "build" / "vita"
-LOADER = ROOT / "tools" / "android" / "loader"
-KEPT = [OUT / "server.json", pathlib.Path.home() / ".digital-world-android" / "wrapper.json"]   # where a server may be remembered
 TITLE_ID, NAME = "DGWD00001", "Digital World"                # the id is the app: another one would be a second bubble
 MORE_MEMORY = 12                                             # ATTRIBUTE2: 109 MB more than an app gets otherwise
 
@@ -52,27 +50,39 @@ def param(code):
 
 
 def certificates():
-    """Whom https trusts: Mozilla's list, which comes with Python's pip."""
+    """Whom https trusts: Mozilla's list, which comes with Python's pip, in the form that https.cpp reads."""
     try:
         from pip._vendor import certifi
     except ImportError:
         import certifi
-    return pathlib.Path(certifi.where()).read_bytes()
+    out = b""
+    for pem in re.findall(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", pathlib.Path(certifi.where()).read_text("utf-8"), re.S):
+        der = ssl.PEM_cert_to_DER_cert(pem)
+        name = subject(der)
+        out += struct.pack("<II", len(name), len(der)) + name + der
+    return out
 
 
-def loader(server, now):
-    game, code, name = pack_game(now)
-    more = {"game.zip": game, "loader/bundled.lua": f'return {{ code = {code}, name = "{name}", sum = "{hashlib.sha256(game).hexdigest()}" }}\n'.encode()}
-    if server:
-        more["loader/address.lua"] = f"return {json.dumps(server)}\n".encode()
-    return pack(LOADER, ["main.lua", "conf.lua", "loader"], more), code, name
+def subject(der):
+    """The field with the name of its owner out of a certificate."""
+    def field(at):
+        """Where the content of the field at `at` begins, and where the next field does."""
+        n, start = der[at + 1], at + 2
+        if n > 127:
+            start += n - 128
+            n = int.from_bytes(der[at + 2:start], "big")
+        return start, start + n
+    at = field(field(0)[0])[0]
+    for _ in range(5 if der[at] == 0xA0 else 4):            # version (may be missing), number, signature, issuer, time
+        at = field(at)[1]
+    return der[at:field(at)[1]]
 
 
 def build(engine, target, server):
     if not engine.exists():
         raise SystemExit(f"{engine} is missing: make it with tools/vita/engine.sh")
-    game, code, name = loader(server, datetime.datetime.now(datetime.timezone.utc))
-    files = {"sce_sys/param.sfo": param(code), "eboot.bin": engine.read_bytes(), "game.love": game, "cacert.pem": certificates()}
+    game = _, code, name = pack_game(datetime.datetime.now(datetime.timezone.utc))
+    files = {"sce_sys/param.sfo": param(code), "eboot.bin": engine.read_bytes(), "game.love": loader(server, game), "roots.bin": certificates()}
     for f in sorted((HERE / "sce_sys").rglob("*")):
         if f.is_file():
             files[f.relative_to(HERE).as_posix()] = f.read_bytes()
@@ -87,13 +97,9 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--engine", type=pathlib.Path, default=OUT / "eboot.bin")
     p.add_argument("--to", type=pathlib.Path, default=OUT / "digital-world.vpk")
-    p.add_argument("--server", help="address of the folder that tools/release.py fills")
+    p.add_argument("--server", help="another update channel, the folder that tools/release.py fills")
     a = p.parse_args()
-    server = a.server or next((json.loads(k.read_text("utf-8")).get("server") for k in KEPT if k.exists()), None)
-    print(f"{a.to}: version {build(a.engine, a.to, server)}, {a.to.stat().st_size / 1e6:.1f} MB, " + ("asks a server" if server else "without a server"))
-    if a.server:
-        KEPT[0].parent.mkdir(parents=True, exist_ok=True)
-        KEPT[0].write_text(json.dumps({"server": server}), "utf-8")
+    print(f"{a.to}: version {build(a.engine, a.to, a.server)}, {a.to.stat().st_size / 1e6:.1f} MB, " + "asks " + (a.server or "the releases on GitHub"))
 
 
 if __name__ == "__main__":

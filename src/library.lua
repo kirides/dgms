@@ -60,8 +60,20 @@ local function opener(game)
   end
 end
 
-function L.open(game) return L.store.open(game, opener(game)) end
-function L.guest(game) return L.store.open(game, opener(game), true) end
+-- Reading a game goes through a lot of different code once. In the emulator of the Vita LuaJIT spends two thirds of that time on compiling it,
+-- so there it is off meanwhile.
+local function open(...)
+  local vita = love and love._os == "Vita" and jit and jit.status()
+  if not vita then return L.store.open(...) end
+  require("src.rom.maps") -- it looks whether the compiler is on
+  jit.off()
+  local ok, content = pcall(L.store.open, ...)
+  jit.on()
+  if not ok then error(content, 0) end
+  return content
+end
+function L.open(game) return open(game, opener(game)) end
+function L.guest(game) return open(game, opener(game), true) end
 
 local function clear(path)
   for _, name in ipairs(fs().getDirectoryItems(path)) do

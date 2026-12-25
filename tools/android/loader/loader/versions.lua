@@ -4,7 +4,9 @@
 -- WRAPPER goes up when the game needs something new of this app (NEEDS in tools/release.py). The PS Vita has a number of
 -- its own there: versions from before it was known do not run on it, and have none.
 local VITA = love._os == "Vita"
-local V = { WRAPPER = 1 }
+local Channel = require("loader.channel")
+-- CHANNELS: `address` in the state is kept as it was typed, and may be a folder on the device (src/update.lua asks)
+local V = { WRAPPER = 1, CHANNELS = true }
 local NEEDS = VITA and "vita" or "wrapper"
 local DIR, STATE = "app/", "app/state.lua"
 local fs = love.filesystem
@@ -63,7 +65,41 @@ function V.installed()
   return out
 end
 
-function V.intact(code) return V.hash(fs.read(V.zip(code)) or "") == fs.read(DIR .. code .. ".ok") end
+-- The bytes of an intact one stay in V.bytes until V.source takes them: a second reading would cost a Vita half a second.
+function V.intact(code)
+  local bytes = fs.read(V.zip(code)) or ""
+  local fine = V.hash(bytes) == fs.read(DIR .. code .. ".ok")
+  V.bytes = fine and { code = code, bytes = bytes } or nil
+  return fine
+end
+
+-- What to mount for a version, and whether it goes behind the save folder, as in a normal start of LÖVE. On the Vita the
+-- zip stays in memory and goes in front: each of the 150 files the game reads at its start would be looked for in the
+-- save folder first and then open the zip anew, and the memory card takes 10 to 20 ms for that.
+function V.source(code)
+  local had = V.bytes
+  V.bytes = nil
+  if not VITA then return V.zip(code), true end
+  local bytes = had and had.code == code and had.bytes or fs.read(V.zip(code))
+  return fs.newFileData(bytes, code .. ".zip"), false
+end
+
+-- Why there was no answer, in words of the player. text: what the module https says; W: the words of the loader
+function V.why(text, W)
+  local t = text:lower()
+  local function has(...)
+    for _, part in ipairs({ ... }) do
+      if t:find(part, 1, true) then return true end
+    end
+  end
+  if t == "" then return nil end
+  if has("resolve") then return W.noname end
+  if has("expired", "not yet valid") then return W.clock:format(os.date("%Y-%m-%d %H:%M")) end
+  if has("certificate", "ssl", "tls") then return W.unsafe:format(text) end
+  if has("timed out", "timeout", "too slow") then return W.slow end
+  if has("connect") then return W.refused end
+  return text
+end
 
 -- The code counts the minutes since the start of 2026 (tools/release.py), so there is a name also without the file.
 function V.name(code)
@@ -99,6 +135,7 @@ end
 -- It runs: it and the one before it stay, for the way back.
 function V.works(state, code)
   state.trying, state.tries = nil, 0
+  state.address = V.load().address -- the launcher of the game may have changed it
   local kept = 0
   for _, c in ipairs(V.installed()) do
     if c == state.pinned then
@@ -130,14 +167,12 @@ end
 
 -- Index of a server -----------------------------------------------------------
 
--- What the player types: https is meant when nothing is said, and a folder holds index.json.
-function V.address(text)
-  text = text:match("^%s*(.-)%s*$")
-  if text == "" then return nil end
-  if not text:match("^%a[%w+.-]*://") then text = "https://" .. text end
-  if not text:match("^https?://[^/]+") then return nil end
-  if not text:match("%.json$") then text = text:gsub("/*$", "") .. "/index.json" end
-  return text
+-- The update channel as the player knows it: what was typed, what came with this app (tools/android/wrapper.py --server),
+-- or the releases on GitHub. V.address makes the place of the index of it.
+V.address = Channel.index
+function V.channel(state)
+  local ok, given = pcall(require, "loader.address")
+  return state.address or ok and type(given) == "string" and V.address(given) and given or Channel.DEFAULT
 end
 
 -- url without name and password, and the header that carries them
@@ -152,6 +187,7 @@ local function origin(url) return url:match("^https?://[^/]+") end
 -- Address of a file named in the index. The login goes along only to the same server.
 function V.resolve(index, url)
   if not url:match("^https?://") then
+    if Channel.isLocal(index) then return index:match("^(.*[\\/])") .. url end
     return (url:sub(1, 1) == "/" and origin(index) or index:match("^(.*)/") .. "/") .. url
   end
   local plain = V.login(index)

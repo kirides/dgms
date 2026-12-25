@@ -35,6 +35,11 @@ local ACTIONS = {
   { "slower", "action.slower" },
   { "perf", "action.perf" },
 }
+if love ~= nil and love._os == "Vita" then -- it is always the whole screen there
+  for i = #ACTIONS, 1, -1 do
+    if ACTIONS[i][1] == "fullscreen" then table.remove(ACTIONS, i) end
+  end
+end
 
 function P.new() return setmetatable({ list = List.new(nil, true) }, P) end
 

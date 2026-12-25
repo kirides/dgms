@@ -60,7 +60,8 @@ local function belongs(name, game)
   return not game and not any
 end
 
-local function load(code, game)
+-- only: the id of the one text that is wanted
+local function load(code, game, only)
   local out, all = {}, names("lang/" .. code)
   for _, ending in ipairs({ "%.txt%.gz$", "%.txt$" }) do
     for _, name in ipairs(all) do
@@ -71,6 +72,10 @@ local function load(code, game)
           local ok, plain = pcall(love.data.decompress, "string", "gzip", text)
           if not ok then Log.warn("lang", "lang/%s/%s is damaged: %s", code, name, tostring(plain)) end
           text = ok and plain or nil
+        end
+        if text and only then
+          local at = ("\n" .. text):find("\n%s*" .. only:gsub("%p", "%%%0") .. "%s*=")
+          text = at and text:sub(at):match("^[^\n]*")
         end
         if text then L.parse(text, out) end
       end
@@ -106,7 +111,7 @@ function L.list()
   local out = { { "en", "English" } }
   for _, code in ipairs(names("lang")) do
     if code ~= "en" and code:match("^[%w_%-]+$") and #names("lang/" .. code) > 0 then
-      out[#out + 1] = { code, load(code)["language.name"] or code }
+      out[#out + 1] = { code, load(code, nil, "language.name")["language.name"] or code }
     end
   end
   return out

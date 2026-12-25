@@ -29,6 +29,12 @@ local function merge(to, from)
   end
 end
 
+-- LuaJIT makes many pieces of code of functions that call themselves, and each costs a Vita more than all the copying
+if jit then
+  jit.off(copy)
+  jit.off(merge)
+end
+
 -- The original colours with changes, as a table of its own
 function M.colours(colours, changes)
   local out = copy(kept[colours] or colours)

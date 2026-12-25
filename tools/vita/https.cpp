@@ -4,6 +4,9 @@
 #include <string.h>
 #include <lua.hpp>
 #include <curl/curl.h>
+#include <openssl/ssl.h>
+#include <openssl/x509_vfy.h>
+#include <stdio.h>
 #include <arpa/inet.h>
 #include <psp2/net/net.h>
 #include <psp2/net/netctl.h>
@@ -38,6 +41,43 @@ extern "C" int __wrap_inet_pton(int family, const char *text, void *to)
 	return 1;
 }
 
+// Whom to trust: app0:/roots.bin, made by package.py. For each root certificate two lengths (32 bits), its subject and the certificate itself.
+// Unpacking all 120 for each connection took 2.4 s in Vita3K and many times that on the console, longer than a connection may take. So only
+// those are unpacked that have the name of an issuer that is asked for. Everything is checked as always.
+static std::string roots;
+
+static int issuer(X509 **found, X509_STORE_CTX *check, X509 *of)
+{
+	unsigned char *name = nullptr;
+	int length = i2d_X509_NAME(X509_get_issuer_name(of), &name);
+	for (size_t at = 0; length > 0 && at + 8 <= roots.size();)
+	{
+		uint32_t n[2];
+		memcpy(n, roots.data() + at, 8);
+		at += 8;
+		if (n[0] > roots.size() - at || n[1] > roots.size() - at - n[0])
+			break;
+		if (n[0] == (uint32_t) length && !memcmp(roots.data() + at, name, length))
+		{
+			const unsigned char *data = (const unsigned char *) roots.data() + at + n[0];
+			if (X509 *root = d2i_X509(nullptr, &data, n[1]))
+			{
+				X509_STORE_add_cert(X509_STORE_CTX_get0_store(check), root);
+				X509_free(root);
+			}
+		}
+		at += (size_t) n[0] + n[1];
+	}
+	OPENSSL_free(name);
+	return X509_STORE_CTX_get1_issuer(found, check, of);
+}
+
+static CURLcode trust(CURL *, void *context, void *)
+{
+	X509_STORE_set_get_issuer(SSL_CTX_get_cert_store((SSL_CTX *) context), issuer);
+	return CURLE_OK;
+}
+
 static size_t collect(char *data, size_t size, size_t count, void *body)
 {
 	((std::string *) body)->append(data, size * count);
@@ -56,6 +96,13 @@ static void start()
 	sceNetInit(&param); // says no when it runs already, which is as good
 	sceNetCtlInit();
 	curl_global_init(CURL_GLOBAL_ALL);
+	if (FILE *f = fopen("app0:/roots.bin", "rb"))
+	{
+		char part[16384];
+		for (size_t n; (n = fread(part, 1, sizeof(part), f)) > 0;)
+			roots.append(part, n);
+		fclose(f);
+	}
 }
 
 static int request(lua_State *L)
@@ -85,9 +132,12 @@ static int request(lua_State *L)
 	curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "https"); // a redirect must not take the login off https
 	curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
 	curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
-	curl_easy_setopt(curl, CURLOPT_CAINFO, "app0:/cacert.pem"); // the console's own list is as old as its system
+	curl_easy_setopt(curl, CURLOPT_CAINFO, nullptr); // trust() instead; the console's own list is as old as its system
+	curl_easy_setopt(curl, CURLOPT_CAPATH, nullptr);
+	curl_easy_setopt(curl, CURLOPT_SSL_CTX_FUNCTION, trust);
+	curl_easy_setopt(curl, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4); // the console knows no other
 	curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
-	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 15L);
+	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 30L); // it computes slowly
 	curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 100L); // bytes per second, for so many seconds: then it has broken off
 	curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 20L);
 	CURLcode result = curl_easy_perform(curl);

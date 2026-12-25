@@ -1,10 +1,12 @@
--- The version history in the launcher: every version and what has changed in it. It takes the place of the games,
+-- The version history in the launcher: every version and what has changed in it, and where new ones come from. It takes the place of the games,
 -- like the saves of a game (src/ui/slots.lua).
 local T = require("src.lang").text
 local View = require("src.core.view")
 local Input = require("src.core.input")
 local App = require("src.app")
 local Version = require("src.version")
+local Update = require("src.update")
+local ChannelPage = require("src.ui.channelpage")
 local Layout = require("src.ui.layout")
 local D = require("src.ui.launch")
 local C, color = D.C, D.color
@@ -12,10 +14,23 @@ local lg = love.graphics
 
 local H = {}
 H.__index = H
-local STEP, PAD, BACK = 24, 12, 64
+local STEP, PAD, BACK, CHANNEL = 24, 12, 64, 130
 
 -- title: the launcher (src/scenes/title.lua)
-function H.new(title) return setmetatable({ title = title, pos = 0, most = 0, now = Version.now() }, H) end
+function H.new(title)
+  local self = setmetatable({ title = title, pos = 0, most = 0, now = Version.now() }, H)
+  self.channel = Update.available() and Update.get() or nil
+  return self
+end
+
+function H:openChannel()
+  local title = self.title
+  title:say(nil)
+  title.slots = ChannelPage.new(title, function()
+    title.slots = H.new(title)
+    title.slots.onChannel = true
+  end)
+end
 
 function H:close() end
 function H:refresh() end
@@ -23,6 +38,10 @@ function H:refresh() end
 function H:pressed(a)
   if a == "up" or a == "down" then
     self.pos = Layout.clamp(self.pos + (a == "up" and -STEP or STEP), 0, self.most)
+  elseif self.channel and (a == "left" or a == "right") then
+    self.onChannel = a == "right"
+  elseif a == "primary" and self.onChannel then
+    self:openChannel()
   elseif a == "primary" or a == "secondary" or a == "menu" then
     self.title.slots = nil
   end
@@ -30,6 +49,7 @@ end
 
 function H:pointer(x, y)
   if self.back and Layout.holds(self.back, x, y) then self.title.slots = nil end
+  if self.way and Layout.holds(self.way, x, y) then self:openChannel() end
 end
 
 -- All versions from x, y on, w wide. Returns how high that is.
@@ -72,10 +92,21 @@ function H:draw(top, bottom)
   local x, y = math.floor((View.w - w) / 2), top + 32
   local h = bottom - y
   self.back = { x, top, BACK + 10, 32 }
-  D.button(T("slots.games"), x, top + 6, BACK, 20, true)
+  D.button(T("slots.games"), x, top + 6, BACK, 20, not self.onChannel)
   lg.setFont(App.fonts.normal)
   color(C.text)
   lg.print(T("history.title"), x + BACK + 12, top + 8)
+  if self.channel then
+    local bx, from = x + w - CHANNEL, x + BACK + 24 + App.fonts.normal:getWidth(T("history.title"))
+    self.way = { bx - 6, top, CHANNEL + 6, 32 }
+    D.button(T("channel.title"), bx, top + 6, CHANNEL, 20, self.onChannel)
+    lg.setFont(small)
+    color(C.mute)
+    local shown = self.channel:gsub("^https?://", ""):gsub("^[^/@]+@", "") -- without a login
+    if bx - from > 60 then
+      lg.printf((Layout.fit(shown, bx - from - 10, small)), from, top + 10, bx - from - 10, "right")
+    end
+  end
   color(C.card)
   lg.rectangle("fill", x, y, w, h, 7, 7)
   color(C.line)

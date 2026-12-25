@@ -5,11 +5,41 @@ local out, address, have, want, bad = ...
 require("love.filesystem")
 require("love.data")
 local V, Json = require("loader.versions"), require("loader.json")
+local Channel = require("loader.channel")
 
-local function get(url)
-  local plain, headers = V.login(url)
-  local code, body = require("https").request(plain, { headers = headers })
-  if code == 0 or not code then error("offline", 0) end
+-- A file on this device, anywhere
+local function read(path)
+  local f = io.open(path, "rb")
+  if not f and love.filesystem.openNativeFile then -- LÖVE 12; on Windows it also knows names with other letters
+    local ok, native = pcall(love.filesystem.openNativeFile, path, "r")
+    f = ok and native or nil
+    if f then
+      local bytes = f:read()
+      f:close()
+      return bytes
+    end
+  end
+  if not f then error("nofile " .. path, 0) end
+  local bytes = f:read("*a")
+  f:close()
+  return bytes or error("nofile " .. path, 0)
+end
+
+-- GitHub answers for a file of a release with the address where it lies. Not every system follows that by itself.
+local function get(url, hops)
+  if Channel.isLocal(url) then return read(url) end
+  local plain, login = V.login(url)
+  local code, body, headers = require("https").request(plain, { headers = login })
+  if code == 0 or not code then error("offline: " .. tostring(body or ""), 0) end
+  if code >= 301 and code <= 308 and (hops or 0) < 5 then
+    for name, to in pairs(type(headers) == "table" and headers or {}) do
+      if type(name) == "string" and name:lower() == "location" then
+        to = V.resolve(url, to)
+        if url:match("^https:") and not to:match("^https:") then break end -- not off https
+        return get(to, (hops or 0) + 1)
+      end
+    end
+  end
   if code ~= 200 then error("http " .. code, 0) end
   return body
 end

@@ -782,11 +782,12 @@ end
 -- The shadow below somebody: sp has one movement for each size
 function M.shadow(sp, size)
   local of = sp and sp.anims[size]
-  return of and { w = sp.w, h = sp.h, count = sp.count, rgba = sp.rgba, anims = { [0] = of } } or nil
+  if not of then return nil end
+  return { w = sp.w, h = sp.h, count = sp.count, rgba = sp.rgba, pictures = sp.pictures, anims = { [0] = of } }
 end
 
 function M.walker(sp, body)
-  local out = { w = sp.w, h = sp.h, count = sp.count, rgba = sp.rgba, anims = {}, body = body }
+  local out = { w = sp.w, h = sp.h, count = sp.count, rgba = sp.rgba, pictures = sp.pictures, anims = {}, body = body }
   local n = 0
   while sp.anims[n] do
     out.anims[100 + n] = sp.anims[n]

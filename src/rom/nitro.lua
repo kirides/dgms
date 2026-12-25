@@ -152,11 +152,9 @@ local function flat(out, oams, dx, dy)
   return out
 end
 
--- One cell: pixels px[(y*W+x)+1] = its four bytes or false, the rest as in parts()
-local function draw(sp, cell)
+-- One cell out of what parts() has given: pixels px[(y*W+x)+1] = its four bytes or false
+local function draw(sp, oams, W, H, x0, y0)
   local bpp4, D, pal = sp.bpp4, sp.tiles, sp.pal
-  local oams, W, H, x0, y0 = parts(sp, cell)
-  if not oams then return nil end
   local px = {}
   for i = 1, W * H do
     px[i] = false
@@ -196,7 +194,7 @@ local function draw(sp, cell)
       end
     end
   end
-  return px, W, H, x0, y0
+  return px
 end
 
 -- Returns {w, h, rgba, x, y}; one cell, the first without a number, transparent border trimmed. x, y:
@@ -208,15 +206,14 @@ function M.sprite(cg, pl, ce, cell, first)
   local n = sp.cells:u16(0)
   if n == 0 then return nil end
   cell = math.min(cell or 0, n - 1)
+  local oams, W, H, x0, y0 = parts(sp, cell)
+  if not oams then return nil end
   if Native.there then
-    local oams, W, H, x0, y0 = parts(sp, cell)
-    if not oams then return nil end
     local rgba, x, y, w, h =
       Native.call("objects", flat({}, oams, -x0, -y0), sp.tiles.s, sp.bpp4, table.concat(sp.pal), W, H, true)
     return rgba and { w = w, h = h, rgba = rgba, x = x0 + x, y = y0 + y } or nil
   end
-  local px, W, H, x0, y0 = draw(sp, cell)
-  if not px then return nil end
+  local px = draw(sp, oams, W, H, x0, y0)
   -- trim
   local a, b, c, e = W, H, -1, -1
   for y = 0, H - 1 do
@@ -308,23 +305,52 @@ function M.mirrored(kind, a, at)
   return (type(a) == "string" and Bytes.new(a) or a):u32(at + 4) >= 0x80000000
 end
 
--- All cells with their animations, in the form of src/rom/fieldsprites.lua: { w, h, count, rgba, anims }.
+-- One cell c of M.animated in a box of its own, x, y px from the corner of the box they share
+local function alone(sp, c, x0, y0)
+  local rgba
+  if Native.there then
+    rgba = Native.call("objects", flat({}, c.parts, -c.x, -c.y), sp.tiles.s, sp.bpp4, table.concat(sp.pal), c.w, c.h)
+  else
+    local px = draw(sp, c.parts, c.w, c.h, c.x, c.y)
+    for i = 1, #px do
+      px[i] = px[i] or CLEAR
+    end
+    rgba = table.concat(px)
+  end
+  return { x = c.x - x0, y = c.y - y0, w = c.w, h = c.h, rgba = rgba }
+end
+
+-- All cells with their animations, in the form of src/rom/fieldsprites.lua: { w, h, count, rgba, anims }. Where that would
+-- be large (M.LARGE px, or M.TALL lines, more than some graphics cards take) `pictures` instead of rgba: things that fall
+-- down the whole screen in 136 steps take 30 MB in boxes of the same size, of which most is empty.
+M.LARGE, M.TALL = 256 * 1024, 4096
 function M.animated(cg, pl, ce, an)
   local sp, cells = open(cg, pl, ce), {}
   local x0, y0, x1, y1 = 0, 0, 1, 1
   for i = 0, sp.cells:u16(0) - 1 do
     sp.moved = firstTile(sp.cells, i)
-    local px, W, H, x, y = (Native.there and parts or draw)(sp, i)
-    cells[i] = px and { px = px, w = W, h = H, x = x, y = y } or false
-    if px then
+    local oams, W, H, x, y = parts(sp, i)
+    cells[i] = oams and { parts = oams, w = W, h = H, x = x, y = y } or false
+    if oams then
       x0, y0, x1, y1 = math.min(x0, x), math.min(y0, y), math.max(x1, x + W), math.max(y1, y + H)
     end
   end
   local out = { w = x1 - x0, h = y1 - y0, count = sp.cells:u16(0), anims = {} }
   local rows, clear, list = {}, string.char(0, 0, 0, 0), {}
-  for i = 0, out.count - 1 do
+  local large = out.w * out.h * out.count > M.LARGE or out.h * out.count > M.TALL
+  if large then
+    out.pictures = {}
+    for i = 0, out.count - 1 do
+      out.pictures[i] = cells[i] and alone(sp, cells[i], x0, y0)
+    end
+  end
+  for i = 0, large and -1 or out.count - 1 do
     local c = cells[i]
-    if Native.there and c then flat(list, c.px, -x0, i * out.h - y0) end
+    if Native.there and c then
+      flat(list, c.parts, -x0, i * out.h - y0)
+    elseif c then
+      c.px = draw(sp, c.parts, c.w, c.h, c.x, c.y)
+    end
     for y = y0, Native.there and y0 - 1 or y1 - 1 do
       local row = {}
       for x = x0, x1 - 1 do
@@ -339,9 +365,11 @@ function M.animated(cg, pl, ce, an)
       rows[#rows + 1] = table.concat(row)
     end
   end
-  out.rgba = Native.there
-      and Native.call("objects", list, sp.tiles.s, sp.bpp4, table.concat(sp.pal), out.w, out.h * out.count)
-    or table.concat(rows)
+  if Native.there and not large then
+    out.rgba = Native.call("objects", list, sp.tiles.s, sp.bpp4, table.concat(sp.pal), out.w, out.h * out.count)
+  elseif not large then
+    out.rgba = table.concat(rows)
+  end
   local a = M.sections(an).KNBA -- animations: 16 bytes each, frames of 8 bytes, then what a frame shows
   local seqs, frames, data = a:u32(4), a:u32(8), a:u32(12)
   for i = 0, a:u16(0) - 1 do

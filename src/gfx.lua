@@ -269,6 +269,22 @@ function G.darker(by)
   love.graphics.setShader(dim)
 end
 
+-- Picture n of a large sprite, for G.fieldSprite: each is an image of its own, made when it is first seen
+local TALL = 4096 -- lines, what every graphics card takes
+local function single(sp, im, n, f, x, y, alpha)
+  local s = im.single[n]
+  if s == nil then
+    local p = n >= 0 and n < sp.count and Sprites().picture(sp, n)
+    s = p and { x = p.x, y = p.y, image = G.compact(love.image.newImageData(p.w, p.h, "rgba8", p.rgba)) } or false
+    if s then s.image:setFilter("nearest", "nearest") end
+    im.single[n] = s
+  end
+  if not s then return end
+  love.graphics.setColor(1, 1, 1, alpha or 1)
+  local left = f.flip and sp.w - s.x or s.x
+  love.graphics.draw(s.image, x - f.ax + left, y - f.ay + s.y, 0, f.flip and -1 or 1, 1)
+end
+
 -- Draw a decoded field sprite (src/rom/fieldsprites.lua) with its feet at (x, y), `ticks` sixtieths of a second into an
 -- animation. image: this one instead of what the animation shows; bare: no shadow
 function G.fieldSprite(sp, anim, ticks, x, y, alpha, image, bare)
@@ -276,7 +292,10 @@ function G.fieldSprite(sp, anim, ticks, x, y, alpha, image, bare)
   if not f then return end
   if sp.below and not bare then G.fieldSprite(sp.below, 0, 0, x, y, alpha) end -- its shadow
   local im = images[sp]
-  if not im then
+  if not im and (sp.pictures or sp.h * sp.count > TALL) then
+    im = { single = {}, quads = {} }
+    images[sp] = im
+  elseif not im then
     im = { image = G.compact(love.image.newImageData(sp.w, sp.h * sp.count, "rgba8", sp.rgba)), quads = {} }
     im.image:setFilter("nearest", "nearest")
     for i = 0, sp.count - 1 do
@@ -284,6 +303,7 @@ function G.fieldSprite(sp, anim, ticks, x, y, alpha, image, bare)
     end
     images[sp] = im
   end
+  if im.single then return single(sp, im, image and image < sp.count and image or f.frame, f, x, y, alpha) end
   local n = image and im.quads[image] and image or f.frame
   if im.quads[n] then
     love.graphics.setColor(1, 1, 1, alpha or 1)
@@ -291,13 +311,12 @@ function G.fieldSprite(sp, anim, ticks, x, y, alpha, image, bare)
   end
 end
 
--- Picture n of a sheet { w, h, count, rgba }, its upper left corner at x, y
+-- Picture n of a sprite, its upper left corner at x, y
 local cut = setmetatable({}, { __mode = "k" })
 function G.frame(sp, n, x, y, k)
   if not sp or n >= sp.count then return end
   cut[sp] = cut[sp] or {}
-  local size = sp.w * sp.h * 4
-  local f = cut[sp][n] or { w = sp.w, h = sp.h, rgba = sp.rgba:sub(n * size + 1, (n + 1) * size) }
+  local f = cut[sp][n] or { w = sp.w, h = sp.h, rgba = Sprites().box(sp, n) }
   cut[sp][n] = f
   local image = G.picture(f)
   image:setFilter("nearest", "nearest")

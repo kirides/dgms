@@ -145,6 +145,7 @@ for i = 1, 40 do
   end)
 end
 
+local Field, pieces = require("src.rom.fieldsprites"), 0
 -- Sprites ------------------------------------------------------------------------------
 local function cells(count, mapping) -- NCER
   local heads, objects = {}, {}
@@ -184,9 +185,18 @@ for i = 1, 150 do
   local ce, an = cells(count, dice(0, 3)), moves(count)
   local n, first = dice(0, count), 128 * dice(0, 3)
   both("sprite", function() return Nitro.sprite(cg, pl, ce, n, first) end)
-  both("animated", function() return Nitro.animated(cg, pl, ce, an) end)
+  local whole = both("animated", function() return Nitro.animated(cg, pl, ce, an) end)
+  if whole and whole.w * whole.h > 1 then -- as large ones are kept: each picture alone, together the same
+    local most = Nitro.LARGE
+    Nitro.LARGE = 0
+    local large = both("large", function() return Nitro.animated(cg, pl, ce, an) end)
+    Nitro.LARGE = most
+    assert(large.pictures and not large.rgba and Field.sheet(large) == Field.sheet(whole), "large")
+    same(large.anims, whole.anims, "large")
+    pieces = pieces + 1
+  end
 end
-local Field = require("src.rom.fieldsprites")
+assert(pieces > 100)
 for _ = 1, 60 do
   local size, count = dice(0, 11), dice(1, 9)
   local a = u16(size, 0xFFFF, 0, 0, 0) .. entries(7 * 5) .. u16(0xFFFE):rep(7)

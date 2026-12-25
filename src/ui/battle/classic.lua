@@ -9,6 +9,7 @@ local W = Lang.text
 local View = require("src.core.view")
 local Icons = require("src.ui.icons")
 local G = require("src.gfx")
+local Sprites = require("src.rom.fieldsprites")
 local App = require("src.app")
 local Settings = require("src.settings")
 local Input = require("src.core.input")
@@ -88,13 +89,14 @@ local function part(id, x, y, frame, alpha)
   local q = quads[sp]
   if not q then
     -- an empty row below each picture, so that none shows an edge of the next one in a window of an odd size
+    local sheet = Sprites.sheet(sp)
     local other = C.recolour and C.recolour[id] -- { [first two bytes of a colour] = another colour }
     local rgba = other
-        and sp.rgba:gsub("....", function(c)
+        and sheet:gsub("....", function(c)
           local o = other[c:byte(1) * 256 + c:byte(2)]
           return o and c:byte(4) > 0 and string.char(o[1], o[2], o[3], 255)
         end)
-      or sp.rgba
+      or sheet
     local all = love.image.newImageData(sp.w, sp.h * sp.count, "rgba8", rgba)
     local apart = love.image.newImageData(sp.w, (sp.h + 1) * sp.count)
     for i = 0, sp.count - 1 do

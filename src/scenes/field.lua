@@ -641,7 +641,7 @@ function Field:size(o)
   local hero = St.hero(App.state, App.content)
   local sp = o == self.p and hero and fieldSprite(hero) or o ~= self.p and o.sprite
   local f = type(sp) == "table" and Sprites.at(sp, (o == self.p and self.dir or o.dir or 0) % 8, 0)
-  return f and f.bw or 16, f and (sp.rgba and Sprites.height(sp, f) or f.bh) or 24
+  return f and f.bw or 16, f and ((sp.rgba or sp.pictures) and Sprites.height(sp, f) or f.bh) or 24
 end
 
 -- While someone in the lower half speaks, the view moves up a little (self.raise, in map pixels) where his head would

@@ -41,7 +41,8 @@ function G.compact(data)
   return love.graphics.newImage(small)
 end
 
-local function made(sp)
+-- Also counted by src/slow.lua, like G.compact
+function G.made(sp)
   local data = sp.rgba and love.image.newImageData(sp.w, sp.h, "rgba8", sp.rgba) or love.image.newImageData(sp.w, sp.h)
   local top, columns = sp.h, {}
   local quick = Native.there and sp.rgba and not sp.px
@@ -75,7 +76,7 @@ function G.image(content, id)
   local had = G.cache:get(key)
   if had == nil then
     local sp = content.sprite and content.sprite(id)
-    had = G.cache:put(key, sp and { made(sp) } or false)
+    had = G.cache:put(key, sp and { G.made(sp) } or false)
   end
   if not had then return nil end
   return had[1], had[2], had[3]
@@ -100,7 +101,7 @@ function G.pose(content, id, pose)
   local p = G.cache:get(key)
   if p == nil then
     local ok, picture = pcall(sp.picture, n)
-    p = G.cache:put(key, ok and picture and { (made(picture)), picture.x - sp.x, picture.y - sp.y } or false)
+    p = G.cache:put(key, ok and picture and { (G.made(picture)), picture.x - sp.x, picture.y - sp.y } or false)
   end
   if not p then return base, 0, 0 end
   return p[1], p[2], p[3]
@@ -236,9 +237,7 @@ end
 
 local SHADOW, WHITE, BELOW = { 0, 0, 0, 0.6 }, { 1, 1, 1 }, { 1, 1 }
 function G.text(s, x, y, color, font)
-  if font then love.graphics.setFont(font) end
-  love.graphics.setColor(color or WHITE)
-  Batch.outlined(s, x, y, BELOW, 1, SHADOW)
+  Batch.outlined(s, x, y, BELOW, 1, SHADOW, 1, font or love.graphics.getFont(), color or WHITE)
 end
 
 local function Sprites() return require("src.rom.fieldsprites") end

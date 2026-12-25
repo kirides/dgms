@@ -179,4 +179,10 @@ for _, w in ipairs({ 480, 640, 840 }) do
   assert(#both == 2 and near(both[1][2], -far) and near(both[2][1], far) and both[2][2] == math.huge, "both sides")
   assert(parts(2, 3, 4) == nil and M.hitParts(b, { enemy = true, place = 3 }, { [3] = true }) == nil, "all of it")
 end
+
+-- the team stands in front of a boss, however far down that one reaches
+local boss, tamer, one = { enemy = true, pos = { 0, 288 } }, { tamer = true, pos = { 0, 290 } }, { pos = { 0, 200 } }
+local order = { tamer, one, boss }
+table.sort(order, M.behind)
+assert(order[1] == boss and order[2] == one and order[3] == tamer, "the boss is behind")
 print("battle look tests passed")

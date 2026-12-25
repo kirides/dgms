@@ -651,7 +651,11 @@ function M.drawTarget(self)
   })
 end
 
-local function lower(a, b) return a.pos[2] < b.pos[2] end
+-- Who is drawn first: the enemies, since a large boss can reach down to the team, then by how far down they stand
+function M.behind(a, b)
+  if (a.enemy or false) ~= (b.enemy or false) then return a.enemy or false end
+  return a.pos[2] < b.pos[2]
+end
 
 function M.draw(self)
   require("src.ui.skin").dress() -- the colours of the game that runs
@@ -677,7 +681,7 @@ function M.draw(self)
     pos[1], pos[2] = math.max(L.tamer.minX, x + L.tamer.at[1]), y + L.tamer.at[2]
     all[#all + 1] = self.tamerUnit
   end
-  table.sort(all, lower)
+  table.sort(all, M.behind)
   if self.phase == "move" then M.drawPlaces(self) end
   local aimed
   aimed, self.hits = M.aimed(self)

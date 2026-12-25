@@ -110,12 +110,12 @@ return {
     place = { 34, 10 },
     ground = 0.5,
     around = { 2, 4 },
-    edge = 0.24,
+    edge = 0.42,
     soft = 16,
-    part = 1.9,
-    body = 0.24,
-    pulse = 0.35,
-    speed = 4,
+    part = 1.2,
+    body = 0.55,
+    pulse = 0.8,
+    speed = 6,
   },
   spriteSize = 96, -- enemies of up to half of it are shown twice as large, the others pixel by pixel
   besideWalkers = 48, -- the same for enemies without a walking sprite, when the others are shown with theirs

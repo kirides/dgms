@@ -68,7 +68,7 @@ jobs:
           T=$(cygpath -u "$RUNNER_TEMP") NAME=ccache-$CCACHE-windows-x86_64
           curl -sSfL -o "$T/ccache.zip" "https://github.com/ccache/ccache/releases/download/v$CCACHE/$NAME.zip"
           echo "$CCACHE_SHA256  $T/ccache.zip" | sha256sum -c
-          unzip -q "$T/ccache.zip" -d "$T"
+          7z x -bd -y -o"$(cygpath -w "$T")" "$(cygpath -w "$T/ccache.zip")" >/dev/null
           export PATH="$T/$NAME:$PATH"
           WORK="$T/love" tools/windows/engine.sh
           ccache --show-stats

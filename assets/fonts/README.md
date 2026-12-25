@@ -19,4 +19,4 @@ NotoSans-Bold.ttf is the bold weight of the same Noto Sans (OFL.txt), made by to
 The kana, full-width signs and the few kanji of the Japanese ROMs in NotoSans-Regular.ttf are of Noto Sans JP by The Noto Project
 Authors (https://github.com/notofonts/noto-cjk), under the SIL Open Font License (OFL.txt): the regular weight, turned into TrueType
 outlines by tools/kana.py. The signs of signs.ttf are in it as well. They are in one font because LÖVE 12 writes a piece of text twice
-that stands between two pieces of a fallback font. Twelve kanji are still missing: 一二加匹去地場得習追鋼風.
+that stands between two pieces of a fallback font.

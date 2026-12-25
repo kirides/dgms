@@ -54,6 +54,7 @@ bool vita_canDraw()
 // used, and after some rounds of throwing old code away the compiler would be off. (-Wl,--wrap in CMakeLists.txt puts these in between.)
 extern "C" SceUID __real_sceKernelAllocMemBlockForVM(const char *name, SceSize size);
 extern "C" int __real_sceKernelFreeMemBlock(SceUID uid);
+extern "C" int sceKernelFreeMemBlockForVM(SceUID uid); // the headers of VitaSDK 2026.08 do not name it yet, its library has it
 static SceUID codeBlocks[16]; // of 1 MB at least; only the main thread compiles
 
 extern "C" SceUID __wrap_sceKernelAllocMemBlockForVM(const char *name, SceSize size)

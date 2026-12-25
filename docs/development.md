@@ -59,7 +59,7 @@ A version is the date and time a package was made, for example `2026.12.24-1045`
 
 ### Platforms
 
-`tools/android/`, `tools/vita/`, `tools/web/` and `tools/release.py`, see [Android](android.md), [PS Vita](vita.md), [browser](web.md) and [updates](updates.md).
+`tools/android/`, `tools/vita/`, `tools/web/`, `tools/windows/` and `tools/release.py`, see [Android](android.md), [PS Vita](vita.md), [browser](web.md) and [updates](updates.md).
 
 ## Command line switches
 

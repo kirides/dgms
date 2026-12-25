@@ -1,6 +1,8 @@
 -- The app on Android, on the PS Vita and on a PC is only this loader: it fetches the game itself. See main.lua.
 function love.conf(t)
   t.identity = "dwds-engine" -- the save folder of the game
+  -- LÖVE leaves its own folder out for a game inside the .exe. This way it has the same saves as a checkout and digital-world.love.
+  if love._os == "Windows" and love.filesystem.isFused() then t.identity = "LOVE/" .. t.identity end
   t.version = love._os ~= "Vita" and (love._version_major or 12) >= 12 and "12.0" or "11.5"
   t.window.title = "Digital World"
   t.window.width, t.window.height = 1280, 720

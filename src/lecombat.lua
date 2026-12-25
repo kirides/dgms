@@ -86,7 +86,8 @@ function L.begin(content, units)
   L.support(units)
 end
 
--- `new` comes from the reserve for `old`, at whose expense the turn goes: it acts from the next round on.
+-- `new` comes from the reserve for `old` and acts from the next round on. Only one that left in this very turn is as it
+-- was: it may still act if it had not (seen in melonDS).
 function L.replace(content, units, old, new)
   for i, m in ipairs(units) do
     if m == old then units[i] = new end
@@ -94,7 +95,9 @@ function L.replace(content, units, old, new)
   Combat.clear({ old })
   old.stunned = nil
   enter(content, new)
-  units.acted[old], units.acted[new] = nil, true
+  local gone = units.gone or {}
+  units.gone, gone[old] = gone, units.acted[old] or false
+  units.acted[old], units.acted[new] = nil, gone[new] ~= false or nil
   units.last, units.more = nil, 0
   L.support(units)
 end
@@ -146,7 +149,7 @@ end
 
 function L.next(units, rng)
   L.support(units)
-  units.acted = units.acted or {}
+  units.acted, units.gone = units.acted or {}, nil
   local last = units.last
   if last and (units.more or 0) > 0 and last.hp > 0 then
     units.more = units.more - 1

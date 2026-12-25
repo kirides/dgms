@@ -66,6 +66,27 @@ assert(n == 501 and rolled == 17, n .. " " .. rolled) -- the first game: once a 
 n, rolled = walk(require("data.games.dawn.game"))
 assert(n == 251 and rolled == 6, n .. " " .. rolled) -- Dawn and Dusk: twice a step, rolled every 100
 assert(require("data.games.dusk.game").encounterSteps == 2)
+do -- Lost Evolution: once a step, rolled every 100, and the battle is a script
+  App.content = { game = require("data.games.lostevo.game") }
+  local fired
+  local f = setmetatable({
+    counter = 0,
+    ticks = 0,
+    group = function() return { step = { 100, 101 }, script = 7 } end,
+    events = {
+      fire = function(_, k)
+        fired = k
+        return true
+      end,
+    },
+  }, { __index = Field })
+  local count = 1
+  while not f:encounter() do
+    count = count + 1
+    assert(count < 2000)
+  end
+  assert(count == 501 and fired == 7 and f.counter == 0)
+end
 -- The team after loading: where the save says, then 20 pixels behind each other; without a place in the save where
 -- there is room.
 do

@@ -283,7 +283,6 @@ local function pace(n) return n ~= 0 and math.abs(n) / 4096 or nil end
 
 -- The player is only there in places that say so
 on(50, function(s)
-  s:tell("backdrop", 0, 0, 0)
   s:tell("show", 0, false)
 end)
 on(52, function(s, v, a)

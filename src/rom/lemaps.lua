@@ -185,12 +185,13 @@ function M.info(s)
   return cycles, things, head
 end
 
--- Wild ones: least and most steps to a battle, how many species, where they begin; 28 bytes each: enemy, ?, flags that
+-- Wild ones: least and most that a step adds to the counter of the field, how many species, where they begin; 28 bytes each: enemy, ?, flags that
 -- have to be set or, with a minus, not to be, and at 20 how often it comes, at 24 the list of what it leaves.
 -- area: the record of the place; first: the number of the first enemy
 function M.group(s, area, first)
   local r = Bytes.new(s)
-  local g = { steps = { r:u32(0), r:u32(4) }, pick = {}, slots = {}, area = { most = area[14], one = area[15] } }
+  local g = { step = { r:u32(0), r:u32(4) }, pick = {}, slots = {}, area = { most = area[14], one = area[15] } }
+  g.script = lescript.WILD
   for i = 0, r:u32(8) - 1 do
     local o, when, any = r:u32(12) + 28 * i, {}, false
     for k = 1, 4 do
@@ -206,6 +207,18 @@ function M.group(s, area, first)
     }
   end
   return g
+end
+
+-- Which part of the picture shows none of the layers
+function M.open(layers)
+  local a, b = layers[1], layers[2]
+  if b and (a.w ~= b.w or a.h ~= b.h) then b = nil end
+  local n, at = 0, a.index:find("\0", 1, true)
+  while at do
+    if not b or b.index:byte(at) == 0 then n = n + 1 end
+    at = a.index:find("\0", at + 1, true)
+  end
+  return n / #a.index
 end
 
 -- Map picture n with all that belongs to it, as src/scenes/field.lua wants a map
@@ -243,8 +256,18 @@ function M.picture(cfg, n)
     if head.turned then
       map.layers[1], map.layers[2] = map.layers[2], map.layers[1]
     end
-    if head.solid < 100 then map.layers[2].blend = { head.solid / 100, 1 - head.solid / 100 } end
+    -- in sixteenths, both rounded down, so a little darker than its parts (measured in melonDS: 6 and 9 for 40 percent)
+    if head.solid < 100 then
+      map.layers[2].blend = { floor(head.solid * 0.16) / 16, floor((100 - head.solid) * 0.16) / 16 }
+    end
   end
+  -- Where no layer shows anything, there is the first of their colours (seen in melonDS). A picture without such places
+  -- has any colour there, which nobody was meant to see: black, since our view may reach beyond the picture.
+  map.back = cfg.keep("map-" .. n .. "-back", function()
+    if M.open(map.layers) < 0.01 then return false end
+    local c = nitro.palette(part("MAP_NCLR", 4))[1]
+    return { c[1], c[2], c[3] }
+  end) or { 0, 0, 0 }
   if a9:s16(at + 2) >= 0 then
     map.blocked, map.w, map.h = M.mask(part("MAP_COLL", 1))
   end

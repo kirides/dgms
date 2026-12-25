@@ -161,7 +161,9 @@ function M:drawPage(l)
   if a.new then put(g.new.sprite, 0, g.new.x, g.new.y) end
   put(g.face.sprite, 0, g.face.x, g.face.y)
   lg.pop()
-  if title ~= g.title.word then words(title, g.title, l, U.colours.words, "center", fonts.big, fonts.talk, fonts.normal) end
+  if title ~= g.title.word then
+    words(title, g.title, l, U.colours.words, "center", fonts.big, fonts.talk, fonts.normal)
+  end
   words(a.name, g.name, l, U.colours.name, "center", fonts.big, fonts.talk, fonts.normal, fonts.small)
   words(page().words.species, g.living, l, U.colours.words, "left", fonts.talk, fonts.normal, fonts.small, fonts.tiny)
   local r, font = g.remark, fonts.tiny

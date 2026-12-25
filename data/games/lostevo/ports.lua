@@ -26,7 +26,18 @@ return {
     photo = { sprite = 129, x = 144, y = 68 }, -- the first of the pictures
     new = { sprite = 128, x = 216, y = 56 },
     face = { sprite = 1848, x = 218, y = 184 },
-    species = { sprite = 55, { 24, 112 }, { 44, 112 }, { 64, 112 }, { 84, 112 }, { 104, 112 }, { 34, 128 }, { 54, 128 }, { 74, 128 }, { 94, 128 } },
+    species = {
+      sprite = 55,
+      { 24, 112 },
+      { 44, 112 },
+      { 64, 112 },
+      { 84, 112 },
+      { 104, 112 },
+      { 34, 128 },
+      { 54, 128 },
+      { 74, 128 },
+      { 94, 128 },
+    },
     port = { sprite = 125, unknown = 0, known = 1, chosen = 2 },
     cursor = { sprite = 126, right = 0, left = 4 },
     arrows = { sprite = 124, up = 0, down = 2, x = 128, 8, 8 }, -- how far from the edge

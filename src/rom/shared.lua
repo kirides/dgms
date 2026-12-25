@@ -84,14 +84,21 @@ function M.pictures(rom, content)
   -- pictures and sounds of skills
   if game.skillFx then content.skillFx = require("src.rom.skillfx").new(dat, content.menuSprite) end
   -- content.film(n): the films shown while a Digimon changes its form
-  if game.films and not content.film then content.film = require("src.rom.film").rom(game.films, rom.files, rom.read) end
+  if game.films and not content.film then
+    content.film = require("src.rom.film").rom(game.films, rom.files, rom.read)
+  end
   -- parts of the original battle screens and menus; content.menuPart(name): names of game.menu
   if game.classic and not content.battleParts then
     content.battleParts = require("src.rom.battleparts").new(dat, game.charset)
   end
   if game.menu then
-    content.menuPart =
-      require("src.rom.menuparts").new(game.menu, content.battleParts.panel, content.menuSprite, skinColours(game), rom.keep)
+    content.menuPart = require("src.rom.menuparts").new(
+      game.menu,
+      content.battleParts.panel,
+      content.menuSprite,
+      skinColours(game),
+      rom.keep
+    )
   end
   -- the pictures behind battles
   if game.battlefields then

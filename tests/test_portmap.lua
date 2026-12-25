@@ -9,8 +9,17 @@ local cfg = require("data.games.lostevo.ports")
 require("src.app").content = { ports = { cfg = cfg, words = {} }, battleParts = {} }
 local Map = require("src.ui.portmap")
 
-local places =
-  { { 24, 112 }, { 136, 152 }, { 184, 56 }, { 156, 116 }, { 44, 192 }, { 220, 168 }, { 40, 432 }, { 152, 440 }, { 188, 368 } }
+local places = {
+  { 24, 112 },
+  { 136, 152 },
+  { 184, 56 },
+  { 156, 116 },
+  { 44, 192 },
+  { 220, 168 },
+  { 40, 432 },
+  { 152, 440 },
+  { 188, 368 },
+}
 local areas = { ports = {}, unknown = {} }
 for k, p in ipairs(places) do
   areas[k] = { k = k - 1, name = "Port " .. k, about = "", x = p[1], y = p[2] }

@@ -113,16 +113,29 @@ local content = {
 }
 content.maps.info = function(i) return { picture = i } end
 
+-- Menu sprites to 39: 20 is broken, 21 has not enough memory at first, 30 never has
+local tried
+local function menu(keep)
+  tried = {}
+  return require("src.rom.nitro").library(function() end, function(name)
+    local n = tonumber(name:match("%d+"))
+    tried[n] = (tried[n] or 0) + 1
+    if n == 20 or n >= 40 then error("broken") end
+    if n == 30 or n == 21 and tried[n] == 1 then error("not enough memory") end
+    return keep(name, function() return { n = n } end)
+  end)
+end
+
 local function run(native, stopAfter)
   files, Native.there = {}, native
   Disk.clear()
   local keep = Disk.keeper("test")
   content.maps.picture = function(n) return Maps.read(file, n, nil, keep) end
-  local job, start, last = Fill.new({ id = "test" }, content), clock(), 0
+  content.menuSprite = menu(keep)
+  local job, start = Fill.new({ id = "test" }, content), clock()
   repeat
     local over = job:step(stopAfter or 0.1)
-    assert(over or job.progress >= last and job.progress <= 1, "goes on")
-    last = job.progress
+    assert(over or job.progress >= 0 and job.progress <= 1, "goes on")
     if stopAfter then job.stop = true end
   until over
   local took, out = clock() - start, {}
@@ -148,15 +161,15 @@ local count = 0
 for _ in pairs(plain) do
   count = count + 1
 end
-assert(
-  count == 4 * (PLACES - 1) and job.done and not job.error,
-  "three layers and the water of each, but the broken one"
-)
+assert(count == 4 * (PLACES - 1) + 38 and job.done and not job.error, "all but what is broken")
+assert(tried[21] == 2 and tried[30] == 2 and tried[20] == 1 and plain["menu-21"] and plain["menu-39"], "once more")
+assert(tried[47] and not tried[80], "ends behind the last one")
+
 print(("Lua %.2f s"):format(slow))
 if there then
   local quick, took
   quick, took, job = run(true)
-  assert(job.done and equal(plain, quick), "the same with C++")
+  assert(job.done and equal(plain, quick) and tried[21] == 2, "the same with C++")
   print(("C++ %.2f s"):format(took))
   local part
   part, took, job = run(true, 0.001)

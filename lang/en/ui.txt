@@ -402,6 +402,12 @@ lab.domatch = Match
 lab.look = Look
 lab.change = Change form
 lab.docreate = Create
+lab.trees = Look at the trees
+lab.abouttrees = Each tree shows which Digimon become which, and what lies on the way. Those whose DigiPlates you own shine.
+trees.title = Evolution Trees
+trees.scan = Scan data {1}%
+trees.plates = DigiPlates {1} of {2}
+trees.way = On to: {1}
 egg.name = DigiEgg
 
 # Items and equipment (src/ui/bag.lua, src/ui/itemtext.lua, src/scenes/shop.lua)

@@ -64,6 +64,10 @@ function L:refresh()
   if content.eggs and not self.match and next(st.eggs or {}) then
     rows[#rows + 1] = { label = T("lab.biggest"), book = true }
   end
+  if content.treepage and not self.match then
+    rows[#rows + 1] = { title = T("trees.title") }
+    rows[#rows + 1] = { label = T("lab.trees"), trees = true }
+  end
   local new = self.match and {} or Evolve.convertible(st, content)
   if #new > 0 then rows[#rows + 1] = { title = T("lab.create") } end
   for _, c in ipairs(new) do
@@ -81,6 +85,7 @@ function L:confirm()
   local row = self.list:current()
   if not row then return end
   if row.laid then return end
+  if row.trees then return Scenes.push(require("src.scenes.trees").new()) end
   if row.book then
     self.book, self.note = true, nil
     return self:refresh()
@@ -161,7 +166,7 @@ end
 function L:deed(row)
   return self.sure and T("really")
     or (row.match or self.match) and T("lab.domatch")
-    or row.book and T("lab.look")
+    or (row.book or row.trees) and T("lab.look")
     or row.m and T("lab.change")
     or T("lab.docreate")
 end
@@ -242,6 +247,8 @@ function L:draw()
   if not row then return end
   if row.match then
     paragraph(T("lab.abouteggs"), o, y + 44)
+  elseif row.trees then
+    paragraph(T("lab.abouttrees"), o, y + 44)
   elseif row.book then
     paragraph(T("lab.aboutbook"), o, y + 44)
   elseif row.laid then

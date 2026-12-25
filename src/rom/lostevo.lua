@@ -380,7 +380,7 @@ local function addLists(rom)
 end
 
 -- rom.look(n): who character n is, nil = nobody
-local WALKER, PORTRAIT, HEAD, FIGHTER, ICON, SHORT = 0, 1, 2, 3, 4, 7 -- what is where in it, see the top
+local WALKER, PORTRAIT, HEAD, FIGHTER, ICON, MEDAL, SHORT = 0, 1, 2, 3, 4, 5, 7 -- what is where in it, see the top
 local function addLooks(rom)
   local main, at, looks = rom.main, rom.at, {}
   function rom.look(n)
@@ -455,6 +455,7 @@ local function readSpecies(rom, skills)
       head = look[HEAD],
       sprite = look[FIGHTER],
       mini = look[ICON],
+      medal = look[MEDAL],
       base = own,
       listed = i >= game.firstSpecies,
     }, "name", rom.name(game.texts.species + i))
@@ -668,6 +669,29 @@ local function addBattleParts(rom, content)
   end, 3)
 end
 
+-- The evolution trees and what their page is made of. sheet(n, bright): a picture whose colours are the first sixteen of
+-- its palette, or the second, which are darker.
+local function addTrees(rom, content)
+  local main, sheet = rom.main, content.maps.sheet
+  for _, t in pairs(content.trees) do
+    Words.put(t, "title", rom.name(t.name))
+    Words.put(t, "text", rom.help(t.about))
+  end
+  local page, dark = letrees.page(main, rom.game.treepage), {}
+  function page.sheet(n, bright)
+    if bright then return content.battleParts.panel(n) end
+    if not dark[n] then
+      local pic, colours = sheet(n), {}
+      for i = 0, 255 do
+        colours[i] = pic.palette[i + 16] or pic.palette[i]
+      end
+      dark[n] = { w = pic.w, h = pic.h, rgba = Maps.rgba({ w = pic.w, h = pic.h, index = pic.index, palette = colours }) }
+    end
+    return dark[n]
+  end
+  content.treepage = page
+end
+
 -- { numbers = { [word] = number }, digits, letters }. They are in full-width letters, Shift-JIS: only the second byte
 -- of each tells which it is.
 local FULL_0, FULL_A = 0x4F, 0x60
@@ -734,6 +758,7 @@ function M.load(bytes, game)
     return p and p.sprite
   end)
   addBattleParts(rom, content)
+  addTrees(rom, content)
   content.film = require("src.rom.film").pak(game.films, lepak.open(rom.r, rom.files[game.films.file][1]))
   local words = game.films.words
   function content.filmText(what, name)

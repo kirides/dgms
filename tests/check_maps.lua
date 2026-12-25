@@ -10,7 +10,8 @@ local content = require(game.reader).load(rom, game)
 local maps = content.maps
 local exits, bad = 0, 0
 for i = 0, maps.count - 1 do
-  for k, e in pairs(maps.info(i).exits) do
+  local info = assert(maps.info(i) or i == 0 and { exits = {} }, "no script for place " .. i) -- place 0 is empty
+  for k, e in pairs(info.exits) do
     exits = exits + 1
     if not maps.info(e.map).triggers[e.trigger] then
       bad = bad + 1

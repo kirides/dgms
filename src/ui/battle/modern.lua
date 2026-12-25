@@ -363,23 +363,45 @@ function M.drawBackdrop(self)
   end
 end
 
--- The walking sprite sp of m at x, y, a: how strong; color: only its shape, filled with that
-local function walking(sp, pose, t, x, y, color, a)
+local HERE = { 0, 0 }
+local function sprites(sp, pose, ticks, a, at)
+  for i = 1, #at, 2 do
+    G.fieldSprite(sp, pose, ticks, at[i] / L.walkerZoom, at[i + 1] / L.walkerZoom, a, nil, true)
+  end
+end
+
+-- The walking sprite sp of m at x, y, a: how strong; color: only its shape, filled with that, once for each of at =
+-- { dx, dy, dx, dy, ... }, so far beside x, y
+local function walking(sp, pose, t, x, y, color, a, at)
   lg.push()
   lg.translate(x, y)
   lg.scale(L.walkerZoom)
   if color then
-    G.filled(color, G.fieldSprite, sp, pose, t * 60, 0, 0, a, nil, true)
+    G.filled(color, sprites, sp, pose, t * 60, a, at or HERE)
   else
     G.fieldSprite(sp, pose, t * 60, 0, 0, a)
   end
   lg.pop()
 end
 
--- m in one colour, a: how strong; dx, dy: how far beside x, y
-local function shape(self, m, sp, pose, size, acts, x, y, dx, dy, color, a)
-  if sp then return walking(sp, pose, self.t, math.floor(x) + dx, math.floor(y) + dy, color, a) end
-  G.shape(App.content, m.id, x + dx, y + dy, size, color, not m.enemy, acts, a)
+-- m in one colour, a: how strong; at: as above
+local function shape(self, m, sp, pose, size, acts, x, y, color, a, at)
+  if sp then return walking(sp, pose, self.t, math.floor(x), math.floor(y), color, a, at) end
+  G.shape(App.content, m.id, x, y, size, color, not m.enemy, acts, a, at)
+end
+
+-- Where the shapes of the light around a target lie: eight in each distance
+local light
+local function lightAt(far)
+  if light and light.far == far then return light end
+  light = { far = far }
+  for _, r in ipairs(far) do
+    for i = 0, 7 do
+      light[#light + 1] = r * math.cos(i * math.pi / 4)
+      light[#light + 1] = r * math.sin(i * math.pi / 4)
+    end
+  end
+  return light
 end
 
 local WHITE = { 1, 1, 1 }
@@ -412,21 +434,14 @@ function M.drawMon(self, m)
   local pose, size = direction(m) + (m.walks and 8 or 0), m.box or L.spriteSize
   local acts = not sp and self:pose(m) or nil
   local A, glow = L.aim, self.hits and self.hits[m] and pulse(self)
-  if glow then
-    for _, far in ipairs(A.around) do
-      for i = 0, 7 do
-        local dx, dy = far * math.cos(i * math.pi / 4), far * math.sin(i * math.pi / 4)
-        shape(self, m, sp, pose, size, acts, x, y, dx, dy, A.color, A.edge * glow)
-      end
-    end
-  end
+  if glow then shape(self, m, sp, pose, size, acts, x, y, A.color, A.edge * glow, lightAt(A.around)) end
   if sp then
     walking(sp, pose, self.t, math.floor(x), math.floor(y), nil, alpha)
   else
     G.digimon(App.content, m.id, x, y, size, not m.enemy, alpha, acts)
   end
-  if glow then shape(self, m, sp, pose, size, acts, x, y, 0, 0, A.color, A.body * glow) end
-  if white > 0 then shape(self, m, sp, pose, size, acts, x, y, 0, 0, WHITE, white) end
+  if glow then shape(self, m, sp, pose, size, acts, x, y, A.color, A.body * glow) end
+  if white > 0 then shape(self, m, sp, pose, size, acts, x, y, WHITE, white) end
   if m.status and m.hp > 0 then
     lg.setFont(App.fonts.tiny)
     lg.setColor(0.85, 0.65, 1)

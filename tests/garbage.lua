@@ -190,6 +190,17 @@ function M.run(note, finish)
   measure("battle, choosing")
   press("primary", "primary", "primary")
   measure("battle, further")
+  local fight = Scenes.top()
+  for _ = 1, 400 do
+    if fight.phase == "target" or fight.phase == "command" then break end
+    frame()
+  end
+  if fight.phase == "command" then
+    fight.targets = {}
+    press("primary") -- its first skill
+    if fight.phase ~= "target" then press("primary") end
+  end
+  measure("battle, " .. tostring(fight.phase))
   note("done 0 MB")
   return finish
 end

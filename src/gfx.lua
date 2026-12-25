@@ -6,6 +6,23 @@ local Native = require("src.native")
 local hasFFI, ffi = pcall(require, "ffi")
 local G = { cache = Cache.new(120) } -- { image, top, columns } of a species, and { image, dx, dy } of its poses
 
+-- Size and filter of the images of Digimon, so that LÖVE is not asked in each picture
+local sizes, smooth = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
+local function sizeOf(img)
+  local s = sizes[img]
+  if not s then
+    s = { img:getDimensions() }
+    sizes[img] = s
+  end
+  return s[1], s[2]
+end
+-- Made smaller, whole rows would be missing without it
+local function smoothed(img, on)
+  if smooth[img] == on then return end
+  smooth[img] = on
+  img:setFilter(on and "linear" or "nearest", "nearest")
+end
+
 -- What paste() does from rgba8 to rgb5a1, many times as fast
 local shorten
 if hasFFI then
@@ -163,11 +180,11 @@ function G.digimon(content, id, x, y, fit, flip, alpha, pose)
     love.graphics.circle("fill", x, y - fit / 2, fit / 2)
     return
   end
-  local w, h = img:getDimensions()
+  local w, h = sizeOf(img)
   local s = scaleFor(w, h, fit)
   local dx, dy
   img, dx, dy = G.pose(content, id, pose)
-  img:setFilter(s < 1 and "linear" or "nearest", "nearest") -- made smaller, whole rows would be missing
+  smoothed(img, s < 1)
   love.graphics.draw(img, x, y, 0, flip and -s or s, s, w / 2 - dx, h - dy)
 end
 
@@ -185,20 +202,24 @@ function G.filled(color, draw, ...)
   love.graphics.setShader()
 end
 
-local function plain(img, alpha, ...)
+local HERE = { 0, 0 }
+local function plain(img, alpha, at, x, y, ...)
   love.graphics.setColor(1, 1, 1, alpha)
-  love.graphics.draw(img, ...)
+  for i = 1, #at, 2 do
+    love.graphics.draw(img, x + at[i], y + at[i + 1], ...)
+  end
 end
 
--- The outline of species id filled with one colour, placed like G.digimon. alpha: instead of that of the colour
-function G.shape(content, id, x, y, fit, color, flip, pose, alpha)
+-- The outline of species id filled with one colour, placed like G.digimon. alpha: instead of that of the colour; at:
+-- draws it once for each of { dx, dy, dx, dy, ... }, so far beside x, y
+function G.shape(content, id, x, y, fit, color, flip, pose, alpha, at)
   local img = G.image(content, id)
   if not img then return end
-  local w, h = img:getDimensions()
+  local w, h = sizeOf(img)
   local s = scaleFor(w, h, fit)
   local dx, dy
   img, dx, dy = G.pose(content, id, pose)
-  G.filled(color, plain, img, alpha or color[4] or 1, x, y, 0, flip and -s or s, s, w / 2 - dx, h - dy)
+  G.filled(color, plain, img, alpha or color[4] or 1, at or HERE, x, y, 0, flip and -s or s, s, w / 2 - dx, h - dy)
 end
 
 -- Species id with its feet at (x, y), every pixel s times as large; pale (0 to 1): how far it is a white shape; one
@@ -212,7 +233,7 @@ function G.figure(content, id, x, y, s, pale, roof)
     love.graphics.setColor(1, 1, 1, a)
     love.graphics.draw(img, x, y, 0, s, s, w / 2, h)
   end
-  img:setFilter(s < 1 and "linear" or "nearest", "nearest")
+  smoothed(img, s < 1)
   draw(1)
   if (pale or 0) > 0 then G.filled({ 1, 1, 1 }, function() draw(pale) end) end
 end

@@ -287,20 +287,15 @@ local function single(sp, im, n, f, x, y, alpha)
     local whole = im[n] or image(im, n, sp.w, sp.h, Sprites().box(sp, n))
     return love.graphics.draw(whole, x + (f.flip and sp.w or 0), y, 0, f.flip and -1 or 1, 1)
   end
+  -- Turned pieces are images of their own: drawn with a scale below 0 they would lie one px of the window off where its
+  -- size is an odd multiple, with a gap to the next piece.
   for w, h, top, left, up, across, down in Sprites().parts(sp, n) do
-    local key = w .. "," .. h .. "," .. top
-    local piece = im[key] or image(im, key, w, h, Sprites().piece(sp, w, h, top))
     if f.flip then
       left, across = sp.w - left - w, not across
     end
-    love.graphics.draw(
-      piece,
-      x + left + (across and w or 0),
-      y + up + (down and h or 0),
-      0,
-      across and -1 or 1,
-      down and -1 or 1
-    )
+    local key = table.concat({ w, h, top, across and 1 or 0, down and 1 or 0 }, ",")
+    local piece = im[key] or image(im, key, w, h, Sprites().piece(sp, w, h, top, across, down))
+    love.graphics.draw(piece, x + left, y + up, 0, 1, 1)
   end
 end
 

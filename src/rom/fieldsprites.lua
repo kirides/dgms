@@ -113,8 +113,22 @@ function M.parts(sp, n)
   end
 end
 
--- The bytes of the piece that is w px wide, h high and begins at line `top` of those
-function M.piece(sp, w, h, top) return sp.pieces[w]:sub(4 * w * top + 1, 4 * w * (top + h)) end
+-- The bytes of the piece that is w px wide, h high and begins at line `top` of those, turned as it is shown
+function M.piece(sp, w, h, top, across, down)
+  local rgba, out = sp.pieces[w], {}
+  if not across and not down then return rgba:sub(4 * w * top + 1, 4 * w * (top + h)) end
+  for y = 0, h - 1 do
+    local row = 4 * w * (top + (down and h - 1 - y or y))
+    if across then
+      for x = w - 1, 0, -1 do
+        out[#out + 1] = rgba:sub(row + 4 * x + 1, row + 4 * x + 4)
+      end
+    else
+      out[#out + 1] = rgba:sub(row + 1, row + 4 * w)
+    end
+  end
+  return table.concat(out)
+end
 
 -- The bytes of picture n, in the box all pictures of the sprite share
 function M.box(sp, n)
@@ -125,12 +139,11 @@ function M.box(sp, n)
     px[i] = "\0\0\0\0"
   end
   for w, h, top, x, y, across, down in M.parts(sp, n) do
-    local rgba = M.piece(sp, w, h, top)
+    local rgba = M.piece(sp, w, h, top, across, down)
     for v = 0, h - 1 do
-      local row = (y + (down and h - 1 - v or v)) * sp.w + x + 1
       for u = 0, w - 1 do
         local at = 4 * (v * w + u)
-        if rgba:byte(at + 4) > 0 then px[row + (across and w - 1 - u or u)] = rgba:sub(at + 1, at + 4) end
+        if rgba:byte(at + 4) > 0 then px[(y + v) * sp.w + x + u + 1] = rgba:sub(at + 1, at + 4) end
       end
     end
   end

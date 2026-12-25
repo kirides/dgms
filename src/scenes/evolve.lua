@@ -170,9 +170,12 @@ function S:confirm()
     local films = App.content.film and App.content.game.films
     local film = films and App.content.film(films.stage[Quests.stage(App.content, m.id)] or 0)
     if film then
-      self.change.film, self.change.before_tune = film, Sound.playing()
+      self.change.film, self.change.before_tune = film, Sound.playing() or false
       self.change.length = (BURST + (film.count - film.round) * film.ticks + CLEAR) / 60
       Sound.music((row.back or row.partner) and films.back or films.tune)
+    elseif App.content.game.sounds.evolve then
+      self.change.before_tune = Sound.playing() or false
+      Sound.scene("evolve")
     elseif self.lab and App.content.game.lab then
       Sound.music(App.content.game.lab.change)
     end
@@ -189,8 +192,8 @@ end
 -- After the change: choose a trait if there is one too many.
 function S:settle()
   local left, new = self.change.left, not self.change.egg and self.m.id ~= self.change.from
-  if self.change.film then
-    Sound.music(self.change.before_tune)
+  if self.change.before_tune ~= nil then
+    Sound.music(self.change.before_tune or nil)
   elseif self.lab and App.content.game.lab then
     Sound.music(App.content.game.lab.tune)
   end

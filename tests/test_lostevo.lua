@@ -600,6 +600,12 @@ do -- friendship after a battle, and what weakness is called
   d.hp = 3
   L.replace(content, units, c, d)
   assert(units[1] == d and d.loyalty == 8 and L.next(units) == foe and L.next(units) == d)
+  L.replace(content, units, d, c) -- away and back within one turn: it has had its turn
+  L.replace(content, units, c, d)
+  assert(units[1] == d and L.next(units) == foe)
+  L.replace(content, units, d, c)
+  L.replace(content, units, c, d)
+  assert(L.next(units) == d, "had not acted yet")
   local law = require("src.lecombat").clear
   law({ a, b })
   assert(a.loyalty == 41 and b.loyalty == 1 and b.hp == 1)
@@ -696,6 +702,24 @@ do
   local e = kinds[2]
   assert(#rec == 44 and #kinds == 2 and e.hidden == 2079 and e.criteria == 2133 and e.hatch == 2187)
   assert(#e.born == 2 and e.born[1] == 55 and e.born[2] == 64)
+end
+
+-- Shadows: their size stands with the picture of somebody; colour behind a map only where the layers leave holes
+do
+  local Nitro, LeMaps, LostEvo = require("src.rom.nitro"), require("src.rom.lemaps"), require("src.rom.lostevo")
+  local function u16(v) return string.char(v % 256, math.floor(v / 256) % 256) end
+  local function u32(v) return u16(v % 65536) .. u16(math.floor(v / 65536)) end
+  local data = u16(4) .. u16(1) .. u32(8) .. u32(24) .. u32(28) .. u32(32) .. u32(36)
+  data = data .. u32(1) .. u32(3) .. u32(0) .. u32(0xFFFFFFDA)
+  local block = u16(1) .. u16(0) .. u32(24) .. u32(0) .. u32(0) .. u32(0) .. u32(24) .. "TACU" .. u32(8 + #data) .. data
+  local function file(b) return "RECN" .. u16(0xFEFF) .. u16(0x100) .. u32(24 + #b) .. u16(16) .. u16(1) .. "KBEC" .. u32(8 + #b) .. b end
+  local m = Nitro.marks(file(block))
+  assert(#m == 4 and m[1] == 1 and m[2] == 3 and m[3] == 0 and m[4] == -26, "written as decimal digits")
+  assert(#Nitro.marks(file(block:sub(1, 20) .. u32(0))) == 0, "a picture without them")
+  local all = { w = 8, h = 8, count = 3, rgba = "", anims = { [0] = "none", "small", "middle", "large" } }
+  assert(LostEvo.shadow(all, 2).anims[0] == "middle" and LostEvo.shadow(nil, 2) == nil and LostEvo.shadow(all, 9) == nil)
+  local a, b = { w = 4, h = 1, index = "\0\0\1\2" }, { w = 4, h = 1, index = "\0\3\0\3" }
+  assert(LeMaps.open({ a }) == 0.5 and LeMaps.open({ a, b }) == 0.25 and LeMaps.open({ { w = 1, h = 1, index = "\1" } }) == 0)
 end
 
 print("Lost Evolution tests passed")

@@ -2,6 +2,17 @@
  "name": "Digital World",
  "versions": [
   {
+   "version": "2026.12.25-1223",
+   "code": 516203,
+   "url": "https://github.com/kirides/dgms/releases/download/2026.12.25-1223/digital-world-2026.12.25-1223.zip",
+   "sha256": "5f2144a195c85a026fb1dfa88493bfa94df89d8d383fb93e6a6c25035f83b7c8",
+   "size": 2927173,
+   "wrapper": 1,
+   "vita": 1,
+   "notes": "Windows zip and PS Vita VPK in the release",
+   "tag": "2026.12.25-1223"
+  },
+  {
    "version": "2026.12.25-0859",
    "code": 516059,
    "url": "https://github.com/kirides/dgms/releases/download/2026.12.25-0859/digital-world-2026.12.25-0859.zip",

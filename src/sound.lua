@@ -114,7 +114,7 @@ end
 
 -- How loud the tune that plays still is, 0 to 1; the next Sound.music() or Sound.scene() is as loud as always again.
 function Sound.fade(v) level = v end
--- One of data/games/<id>/game.lua `sounds`: "battle", "win", "title", "page" (main menu), "counter" (shops), "farm".
+-- One of data/games/<id>/game.lua `sounds`: "battle", "win", "title", "page" (main menu), "counter" (shops), "farm", "evolve".
 -- A list of tunes: one of them by chance. Without one the tune goes on.
 function Sound.scene(name)
   local n = sounds()[name]

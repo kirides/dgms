@@ -338,7 +338,7 @@ local function routeForm(s, cx, cy, high)
   local own = walker and content.fieldSprite and content.fieldSprite(walker)
   local function figure()
     if own then
-      G.fieldSprite(own, 7, love.timer.getTime() * 60, cx, cy + 2)
+      G.fieldSprite(own, 7, love.timer.getTime() * 60, cx, cy + 2, 1, nil, content.game.shadow ~= nil)
     else
       G.digimon(content, s.id, cx, cy + 2, math.min(30, high - 9))
     end

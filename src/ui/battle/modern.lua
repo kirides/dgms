@@ -102,7 +102,7 @@ function M.pointer(self, x, y)
     if again ~= nil then
       self:pickItem()
     else
-      self.phase = "command"
+      self:leaveBag()
     end
   elseif self.phase == "target" then
     local best, near

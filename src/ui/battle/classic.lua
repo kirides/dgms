@@ -342,17 +342,18 @@ local function plate(m, x, y, t, w)
   if (m.sp or 0) >= 0 then number((m.sp or 0) .. "/ " .. m.stats.sp, x + 72, y + 40, "right", w) end
 end
 
--- What a skill or item does, in a window over the upper screen
+-- What a skill or item does or, for a change, what is asked, in a window over the upper screen
 local function described(self, at)
   local what, kind = chosen(self)
-  if not what or self.phase == "target" then return end
+  local asks = self.phase == "bag" and self.changes and self.message -- whom to change: no text of its own
+  if not (what or asks) or self.phase == "target" then return end
   local d, s = C.describe, at.screen
   local x, y = s.x + d[2], s.y + d[3]
   if wide() then
     x, y = at.low.x + math.floor((at.low.w - 200) / 2), at.info.y + 34
   end
   part(d[1], x, y)
-  for i, l in ipairs(T.wrap(P.font(C.fonts.text), describe(what, kind), 188)) do
+  for i, l in ipairs(T.wrap(P.font(C.fonts.text), asks or describe(what, kind), 188)) do
     if i <= 3 then text(l, x + 6, y + 8 + (i - 1) * 14) end
   end
 end

@@ -3,9 +3,9 @@
 Points that analysis has not settled, each with what the engine assumes until the owner decides or checks.
 Add new ones at the top of their section. Move settled ones to the end with the answer.
 
-Count in round 16: 6 entries are for the owner and 6 are under "Not found in the ROM yet": music by ear (two entries), the start of a battle that was
+Count after round 17: 6 entries are for the owner and 6 are under "Not found in the ROM yet": music by ear (two entries), the start of a battle that was
 changed on purpose, how hard late fights are (World DS), where the view stands in the opening (World DS) and the second scene (Dawn and Dusk).
-Lost Evolution has a list of its own, most of it assumptions that nobody has compared with the original yet.
+Lost Evolution has a list of its own, most of it assumptions. Round 17 played its beginning in melonDS and settled six of them.
 
 ## For the owner to decide or try
 
@@ -48,11 +48,13 @@ Missing:
 
 *Assumed*, because the code did not say it clearly:
 
-- **"Change"** in battle, which brings in somebody from the reserve, costs the turn of the one who leaves.
 - **Effects of skills.** The shaking of the picture is taken from operation 10 of the effect scripts. Which sound belongs to which effect is
   read from the ROM, but nobody has listened to it.
 - **Badges of the families** on the Digimon pages were matched to their pictures by eye.
-- **Layers of maps.** Which of two layers lies above people is read from the map's header and seen right on six maps, not on all.
+- **Layers of maps.** Which of two layers lies above people is read from the map's header. Compared with melonDS on twelve places of all four
+  kinds and right on each; the other two-layer maps (182 pictures) follow the same two numbers.
+- **The scene of a digivolution** has a picture of green signs that wander, and flowers of light over the figure (seen in melonDS). Ours shows
+  the change on the page itself; the tune is that of the original.
 - **Legend Tamer.** The examination asks for 127,500 tamer points, all 48 quests give about 95,000, the rest came from link battles. The fix
   "Legend Tamer without wireless" (on at first) lets one with 48 finished quests take it.
 - **Page of the forms** (settled): one step back and one on, forms that lack a plate or a thing on the way are green shapes without a name
@@ -66,10 +68,8 @@ Missing:
   water Digimon when it doubles the EXP of a training; here its texts count.
 - **Battle rules.** Effects that change the defence are read but were not seen to do anything in the formula; an enemy that fills several places is hit once for
   each; sleep does not end by a hit; effect number 20 is unknown and does nothing.
-- **Steps between wild battles** (70 to 220 for most places) are counted for each step of the field, 60 a second. Not measured in melonDS.
-- **Music.** Tunes of places, wild and story battles are from the ROM. That number 4 is the one for a victory and 43 the one for shops was
-  concluded from the code around it, nobody has listened to it.
-- **Under water** the player is not to be seen. It is unknown whether the original shows a shadow.
+- **Tune 43** is asked for by two scenes of the program (0x020F00B0, 0x020F09B8) that have not been seen yet; ours never plays it.
+- **Shadows.** The program can put somebody on a map without a shadow (bit 0 of its flags). Whether a script does so was not looked at.
 - **English texts** of Ether and Medicine name other amounts than the ROM's numbers. The numbers count.
 
 ## Not found in the ROM yet
@@ -106,6 +106,15 @@ Missing:
   it: script 0 begins at 0x20D0 and jumps straight to the first place. *Assumed:* it belongs to the title or to another menu.
 
 ## Settled
+
+- **Lost Evolution next to melonDS** (round 17, played from the start of free play; other places by turning an exit there):
+  - *Steps between wild battles* are no steps: a counter of 50,000 goes down in each moving frame by a number between the two of the group, rolled
+    again every 100 frames (0x020AA4CC). About 5 seconds of walking at Heritage Cape. Ours had battles far too often.
+  - *"Change"* costs the turn, as assumed. Anybody in front may leave, a fallen one too, and one may go on changing until "Back".
+  - *Tunes* (which ones are loaded): 4 on the page of a victory, 0 in the item shop and in the main menu, 3 while a Digimon digivolves or goes back.
+  - *Shadows*: everybody on a map has one, under water too. Its size stands with each walking sprite, its picture is sprite 194. Ours had none.
+  - *Places under water*: the console mixes in sixteenths, rounded down, so they are a little darker than ours were.
+  - *Colour behind a map* where no layer shows anything: the first colour of its palette. Ours was black.
 
 - **Small view of the battlefield.** The original has a picture of its own for each Digimon, shadow included, among the menu sprites
   (its number stands in the table of species: +6 of 16 bytes in World DS, +10 in Dawn and Dusk, the fifth word of a look in Lost Evolution).

@@ -7,6 +7,7 @@ return {
   codes = { "BLEJ" },
   playerName = "Shuu",
   speciesCount = 376,
+  shadow = 194, -- sprite of the shadows on maps, movements 1 to 3 are its sizes (0x020A7AC4)
   firstSpecies = 54, -- the numbers before are DigiEggs
   -- Addresses in the running game; the tables are at the end of the main program
   arm9 = {
@@ -71,7 +72,9 @@ return {
     battle = { 35, 36, 37 },
     win = 4,
     winWild = 4,
-    counter = 43,
+    page = 0,
+    evolve = 3, -- while a Digimon changes, forwards and back alike (seen in melonDS)
+    counter = 0, -- the main menu and the item shop (both seen in melonDS)
     menu = { move = 0, ok = 1, back = 2, no = 3, turn = 3 },
     words = { count = 17, levelUp = 18 },
   },
@@ -134,6 +137,7 @@ return {
     w = 472,
     places = { { 60, 180 }, { 148, 180 }, { 236, 180 }, { 324, 180 }, { 412, 180 } },
   },
+  encounterRoll = 100, -- steps between two rolls of what a step adds (0x020AA54C), 60 a second as measured in melonDS
   farm = require("data.games.lostevo.farm"),
   report = require("data.games.lostevo.report"),
   passwords = { address = 0x02159544, count = 4, length = 8 }, -- for the Digimon in front of the base (map 1201)

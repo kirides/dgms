@@ -107,7 +107,7 @@ function Field:load(index, x, y, trigger)
   end
   self.groups = maps.script and {} or maps.groups(index, App.state.flags)
   self.p = { x = x, y = y }
-  self.look, self.trail, self.beside, self.back = nil, nil, nil, maps.info(index).back
+  self.look, self.trail, self.beside, self.back = nil, nil, nil, map.back or map.info.back
   self.raise, self.raised = 0, 0
   self.objects, self.slots = {}, {}
   -- A script places people itself; without one, take what the map lists.
@@ -578,21 +578,20 @@ function Field:step()
   return self:encounter()
 end
 
--- The counter grows by a number that is rolled again every encounterRoll steps (0x02201594; Dawn 0x022049C4).
+-- The counter grows by a number that is rolled again every encounterRoll steps (0x02201594; Dawn 0x022049C4;
+-- Lost Evolution 0x020AA4CC, where the battle is a script).
 function Field:encounter()
   local g = self:group()
-  if g and g.steps then -- after so many steps, rolled anew for every battle (Lost Evolution)
-    self.left = (self.left or love.math.random(g.steps[1], g.steps[2])) - 1
-    if self.left > 0 then return false end
-    self.left = nil
-    return self.events:fire(App.content.maps.wild)
-  end
   if not (g and g.step) then return false end
   local game = App.content.game
   for _ = 1, game.encounterSteps or 1 do -- Dawn and Dusk count each pixel, two in a field step
     if self.ticks == 0 then self.roll = g.step[1] + love.math.random(0, math.max(0, g.step[2] - g.step[1] - 1)) end
     self.ticks = (self.ticks + 1) % (game.encounterRoll or Rules.encounterRoll)
     if self.counter >= Rules.encounterLimit then
+      if g.script then
+        self.counter, self.ticks = 0, 0
+        return self.events:fire(g.script)
+      end
       self:battle()
       return true
     end

@@ -291,7 +291,7 @@
     await alone();
     cover(TEXT.loading);
     const [game, wasm] = await Promise.all([load('game.love'), WASM ? load('love.wasm') : null]);
-    // ?--demo&--fight=1,2 : the switches for tests, see README.md
+    // ?--demo&--fight=1,2 : the switches for tests, see docs/development.md
     const args = location.search.slice(1).split('&').map(decodeURIComponent).filter(a => a.startsWith('--'));
     if (touch) args.push('--touch');
     let most = 0;

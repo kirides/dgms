@@ -287,6 +287,13 @@ local function single(sp, im, n, f, x, y, alpha)
     local whole = im[n] or image(im, n, sp.w, sp.h, Sprites().box(sp, n))
     return love.graphics.draw(whole, x + (f.flip and sp.w or 0), y, 0, f.flip and -1 or 1, 1)
   end
+  -- Where the middle of a px of the window falls on the border of two px of the picture, rounding would decide for each
+  -- piece on its own, with gaps between them: 1/64 px of the window beside it there is nothing to round.
+  local x0, y0 = love.graphics.transformPoint(0, 0)
+  local x1, y1 = love.graphics.transformPoint(1, 1)
+  if x1 ~= x0 and y1 ~= y0 then
+    x, y = x + 1 / 64 / (x1 - x0), y + 1 / 64 / (y1 - y0)
+  end
   for w, h, top, left, up, across, down in Sprites().parts(sp, n) do
     local key = w .. "," .. h .. "," .. top
     local piece = im[key] or image(im, key, w, h, Sprites().piece(sp, w, h, top))

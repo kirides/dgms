@@ -6,6 +6,7 @@ local function nothing() end
 love = {
   image = { newImageData = function(w, h, _, rgba) return { w = w, h = h, rgba = rgba } end },
   graphics = setmetatable({
+    transformPoint = function(x, y) return x * 2 + 5, y * 2 + 5 end,
     newQuad = function(x, y, w, h) return { x = x, y = y, w = w, h = h } end,
     draw = function(im, q, ...)
       local x, y, _, sx, sy = ...
@@ -13,6 +14,7 @@ love = {
         q, x, y, sx, sy = { x = 0, y = 0, w = im.w, h = im.h }, q, x, select(3, ...)
         draws = draws + 1
       end
+      x, y = math.floor(x + 0.25), math.floor(y + 0.25) -- pieces lie a very little beside it
       for v = 0, q.h - 1 do
         for u = 0, q.w - 1 do
           local at = 4 * ((q.y + v) * im.w + q.x + u)

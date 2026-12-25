@@ -32,7 +32,17 @@ What differs between the games, and what can be modded, is in `data/`.
 | `src/rom/dwds.lua`, `dwpak.lua`, `shared.lua` | World DS; Dawn and Dusk; what both share |
 | `src/rom/lostevo.lua`, `src/rom/le*.lua`, `src/le*.lua` | Lost Evolution: reader and rules |
 | `src/rom/romfile.lua`, `pack.lua` | A ROM read piece by piece from its file; a ROM in compressed blocks for the browser |
+| `src/rom/locate.lua`, `data/games/<id>/signature.lua` | Finds the tables in a ROM with another program, see below |
 | `src/library.lua`, `src/store.lua` | Imported games: their parts, writing and reading them |
+
+**Changed ROMs.** `data/games/<id>/` has the addresses of one ROM, the reference. A ROM whose program has the checksum of a known one takes them as they are.
+Any other, such as one with a translation, is searched for the same tables: by the code that loads their addresses, or else by the tables themselves. An import that
+does not find all of them stops with a message. What was found lies beside the copy of the ROM in `places.txt`.
+After an address was added or changed, make the signatures again with the reference ROM. They are checksums and hold nothing of the ROM:
+
+    luajit tools/signatures.lua ROM NAME
+
+Numbers of entries, and which text or picture has which number in its file, are still those of the reference.
 
 ### Memory
 
@@ -88,7 +98,7 @@ A version is the date and time a package was made, for example `2026.12.24-1045`
 **Unit tests** run without LÖVE, for example `luajit tests/test_rom.lua`.
 
 **Checks with real ROMs**, all in `tests/`: `check_maps.lua`, `check_store.lua`, `check_offline.lua` (what is available without wireless) and `check_mods.lua` take
-the path of the ROM from the environment variable `DWDS_ROM`, `check_mods.lua` also from `DAWN_ROM`. `luajit tests/check_content.lua ROM` writes checksums of everything a reader returns, to compare two versions.
+the path of the ROM from the environment variable `DWDS_ROM`, `check_mods.lua` also from `DAWN_ROM`. `luajit tests/check_locate.lua ROM` finds the tables of any ROM by signatures alone; with `dawn` behind the ROM of Dusk it compares what it found with the known addresses. `luajit tests/check_content.lua ROM` writes checksums of everything a reader returns, to compare two versions.
 
 **Comparing two versions:** `python tests/shots.py OLD NEW` plays two folders of the code the same way and compares every picture.
 Use it for changes that must not be visible. `--game` and `--library` play an imported game instead of the demo.

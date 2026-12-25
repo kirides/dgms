@@ -1,5 +1,6 @@
 -- NDS cartridge file system (FNT + FAT): path -> {start, stop} byte offsets.
 local Bytes = require("src.rom.bytes")
+local okumura = require("src.rom.okumura")
 local M = {}
 
 -- What the readers read from: rom is the bytes of a whole ROM, or a src/rom/romfile.lua that leaves them in the file
@@ -71,11 +72,50 @@ function M.records(r, files, dir, size)
   return out
 end
 
--- An overlay of the main processor that is stored as it is: its bytes and the address it is loaded to.
-function M.overlay(r, id)
+-- An overlay of the main processor: its bytes as they lie in the ROM, the address it is loaded to, and whether it is
+-- packed. A patch may have packed it or not, whatever the original did.
+function M.stored(r, id)
   local entry = r:u32(0x50) + 32 * id
   local at = M.header(r).fat + 8 * r:u32(entry + 24)
-  return r:slice(r:u32(at), r:u32(at + 4)), r:u32(entry + 4)
+  return r:slice(r:u32(at), r:u32(at + 4)), r:u32(entry + 4), r:u8(entry + 31) % 2 == 1
+end
+
+-- The same, unpacked: bytes, address
+function M.overlay(r, id)
+  local s, from, packed = M.stored(r, id)
+  return packed and okumura.backwards(s) or s, from
+end
+
+-- The main program, unpacked: bytes, address, and whether it is packed in the ROM. keep: only so many bytes at its end
+local MAGIC = "\33\6\192\222" -- behind the addresses that the program needs to unpack itself
+function M.program(r, keep)
+  local h = M.header(r)
+  local s = r:str(h.arm9_offset, r:u32(0x2C))
+  local at = s:find(MAGIC, 1, true)
+  local stop = at and at > 9 and Bytes.new(s):u32(at - 9) or 0 -- 0: it is not packed
+  if stop == 0 then
+    local tail = keep and s:sub(-keep) or s
+    return tail, h.arm9_ram + #s - #tail, false
+  end
+  local tail, size = okumura.backwards(s:sub(1, stop - h.arm9_ram), keep)
+  return tail, h.arm9_ram + size - #tail, true
+end
+
+-- The ROM with something else behind it: what is asked for from BEHIND on comes from s
+M.BEHIND = 2 ^ 33
+function M.extended(r, s)
+  local own, out = Bytes.new(s), { n = r.n, close = r.close }
+  for _, name in ipairs({ "u8", "u16", "u32", "s8", "s16", "str" }) do
+    out[name] = function(_, o, n)
+      if o >= M.BEHIND then return own[name](own, o - M.BEHIND, n) end
+      return r[name](r, o, n)
+    end
+  end
+  function out.slice(_, a, e) return out.str(out, a, e - a) end
+  if r.view then
+    function out.view(_, a, e) return r:view(a, e) end
+  end
+  return out
 end
 
 -- Read a whole file as a string.

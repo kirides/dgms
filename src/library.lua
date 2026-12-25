@@ -72,8 +72,12 @@ local function open(...)
   if not ok then error(content, 0) end
   return content
 end
-function L.open(game) return open(game, opener(game)) end
-function L.guest(game) return open(game, opener(game), true) end
+-- Writes beside the copy where its tables are, when that had to be searched again
+local function keeper(game)
+  return function(part, path, bytes) fs().write(folder(game.id, part) .. "/" .. path, bytes) end
+end
+function L.open(game) return open(game, opener(game), false, keeper(game)) end
+function L.guest(game) return open(game, opener(game), true, keeper(game)) end
 
 local function clear(path)
   for _, name in ipairs(fs().getDirectoryItems(path)) do
@@ -97,7 +101,7 @@ function L.import(rom, source, all)
     local _, stale = L.state(game)
     local parts, manifest = all and L.store.parts(game) or stale, L.manifest(game.id)
     coroutine.yield()
-    local content = require(game.reader).load(rom, game)
+    local content = Games.read(rom, game)
     for i, p in ipairs(parts) do
       job.label = p.label
       local dir = folder(game.id, p.name)

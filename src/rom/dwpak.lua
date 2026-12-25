@@ -366,10 +366,11 @@ local function addTexts(rom, content)
     local function read(k) return rom.entry(tab, k) end
     table.insert(content.words, { "item/%d/name", math.min(most, r:u32(rom.a9(tab)) / 4), read, first })
   end
-  function content.words.messages()
+  -- insert: what stands for control codes, a space without it
+  function content.words.messages(insert)
     local out = {}
     for file = 0, r:u32(box) - 1 do
-      local function read(i) return (rom.rawMessage(file, i, blank)) end
+      local function read(i) return (rom.rawMessage(file, i, insert or blank)) end
       out[file + 1] = { ("%d"):format(file), open(file):u32(0) / 4, read }
     end
     return out

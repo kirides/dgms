@@ -44,6 +44,21 @@ a small `dwds.txt` in the save folder corrects single lines of `dwds-texts.txt`.
 `{player}` is the name of the player, `{digimon}` that of the first Digimon of the team, `{0}` to `{7}` are what the game puts in there
 (an item, a number). `{FFEE}` and the like are other control codes. Their place in the sentence is up to you.
 
+## A language from a ROM
+
+The launcher can take a language over from a ROM that somebody has translated: Language, "Take over from a ROM ...". It writes these files into
+`lang/<code>/` in the save folder. The game itself does not have to be imported from that ROM.
+
+    dawn-zz-rom.txt    all texts of the ROM. The next import writes it anew, so put corrections into dawn.txt
+    dawn.letters       which letter the ROM means by which code: 0041 = Ж
+    name.txt           the name of the language, if it is new
+
+Translations often draw their own letters over those of the font. The engine compares the pictures: what looks like a letter of the original font is
+that letter. It shows the others, and one types what one sees. It takes them from `<game>.letters` if that file is there, so the list
+can also be written by hand or passed on. A picture with two letters can only be given there (`0041 = ll`).
+
+Words that are drawn into pictures stay as they are in the imported game. Texts a patch has added, or moved to another number, end up in the wrong place.
+
 ## Names of Digimon
 
 Write them as the English texts of the game do (Gallantmon), also within sentences. With the setting "Digimon names: official" the

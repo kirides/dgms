@@ -60,7 +60,7 @@ end
 
 -- key, label, choices { value, label }; the labels are ids of lang/, only a language and a size have their name there
 S.list = {
-  { key = "language", label = "setting.language", choices = Lang.list() },
+  { key = "language", label = "setting.language" },
   {
     key = "names",
     label = "setting.names",
@@ -116,6 +116,10 @@ S.list[#S.list + 1] = {
   label = "setting.perf",
   choices = { { "off", "choice.off" }, { "fps", "choice.perf.fps" }, { "all", "choice.perf.all" } },
 }
+
+-- Looks which languages there are; again when the launcher has taken one over from a ROM
+function S.languages() S.list[1].choices = Lang.list() end
+S.languages()
 
 local function apply()
   local official = S.names == "official"

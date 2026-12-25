@@ -179,7 +179,7 @@ function L.roms(bytes, step)
 end
 
 -- The first supported ROM in the bytes of a file, packed or not. Raises an error that says why there is none.
-local function romIn(bytes)
+function L.romIn(bytes)
   local why
   for _, read in ipairs(L.roms(bytes)) do
     local fine, rom = pcall(read)
@@ -228,7 +228,7 @@ function L.openRom(path)
   end
   if f then f:close() end
   local bytes = assert(L.readFile(path))
-  return Games.load(romIn(bytes))
+  return Games.load(L.romIn(bytes))
 end
 
 -- Where the copy is packed anyway, or made piece by piece: a supported ROM that is not in a packed file, as a reader that takes it piece by

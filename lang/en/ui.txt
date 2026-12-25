@@ -48,6 +48,19 @@ key.continue = continue
 button.tap = Tap
 
 # Launcher (src/scenes/title.lua, src/ui/slots.lua, src/saves.lua, src/library.lua, src/store.lua, src/games.lua)
+langrom.row = Take over from a ROM ...
+langrom.title = Language from a ROM
+langrom.choose = Choose a translated ROM
+langrom.nofile = There is no way to choose a file on this device.
+langrom.which = Which language is this ROM in?
+langrom.letters = {1} for {2}
+langrom.check = {1} {1|letter has|letters have} a new picture: type what you see.
+langrom.done = All letters are known.
+langrom.type = Type the letter for this picture
+langrom.reads = Reads as
+langrom.import = Import
+langrom.saved = {1} texts are imported. The language is on.
+langrom.files = The letters can also be changed in {1}
 history.version = Version {1}
 history.title = Version history
 history.open = Development

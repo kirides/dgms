@@ -123,6 +123,24 @@ local function panel(name, sx, sy, w, h, x, y, coloured)
   lg.draw(image, lg.newQuad(sx, sy, w, h, p.w, p.h), x, y)
 end
 
+-- The patterns behind INFORMATION and NEXT DIGIMON, which wander: C.roll says how fast. t: seconds
+local function pattern(name, t, sx, sy, w, h, x, y)
+  local p = P.panel(name, C.colours and C.colours[name])
+  if not p then return end
+  local roll = C.roll and C.roll[name] or { 0, 0 }
+  local tx, ty = math.floor(t * roll[1]) % 64, math.floor(t * roll[2]) % 64
+  local first = (sy + ty) % p.h
+  while h > 0 do
+    local high, left, from, to = math.min(h, p.h - first), w, (sx + tx) % p.w, x
+    while left > 0 do
+      local across = math.min(left, p.w - from)
+      panel(name, from, first, across, high, to, y)
+      left, to, from = left - across, to + across, 0
+    end
+    h, y, first = h - high, y + high, 0
+  end
+end
+
 -- A window of the original: one colour, a bright line around it.
 local function box(x, y, w, h)
   lg.setColor(C.box.line)
@@ -257,7 +275,7 @@ end
 function M.drawOrder(self, at)
   local n = math.floor((at.order.y - at.order.first) / 32) + 1
   local order = self:turnOrder(n + 1)
-  panel(C.panels.next, 0, 5, 112, 51, at.order.x, at.order.y + 5)
+  pattern(C.panels.next, self.t, 0, 5, 112, 51, at.order.x, at.order.y + 5)
   part(C.next[1], at.order.x + C.next[2], at.order.y)
   local places = {}
   for i = 1, #order do
@@ -369,7 +387,7 @@ function M.drawInfo(self, at)
     return
   end
   for i, m in ipairs(self.party) do
-    local x, y = x0, y0 + 32 * (i - 1)
+    local x, y = x0, y0 + 32 * (i - 1) - 1
     if I.columns > 1 then
       local w = math.floor(at.low.w / 3)
       x, y = x0 + math.floor((w - 120) / 2) - 16 + (i - 1) * w, y0 + 16
@@ -378,20 +396,26 @@ function M.drawInfo(self, at)
   end
 end
 
--- The small view of the battlefield, with the enemies on their places.
+-- The small view of the battlefield, with the enemies on their places. Places measured in melonDS, World DS
+local MINI = { { 27, 167 }, { 43, 175 }, { 63, 167 }, { 83, 175 }, { 99, 167 } }
 function M.drawMini(self, at)
   local X, Y, s = at.mini.x, at.mini.y, at.screen
   View.scissor(X + 8, Y + 127, 122, 58) -- a tall one stays below the title
   for _, e in ipairs(self.enemies) do
     if e.hp > 0 then
-      local x, y = X + 62 + (e.place - 3) * 15, Y + 164
-      shadow(e, x, y, 0) -- keeps the order of drawing the same for both games
-      lg.setColor(0, 0, 0, 0.8)
-      lg.ellipse("fill", x, y, 6, 2)
-      local img = G.image(App.content, e.id)
-      if img then
+      local place = (C.miniPlaces or MINI)[e.place]
+      local x, y = X + place[1], Y + place[2]
+      local mini = App.content.species[e.id].mini -- a picture of its own, the shadow is part of it
+      local own = mini and App.content.menuSprite(mini)
+      if own then
+        local a = own.anims[0] and own.anims[0][1]
+        part(mini, x - (a and a.ax or math.floor(own.w / 2)), y - (a and a.ay or own.h), a and a.frame or 0)
+      else -- a Digimon that a mod brings along
+        lg.setColor(0, 0, 0, 0.8)
+        lg.ellipse("fill", x, y - 3, 6, 2)
+        local img = G.image(App.content, e.id)
         lg.setColor(1, 1, 1)
-        lg.draw(img, x, y - 1, 0, 0.28, 0.28, img:getWidth() / 2, img:getHeight())
+        if img then lg.draw(img, x, y - 4, 0, 0.28, 0.28, img:getWidth() / 2, img:getHeight()) end
       end
     end
   end
@@ -430,11 +454,11 @@ function M.drawUpper(self, at)
   if o and o.t < o.at.leave then return View.scissor() end -- nothing else beside the words
   if wide() then
     for x = at.low.x, at.low.x + at.low.w - 1, 128 do
-      panel(C.panels.info, 4, 0, math.min(128, at.low.x + at.low.w - x), s.h - 256, x, 256)
+      pattern(C.panels.info, self.t, 4, 0, math.min(128, at.low.x + at.low.w - x), s.h - 256, x, 256)
     end
   else
-    panel(C.panels.next, 0, 5, 256, 51, s.x, s.y + 133)
-    panel(C.panels.info, 0, 0, 136, 192, at.info.x + 1, s.y)
+    pattern(C.panels.next, self.t, 0, 5, 256, 51, s.x, s.y + 133)
+    pattern(C.panels.info, self.t, 0, 0, 136, 192, at.info.x, s.y)
   end
   if o and o.t < o.at.cards then return View.scissor() end -- the headings and what is below them come with the cards
   local heads = C.panels.heads
@@ -444,13 +468,13 @@ function M.drawUpper(self, at)
     heads = heads + (self.background or 0)
   end
   if wide() and at.mini then
-    panel(C.panels.info, 0, 0, 136, 192, at.info.x + 1, at.info.y)
-    panel(heads, 0, 0, 136, 192, at.info.x + 1, at.info.y)
+    pattern(C.panels.info, self.t, 0, 0, 136, 192, at.info.x, at.info.y)
+    panel(heads, 0, 0, 136, 192, at.info.x, at.info.y)
     M.drawMini(self, at)
   elseif wide() then
     panel(heads, 0, 0, 136, 16, at.info.x + math.floor((at.low.w - 136) / 2), at.info.y)
   else
-    panel(heads, 0, 0, 136, 192, at.info.x + 1, s.y)
+    panel(heads, 0, 0, 136, 192, at.info.x, s.y)
     M.drawMini(self, at)
   end
   M.drawInfo(self, at)

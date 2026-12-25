@@ -453,7 +453,7 @@ local function readSpecies(rom, skills)
       walker = look[WALKER],
       head = look[HEAD],
       sprite = look[FIGHTER],
-      icon = look[ICON],
+      mini = look[ICON],
       base = own,
       listed = i >= game.firstSpecies,
     }, "name", rom.name(game.texts.species + i))
@@ -475,6 +475,7 @@ local function addEnemies(rom, species)
       of = own.id,
       walker = own.walker,
       sprite = own.sprite,
+      mini = own.mini,
       base = own.base,
       wild = wild,
     }

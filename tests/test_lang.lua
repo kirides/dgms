@@ -164,7 +164,7 @@ end
 do
   local folder = "data/names/official/"
   local words = {}
-  for name, official in file(folder .. "words.txt"):gmatch("%f[^\n]([^#\n][^\n]-) = ([^\n]+)") do
+  for name, official in file(folder .. "words.txt"):gmatch("%f[^\n]([^#\n][^\n]-) = ([^\r\n]+)") do
     words[name] = official
   end
   assert(words.Gallantmon == "Dukemon")

@@ -3,7 +3,7 @@
 Points that analysis has not settled, each with what the engine assumes until the owner decides or checks.
 Add new ones at the top of their section. Move settled ones to the end with the answer.
 
-Count in round 15: 9 entries are open. 5 are for the owner. The 4 others cannot be settled from the ROMs, the code or melonDS: music by ear (all games,
+Count in round 16: 9 entries are open. 5 are for the owner. The 4 others cannot be settled from the ROMs, the code or melonDS: music by ear (all games,
 two entries), how the start of a battle was changed on purpose and how hard late fights are (World DS).
 
 ## For the owner to decide or try
@@ -24,8 +24,8 @@ two entries), how the start of a battle was changed on purpose and how hard late
   He has not said yet whether that is right now.
 
 - **Items without effect in a battle.** World DS lets one use an item that does nothing (a revival on somebody who stands): it shows MISS
-  and the turn is gone (seen in melonDS). Ours dims such items and refuses them, so no turn is lost. *Assumed:* that is the kinder way and stays;
-  Dawn and Dusk were not tried.
+  and the turn is gone. Dawn lets one do so as well: the turn is gone, nothing is shown and the item stays in the bag (both seen in melonDS). Ours
+  dims such items and refuses them, so no turn is lost. *Assumed:* that is the kinder way and stays.
 
 ## Digimon Story: Lost Evolution (2026-12-24, first version)
 
@@ -98,10 +98,6 @@ Missing:
   sounds like in the first game (39, 0x0223F480). Shops have no sounds of their own; menus have 4 for what is
   not possible and 13 for another page (World DS also 10 for paying), read from the code. Tune 35 is the map of the gate, 30 the credits.
   Nobody has compared it by ear with the originals.
-- **Leviamon's second shadow (World DS).** Its figure names a second, small shadow in its own file (picture 2, middle 24, -80), and we draw it. Not seen
-  in the original yet; every other figure has none, one or two in the same way.
-- **Words of a status.** Those for poison, confusion, paralysis and a raised attack are taken by their number, not seen in the originals. The dark card
-  of a beaten enemy is seen in World DS and assumed for Dawn and Dusk.
 
 - **The DS screen during the opening of World DS** (script 0 from 0x4116). There the view stands about 30 px further left than ours, with the player at
   x = 157 of 256 (melonDS); which command does that is not found. Ours moves the view anyway, so that the window does not hide the player.
@@ -110,6 +106,16 @@ Missing:
 
 ## Settled
 
+- **Small view of the battlefield.** The original has a picture of its own for each Digimon, shadow included, among the menu sprites
+  (its number stands in the table of species: +6 of 16 bytes in World DS, +10 in Dawn and Dusk, the fifth word of a look in Lost Evolution).
+  Places in World DS, from the left edge of the upper screen: 139, 155, 175, 195, 211, down 167, the second and the fourth 175. The view is now the
+  same to the pixel as in melonDS (World DS with five enemies, Dawn with one). Lost Evolution: the first (141) and fourth place (193) were read from a
+  recording, both at 167; *assumed:* the others lie evenly between. INFORMATION and its lines stood a pixel off and are right now.
+- **Patterns behind INFORMATION and NEXT DIGIMON** wander. Measured in melonDS (World DS, Dawn): 15 px a second up and 60 to the left; Lost Evolution, in the
+  recording: 30 and 60. Dusk is taken to be like Dawn.
+- **Leviamon (World DS)** has two shadows in the original as well (melonDS, a battle started with the game's own script commands).
+- **Words of a status.** The pictures spell them out ("POISON", "CONFUSION", "PARALYSIS", "SLEEP", "ATTACK UP!!"), so the ones we show are right. The dark card of
+  a beaten enemy is seen in World DS and assumed for Dawn and Dusk.
 - **Without wireless** (decided 2026-12-23): all three games can be completed alone. What the offline mods of the Digital World Patcher do is here a fix per change, each on by
   default and with a switch of its own (decided 2026-12-24): "wild" (all three games), "routes" (World DS), "gates" (Dawn and Dusk), see `src/offline.lua` and
   `data/games/<id>/offline.lua`; off = as in the ROM. `tests/check_offline.lua` works out from a ROM what can be had, with

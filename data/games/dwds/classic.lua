@@ -64,6 +64,8 @@ return {
     drops = { 16, 120 },
   },
   colours = { bt_lvup_pn = "bt_exp_pn01" },
+  -- the patterns behind INFORMATION and NEXT DIGIMON wander: px a second to the left and up (measured in melonDS)
+  roll = { bt_hlp_pn = { 0, 15 }, bt_ndm_pn = { 60, 0 } },
   panels = {
     grid = "bt_me_bak",
     info = "bt_hlp_pn",

@@ -170,6 +170,7 @@ local function readSpecies(rom)
       evolutions = evolutions,
       degeneratesTo = degen ~= NONE and degen or nil,
       sprite = r:u16(sprites + 16 * id),
+      mini = r:u16(sprites + 16 * id + 6), -- the menu sprite of the small view of a battlefield
       walker = r:u16(sprites + 16 * id - 4), -- its field sprite, for content.fieldSprite
     }
     Words.put(out[id], "name", rom.entry(game.arm9.nameTable, id), "species/" .. id .. "/name")

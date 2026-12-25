@@ -109,6 +109,7 @@ function Battle.new(wild, done, tune, background)
   end
   for _, m in ipairs(self.enemies) do
     m.parts = large[m.id]
+    m.boss = wild.fixed and #self.enemies == 1 -- alone in a battle of the story, see src/ui/battle/modern.lua
     Quests.meet(App.state, App.content, m.id)
     for place, part in pairs(m.parts or {}) do
       part.main, part.enemy, part.place = m, true, place

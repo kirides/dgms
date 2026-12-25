@@ -72,6 +72,16 @@ for _, on in ipairs({ true, false }) do
   if on then assert(M.height(a) == 4 * L.walkerZoom, "the visible height") end
 end
 
+-- the only enemy of a story battle keeps its battle sprite then, if the player likes; without the others small, always
+for _, c in ipairs({ { true, true, true }, { true, false, false }, { false, false, true } }) do
+  Settings.smallEnemies, Settings.bossArt = c[1], c[2]
+  local boss = { id = 1, place = 3, enemy = true, boss = true }
+  M.layoutUnits({ party = {}, enemies = { boss } })
+  assert((boss.box ~= nil) == c[3], "a single boss")
+  assert(not boss.box or boss.box == M.box(60, 80, L.spriteSize, 999, 999), "in its usual size")
+end
+Settings.smallEnemies, Settings.bossArt = true, true
+
 -- what a skill will reach is shown with the empty places, and only while a target is chosen
 do
   local a, b = { id = 1, place = 1, hp = 5, enemy = true }, { id = 1, place = 3, hp = 5, enemy = true }

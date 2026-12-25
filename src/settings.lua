@@ -11,6 +11,7 @@ local S = {
   pictures = true,
   battle = "modern",
   smallEnemies = true,
+  bossArt = true, -- the only enemy of a story battle keeps its battle sprite all the same
   reflections = true,
   partyCards = false,
   farm = false,
@@ -83,6 +84,7 @@ S.list = {
     choices = { { "modern", "choice.modern" }, { "classic", "choice.classic" }, { "horizontal", "choice.wide" } },
   },
   { key = "smallEnemies", label = "setting.smallEnemies", choices = SWITCH },
+  { key = "bossArt", label = "setting.bossArt", choices = SWITCH },
   { key = "reflections", label = "setting.reflections", choices = SWITCH },
   { key = "farm", label = "setting.farm", choices = SWITCH },
   { key = "farmEvents", label = "setting.farmEvents", choices = SWITCH },

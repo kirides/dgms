@@ -931,6 +931,7 @@ setting.pictures = Skill pictures
 setting.transparent = Transparent UI
 setting.battle = Battle screen
 setting.smallEnemies = Enemies as on the map
+setting.bossArt = Single bosses in battle art
 setting.reflections = Reflections in water
 setting.farm = Farm at the top right
 setting.partyCards = Team at the top left

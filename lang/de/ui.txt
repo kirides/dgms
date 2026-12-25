@@ -931,6 +931,7 @@ setting.pictures = Technik-Bilder
 setting.transparent = Durchsichtige Oberfläche
 setting.battle = Kampfbild
 setting.smallEnemies = Gegner wie auf der Karte
+setting.bossArt = Einzelne Bosse als Kampfbild
 setting.reflections = Spiegelungen im Wasser
 setting.farm = Farm oben rechts
 setting.partyCards = Team oben links

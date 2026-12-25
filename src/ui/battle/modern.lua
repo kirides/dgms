@@ -152,10 +152,13 @@ end
 -- Where place i of the party is on the screen.
 function M.place(_, i) return online(L.partyLine, i) end
 
--- The walking sprite of m, or nil: then its battle sprite is used. Enemies have it if the player likes; one that takes
--- several places is a giant made of parts and keeps its battle sprite.
+-- Whether an enemy may show its walking sprite: if the player likes. One that takes several places is a giant made of
+-- parts and keeps its battle sprite, and so does the only enemy of a story battle unless the player wants it small too.
+local function small(m) return Settings.smallEnemies and not next(m.parts or NONE) and not (m.boss and Settings.bossArt) end
+
+-- The walking sprite of m, or nil: then its battle sprite is used.
 local function walker(m)
-  if m.enemy and not (Settings.smallEnemies and not next(m.parts or NONE)) then return nil end
+  if m.enemy and not small(m) then return nil end
   local id = App.content.species[m.id].walker
   return id and App.content.fieldSprite and App.content.fieldSprite(id)
 end
@@ -275,7 +278,7 @@ function M.layoutUnits(self)
       m.box = M.box(
         w,
         h,
-        Settings.smallEnemies and not next(m.parts or NONE) and L.besideWalkers or L.spriteSize,
+        small(m) and L.besideWalkers or L.spriteSize,
         alone and 2 * (View.w - L.enemyLine.right + 40 - x) or L.enemyWidth * n,
         y - top
       )

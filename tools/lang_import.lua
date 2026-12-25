@@ -216,25 +216,7 @@ do
   OURS[k] = true
 end
 
--- "msg/3/9" before "msg/3/10"
-local function order(a, b)
-  local function key(id)
-    return (id:gsub("%d+", function(n) return ("%06d"):format(tonumber(n)) end))
-  end
-  return key(a) < key(b)
-end
-
-function M.write(texts)
-  local ids, out = {}, {}
-  for id in pairs(texts) do
-    ids[#ids + 1] = id
-  end
-  table.sort(ids, order)
-  for i, id in ipairs(ids) do
-    out[i] = id .. " = " .. texts[id]:gsub("\\", "\\\\"):gsub("\n", "\\n")
-  end
-  return table.concat(out, "\n") .. "\n"
-end
+M.write = require("src.langrom").write
 
 function M.report(r)
   local out = { ("%d translated, %d the same as in English"):format(r.done, r.same) }

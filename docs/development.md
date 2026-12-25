@@ -33,6 +33,7 @@ What differs between the games, and what can be modded, is in `data/`.
 | `src/rom/lostevo.lua`, `src/rom/le*.lua`, `src/le*.lua` | Lost Evolution: reader and rules |
 | `src/rom/romfile.lua`, `pack.lua` | A ROM read piece by piece from its file; a ROM in compressed blocks for the browser |
 | `src/rom/locate.lua`, `data/games/<id>/signature.lua` | Finds the tables in a ROM with another program, see below |
+| `src/langrom.lua`, `src/ui/letterpage.lua`, `data/games/<id>/letters.lua` | Takes [a language from a ROM](../lang/README.md#a-language-from-a-rom); the page for its letters; checksums of the letters of the original fonts |
 | `src/library.lua`, `src/store.lua` | Imported games: their parts, writing and reading them |
 
 **Changed ROMs.** `data/games/<id>/` has the addresses of one ROM, the reference. A ROM whose program has the checksum of a known one takes them as they are.
@@ -43,6 +44,8 @@ After an address was added or changed, make the signatures again with the refere
     luajit tools/signatures.lua ROM NAME
 
 Numbers of entries, and which text or picture has which number in its file, are still those of the reference.
+
+`data/games/<id>/letters.lua` is made with `luajit tools/letters.lua`, also from ROMs of the original.
 
 ### Memory
 

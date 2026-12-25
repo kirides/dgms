@@ -13,6 +13,7 @@ local own, base = {}, {} -- our words in the language and in English
 -- (Lang.guest). now: the one that Lang.bind and Lang.say mean
 local words, now = {}, ""
 local bound = {} -- { table, key, id, original, shape, game } of Lang.bind
+local heard -- see L.hear
 local index = setmetatable({}, { __mode = "k" }) -- the same: [table][key]
 
 -- Files. In LÖVE those of the game and of the save folder together, so a language can be added or completed without
@@ -159,11 +160,21 @@ end
 
 function L.bind(t, key, id, shape)
   if type(t) ~= "table" or type(t[key]) ~= "string" then return end
+  if heard then return heard(id, t[key], shape) end
   local b = { t, key, id, t[key], shape, now }
   bound[#bound + 1] = b
   index[t] = index[t] or {}
   index[t][key] = index[t][key] or b
   put(b)
+end
+
+-- f() with nothing bound: hear(id, text of the ROM, shape) gets it instead (src/langrom.lua)
+function L.hear(hear, f)
+  heard = hear
+  local out = { pcall(f) }
+  heard = nil
+  if not out[1] then error(out[2], 0) end
+  return out[2]
 end
 
 -- t[key] says what from[name] says, now and in every other language

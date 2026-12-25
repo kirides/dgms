@@ -43,14 +43,14 @@ function M.program(r, whole)
 end
 
 -- Texts: u32 0, u32 number, u32 where each begins, then Shift-JIS up to a zero byte. As a reader for Words.messages.
-local function texts(s)
+local function texts(s, decode)
   local b = Bytes.new(s)
   return {
     n = b:u32(4),
     u32 = function(_, o) return b:u32(8 + o) end,
     text = function(at)
       local stop = b.s:find("\0", at + 1, true) or b.n + 1
-      return shiftjis.decode(b.s:sub(at + 1, stop - 1))
+      return decode(b.s:sub(at + 1, stop - 1))
     end,
   }
 end
@@ -299,7 +299,7 @@ end
 
 -- rom.pak(name): an archive, with the pictures and letters that the language of the player changes
 local function addArchives(rom)
-  local open, pictures = {}, Lang.file(rom.game.id .. ".pictures")
+  local open, pictures = {}, not rom.game.decode and Lang.file(rom.game.id .. ".pictures")
   local change = pictures and delta.open(pictures)
   if change then rom.keep = Disk.keeper(rom.game.id .. "-" .. Lang.code) end
   function rom.pak(name)
@@ -324,7 +324,7 @@ local function openTexts(rom)
   local game, at = rom.game, rom.at
   local T = game.texts
   function rom.open(file)
-    return texts(rom.pak(archiveOf(math.floor(file / 1000))).read(file % 1000)), ("%d"):format(file)
+    return texts(rom.pak(archiveOf(math.floor(file / 1000))).read(file % 1000), game.decode or shiftjis.decode), ("%d"):format(file)
   end
   rom.raw, rom.message = Words.messages(rom.open, function(b, from, insert) return filled(b.text(from), insert) end)
   -- A name has the id of the table it belongs to, as in the other games: { id, where in the names, how many, first }
@@ -650,7 +650,7 @@ local function addBattleParts(rom, content)
       return { w = pic.w, h = pic.h, rgba = Maps.rgba(pic) }
     end),
     font = Shared.kept(function(n)
-      local f = require("src.rom.font").nftr(rom.pak("FONT_NFTR").read(n), shiftjis.decode, n > 0 and 1 or 2)
+      local f = require("src.rom.font").nftr(rom.pak("FONT_NFTR").read(n), game.decode or shiftjis.decode, n > 0 and 1 or 2)
       f.palette = game.classic.inks[n]
       return f
     end),

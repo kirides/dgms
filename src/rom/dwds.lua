@@ -283,12 +283,13 @@ local function addTexts(rom, content)
     { "menu/%d", r:u32(a9(at.menuTexts)) / 4, function(i) return rom.entry(at.menuTexts, i) end },
     { "item/%d/name", at.itemNames[#at.itemNames][1], rom.item },
   }
-  function content.words.messages()
+  -- insert: what stands for control codes, a space without it
+  function content.words.messages(insert)
     local out = {}
     for path in pairs(rom.files) do
       local name = type(path) == "string" and path:match("^dat/msg/([^/]+)%.sdb$")
       if name then
-        local function read(i) return (rom.rawMessage(name, i, blank)) end
+        local function read(i) return (rom.rawMessage(name, i, insert or blank)) end
         out[#out + 1] = { name, r:u32(rom.files[path][1]) / 4, read }
       end
     end

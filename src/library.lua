@@ -319,7 +319,7 @@ end
 
 function L.isRom(bytes, game)
   local ok, found = pcall(Games.find, bytes or "")
-  return ok and (not game or found == game)
+  return ok and (not game or found.id == game.id)
 end
 
 return L

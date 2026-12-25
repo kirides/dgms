@@ -185,6 +185,20 @@ function M.load(s, charset)
     )
     return x % 2 == 1 and bit.rshift(b, 4) or bit.band(b, 15)
   end
+  -- Fonts with charset.centred have narrow letters in the middle of the cell, but the advance is that of their ink. They
+  -- are shown from the left as in the others; f.value stays what the ROM has.
+  local left = {}
+  for i = 0, charset and charset.centred and f.count - 1 or -1 do
+    for x = w - 1, 0, -1 do
+      for y = 0, h - 1 do
+        if value(i, x, y) ~= 0 then left[i] = x end
+      end
+    end
+  end
+  local function shown(i, x, y)
+    x = x + (left[i] or 0)
+    return x < w and value(i, x, y) or 0
+  end
   -- A picture that stands in four places or more is the block for "no such letter"
   local function look(i) return r:str(8 + i * size + 2, size - 2) end
   local times = {}
@@ -192,10 +206,12 @@ function M.load(s, charset)
     local picture = look(i)
     times[picture] = (times[picture] or 0) + 1
   end
-  return drawn(f, value, function(i)
+  drawn(f, shown, function(i)
     local picture = look(i)
     return times[picture] >= 4 and picture:find("[^%z]") ~= nil
   end)
+  f.value = value
+  return f
 end
 
 -- A font of Nintendo's own format (NFTR), as Digimon Story: Lost Evolution has them; the same table as load answers. A

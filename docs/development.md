@@ -48,6 +48,11 @@ After an address was added or changed, make the signatures again with the refere
 
 Numbers of entries, and which text or picture has which number in its file, are still those of the reference.
 
+**Japanese ROMs.** World DS, Sunburst and Moonlight are read as the USA versions with the differences in `data/games/<id>/japan.lua`: the letters
+(`data/games/japan.lua`), texts and menu sprites with another number, the pages of the credits. `editions` in `game.lua` names the file by the last letter of
+the game code, and `src/games.lua` puts both together. Inside the engine every text and picture has the number of the USA version, so all languages fit;
+`src/rom/words.lua` and `src/rom/dwtexts.lua` translate them. They have no addresses of their own: those are searched for as in any changed ROM.
+
 `data/games/<id>/letters.lua` is made with `luajit tools/letters.lua`, also from ROMs of the original.
 
 ### Memory

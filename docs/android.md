@@ -1,6 +1,6 @@
 # Android
 
-The app is LÖVE 12 with a loader that fetches the game, so a new version of the game needs no new APK. Android arm64 only.
+The app is LÖVE 12 with a loader that fetches the game, so a new version of the game needs no new APK. It is made for 64-bit ARM; [other processors](#other-processors-and-the-universal-apk) are possible.
 
 ## Building
 
@@ -18,12 +18,23 @@ The app is LÖVE 12 with a loader that fetches the game, so a new version of the
 
 **Keep a copy of the key** in `~/.digital-world-android`. Android updates the app only with the same key; otherwise it has to be uninstalled, and its saves go with it.
 
-Both steps are needed again only when LÖVE, the loader or the icon change.
+Both steps are needed again only when LÖVE, the game's C++, the loader or the icon change.
+
+### Other processors and the universal APK
+
+    tools/android/engine.sh -Pabis=all
+    python tools/android/wrapper.py --apks FOLDER
+
+The first compiles LÖVE once each for `arm64-v8a`, `armeabi-v7a` (32-bit ARM) and `x86_64`; single ones can be named with commas between them, 32-bit `x86` too.
+The second makes an APK for each and `digital-world-universal.apk`, which holds all of them. It only packs, so the universal APK takes seconds.
+What is already compiled in `build/android/love-android` is not compiled again.
 
 | Option | What |
 |---|---|
 | `--server URL` | another [update channel](updates.md) to begin with |
 | `--repo FOLDER --url URL` | adds the APK to an F-Droid repository, a folder of plain files, instead of writing it with `--apk` |
+| `--abi all` | which processors the APK of `--apk` or `--repo` is for, by default `arm64-v8a` |
+| `--engine FILE` | another engine package; named several times, it joins packages built apart, for example on several machines |
 | `--key FOLDER` | another folder for the key |
 
 ## Using it
@@ -34,6 +45,8 @@ Both steps are needed again only when LÖVE, the loader or the icon change.
 
 ## Notes for developers
 
+- Pictures and sound are made in C++, with the same source as on the [PS Vita](vita.md) (`tools/vita/`, built by `tools/android/native/`).
+  Apps without it do the same in Lua, only slower.
 - When the game needs something new from the app, raise `WRAPPER` in `tools/android/loader/loader/versions.lua` and `NEEDS` in `tools/release.py`.
   Older apps then keep their last version and say that they are too old.
 - The app uses the loader's `conf.lua`, not that of the game.

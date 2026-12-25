@@ -288,8 +288,12 @@ do
   end
   local function source()
     local s = { waiting = 0, queued = {}, plays = 0, playing = false }
-    function s:stop() self.playing, self.waiting, self.queued = false, 0, {} end
-    function s:play() self.playing, self.plays = true, self.plays + 1 end
+    function s:stop()
+      self.playing, self.waiting, self.queued = false, 0, {}
+    end
+    function s:play()
+      self.playing, self.plays = true, self.plays + 1
+    end
     function s:setVolume() end
     function s:isPlaying() return self.playing end
     function s:getFreeBufferCount() return 12 - self.waiting end
@@ -387,7 +391,9 @@ do
   end
   local function source()
     local s = { waiting = 0, queued = {}, playing = false }
-    function s:stop() self.playing, self.waiting, self.queued = false, 0, {} end
+    function s:stop()
+      self.playing, self.waiting, self.queued = false, 0, {}
+    end
     function s:play() self.playing = true end
     function s:setVolume() end
     function s:isPlaying() return self.playing end
@@ -428,7 +434,7 @@ do
   }
   local perFrame = 3 -- blocks the other core makes between two pictures
   local all = {}
-  package.preload["vita.synth"] = function()
+  package.preload["dgms.synth"] = function()
     return function(code, start, base, volume, bank, w1, w2, w3, w4, ahead, most)
       assert(bank == "bank" and w1 == "wave" and not w2 and not w3 and not w4 and volume == 127 and base == start)
       local j = { ready = {}, over = false, n = 0 }
@@ -509,7 +515,10 @@ do
   assert(e.playing and e.waiting == 2 and #kept == 0 and Sound.left(5) > 0, "an effect too")
   local got = e.queued
   pass(1)
-  assert(#kept == 1 and #kept[1].data == #got and same(got, effect) and closed == 1 and Sound.left(5) == 0, "kept whole")
+  assert(
+    #kept == 1 and #kept[1].data == #got and same(got, effect) and closed == 1 and Sound.left(5) == 0,
+    "kept whole"
+  )
   Sound.effect(5)
   assert(#all == 2 and kept[1].playing, "the second time it is there")
   pass(4)
@@ -518,5 +527,5 @@ do
   assert(#all == 3 and m.playing and closed == 2, "once more")
   Sound.music(nil)
   assert(closed == 3 and not m.playing)
-  package.preload["vita.synth"], package.loaded["vita.synth"] = nil, nil
+  package.preload["dgms.synth"], package.loaded["vita.synth"] = nil, nil
 end

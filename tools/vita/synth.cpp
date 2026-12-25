@@ -8,6 +8,7 @@ namespace synth
 
 static const int CLOCK = 192, SILENT = -723;
 static const float LOUDNESS = 0.8f, KNEE = 0.75f;
+static const double FASTEST = 32767, HIGHEST = 1024; // as in synth.lua: broken files would keep it busy for ever
 
 // Loudness in tenths of a decibel, attack rates, and the tables of IMA ADPCM
 static struct Tables
@@ -408,7 +409,7 @@ void Song::command(Track &t)
 		if (c == 0xE0)
 			t.modDelay = (int) v;
 		else if (c == 0xE1)
-			tempo = v;
+			tempo = std::min(FASTEST, v);
 		else
 			t.sweep = (int) v;
 	}
@@ -515,7 +516,8 @@ bool Song::shape(Voice &v)
 		else
 		{
 			double wave = sin(v.lfo * 2 * 3.14159265358979323846) * 127 * t.modDepth * t.modRange;
-			v.lfo = fmod(v.lfo + t.modSpeed / 512.0, 1);
+			v.lfo += t.modSpeed / 512.0;
+			v.lfo -= floor(v.lfo); // fmod would ask for a newer Linux
 			if (t.modType == 0)
 				pitch += wave / 256;
 			else if (t.modType == 1)
@@ -529,7 +531,7 @@ bool Song::shape(Voice &v)
 	float p = (float) (std::max(0.0, std::min(127.0, pan + 64)) / 127);
 	v.left = g * (1 - p);
 	v.right = g * p;
-	v.step = (v.def.wave ? v.def.wave->rate : 16756991.0 / 8006) * pow(2.0, pitch / 768) / RATE;
+	v.step = std::min(HIGHEST, (v.def.wave ? v.def.wave->rate : 16756991.0 / 8006) * pow(2.0, pitch / 768) / RATE);
 	return true;
 }
 

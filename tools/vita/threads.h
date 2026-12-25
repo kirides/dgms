@@ -1,4 +1,4 @@
-// The threads of pictures.cpp: those of SDL 2 on the Vita (or with THREADS_SDL), elsewhere those of C++.
+// The threads of pictures.cpp and mixer.cpp: those of SDL 2 on the Vita (or with THREADS_SDL), elsewhere those of C++.
 #pragma once
 
 #if defined(__vita__) || defined(THREADS_SDL)
@@ -28,21 +28,26 @@ struct Condition
 	void wait(Mutex &m, int ms) { SDL_CondWaitTimeout(c, m.m, ms); }
 };
 
-inline bool start(int (*f)(void *))
+inline bool start(int (*f)(void *), const char *name)
 {
-	SDL_Thread *t = SDL_CreateThreadWithStackSize(f, "pictures", 128 * 1024, nullptr);
+	SDL_Thread *t = SDL_CreateThreadWithStackSize(f, name, 128 * 1024, nullptr);
 	if (t)
 		SDL_DetachThread(t);
 	return t != nullptr;
 }
 
-// Called by a thread when it begins
-inline void settle()
+// So many of pictures.cpp beside the main thread
+inline int count() { return 2; }
+
+// Called by a thread when it begins. priority: on the Vita, where a higher number has to wait for the lower ones
+inline void settle(int priority)
 {
 #ifdef __vita__
-	// The game usually runs on core 0. The sound (mixer.cpp, priority 170) and all else goes first.
+	// Not on core 0, where the game usually runs
 	sceKernelChangeThreadCpuAffinityMask(sceKernelGetThreadId(), SCE_KERNEL_CPU_MASK_USER_1 | SCE_KERNEL_CPU_MASK_USER_2);
-	sceKernelChangeThreadPriority(sceKernelGetThreadId(), 180);
+	sceKernelChangeThreadPriority(sceKernelGetThreadId(), priority);
+#else
+	(void) priority;
 #endif
 }
 
@@ -69,7 +74,7 @@ struct Condition
 	void wait(Mutex &m, int ms) { c.wait_for(m, std::chrono::milliseconds(ms)); }
 };
 
-inline bool start(int (*f)(void *))
+inline bool start(int (*f)(void *), const char *)
 {
 	try
 	{
@@ -82,7 +87,14 @@ inline bool start(int (*f)(void *))
 	}
 }
 
-inline void settle() {}
+// One for each core but that of the main thread. Of many cores only some are fast on a phone, and src/fill.lua has at most 8 tasks at a time.
+inline int count()
+{
+	int cores = std::thread::hardware_concurrency(); // 0: not known
+	return cores == 0 ? 2 : cores < 3 ? 1 : cores > 5 ? 4 : cores - 1;
+}
+
+inline void settle(int) {}
 
 } // namespace threads
 #endif

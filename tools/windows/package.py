@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the zip for Windows: LÖVE, the game and a program that starts it. Nothing has to be installed.
+"""Builds the zip for Windows: "Digital World.exe", which is LÖVE with the game in it, and the libraries of LÖVE. Nothing has to be installed.
 
     python tools/windows/package.py                      -> build/windows/digital-world-windows-x64.zip
     python tools/windows/package.py --server https://my.server/game      another update channel than the releases on GitHub
@@ -35,7 +35,7 @@ def build(engine, target, server):
     game = _, _, name = pack_game(datetime.datetime.now(datetime.timezone.utc))
     with zipfile.ZipFile(engine) as z:
         files = {n: z.read(n) for n in z.namelist()}
-    files["digital-world.love"] = loader(server, game)
+    files["Digital World.exe"] = files.pop("love.exe") + loader(server, game)     # how LÖVE finds a game in itself ("fused")
     files["README.txt"] = README.replace("\n", "\r\n").encode("utf-8-sig")
     target.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:

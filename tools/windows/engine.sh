@@ -1,6 +1,6 @@
 #!/bin/sh
-# Builds the engine for Windows (64 bit): LÖVE 12 and the small program that starts the game with it. Only needed when LÖVE, launcher.cs or the
-# icon change; package.py puts the game in. Runs in Git Bash and needs cmake, Python and Visual Studio with C++.
+# Builds the engine for Windows (64 bit): LÖVE 12 with the game's name and icon, and the libraries it needs. Only needed when LÖVE or the icon
+# change; package.py puts the game in. Runs in Git Bash and needs cmake, Python and Visual Studio with C++.
 #
 #   WORK=/path/outside/the/repository tools/windows/engine.sh      -> build/windows/engine.zip
 set -eu
@@ -23,23 +23,26 @@ fetch() {                                                  # address, commit, fo
 fetch https://github.com/love2d/megasource "$MEGA" "$WORK/mega"
 fetch https://github.com/love2d/love "$LOVE" "$WORK/mega/libs/love"
 
+# The game's icon, as an icon file may hold a PNG as it is, and its name where Windows shows what the program is
+"$PYTHON" - "$HERE/../web/icons/icon-192.png" "$WORK/mega/libs/love/extra/windows" <<'PY'
+import pathlib, struct, sys
+png, windows = pathlib.Path(sys.argv[1]).read_bytes(), pathlib.Path(sys.argv[2])
+size, = struct.unpack(">I", png[16:20])
+(windows / "love.ico").write_bytes(struct.pack("<HHHBBBBHHII", 0, 1, 1, size, size, 0, 0, 1, 32, len(png), 22) + png)
+rc = (windows / "love.rc").read_bytes().decode("utf-16")
+if "Digital World" not in rc:
+    old = '#define FILE_DESC "L\u00d6VE"'
+    if rc.count(old) != 1:
+        raise SystemExit("love.rc has changed: no place for the name")
+    (windows / "love.rc").write_bytes(b"\xff\xfe" + rc.replace(old, '#define FILE_DESC "Digital World, L\u00d6VE"').encode("utf-16-le"))
+PY
+
 rm -rf "$WORK/install" "$WORK/engine"
 cmake -S "$WORK/mega" -B "$WORK/build" -A x64 -DCMAKE_INSTALL_PREFIX="$(cygpath -m "$WORK/install")"
 cmake --build "$WORK/build" --config Release --target install --parallel
 mkdir "$WORK/engine"
 cp "$WORK/install/love.exe" "$WORK"/install/*.dll "$WORK/engine/"
 cp "$WORK/mega/libs/love/license.txt" "$WORK/engine/license-love.txt"
-
-# An icon file may hold a PNG as it is
-"$PYTHON" - "$HERE/../web/icons/icon-192.png" "$WORK/icon.ico" <<'PY'
-import pathlib, struct, sys
-png = pathlib.Path(sys.argv[1]).read_bytes()
-size, = struct.unpack(">I", png[16:20])
-pathlib.Path(sys.argv[2]).write_bytes(struct.pack("<HHHBBBBHHII", 0, 1, 1, size, size, 0, 0, 1, 32, len(png), 22) + png)
-PY
-# The compiler that is part of every Windows
-MSYS2_ARG_CONV_EXCL='*' "$(cygpath "$SYSTEMROOT")/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /target:winexe /platform:x64 /codepage:65001 \
-  "/win32icon:$(cygpath -w "$WORK/icon.ico")" "/out:$(cygpath -w "$WORK/engine/Digital World.exe")" "$(cygpath -w "$HERE/launcher.cs")"
 
 rm -f "$OUT/engine.zip"
 "$PYTHON" - "$WORK/engine" "$OUT/engine.zip" <<'PY'

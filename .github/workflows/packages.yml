@@ -28,7 +28,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: build/windows/engine.zip
-          key: windows-${{ hashFiles('tools/windows/engine.sh', 'tools/windows/launcher.cs', 'tools/web/icons/icon-192.png') }}
+          key: windows-${{ hashFiles('tools/windows/engine.sh', 'tools/web/icons/icon-192.png') }}
 
       - name: Build it
         if: steps.kept.outputs.cache-hit != 'true'

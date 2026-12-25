@@ -56,6 +56,8 @@ void water(const std::vector<Layer> &layers, size_t w, size_t h, bool wet, std::
 void paint(Bytes index, const uint8_t *colours, std::string &out);
 size_t holes(const uint8_t *a, const uint8_t *b, size_t n);
 void shorten(const uint8_t *rgba, uint16_t *out, size_t n); // to rgb5a1, as src/gfx.lua
+// first, last: the line in which the px of each column begin and end, -1: there are none; top: the first line with px, h: none
+void columns(const uint8_t *rgba, int w, int h, int &top, std::vector<int> &first, std::vector<int> &last);
 void bc1(const uint8_t *rgba, size_t w, size_t h, std::string &out, const std::atomic<bool> &stop); // src/bc1.lua
 
 } // namespace convert

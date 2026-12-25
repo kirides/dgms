@@ -23,7 +23,7 @@ cp -R "$HERE/overlay/." "$SRC/app/src/embed/"
 NATIVE=$SRC/app/src/main/cpp/lua-modules/dgms
 mkdir -p "$NATIVE"
 cp "$HERE/native/CMakeLists.txt" "$NATIVE/"
-for f in pictures.cpp convert.cpp convert.h mixer.cpp synth.cpp synth.h threads.h; do cp "$HERE/../vita/$f" "$NATIVE/"; done
+for f in pictures.cpp convert.cpp convert.h mixer.cpp synth.cpp synth.h threads.h simd.h; do cp "$HERE/../vita/$f" "$NATIVE/"; done
 cp "$HERE/wrapper.gradle" "$SRC/app/"
 grep -q wrapper.gradle "$SRC/app/build.gradle" || echo 'apply from: "wrapper.gradle"' >> "$SRC/app/build.gradle"
 # LÖVE's https has no time limits: a server that does not answer would be waited for without end

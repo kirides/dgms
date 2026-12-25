@@ -1,4 +1,5 @@
 #include "synth.h"
+#include "simd.h"
 #include <math.h>
 #include <string.h>
 #include <algorithm>
@@ -13,7 +14,8 @@ static const double FASTEST = 32767, HIGHEST = 1024; // as in synth.lua: broken 
 // Loudness in tenths of a decibel, attack rates, and the tables of IMA ADPCM
 static struct Tables
 {
-	int level[128], step[89];
+	int level[128], change[89][16]; // by a nibble of IMA ADPCM at each of its 89 steps
+	uint8_t next[89][16]; // the step that follows
 	float gain[724];
 	Tables()
 	{
@@ -26,8 +28,15 @@ static struct Tables
 			118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411,
 			1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487,
 			12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767};
-		static_assert(sizeof(sizes) == sizeof(step), "89 steps");
-		memcpy(step, sizes, sizeof(step));
+		static_assert(sizeof(sizes) == 89 * sizeof(int), "89 steps");
+		static const int8_t index[] = {-1, -1, -1, -1, 2, 4, 6, 8};
+		for (int k = 0; k < 89; k++)
+			for (int b = 0; b < 16; b++)
+			{
+				const int step = sizes[k], diff = (step >> 3) + (b & 1 ? step >> 2 : 0) + (b & 2 ? step >> 1 : 0) + (b & 4 ? step : 0);
+				change[k][b] = b & 8 ? -diff : diff;
+				next[k][b] = (uint8_t) std::max(0, std::min(88, k + index[b & 7]));
+			}
 	}
 } T;
 
@@ -66,7 +75,6 @@ static int16_t soft(float x)
 
 static Wave *decode(const Bytes &r, size_t p)
 {
-	static const int8_t index[] = {-1, -1, -1, -1, 2, 4, 6, 8};
 	int format = r.u8(p), first = r.u16(p + 6), perWord = format == 0 ? 4 : format == 1 ? 2 : 8;
 	bool loops = r.u8(p + 1) != 0;
 	size_t d = p + 12, words = std::min<size_t>(first + (size_t) r.u32(p + 8), (r.size > d ? r.size - d : 0) / 4);
@@ -87,15 +95,19 @@ static Wave *decode(const Bytes &r, size_t p)
 	}
 	else
 	{
-		s.reserve(words * 8 + 1);
+		const size_t bytes = words ? words * 4 - 4 : 0; // the first word is where it begins
+		s.reserve(bytes * 2 + 1);
+		s.resize(bytes * 2);
 		int v = r.s16(d), k = std::min(88, r.u16(d + 2));
-		for (size_t q = d + 4; q < d + words * 4; q++)
-			for (int b = r.data[q], half = 0; half < 2; half++, b >>= 4)
+		int16_t *to = s.data();
+		const uint8_t *from = r.data + d + 4;
+		for (size_t i = 0; i < bytes; i++)
+			for (int b = from[i], half = 0; half < 2; half++, b >>= 4)
 			{
-				int step = T.step[k], diff = (step >> 3) + (b & 1 ? step >> 2 : 0) + (b & 2 ? step >> 1 : 0) + (b & 4 ? step : 0);
-				v = b & 8 ? std::max(-32767, v - diff) : std::min(32767, v + diff);
-				k = clamp(k + index[b & 7], 0, 88);
-				s.push_back((int16_t) v);
+				v += T.change[k][b & 15];
+				v = b & 8 ? std::max(-32767, v) : std::min(32767, v);
+				k = T.next[k][b & 15];
+				*to++ = (int16_t) v;
 			}
 		first--; // the header counts as a word of the loop start
 	}
@@ -565,7 +577,9 @@ static void sample(Voice &v, float *__restrict L, float *__restrict R, int n)
 		if (step * (uint64_t) run >= room) // step is below 2^40 or so, run below 2^9
 			run = (int) ((room + step - 1) / step);
 		run = std::min(run, n - i);
-		for (int e = i + run; i < e; i++)
+		const int e = i + run;
+		i += simd::mix(s, k, part, whole, rest, l, r, L + i, R + i, run);
+		for (; i < e; i++)
 		{
 			const int a = s[k];
 			const float x = a + (s[k + 1] - a) * ((part >> 8) * (1.0f / 16777216));
@@ -655,10 +669,15 @@ void Song::render(int16_t *out, int n)
 		for (auto &v : sounding)
 			if (!v->done)
 				(v->def.kind == SAMPLE ? sample : v->def.kind == PULSE ? pulse : noise)(*v, mixL, mixR, m);
-		for (int i = 0; i < m; i++)
+		for (int i = 0; i < m;)
 		{
-			*out++ = soft(mixL[i]);
-			*out++ = soft(mixR[i]);
+			const int plain = simd::quiet(mixL + i, mixR + i, KNEE, out, m - i);
+			out += 2 * plain, i += plain;
+			for (const int e = std::min(m, i + simd::SOME); i < e; i++)
+			{
+				*out++ = soft(mixL[i]);
+				*out++ = soft(mixR[i]);
+			}
 		}
 		n -= m;
 		left -= m;

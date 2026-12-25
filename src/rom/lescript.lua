@@ -50,21 +50,26 @@ local function fetch(r, p)
   return o, a, p + 4 + 4 * n
 end
 
--- Goes through everything that can be reached from `start`: use(command, arguments)
+-- Goes through everything that can be reached from `start`: use(command, arguments). Returns whether all of it are
+-- commands that exist.
 function M.walk(s, start, use)
-  local r, seen, open = s.code, {}, { start }
+  local r, seen, open, whole = s.code, {}, { start }, true
   while #open > 0 do
     local p = table.remove(open)
     while p and p > 0 and p + 4 <= r.n and not seen[p] do
       seen[p] = true
       local ok, o, a, nx = pcall(fetch, r, p)
-      if not ok then break end
+      if not ok then
+        whole = false
+        break
+      end
       use(o, a)
       if ELSE[o] then open[#open + 1] = a[1] end
       if OTHER[o] then open[#open + 1] = a[OTHER[o]] end
       p = JUMP[o] and a[1] or o ~= 0 and o ~= 7 and nx or nil
     end
   end
+  return whole
 end
 
 -- The machine -----------------------------------------------------------------

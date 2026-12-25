@@ -103,6 +103,38 @@ function M.outline(h)
   end
 end
 
+-- Picture n of a sprite: { x, y, w, h, rgba } in the box all of them share, nil for an empty one. Large sprites have them
+-- one by one, .pictures (M.animated in src/rom/nitro.lua), the others all below each other in .rgba.
+function M.picture(sp, n)
+  if sp.pictures then return sp.pictures[n] or nil end
+  local size = sp.w * sp.h * 4
+  return { x = 0, y = 0, w = sp.w, h = sp.h, rgba = sp.rgba:sub(n * size + 1, (n + 1) * size) }
+end
+
+-- The bytes of the whole box of picture n
+function M.box(sp, n)
+  local p = M.picture(sp, n)
+  if p and p.w == sp.w and p.h == sp.h then return p.rgba end
+  local function clear(px) return ("\0"):rep(4 * px) end
+  if not p then return clear(sp.w * sp.h) end
+  local rows, left, right = { clear(sp.w * p.y) }, clear(p.x), clear(sp.w - p.x - p.w)
+  for y = 0, p.h - 1 do
+    rows[#rows + 1] = left .. p.rgba:sub(4 * p.w * y + 1, 4 * p.w * (y + 1)) .. right
+  end
+  rows[#rows + 1] = clear(sp.w * (sp.h - p.y - p.h))
+  return table.concat(rows)
+end
+
+-- All boxes below each other
+function M.sheet(sp)
+  if not sp.pictures then return sp.rgba end
+  local out = {}
+  for n = 0, sp.count - 1 do
+    out[n + 1] = M.box(sp, n)
+  end
+  return table.concat(out)
+end
+
 -- The picture of an animation after `ticks` sixtieths of a second.
 function M.at(sp, anim, ticks)
   local list = sp.anims[anim] or sp.anims[0]
@@ -135,8 +167,7 @@ function M.height(sp, f)
   sp.tops = sp.tops or {}
   local top = sp.tops[f.frame]
   if not top then
-    local at = f.frame * sp.w * sp.h * 4
-    local seen = sp.rgba:sub(at + 1, at + sp.w * sp.h * 4):gsub("...(.)", "%1"):find("[^%z]")
+    local seen = M.box(sp, f.frame):gsub("...(.)", "%1"):find("[^%z]")
     top = seen and floor((seen - 1) / sp.w) or 0
     sp.tops[f.frame] = top
   end

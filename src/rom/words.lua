@@ -35,7 +35,10 @@ end
 -- Message files. open(file) -> Bytes with offsets of the texts at its beginning, and its name in the ids; decode(bytes,
 -- at, insert) -> text. raw(file, i, insert) -> the text of the ROM and its id; say(file, i, insert) -> the text in the
 -- language of the player.
-function M.messages(open, decode)
+-- here(file, i) -> the number of a text that the ROM names.
+-- moved: for a ROM of another region, { [name] = { { first, by }, ... } }: from the text `first` on they stand `by`
+-- further on in its file. The numbers here stay those of the USA version, which the languages are made for.
+function M.messages(open, decode, moved)
   local texts = {}
   local function get(file)
     if not texts[file] then
@@ -44,15 +47,44 @@ function M.messages(open, decode)
     end
     return texts[file][1], texts[file][2]
   end
+  local function read(b, id, i, insert)
+    local steps = moved and moved[id:match("^msg/(.*)/$")]
+    if steps then
+      i = M.there(steps, i)
+      if i >= b:u32(0) / 4 then return "" end
+    end
+    return decode(b, b:u32(4 * i), insert)
+  end
   local function raw(file, i, insert)
     local b, id = get(file)
-    return decode(b, b:u32(4 * i), insert), id .. i
+    return read(b, id, i, insert), id .. i
   end
   local function say(file, i, insert)
     local b, id = get(file)
-    return Lang.say(id .. i, function() return decode(b, b:u32(4 * i), insert) end, insert)
+    return Lang.say(id .. i, function() return read(b, id, i, insert) end, insert)
   end
-  return raw, say
+  local function here(file, i)
+    local _, id = get(file)
+    local steps = moved and moved[id:match("^msg/(.*)/$")]
+    return steps and M.here(steps, i) or i
+  end
+  return raw, say, here
+end
+
+-- The number in the file of a text by its number here, and the other way round (only for steps that count up)
+function M.there(steps, i)
+  local by = 0
+  for _, s in ipairs(steps) do
+    if i >= s[1] then by = s[2] end
+  end
+  return i + by
+end
+function M.here(steps, i)
+  local by = 0
+  for _, s in ipairs(steps) do
+    if i >= s[1] + s[2] then by = s[2] end
+  end
+  return i - by
 end
 
 return M

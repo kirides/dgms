@@ -1,5 +1,6 @@
 -- Reads a u16 string at offset q until 0xFFFF (or `stop`); returns the text and the offset after it.
 -- cs: character code -> text, from the game's charset. Codes from 0xFFE0 up are control codes.
+-- cs.unset[text]: words that stand where there is nothing; they become "".
 -- insert: for script messages. Called with each control code, its result is inserted; the text then ends at 0xFFFE.
 return function(r, q, stop, cs, insert)
   local out = {}
@@ -15,5 +16,7 @@ return function(r, q, stop, cs, insert)
       out[#out + 1] = cs[u] or ""
     end
   end
-  return table.concat(out), q
+  local text = table.concat(out)
+  if cs.unset and cs.unset[text:match("^%s*(.-)%s*$")] then text = "" end
+  return text, q
 end

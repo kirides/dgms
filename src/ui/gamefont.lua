@@ -9,7 +9,7 @@ local function utf8(c)
   return string.char(0xE0 + math.floor(c / 4096), 0x80 + math.floor(c / 64) % 64, 0x80 + c % 64)
 end
 
--- What the screens may want besides ASCII: Latin letters with marks and the signs of our own sentences.
+-- What the screens may want besides ASCII: Latin letters with marks, Cyrillic ones and the signs of our own sentences.
 M.wanted = {}
 for c = 0x20, 0x7E do
   M.wanted[#M.wanted + 1] = utf8(c)
@@ -20,6 +20,11 @@ end
 for c = 0x3B1, 0x3B5 do
   M.wanted[#M.wanted + 1] = utf8(c)
 end -- alpha to epsilon
+for _, range in ipairs({ { 0x401, 0x45F }, { 0x490, 0x491 }, { 0x1EA0, 0x1EF9 } }) do -- Cyrillic, Vietnamese
+  for c = range[1], range[2] do
+    M.wanted[#M.wanted + 1] = utf8(c)
+  end
+end
 for _, c in ipairs({
   0x221E,
   0x2665,
@@ -78,10 +83,24 @@ end
 -- One row of letters with a line of colour between them, as love.graphics.newImageFont wants it: w, pixels, the letters
 -- in their order. other(text): a letter { w, ink(x, y) } with y counted from the top of a line, for those the font does
 -- not have.
-function M.sheet(font, height, baseline, other)
+function M.sheet(font, height, baseline, other, extra)
   local letters, foot = M.letters(font)
   local cells, names, w = {}, {}, 1
-  for _, ch in ipairs(M.wanted) do
+  local wanted, more, seen = {}, {}, {}
+  for i, ch in ipairs(M.wanted) do
+    wanted[i], seen[ch] = ch, true
+  end
+  for ch in pairs(letters) do -- and what else the game writes with, such as kana; not "bit", which is one sign there
+    if not seen[ch] and ch:find("^[\194-\244][\128-\191]*$") then more[#more + 1] = ch end
+  end
+  for _, ch in ipairs(extra or {}) do -- those of the language
+    if not seen[ch] and not letters[ch] then more[#more + 1] = ch end
+  end
+  table.sort(more)
+  for _, ch in ipairs(more) do
+    wanted[#wanted + 1] = ch
+  end
+  for _, ch in ipairs(wanted) do
     local l, up = letters[ch], foot - baseline
     if not l then
       l, up = other(ch), 0
@@ -103,15 +122,21 @@ function M.sheet(font, height, baseline, other)
   return w, table.concat(out), table.concat(names)
 end
 
--- like: the font of LÖVE it stands in for; size: that of the letters it has to borrow.
-function M.new(font, like, size)
+-- like: the font of LÖVE it stands in for; size: that of the letters it has to borrow. file: a font to borrow them from
+-- before ours, or nil; extra: { letters } that are wanted, too
+function M.new(font, like, size, file, extra)
   local Fonts = require("src.fonts")
-  local letters = love.font.newTrueTypeRasterizer(Fonts.FILE, size, "mono")
-  local buttons = love.font.newTrueTypeRasterizer(Fonts.BUTTONS, size, "mono")
+  local rasters = {}
+  for _, name in ipairs({ file or Fonts.FILE, Fonts.FILE, Fonts.BUTTONS }) do
+    rasters[#rasters + 1] = love.font.newTrueTypeRasterizer(Fonts.file(name), size, "mono")
+  end
   local base = math.floor(like:getBaseline() + 0.5)
   local function other(ch)
-    local raster = letters:hasGlyphs(ch) and letters or buttons
-    if not raster:hasGlyphs(ch) then return end
+    local raster
+    for _, r in ipairs(rasters) do
+      raster = raster or r:hasGlyphs(ch) and r
+    end
+    if not raster then return end
     local g = raster:getGlyphData(ch)
     local w, h, s = g:getWidth(), g:getHeight(), g:getString()
     local left, top = g:getBearing()
@@ -125,7 +150,7 @@ function M.new(font, like, size)
     }
   end
   local height = math.floor(like:getHeight() + 0.5)
-  local w, pixels, names = M.sheet(font, height, base, other)
+  local w, pixels, names = M.sheet(font, height, base, other, extra)
   return love.graphics.newImageFont(love.image.newImageData(w, height, "rgba8", pixels), names)
 end
 

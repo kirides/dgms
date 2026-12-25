@@ -17,6 +17,7 @@ return {
   tint = { 0.65, 0.50, 0.37 }, -- average colour of the cover art, for the launcher
   reader = "src.rom.dwpak",
   codes = { "A3VE" },
+  editions = { J = require("data.games.dawn.japan") }, -- what is other in another region, see src/games.lua
   firstSpecies = 65, -- ids below this are not species and have no name
   arm9 = {
     nameTable = 0x021066B4, -- u32 offsets to the names of species, as all tables of names

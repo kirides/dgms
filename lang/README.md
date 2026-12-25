@@ -19,6 +19,20 @@ is shown. So a packed language can be corrected with a small `dwds.txt` that onl
 Here all files are plain, so that they can be read and corrected. The scripts that make the versions for players (`tools/release.py`,
 `tools/web/build.py`) pack every `.txt` of this folder.
 
+## Letters
+
+The font of the engine has the letters of all European languages (Latin, Cyrillic, Greek), of Vietnamese and the kana. A language that needs
+others, or wants to look different, brings its own font in its folder, as `.ttf` or `.otf`:
+
+    font.ttf         for everything. If it has no Latin letters and digits, it only adds what the font of the engine lacks
+    font-bold.ttf    headings and names in some themes; without it they are written with one that has the letters
+    font-pixel.ttf   for the setting with pixels, instead of the letters of the game; made for sizes from 8 to 24
+
+All of them are optional, and a file that cannot be read is passed over. Lines are always as high as with the font of the engine. Please keep the
+files small: take only the letters that are needed, `pyftsubset big.ttf --text-file=ui.txt --unicodes=20-7E --output-file=font.ttf` (from
+fontTools) does that. The licence of the font has to allow passing it on. Languages written from right to left or with joined letters
+(Arabic, Thai) are not arranged by the engine.
+
 ## Values
 
 `{1}`, `{2}` ... stand for names and numbers and may change places. `{1:+d}` writes the number with its sign, `{1:.1f}` with one
@@ -43,6 +57,23 @@ a small `dwds.txt` in the save folder corrects single lines of `dwds-texts.txt`.
 
 `{player}` is the name of the player, `{digimon}` that of the first Digimon of the team, `{0}` to `{7}` are what the game puts in there
 (an item, a number). `{FFEE}` and the like are other control codes. Their place in the sentence is up to you.
+
+## A language from a ROM
+
+The launcher can take a language over from a ROM that somebody has translated: Language, "Take over from a ROM ...". It writes these files into
+`lang/<code>/` in the save folder. The game itself does not have to be imported from that ROM.
+
+    dawn-zz-rom.txt    all texts of the ROM. The next import writes it anew, so put corrections into dawn.txt
+    dawn.letters       which letter the ROM means by which code: 0041 = Ж
+    name.txt           the name of the language, if it is new
+
+A font (see "Letters") can be put beside them; the import leaves it alone.
+
+Translations often draw their own letters over those of the font. The engine compares the pictures: what looks like a letter of the original font is
+that letter. It shows the others, and one types what one sees. It takes them from `<game>.letters` if that file is there, so the list
+can also be written by hand or passed on. A picture with two letters can only be given there (`0041 = ll`).
+
+Words that are drawn into pictures stay as they are in the imported game. Texts a patch has added, or moved to another number, end up in the wrong place.
 
 ## Names of Digimon
 

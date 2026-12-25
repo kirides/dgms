@@ -72,8 +72,12 @@ local function open(...)
   if not ok then error(content, 0) end
   return content
 end
-function L.open(game) return open(game, opener(game)) end
-function L.guest(game) return open(game, opener(game), true) end
+-- Writes beside the copy where its tables are, when that had to be searched again
+local function keeper(game)
+  return function(part, path, bytes) fs().write(folder(game.id, part) .. "/" .. path, bytes) end
+end
+function L.open(game) return open(game, opener(game), false, keeper(game)) end
+function L.guest(game) return open(game, opener(game), true, keeper(game)) end
 
 local function clear(path)
   for _, name in ipairs(fs().getDirectoryItems(path)) do
@@ -97,7 +101,7 @@ function L.import(rom, source, all)
     local _, stale = L.state(game)
     local parts, manifest = all and L.store.parts(game) or stale, L.manifest(game.id)
     coroutine.yield()
-    local content = require(game.reader).load(rom, game)
+    local content = Games.read(rom, game)
     for i, p in ipairs(parts) do
       job.label = p.label
       local dir = folder(game.id, p.name)
@@ -175,7 +179,7 @@ function L.roms(bytes, step)
 end
 
 -- The first supported ROM in the bytes of a file, packed or not. Raises an error that says why there is none.
-local function romIn(bytes)
+function L.romIn(bytes)
   local why
   for _, read in ipairs(L.roms(bytes)) do
     local fine, rom = pcall(read)
@@ -224,7 +228,7 @@ function L.openRom(path)
   end
   if f then f:close() end
   local bytes = assert(L.readFile(path))
-  return Games.load(romIn(bytes))
+  return Games.load(L.romIn(bytes))
 end
 
 -- Where the copy is packed anyway, or made piece by piece: a supported ROM that is not in a packed file, as a reader that takes it piece by
@@ -315,7 +319,7 @@ end
 
 function L.isRom(bytes, game)
   local ok, found = pcall(Games.find, bytes or "")
-  return ok and (not game or found == game)
+  return ok and (not game or found.id == game.id)
 end
 
 return L

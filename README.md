@@ -5,8 +5,8 @@ It contains no ROMs: you import your own.
 
 | Game | ROM |
 |---|---|
-| Digimon World DS | US |
-| Digimon World Dawn, Digimon World Dusk | US |
+| Digimon World DS | US, or the Japanese Digimon Story |
+| Digimon World Dawn, Digimon World Dusk | US, or the Japanese Digimon Story Sunburst and Moonlight |
 | Digimon Story: Lost Evolution | Japanese, or with the English fan translation "Operation Decoded" |
 
 This is a prototype. [What works](docs/status.md), [open questions](OPEN_QUESTIONS.md).

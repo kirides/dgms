@@ -542,6 +542,7 @@ function St.copy(s)
         resistOwn = m.resistOwn,
         talked = m.talked,
         trained = m.trained,
+        fed = m.fed,
         alone = m.alone,
         gained = m.gained,
         moody = m.moody,

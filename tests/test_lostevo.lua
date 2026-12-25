@@ -440,14 +440,32 @@ do
   local a, b = { id = 77, farm = 1 }, { id = 78, farm = 1 }
   st.farm = { a, b }
   local I = require("src.leislands")
-  local one = I.turn(st, content, 1, function() return 1 end)
-  assert(one.m == a and a.gained[0] == 30, "30 EXP for everybody")
-  local n = 0
-  I.turn(st, content, 1, function(k)
-    n = n + 1
-    return n == 1 and k or 1
-  end)
-  assert(b.gained[0] == 60, "and more for its own race")
+  -- What somebody does: a roll for the island, what it is, which goods, whether, who, how well
+  local function rolls(...)
+    local list, n = { ... }, 0
+    return function(k)
+      n = n + 1
+      return list[n] or k
+    end
+  end
+  local own = content.species[b.id].base.race
+  cfg.turns, cfg.bond, cfg.find = { most = 6 }, { { 0, 70 }, { 1, 100 } }, { { 1, 100 } }
+  farm.turns = { [0] = { goods = 0, bond = 5, find = 4 }, { goods = 30, bond = 5, find = 4 } }
+  local one = I.turn(st, content, 1, rolls(1, 30, 1, 100, 1, 1))
+  assert(one.m == a and one.good == 1 and a.gained[0] == 30, "30 EXP for everybody")
+  farm.goods[1].levels[1].effect.race = own
+  assert(I.turn(st, content, 1, rolls(1, 31, 71, 2, 1)).m == b and b.gained[0] == 60, "twice for its own race")
+  assert(not I.turn(st, content, 1, rolls(1, 40)), "mostly nothing")
+  a.job, st.goods[1].farm = 4, nil
+  assert(not I.turn(st, content, 1, rolls(1, 10)), "no goods, no luck")
+  one = I.turn(st, content, 1, rolls(1, 5, 71, 1, 1))
+  assert(one.good == 1 and one.m == b, "who works does nothing else")
+  a.job, st.goods[1].farm = nil, 1
+  -- its clock: every period a turn, however long the player was away
+  cfg.day, cfg.period = 40, 10
+  assert(not I.pass(st, content, 25, function() return 1 end) and #st.deeds == 2 and st.dayTime == 25)
+  assert(I.pass(st, content, 100, function() return 1 end) and st.dayTime == 40)
+  st.dayTime, st.deeds, a.gained, b.gained = nil, nil, nil, nil
   assert(F.exp(st, content, 1, 1)[0] == 100 + 100 + 1)
   assert(not F.renovate(st, content, 1, "music", 10), "it costs something")
   st.money = 5000
@@ -496,11 +514,20 @@ do
     assert(F.send(st, content, a, false, 1) and a.farm == 1 and not a.away)
     local t = { id = 0, effect = { what = "exp", race = race, weights = { 0, 0, 100, 0 }, values = { 0, 0, 25, 50 } } }
     content.farm.trainings[0], content.farm.goods[0].levels[1].training = t, 0
-    cfg.trainings_a_day = 1
+    cfg.trainings_a_day, cfg.trained = 1, 2
     st.goods[#st.goods + 1] = { kind = 0, level = 1, farm = 1, place = 4 }
     a.gained, a.trained = nil, nil
     assert(F.train(st, content, a, 0, function() return 1 end) and a.gained[0] == 50, "twice for its race")
+    assert(a.loyalty == (require("data.rules").loyalty + 2), "it likes a training that went well")
     assert(select(2, F.train(st, content, a, 0, function() return 1 end)) == "stress")
+    cfg.meal = { gives = { 1, 3, 5 }, moods = { { 67, 20, 60 }, { 0, 60, 35 } } }
+    a.loyalty, a.trained = 66, 4
+    assert(F.feed(st, content, a, function() return 60 end) == 1 and a.trained == 3)
+    assert(select(2, F.feed(st, content, a)) == "fed")
+    a.loyalty, a.fed = 67, nil
+    assert(F.feed(st, content, a, function() return 81 end) == 3 and a.trained == 0)
+    a.fed = nil
+    assert(select(2, F.feed(st, content, a)) == "full" and not a.fed)
     st.goods[#st.goods], a.gained, a.trained = nil, nil, nil
   end
   local offers = F.offers(st, content)

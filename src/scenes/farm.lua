@@ -246,6 +246,9 @@ function F:one(m)
       self:open(function() return self:training(m) end)
     end, #trainings == 0, tostring(#trainings))
   end
+  if content.game.farm.meal then
+    add(T("farm.meal"), function() self:feed(m) end, m.egg or m.fed or (m.trained or 0) == 0)
+  end
   if content.game.evolve and content.evolve then
     add(m.egg and T("farm.hatch") or T("farm.change"), function() Scenes.push(require("src.scenes.evolve").new(m)) end)
   end
@@ -275,6 +278,7 @@ function F:one(m)
       App.has("spirit") and T("farm.values", m.stats.atk, m.stats.def, m.stats.spirit or 0, m.stats.spd)
         or T("farm.valuesshort", m.stats.atk, m.stats.def, m.stats.spd),
       drills == 0 and T("farm.friendonly", m.loyalty or Rules.loyalty)
+        or content.game.farm.meal and T("farm.strength", m.loyalty or Rules.loyalty, drills - (m.trained or 0), drills)
         or island and T("farm.friendtrain", m.loyalty or Rules.loyalty, m.trained or 0, drills)
         or T("farm.stressfriend", m.stress or 0, m.loyalty or 33),
       m.favor and T("farm.favor") or nil,
@@ -295,7 +299,8 @@ function F:training(m)
       lines = {
         Text.flow(t.text or ""),
         { text = Text.effect(t.effect), color = { 0.6, 1, 0.7 } },
-        most and T("farm.today", m.trained or 0, most) or T("farm.stressnow", m.stress or 0),
+        most and content.game.farm.meal and T("farm.strong", most - (m.trained or 0), most)
+          or most and T("farm.today", m.trained or 0, most) or T("farm.stressnow", m.stress or 0),
       },
       act = function()
         local ok, got, levels, outcome = Farm.train(st, content, m, t.id, rng)
@@ -317,6 +322,12 @@ function F:training(m)
     rows[1] = { label = T("farm.nothingtrain"), dim = true, m = m, lines = { T("farm.goodstrain") } }
   end
   return T("farm.training"), rows
+end
+
+function F:feed(m)
+  local how, why = Farm.feed(App.state, App.content, m, rng)
+  self:say(T(how and "farm.meal" .. how or "farm.meal" .. why, m.name), how and m.name)
+  self:refresh()
 end
 
 local function travellers()
@@ -720,6 +731,7 @@ end
 
 function F:update(dt)
   self.t = self.t + dt
+  App.state.clock = App.state.time -- the day stands still here, see Field:passed
   self.late = (self.late or 0) + dt * 60
   while self.late >= 1 do
     self.late = self.late - 1

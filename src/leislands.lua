@@ -5,6 +5,7 @@ local Items = require("src.items")
 local F = require("src.farm")
 local Islands = require("src.islands")
 local Num = require("src.num")
+local Rules = require("data.rules")
 local I = setmetatable({}, { __index = Islands })
 
 local function cfg(content) return content.game.farm end
@@ -54,36 +55,78 @@ function I.exp(state, content, i, r)
   return n > 0 and { [0] = n } or {}
 end
 
--- One of them uses some of the goods. Returns { m, good = kind, outcome, changes }, or nil when nobody does.
-function I.turn(state, content, i, rng)
-  local all, goods = F.digimon(state, i), F.goods(state, i)
-  if #all == 0 or #goods == 0 then return nil end
-  local m, g = all[rng(#all)], goods[rng(#goods)]
-  local e = content.farm.goods[g.kind].levels[1].effect
-  if m.egg or rng(100) > e.chance then return nil end
-  local outcome, changes = Islands.outcome(e.weights, rng), {}
-  local v = e.values[outcome]
-  if v > 0 and e.what == "exp" then
-    v = e.values[e.race == content.species[m.id].base.race and 4 or 3]
-    m.gained = m.gained or {}
-    m.gained[0] = (m.gained[0] or 0) + v
-    changes[1] = { what = "exp", race = "all", value = v }
-  elseif v > 0 and e.what ~= "event" then
-    changes[1] = F.change(state, content, m, { what = e.what, value = v, max = e.max or 9999, chance = 100 }, 100)
-  end
-  return { m = m, farm = i, good = g.kind, outcome = outcome, changes = changes }
-end
-
-function I.pass(state, content, n, rng) return Islands.pass(state, content, n, rng, I.turn) end
-
 -- EXP for the end of the day; there is a most (0x0224A1E0)
 local function gain(m, n)
   m.gained = m.gained or {}
   m.gained[0] = math.min(30000, (m.gained[0] or 0) + n)
 end
 
+-- One of a list { value, percent up to here }
+local function pick(list, rng)
+  local n = rng(100)
+  for _, o in ipairs(list) do
+    if n <= o[2] then return o[1] end
+  end
+end
+
+-- What a Digimon does: goods it uses, a picture of something else it does, or nil (0x021122A0)
+local function deed(state, content, i, rng)
+  local c, goods, use = cfg(content), F.goods(state, i), {}
+  local chance, n = content.farm.turns[math.min(#goods, c.turns.most)], rng(100) - 1
+  if n < chance.goods then
+    for _, g in ipairs(goods) do
+      if not I.workshop(state, content, g) then use[#use + 1] = g.kind end
+    end
+    local kind = use[1] and use[rng(#use)]
+    return kind and rng(100) <= content.farm.goods[kind].levels[1].effect.chance and kind
+  elseif n < chance.goods + chance.bond then
+    return pick(c.bond, rng)
+  elseif n < chance.goods + chance.bond + chance.find then
+    return pick(c.find, rng)
+  end
+end
+
+-- Somebody on one of the islands does something, nobody who works (0x02112094). The original forgets the islands behind
+-- one without Digimon. Returns { m, farm, good = kind, outcome, changes }, or nil.
+function I.turn(state, content, _, rng)
+  local islands, free = {}, {}
+  for i = 1, #state.farms do
+    if #F.digimon(state, i) > 0 then islands[#islands + 1] = i end
+  end
+  local i = islands[1] and islands[rng(#islands)]
+  local kind = i and deed(state, content, i, rng)
+  for _, m in ipairs(kind and F.digimon(state, i) or {}) do
+    if not m.egg and not m.job then free[#free + 1] = m end
+  end
+  if #free == 0 then return nil end
+  local m, e = free[rng(#free)], content.farm.goods[kind].levels[1].effect
+  local outcome = Islands.outcome(e.weights, rng)
+  local v, changes = e.values[outcome], {}
+  if e.what ~= "exp" then
+    changes = Islands.apply(state, content, m, e, outcome)
+  elseif v > 0 then
+    if e.race == content.species[m.id].base.race then v = 2 * v end
+    gain(m, v)
+    changes[1] = { what = "exp", race = "all", value = v }
+  end
+  return { m = m, farm = i, good = kind, outcome = outcome, changes = changes }
+end
+
+-- n ticks of the clock; somebody has a turn after each period. Returns true when the day is over, and the last deed.
+function I.pass(state, content, n, rng)
+  if #(state.farms or {}) == 0 then return false end
+  local c, last = cfg(content), nil
+  while n > 0 and (state.dayTime or 0) < c.day do
+    local step = math.min(n, c.period - (state.dayTime or 0) % c.period)
+    n = n - step
+    local _, d = Islands.pass(state, content, step, rng, I.turn)
+    last = d or last
+  end
+  return (state.dayTime or 0) >= c.day, last
+end
+
 -- Training with goods, which a Digimon can stand so many times a day (0x02249D58). EXP is for everybody, twice as much
--- for the race the goods are made for.
+-- for the race the goods are made for. Some have a trait that helps with it.
 function I.train(state, content, m, id, rng)
   if not m.farm then return false, "farm" end
   local t
@@ -93,13 +136,38 @@ function I.train(state, content, m, id, rng)
   if not t then return false, "none" end
   if (m.trained or 0) >= cfg(content).trainings_a_day then return false, "stress" end
   m.trained = (m.trained or 0) + 1
-  local e, outcome = t.effect, Islands.outcome(t.effect.weights, rng)
+  rng = rng or love.math.random
+  local e, help = t.effect, 0
+  for _, k in ipairs(content.species[m.id].base.traits or {}) do
+    help = help + (content.traits[k].bonus.training or 0)
+  end
+  local outcome = Islands.outcome(e.weights, function(n) return Num.clamp(rng(n) + help, 1, n) end)
+  if outcome > 2 then I.befriend(m, cfg(content).trained) end
   local v = e.values[outcome]
   if v == 0 then return true, nil, 0, outcome end
   if e.what ~= "exp" then return true, Islands.apply(state, content, m, e, outcome)[1], 0, outcome end
   if e.race == content.species[m.id].base.race then v = 2 * v end
   gain(m, v)
   return true, { what = "exp", race = "all", value = v }, 0, outcome
+end
+
+function I.befriend(m, n) m.loyalty = Num.clamp((m.loyalty or Rules.loyalty) + n, 1, 100) end
+
+-- A meal, once a day: gives back strength for trainings, more to a friendly Digimon (0x02249524). Returns how good it was,
+-- 1 to 3, or false and "egg", "fed" or "full".
+function I.feed(_, content, m, rng)
+  if m.egg or m.fed then return false, m.egg and "egg" or "fed" end
+  if (m.trained or 0) <= 0 then return false, "full" end
+  rng = rng or love.math.random
+  local c, n, how = cfg(content).meal, rng(100), 3
+  for _, mood in ipairs(c.moods) do
+    if (m.loyalty or Rules.loyalty) >= mood[1] then
+      how = n <= mood[2] and 1 or n <= mood[2] + mood[3] and 2 or 3
+      break
+    end
+  end
+  m.fed, m.trained = true, math.max(0, m.trained - c.gives[how])
+  return how
 end
 
 -- Workshops: goods where one Digimon of the island works; when a day ends it may have made something ---------------------
@@ -174,7 +242,16 @@ end
 -- report.made, report.found = { { m, item, farm }, ... }; item 0 is a thing like any other
 function I.day(state, content, rng)
   rng = rng or love.math.random
-  local made, found = {}, {}
+  local made, found, before = {}, {}, {}
+  for _, l in ipairs({ state.party, state.reserve, state.farm }) do
+    for _, m in ipairs(l) do
+      m.fed = nil
+      if l == state.farm and not m.egg then
+        before[m] = m.loyalty or Rules.loyalty
+        I.befriend(m, cfg(content).daily or 0)
+      end
+    end
+  end
   if content.farm.workshops then
     for _, g in ipairs(state.goods or {}) do
       local m = g.farm and I.workshop(state, content, g) and I.worker(state, content, g)
@@ -198,6 +275,9 @@ function I.day(state, content, rng)
     end
   end
   local report = Islands.day(state, content)
+  for _, row in ipairs(report.digimon) do
+    if before[row.m] then row.was.loyalty = before[row.m] end
+  end
   report.made, report.found = made, found
   return report
 end

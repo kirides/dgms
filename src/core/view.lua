@@ -45,7 +45,11 @@ end
 
 -- Px of the screen per px of the view, and px of the canvas per px of the view. Windows may scale by 125 % and the
 -- like, then the window counts in larger units than the screen has px; the canvases count in px of the screen.
-function V.density() return V.scale * love.graphics.getDPIScale() end
+local dpi -- asked once for each picture: a window can move to another screen
+function V.density()
+  dpi = dpi or love.graphics.getDPIScale()
+  return V.scale * dpi
+end
 function V.zoom() return V.density() end
 
 -- Size of one px of a map or another picture of the original in px of the view: as large as possible in whole px of the
@@ -87,6 +91,7 @@ local function canvas(W, H)
 end
 
 function V.resize()
+  dpi = nil
   local W, H = love.graphics.getDimensions()
   if V.wantW then
     V.scale, V.w, V.h = V.whole(W, H, V.wantW, V.wantH)
@@ -119,6 +124,7 @@ end
 -- A picture: V.begin(), then everything is drawn, V.leave(), and V.finish() when the window is to be drawn. Between
 -- begin and leave no other canvas should be drawn in each picture, but before: see Scenes.prepare.
 function V.begin()
+  dpi = nil
   V.later = {}
   love.graphics.setCanvas(V.canvas)
   love.graphics.clear(0.05, 0.06, 0.09, 1)

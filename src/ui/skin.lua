@@ -37,15 +37,13 @@ local AROUND = { -1, -1, -1, 0, -1, 1, 0, -1, 0, 1, 1, -1, 1, 0, 1, 1 }
 -- Letters of two colours with an outline. style: { upper half, lower half, outline }
 function S.fancy(text, x, y, style, font, align, w)
   font = font or App.fonts.small
-  lg.setFont(font)
   local wide = font:getWidth(text)
   if align == "center" then
     x = x + math.floor((w - wide) / 2)
   elseif align == "right" then
     x = x + w - wide
   end
-  lg.setColor(style[2])
-  Batch.outlined(text, x, y, AROUND, 1, style[3])
+  Batch.outlined(text, x, y, AROUND, 1, style[3], 1, font, style[2])
   local h = font:getHeight()
   View.scissor(x - 2, y - 2, wide + 4, math.floor(h * 0.56) + 2)
   lg.setColor(style[1])

@@ -11,9 +11,14 @@ local function size(scale, want)
 end
 assert(near(size(3, 172), 256 * 2 / 3), "two px of the window for each of its own at 1920 x 1080")
 assert(near(size(2, 172), 128) and near(size(4, 172), 192) and near(size(1, 172), 256))
-dpi = 1.5
+-- The scale of the screen is asked for once in each picture, so another screen needs a new start here
+local function screen(scale)
+  dpi, package.loaded["src.core.view"] = scale, nil
+  V = require("src.core.view")
+end
+screen(1.5)
 assert(near(size(2, 172), 256 * 2 / 3))
-dpi = 1
+screen(1)
 local s, w, h = V.whole(1920, 1080, 256, 384)
 assert(s == 2 and w == 960 and h == 540)
 for _, c in ipairs({

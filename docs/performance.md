@@ -27,6 +27,14 @@ The last columns of `perf.txt` say what the slowest frame of a row was busy with
 - **Draw menu boxes directly** (on for the Vita): keeps no pictures of the large boxes.
 - **Graphics memory for past places**: how much is kept of the places left behind (`src/places.lua`).
 
+## Calls of LÖVE
+
+Every call of LÖVE costs time on a slow processor, and `print` the most. Words with an outline or a shadow (`Batch.outlined`, used by `P.print`, `S.fancy` and
+`G.text`) are therefore kept as one object each (`src/core/words.lua`) once they looked the same in two frames, up to 3 MB. Text that fades, slides or counts is
+still drawn letter by letter. The browser version has no such objects.
+
+The pause log (`src/slow.lua`) only times what makes something, never what is called many times in each frame.
+
 When writing a scene, draw canvases that change every frame in `prepare` (`src/core/scenes.lua`), not in `draw`.
 
 ## C++ and SIMD

@@ -21,6 +21,7 @@ local SCREENS = 3 -- and not more px than so many windows have
 local kept = Cache.images(MOST, function() return SCREENS * 4 * lg.getPixelWidth() * lg.getPixelHeight() end)
 local scale, clear -- what they were made for: px, and the setting "Transparent UI"
 local solids = setmetatable({}, { __mode = "k" }) -- of pictures: the box that is opaque, from the middle of the picture
+local sizes = setmetatable({}, { __mode = "k" }) -- of pictures, in px
 local painting -- the picture that is being made: { w, h, box }
 local jobs = {} -- grounds that are being made smaller, by name
 local function forget()
@@ -37,8 +38,11 @@ function P.picture(name, w, h, paint, ...)
     forget()
     scale, clear = k, Settings.transparent
   end
-  local have = kept:get(name)
-  if have then return have end
+  return kept:get(name) or P.made(name, w, h, k, paint, ...)
+end
+
+-- Paints it. src/slow.lua counts the time of this, not of those that are there already
+function P.made(name, w, h, k, paint, ...)
   local pw, ph = math.ceil(w * k), math.ceil(h * k)
   local canvas, old = lg.newCanvas(pw, ph, { dpiscale = 1 }), lg.getCanvas()
   lg.push("all")
@@ -53,6 +57,7 @@ function P.picture(name, w, h, paint, ...)
   painting = { pw, ph }
   paint(...)
   solids[canvas], painting = painting.box, outer
+  sizes[canvas] = { pw, ph }
   lg.setCanvas(old)
   lg.pop()
   canvas:setFilter("linear", "linear")
@@ -78,7 +83,7 @@ local function shrunk(name, data, w, h)
   local file = love.filesystem.newFileData(Bc1.dds(data, w, h), "ground.dds")
   local image = lg.newImage(love.image.newCompressedData(file))
   image:setFilter("linear", "linear")
-  solids[image] = solids[kept:get(name)]
+  solids[image], sizes[image] = solids[kept:get(name)], { w, h }
   jobs[name] = nil
   return kept:put(name, image)
 end
@@ -124,15 +129,18 @@ end
 
 -- Shows it with its middle at x, y
 function P.put(image, x, y, turn, alpha, size)
-  local k, a = (size or 1) / scale, alpha or 1
+  local k, a, px = (size or 1) / scale, alpha or 1, sizes[image]
+  if not px then
+    px = { image:getDimensions() }
+    sizes[image] = px
+  end
+  local w, h = px[1] / 2, px[2] / 2
   lg.setColor(a, a, a, a) -- the pictures hold colours that are multiplied already
   lg.setBlendMode("alpha", "premultiplied")
   if not turn and k == 1 / scale then
-    x, y =
-      P.whole(x - image:getWidth() / 2 * k) + image:getWidth() / 2 * k,
-      P.whole(y - image:getHeight() / 2 * k) + image:getHeight() / 2 * k
+    x, y = P.whole(x - w * k) + w * k, P.whole(y - h * k) + h * k
   end
-  lg.draw(image, x, y, turn or 0, k, k, image:getWidth() / 2, image:getHeight() / 2)
+  lg.draw(image, x, y, turn or 0, k, k, w, h)
   local box = solids[image]
   if box and a == 1 and (turn or 0) == 0 and (size or 1) == 1 then
     Batch.covers(x + box[1], y + box[2], box[3], box[4])
@@ -409,11 +417,11 @@ end
 function P.print(text, x, y, font, c, edge, alpha, far)
   alpha, far = alpha or 1, far or 1.2
   x, y = P.whole(x), P.whole(y)
-  lg.setFont(font)
-  P.set(c, alpha)
   if edge then
-    Batch.outlined(text, x, y, ring(far), far, edge, alpha * alpha)
+    Batch.outlined(text, x, y, ring(far), far, edge, alpha * alpha, font, c, alpha)
   else
+    lg.setFont(font)
+    P.set(c, alpha)
     lg.print(text, x, y)
   end
 end

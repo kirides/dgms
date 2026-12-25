@@ -4,7 +4,8 @@
 --   code: pieces of the program that load this address. What changes when something moves (addresses, how far a jump
 --         goes) does not count. This finds a table that was moved or written anew.
 --   data: pieces of the table itself, for the few that no code names, and where the code was changed.
--- Both are only checksums. The code decides, since the old table may still lie where it was.
+--   names: how many entries a table of names has, for one that neither finds, see L.names.
+-- The first two are only checksums. The code decides, since the old table may still lie where it was.
 --   L.find(rom, game) -> { key = which signatures, known = bool, moves = { [address there] = address here } }
 --   L.fit(game, places) -> the game with the addresses of this ROM; `searched` says that it is not the reference
 --   L.write(places), L.read(s, game): as text, so that a start need not search again
@@ -118,6 +119,47 @@ local function best(votes)
   return not tie and value or nil
 end
 
+-- Whether a table of names is at offset o: as u32 where each begins, counted from o, then the texts, u16 up to 0xFFFF.
+-- Returns how many, else nil.
+function L.names(s, o)
+  local function u32(at)
+    local a, b, c, d = byte(s, at + 1, at + 4)
+    return d and a + b * 256 + c * 65536 + d * 16777216 or 0
+  end
+  local first = u32(o)
+  if first < 16 or first > 0x4000 or first % 4 ~= 0 then return nil end
+  local last = first
+  for k = 1, first / 4 - 1 do
+    local at = u32(o + 4 * k)
+    if at <= last or at > 0x40000 or at % 2 == 1 or byte(s, o + at - 1) ~= 0xFF or byte(s, o + at) ~= 0xFF then
+      return nil
+    end
+    last = at
+  end
+  return first / 4
+end
+
+-- Tables of names with as many entries as `address` has, of those that no other address was found at. nil unless there
+-- is exactly one.
+local function byNames(regions, addresses, moves, address)
+  local own, taken, found = addresses[address], {}, nil
+  for _, to in pairs(moves) do
+    taken[to] = true
+  end
+  for _, region in ipairs(regions) do
+    if region[1] == (own.overlay or MAIN) then
+      local s, low, high = region[2], own.names * 4 % 256, floor(own.names * 4 / 256)
+      for o = 0, #s - 4, 4 do
+        if byte(s, o + 1) == low and byte(s, o + 2) == high and not taken[region[3] + o] and L.names(s, o) then
+          if found then return nil end
+          found = region[3] + o
+        end
+      end
+    end
+  end
+  return found
+end
+
 -- regions: as L.regions gives them. Returns { [address] = address here }, and the addresses that were not found.
 function L.search(regions, addresses)
   local wanted, votes, list = {}, {}, {}
@@ -158,7 +200,13 @@ function L.search(regions, addresses)
   for _, address in ipairs(list) do
     moves[address] = best(votes[address].code) or best(votes[address].data)
   end
-  -- What was not found lies between two that were: when both moved by the same, so did it
+  for _, address in ipairs(list) do
+    if not moves[address] and addresses[address].names then
+      moves[address] = byNames(regions, addresses, moves, address)
+    end
+  end
+  -- What was not found lies between two that were: when both moved by the same, so did it. Or it goes on with a row of
+  -- tables of one size, as those for the sizes, the EXP and the food of a farm.
   local function near(i, step)
     local own = addresses[list[i]].overlay
     repeat
@@ -171,7 +219,9 @@ function L.search(regions, addresses)
   for i, address in ipairs(list) do
     if not moves[address] then
       local below, above = near(i, -1), near(i, 1)
-      if below and below == above then
+      local a, b = list[i - 1], list[i - 2]
+      local row = b and address - a == a - b and moves[a] and moves[b] and moves[a] - a == moves[b] - b
+      if below and (below == above or row) then
         guessed[address] = address + below
       else
         missing[#missing + 1] = address

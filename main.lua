@@ -8,6 +8,8 @@ local clock = os.clock
 local began, ready = clock() -- for the log: when this began, and when love.load was done
 local Code = require("src.code")
 Code.install()
+local Engine = require("src.engine")
+Engine.begin() -- may hand over to a newer program and not come back
 local Web = require("src.web")
 local Batch = require("src.core.batch")
 local View = require("src.core.view")
@@ -207,6 +209,7 @@ function love.update(dt)
   Disk.update()
   Writer.update()
   Code.update()
+  Engine.update(dt)
   dt = math.min(dt, 1 / 15) -- more than a picture takes at the lowest limit
   local function step()
     Scenes.update(dt)

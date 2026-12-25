@@ -18,7 +18,7 @@ The app is LÖVE 12 with a loader that fetches the game, so a new version of the
 
 **Keep a copy of the key** in `~/.digital-world-android`. Android updates the app only with the same key; otherwise it has to be uninstalled, and its saves go with it.
 
-Both steps are needed again only when LÖVE, the game's C++, the loader or the icon change.
+Both steps are needed again only when LÖVE, the loader or the icon change.
 
 ### Other processors and the universal APK
 
@@ -46,7 +46,7 @@ What is already compiled in `build/android/love-android` is not compiled again.
 ## Notes for developers
 
 - Pictures and sound are made in C++, with the same source as on the [PS Vita](vita.md) (`tools/vita/`, built by `tools/android/native/`).
-  Apps without it do the same in Lua, only slower.
+  The zip of the game brings its own for arm64 (`tools/native/library.sh`), which goes first, so new C++ needs no new APK.
 - When the game needs something new from the app, raise `WRAPPER` in `tools/android/loader/loader/versions.lua` and `NEEDS` in `tools/release.py`.
   Older apps then keep their last version and say that they are too old.
 - The app uses the loader's `conf.lua`, not that of the game.

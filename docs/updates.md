@@ -18,7 +18,7 @@ Whoever controls the channel decides what runs on the device. Use `https` and on
 Run the workflow "Release" from the Actions tab (`.github/workflows/release.yml`). It packs `main`, creates the release and writes `index.json` to the branch
 `update-info`, which is what the apps read. Releases published by hand are added as well, deleted ones are removed, and pre-releases are ignored.
 
-Each release holds the Windows zip, the VPK, `digital-world.love` and the zip that installed apps fetch. The APK is missing, because it needs the signing key.
+Each release holds the Windows zip, the VPK, `digital-world.love`, and what installed apps fetch: the zip of the game and the program of the Vita app. The APK is missing, because it needs the signing key.
 `.github/workflows/engines.yml` builds the engines for Windows and the Vita, once when something they are made of changes on `main`. They are kept between releases
 (GitHub drops them after a week without use); when they have to be built again, a release takes some minutes longer. Anyone can build a release again and compare,
 see [reproducible.md](reproducible.md).
@@ -27,7 +27,7 @@ see [reproducible.md](reproducible.md).
 
     python tools/release.py --to X:\www\digitalworld
 
-packs this checkout and adds it to `index.json` in that folder. The folder is remembered, so later `python tools/release.py` is enough.
+packs this checkout, with the C++ in `build/native` and the Vita's program in `build/vita` if they were built, and adds it to `index.json` in that folder. The folder is remembered, so later `python tools/release.py` is enough.
 The last 15 versions are kept (`KEEP` in `tools/release.py`). `index.json` may name files on other servers by their full address.
 
 ## How the apps update
@@ -37,6 +37,16 @@ The last 15 versions are kept (`KEEP` in `tools/release.py`). `index.json` may n
 - In the settings of the app the player can stay on one version, also an older one.
 - The PC app (the Windows zip and `digital-world.love`) uses the same save folder as a checkout, so both share games and saves.
 
+### The C++ of the game
+
+- **Windows, Linux, Android:** the zip of the game brings it, so it always belongs to the version that runs, also when an older one is chosen.
+- **PS Vita:** it is part of the app's program. `index.json` names the program made for a version, and when the installed one is another, the app fetches it (7 MB)
+  while the launcher is open. The next start tries it, and it replaces the old one after running for 10 seconds. If it does not get that far three times,
+  the old one goes on. Apps up to 2026.12.25-1223 can't try it first and replace their program at once. If the app does not start any more, install the VPK
+  again; games and saves stay.
+
+LÖVE and the loader on Windows and Android, and the loader on the Vita, still need a new package.
+
 The browser version updates from its own web server, see [web.md](web.md).
 
-Code: `src/channel.lua` reads the address, `src/ui/channelpage.lua` is the page, `src/textedit.lua` its text field.
+Code: `src/cpp.lua` finds the C++, `src/engine.lua` replaces the program on the Vita, `src/channel.lua` reads the address, `src/ui/channelpage.lua` is the page, `src/textedit.lua` its text field.

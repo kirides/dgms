@@ -1,4 +1,4 @@
-// What makes tools/vita/pictures.cpp and mixer.cpp one library, dgms.dll or dgms.so, for LÖVE on a PC: require("dgms.pictures") and
+// What makes tools/vita/pictures.cpp and mixer.cpp one library, dgms.dll or dgms.so, for LÖVE on a PC and Android: require("dgms.pictures") and
 // require("dgms.synth") find them in it. In the engine of the PS Vita they are built in, without this file.
 //
 // When LÖVE starts again or ends, Lua lets go of its libraries while their threads still wait for work. So it stays until the program ends:

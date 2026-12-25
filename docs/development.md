@@ -90,13 +90,14 @@ and leaves nothing for Lua to clean up. `src/cpp.lua` finds the C++, `src/native
 
 | Platform | Where the C++ is |
 |---|---|
-| Windows | `dgms.dll` beside the program, in the zip of a release |
-| Linux (x86-64) | `dgms.so` in `digital-world.love`, copied to `native/` in the save folder. Needs glibc 2.34 or later |
-| PS Vita | in the engine |
-| Android | libraries in the APK |
+| Windows (x86-64) | in the zip of the game, which installed apps fetch. Without it `dgms.dll` beside the program |
+| Linux (x86-64) | in the zip of the game. Needs glibc 2.34 or later |
+| Android (arm64) | in the zip of the game. Without it, and on other processors, that of the APK |
+| PS Vita | in the engine, which the app [replaces by itself](updates.md#the-c-of-the-game) |
 | Browser, macOS, other processors | none, only Lua |
 
-`tools/native/library.sh` builds `dgms.dll` and `dgms.so` on Linux in a few seconds. A checkout has neither: copy the one for your system beside `main.lua` and
+`tools/native/library.sh` builds the libraries for `tools/release.py` on Linux in a few seconds. The system only loads libraries that are files, so the game puts its
+own into `native/` in the save folder. A checkout has none: copy the one for your system beside `main.lua` and
 start LÖVE in that folder. The line `in C++:` in `log.txt` says what is used.
 A library that lies there is also used by tests and scripts that only want the Lua code.
 

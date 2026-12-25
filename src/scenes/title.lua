@@ -14,6 +14,7 @@ local St = require("src.state")
 local Rest = require("src.rest")
 local Report = require("src.report")
 local Disk = require("src.diskcache")
+local Engine = require("src.engine")
 local Library = require("src.library")
 local Archive = require("src.archive")
 local Saves = require("src.saves")
@@ -683,6 +684,9 @@ function Title:update(dt)
       if bad then Log.warn("update", "%s", (text:gsub("^[^\n]*\n", ""))) end -- without the address of the server
     end
   end
+  if self.t > 3 then Engine.look() end -- by then the loader has mostly had its answer
+  local id, wrong = Engine.said()
+  if id then self:say(T(id), wrong) end
   local w = self.work
   if w then
     w.wait = w.wait - 1

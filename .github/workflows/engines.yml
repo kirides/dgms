@@ -1,6 +1,6 @@
 name: Engines
 
-# Builds the engines of the packages for Windows and the PS Vita, and the C++ of the game for PCs, for packages.yml and release.yml, which put the game into them.
+# Builds the engines of the packages for Windows and the PS Vita, and the C++ of the game for PCs and Android, for packages.yml and release.yml, which put the game into them.
 #   An engine takes a while, so it is kept until something it is made of changes (GitHub also drops it after a week without use).
 #   fresh: builds a new engine from nothing, in another folder, to see whether it comes out the same. Nothing to do when one is kept: it has
 #   been compared before.
@@ -76,7 +76,7 @@ jobs:
         run: |
           sudo apt-get update -q && sudo apt-get install -qy g++-mingw-w64-x86-64-win32 libluajit-5.1-dev luajit \
             g++-aarch64-linux-gnu g++-arm-linux-gnueabihf qemu-user
-          tools/native/library.sh
+          tools/native/library.sh windows linux android
 
       - name: Compare it with the Lua code
         run: |

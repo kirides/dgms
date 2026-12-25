@@ -1,9 +1,10 @@
 #!/bin/sh
-# Builds the C++ of the game for LÖVE on a PC, 64 bit: pictures (tools/vita/pictures.cpp) and sound (tools/vita/mixer.cpp) in one library for
-# Windows and one for Linux. package.py and release.py put them into the packages; without them the Lua code does the same work.
-# Runs on Linux in a few seconds. On Debian and Ubuntu it needs g++, g++-mingw-w64-x86-64-win32 and libluajit-5.1-dev (only the headers).
+# Builds the C++ of the game for LÖVE, 64 bit: pictures (tools/vita/pictures.cpp) and sound (tools/vita/mixer.cpp) in one library for each of
+# Windows, Linux and Android. release.py puts them into the zip of the game, so an update brings them; without them the Lua code does the same work.
+# Runs on Linux in a few seconds. On Debian and Ubuntu it needs g++, g++-mingw-w64-x86-64-win32 and libluajit-5.1-dev (only the headers),
+# for Android also NDK 27 in ANDROID_NDK or in ANDROID_HOME/ndk.
 #
-#   tools/native/library.sh [windows|linux]      -> build/native/dgms.dll, build/native/dgms.so and build.txt
+#   tools/native/library.sh [windows] [linux] [android]      -> build/native/dgms.dll, dgms.so, dgms-android.so and build.txt
 #
 # To use it in a checkout, copy it beside main.lua and start LÖVE in that folder.
 set -eu
@@ -28,6 +29,12 @@ fetch() {                                                  # file, checksum
 }
 fetch lz4.c "$LZ4_C"
 fetch lz4.h "$LZ4_H"
+NDK=
+case " $* " in *" android "*)
+  NDK=${ANDROID_NDK:-$(ls -d "${ANDROID_HOME:?or ANDROID_NDK is needed for Android}"/ndk/27.* | sort -V | tail -1)}
+esac
+ARCH=${ARCH:-aarch64}                                      # of Android; x86_64 for the emulator
+
 mkdir "$WORK/lua"
 cp "$LUA"/*.h "$LUA"/*.hpp "$WORK/lua/"                      # apart from the other headers of this system, which are not those of Windows
 
@@ -68,7 +75,21 @@ linux() {
   done
 }
 
-for os in ${1:-windows linux}; do $os; done
-{ echo "love2d/love $LOVE (lz4)"; g++ --version | head -1; x86_64-w64-mingw32-g++-win32 --version 2>/dev/null | head -1; } > "$OUT/build.txt"
+android() {
+  BIN=$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin
+  T=$ARCH-linux-android24
+  # The app has Lua as libluajit.so. This one only has the names the headers know, for the linker
+  grep -ohE '\((lua|luaL)_[a-zA-Z]+\)' "$WORK"/lua/lua.h "$WORK"/lua/lauxlib.h | tr -d '()' | sort -u | sed 's/.*/void &(void) {}/' > "$WORK/luajit.c"
+  "$BIN/$T-clang" -shared -fPIC -w -fno-builtin -nostdlib -Wl,-soname,libluajit.so -o "$WORK/libluajit.so" "$WORK/luajit.c"
+  { echo "{ global:"; printf '%s;\n' $OPEN; echo "local: *; };"; } > "$WORK/dgms.map"
+  build "$BIN/$T-clang" "$BIN/$T-clang++" "-fPIC"
+  # 16384: the size of a page on newer phones. libc++_shared.so is in the app as well
+  "$BIN/$T-clang++" -shared -s -Wl,-z,nodelete -Wl,-z,now -Wl,-z,max-page-size=16384 -Wl,--no-undefined -Wl,--build-id=none \
+    -Wl,--version-script="$WORK/dgms.map" -o "$OUT/dgms-android.so" "$WORK"/o/*.o "$WORK/libluajit.so" -lc++_shared
+}
+
+for os in ${*:-windows linux}; do $os; done
+{ echo "love2d/love $LOVE (lz4)"; g++ --version | head -1; x86_64-w64-mingw32-g++-win32 --version 2>/dev/null | head -1
+  if [ -n "$NDK" ]; then echo "Android NDK $(sed -n 's/^Pkg.Revision *= *//p' "$NDK/source.properties")"; fi; } > "$OUT/build.txt"
 cat "$OUT/build.txt"
-cd "$OUT" && ls -l && sha256sum dgms.*
+cd "$OUT" && ls -l && sha256sum dgms*

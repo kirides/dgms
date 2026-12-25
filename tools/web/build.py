@@ -108,7 +108,7 @@ def native():
 
 
 def build(js=False):
-    game, _, version = pack_game(datetime.datetime.now(datetime.timezone.utc))
+    game, _, version = pack_game(datetime.datetime.now(datetime.timezone.utc), libraries=False)
     engine = native() if js else lovejs()
     shutil.rmtree(OUT, ignore_errors=True)
     (OUT / "icons").mkdir(parents=True)

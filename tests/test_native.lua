@@ -186,12 +186,12 @@ for i = 1, 150 do
   local n, first = dice(0, count), 128 * dice(0, 3)
   both("sprite", function() return Nitro.sprite(cg, pl, ce, n, first) end)
   local whole = both("animated", function() return Nitro.animated(cg, pl, ce, an) end)
-  if whole and whole.w * whole.h > 1 then -- as large ones are kept: each picture alone, together the same
+  if whole and whole.w * whole.h > 1 then -- as large ones are kept: in pieces, together the same
     local most = Nitro.LARGE
     Nitro.LARGE = 0
     local large = both("large", function() return Nitro.animated(cg, pl, ce, an) end)
     Nitro.LARGE = most
-    assert(large.pictures and not large.rgba and Field.sheet(large) == Field.sheet(whole), "large")
+    assert(large.pieces and not large.rgba and Field.sheet(large) == Field.sheet(whole), "large")
     same(large.anims, whole.anims, "large")
     pieces = pieces + 1
   end

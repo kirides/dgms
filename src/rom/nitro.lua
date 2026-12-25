@@ -305,24 +305,48 @@ function M.mirrored(kind, a, at)
   return (type(a) == "string" and Bytes.new(a) or a):u32(at + 4) >= 0x80000000
 end
 
--- One cell c of M.animated in a box of its own, x, y px from the corner of the box they share
-local function alone(sp, c, x0, y0)
-  local rgba
-  if Native.there then
-    rgba = Native.call("objects", flat({}, c.parts, -c.x, -c.y), sp.tiles.s, sp.bpp4, table.concat(sp.pal), c.w, c.h)
-  else
-    local px = draw(sp, c.parts, c.w, c.h, c.x, c.y)
-    for i = 1, #px do
-      px[i] = px[i] or CLEAR
+-- The parts of all cells, each different one only once. pieces[w]: rgba of all that are w px wide, below each other;
+-- list[n]: what cell n is made of, the hindmost first, six numbers each: w, h and first line of the piece, x and y from
+-- the corner x0, y0, and how it is turned (1 mirrored, 2 upside down, 3 both); false for an empty one
+local function pieces(sp, cells, count, x0, y0)
+  local widths, seen, list = {}, {}, {}
+  for n = 0, count - 1 do
+    local c = cells[n]
+    list[n] = c and {}
+    for i = c and #c.parts or 0, 1, -1 do
+      local o = c.parts[i]
+      local all = widths[o.w] or { h = 0 }
+      widths[o.w] = all
+      local key = table.concat({ o.w, o.h, o.start, o.colour }, " ")
+      if not seen[key] then
+        seen[key] = all.h
+        all[#all + 1] = { x = 0, y = all.h, w = o.w, h = o.h, start = o.start, colour = o.colour }
+        all.h = all.h + o.h
+      end
+      for _, v in ipairs({ o.w, o.h, seen[key], o.x - x0, o.y - y0, (o.hf and 1 or 0) + (o.vf and 2 or 0) }) do
+        list[n][#list[n] + 1] = v
+      end
     end
-    rgba = table.concat(px)
   end
-  return { x = c.x - x0, y = c.y - y0, w = c.w, h = c.h, rgba = rgba }
+  local out = {}
+  for w, all in pairs(widths) do
+    if Native.there then
+      out[w] = Native.call("objects", flat({}, all, 0, 0), sp.tiles.s, sp.bpp4, table.concat(sp.pal), w, all.h)
+    else
+      local px = draw(sp, all, w, all.h, 0, 0)
+      for i = 1, #px do
+        px[i] = px[i] or CLEAR
+      end
+      out[w] = table.concat(px)
+    end
+  end
+  return out, list
 end
 
 -- All cells with their animations, in the form of src/rom/fieldsprites.lua: { w, h, count, rgba, anims }. Where that would
--- be large (M.LARGE px, or M.TALL lines, more than some graphics cards take) `pictures` instead of rgba: things that fall
--- down the whole screen in 136 steps take 30 MB in boxes of the same size, of which most is empty.
+-- be large (M.LARGE px, or M.TALL lines, more than some graphics cards take) `pieces` and `cells` instead of rgba, as
+-- the console has them: things that fall down the whole screen in 136 steps are the same few figures again and again,
+-- 30 MB as finished pictures.
 M.LARGE, M.TALL = 256 * 1024, 4096
 function M.animated(cg, pl, ce, an)
   local sp, cells = open(cg, pl, ce), {}
@@ -339,10 +363,7 @@ function M.animated(cg, pl, ce, an)
   local rows, clear, list = {}, string.char(0, 0, 0, 0), {}
   local large = out.w * out.h * out.count > M.LARGE or out.h * out.count > M.TALL
   if large then
-    out.pictures = {}
-    for i = 0, out.count - 1 do
-      out.pictures[i] = cells[i] and alone(sp, cells[i], x0, y0)
-    end
+    out.pieces, out.cells = pieces(sp, cells, out.count, x0, y0)
   end
   for i = 0, large and -1 or out.count - 1 do
     local c = cells[i]

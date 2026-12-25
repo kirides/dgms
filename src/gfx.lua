@@ -269,20 +269,39 @@ function G.darker(by)
   love.graphics.setShader(dim)
 end
 
--- Picture n of a large sprite, for G.fieldSprite: each is an image of its own, made when it is first seen
+-- Picture n of a large sprite, for G.fieldSprite. Images are made when they are first seen.
 local TALL = 4096 -- lines, what every graphics card takes
-local function single(sp, im, n, f, x, y, alpha)
-  local s = im.single[n]
-  if s == nil then
-    local p = n >= 0 and n < sp.count and Sprites().picture(sp, n)
-    s = p and { x = p.x, y = p.y, image = G.compact(love.image.newImageData(p.w, p.h, "rgba8", p.rgba)) } or false
-    if s then s.image:setFilter("nearest", "nearest") end
-    im.single[n] = s
+local function image(im, key, w, h, rgba)
+  if not im[key] then
+    im[key] = G.compact(love.image.newImageData(w, h, "rgba8", rgba))
+    im[key]:setFilter("nearest", "nearest")
   end
-  if not s then return end
+  return im[key]
+end
+local function single(sp, im, n, f, x, y, alpha)
+  if n < 0 or n >= sp.count then return end
+  x, y = x - f.ax, y - f.ay
   love.graphics.setColor(1, 1, 1, alpha or 1)
-  local left = f.flip and sp.w - s.x or s.x
-  love.graphics.draw(s.image, x - f.ax + left, y - f.ay + s.y, 0, f.flip and -1 or 1, 1)
+  -- half seen, one would see where pieces cover each other; what an older version has kept has no pieces
+  if not sp.pieces or (alpha or 1) < 1 then
+    local whole = im[n] or image(im, n, sp.w, sp.h, Sprites().box(sp, n))
+    return love.graphics.draw(whole, x + (f.flip and sp.w or 0), y, 0, f.flip and -1 or 1, 1)
+  end
+  for w, h, top, left, up, across, down in Sprites().parts(sp, n) do
+    local key = w .. "," .. h .. "," .. top
+    local piece = im[key] or image(im, key, w, h, Sprites().piece(sp, w, h, top))
+    if f.flip then
+      left, across = sp.w - left - w, not across
+    end
+    love.graphics.draw(
+      piece,
+      x + left + (across and w or 0),
+      y + up + (down and h or 0),
+      0,
+      across and -1 or 1,
+      down and -1 or 1
+    )
+  end
 end
 
 -- Draw a decoded field sprite (src/rom/fieldsprites.lua) with its feet at (x, y), `ticks` sixtieths of a second into an
@@ -292,7 +311,7 @@ function G.fieldSprite(sp, anim, ticks, x, y, alpha, image, bare)
   if not f then return end
   if sp.below and not bare then G.fieldSprite(sp.below, 0, 0, x, y, alpha) end -- its shadow
   local im = images[sp]
-  if not im and (sp.pictures or sp.h * sp.count > TALL) then
+  if not im and (sp.pieces or sp.h * sp.count > TALL) then
     im = { single = {}, quads = {} }
     images[sp] = im
   elseif not im then

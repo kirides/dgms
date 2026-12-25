@@ -61,6 +61,22 @@ A version is the date and time a package was made, for example `2026.12.24-1045`
 
 `tools/android/`, `tools/vita/`, `tools/web/`, `tools/windows/` and `tools/release.py`, see [Android](android.md), [PS Vita](vita.md), [browser](web.md) and [updates](updates.md).
 
+### Lua and C++
+
+Converting pictures and making the sound is there twice: in Lua, which runs everywhere, and in C++ (`tools/vita/`), which is faster, works on other cores
+and leaves nothing for Lua to clean up. `src/cpp.lua` finds the C++, `src/native.lua` and `src/mixer.lua` use it. **Whoever changes one has to change the other.**
+
+| Platform | Where the C++ is |
+|---|---|
+| Windows | `dgms.dll` beside the program, in the zip of a release |
+| Linux (x86-64) | `dgms.so` in `digital-world.love`, copied to `native/` in the save folder. Needs glibc 2.34 or later |
+| PS Vita | in the engine |
+| Android | libraries in the APK |
+| Browser, macOS, other processors | none, only Lua |
+
+`tools/native/library.sh` builds `dgms.dll` and `dgms.so` on Linux in a few seconds. A checkout has neither: copy the one for your system beside `main.lua` and
+start LÖVE in that folder. The line `in C++:` in `log.txt` says what is used.
+
 ## Command line switches
 
 | Switch | What |
@@ -72,6 +88,7 @@ A version is the date and time a package was made, for example `2026.12.24-1045`
 | `--battle` | start in a wild battle |
 | `--fight=0,218,216,217,0@21` | a battle against these species in the five places, on battle picture 21 |
 | `--map=14:0` | start on this map |
+| `--lua` | leave out the C++, to compare |
 | `--fast=N` | game time per real time |
 | `--level=N` | level of the test party |
 | `--seed=N` | random seed |
@@ -87,11 +104,12 @@ A version is the date and time a package was made, for example `2026.12.24-1045`
 
 **Unit tests** run without LÖVE, for example `luajit tests/test_rom.lua`.
 
-**The C++ of the Vita** is compared with the Lua code on any PC with a compiler, LuaJIT and LZ4:
+**The C++** is compared with the Lua code on any PC with a compiler, LuaJIT and LZ4:
 
-    sh tests/native.sh /tmp/pictures.so
-    luajit tests/test_native.lua /tmp/pictures.so
-    luajit tests/test_fill.lua /tmp/pictures.so
+    sh tests/native.sh /tmp/dgms.so
+    luajit tests/test_native.lua /tmp/dgms.so     pictures: the same bytes
+    luajit tests/test_fill.lua /tmp/dgms.so       "Prepare pictures"
+    luajit tests/test_mixer.lua /tmp/dgms.so      sound: the same up to rounding
 
 **Checks with real ROMs**, all in `tests/`: `check_maps.lua`, `check_store.lua`, `check_offline.lua` (what is available without wireless) and `check_mods.lua` take
 the path of the ROM from the environment variable `DWDS_ROM`, `check_mods.lua` also from `DAWN_ROM`. `luajit tests/check_content.lua ROM` writes checksums of everything a reader returns, to compare two versions.

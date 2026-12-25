@@ -65,6 +65,13 @@ jobs:
           name: engine-vita
           path: build/vita
 
+      - name: Fetch the C++ of the game for PCs
+        if: github.event.action != 'deleted'
+        uses: actions/download-artifact@v8
+        with:
+          name: engine-native
+          path: build/native
+
       - name: Pack the game
         if: github.event.action != 'deleted'
         env:

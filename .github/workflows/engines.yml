@@ -1,6 +1,6 @@
 name: Engines
 
-# Builds the engines of the packages for Windows and the PS Vita, for packages.yml and release.yml, which put the game into them.
+# Builds the engines of the packages for Windows and the PS Vita, and the C++ of the game for PCs, for packages.yml and release.yml, which put the game into them.
 #   An engine takes a while, so it is kept until something it is made of changes (GitHub also drops it after a week without use).
 #   fresh: builds a new engine from nothing, in another folder, to see whether it comes out the same. Nothing to do when one is kept: it has
 #   been compared before.
@@ -64,6 +64,29 @@ jobs:
           name: engine-windows${{ inputs.fresh && '-fresh' || '' }}
           path: build/windows/engine.zip
           if-no-files-found: ${{ inputs.fresh && 'ignore' || 'error' }}
+          retention-days: 1
+
+  # Takes seconds, so nothing is kept
+  native:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build it
+        run: |
+          sudo apt-get update -q && sudo apt-get install -qy g++-mingw-w64-x86-64-win32 libluajit-5.1-dev luajit
+          tools/native/library.sh
+
+      - name: Compare it with the Lua code
+        run: |
+          luajit tests/test_native.lua "$PWD/build/native/dgms.so"
+          luajit tests/test_fill.lua "$PWD/build/native/dgms.so"
+          luajit tests/test_mixer.lua "$PWD/build/native/dgms.so"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: engine-native${{ inputs.fresh && '-fresh' || '' }}
+          path: build/native
           retention-days: 1
 
   vita:

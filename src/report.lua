@@ -44,6 +44,15 @@ function R.about()
     },
     { "compiler", compiler },
     {
+      "in C++",
+      function()
+        local out = {}
+        if require("src.native").there then out[1] = "pictures" end
+        if require("src.mixer").there then out[#out + 1] = "sound" end
+        return #out > 0 and table.concat(out, ", ") or "nothing"
+      end,
+    },
+    {
       "clock",
       function()
         if love._os ~= "Vita" then return nil end

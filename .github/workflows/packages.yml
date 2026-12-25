@@ -1,8 +1,8 @@
 name: Packages
 
-# Tries what the packages for Windows and the PS Vita are made of. release.yml makes the ones for a release.
+# Tries what the packages for Windows, Linux and the PS Vita are made of. release.yml makes the ones for a release.
 #   A changed engine is built twice, and has to come out the same, byte for byte (docs/reproducible.md).
-#   A pull request that changes them gets both packages as a download, to try them before they are in a release.
+#   A pull request that changes them gets the packages as a download, to try them before they are in a release.
 #   A change on main builds them at once, so that the next release finds them: it can't use what a pull request has kept.
 
 on:
@@ -11,6 +11,7 @@ on:
     paths:
       - .github/workflows/engines.yml
       - .github/workflows/packages.yml
+      - tools/native/**
       - tools/vita/**
       - tools/windows/engine.sh
       - tools/web/icons/icon-192.png
@@ -20,6 +21,7 @@ on:
       - .github/workflows/packages.yml
       - tools/release.py
       - tools/android/loader/**
+      - tools/native/**
       - tools/vita/**
       - tools/windows/**
       - tools/web/icons/icon-192.png
@@ -47,7 +49,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
       - run: |
-          for os in windows vita; do
+          for os in windows vita native; do
             if [ ! -d engine-$os-fresh ]; then echo "$os: kept, compared before"; continue; fi
             if diff -r engine-$os engine-$os-fresh; then
               echo "$os: the same"; continue
@@ -77,10 +79,17 @@ jobs:
           name: engine-vita
           path: build/vita
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: engine-native
+          path: build/native
+
       - name: Pack them
         run: |
           python3 tools/windows/package.py --to dist/digital-world-windows-x64.zip
           python3 tools/vita/package.py --to dist/digital-world.vpk
+          python3 tools/release.py --github "$GITHUB_REPOSITORY" --index build/index.json --to build/release
+          cp build/release/digital-world.love dist/
 
       - uses: actions/upload-artifact@v7
         with:

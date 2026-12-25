@@ -4,6 +4,8 @@
 *.ml1
 /build/
 /shots/
+/dgms.dll
+/dgms.so
 
 *.whl
 __pycache__/

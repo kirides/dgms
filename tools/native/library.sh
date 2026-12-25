@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the C++ of the game for LÖVE on a PC, 64 bit: pictures (tools/vita/pictures.cpp) and sound (tools/vita/mixer.cpp) in one library for
 # Windows and one for Linux. package.py and release.py put them into the packages; without them the Lua code does the same work.
-# Runs on Linux in a few seconds. On Debian and Ubuntu it needs g++, g++-mingw-w64-x86-64-posix and libluajit-5.1-dev (only the headers).
+# Runs on Linux in a few seconds. On Debian and Ubuntu it needs g++, g++-mingw-w64-x86-64-win32 and libluajit-5.1-dev (only the headers).
 #
 #   tools/native/library.sh [windows|linux]      -> build/native/dgms.dll, build/native/dgms.so and build.txt
 #
@@ -51,8 +51,8 @@ windows() {
   { echo "LIBRARY lua51.dll"; echo EXPORTS; grep -ohE '\((lua|luaL)_[a-zA-Z]+\)' "$WORK"/lua/lua.h "$WORK"/lua/lauxlib.h | tr -d '()' | sort -u; } > "$WORK/lua.def"
   $T-dlltool -d "$WORK/lua.def" -l "$WORK/liblua51.a"
   { echo "LIBRARY dgms.dll"; echo EXPORTS; printf '%s\n' $OPEN; } > "$WORK/dgms.def"
-  build $T-gcc-posix $T-g++-posix ""
-  $T-g++-posix -shared -static -s -Wl,--no-insert-timestamp -o "$OUT/dgms.dll" "$WORK"/o/*.o "$WORK/dgms.def" "$WORK/liblua51.a"
+  build $T-gcc-win32 $T-g++-win32 ""
+  $T-g++-win32 -shared -static -s -Wl,--no-insert-timestamp -o "$OUT/dgms.dll" "$WORK"/o/*.o "$WORK/dgms.def" "$WORK/liblua51.a"
   $T-objdump -p "$OUT/dgms.dll" | sed -n 's/.*DLL Name: //p' | sort > "$WORK/needs"
   if grep -vixE 'kernel32\.dll|msvcrt\.dll|lua51\.dll|api-ms-win-crt-.*' "$WORK/needs"; then echo "dgms.dll needs more than Windows and LÖVE have" >&2; exit 1; fi
 }
@@ -69,6 +69,6 @@ linux() {
 }
 
 for os in ${1:-windows linux}; do $os; done
-{ echo "love2d/love $LOVE (lz4)"; g++ --version | head -1; x86_64-w64-mingw32-g++-posix --version 2>/dev/null | head -1; } > "$OUT/build.txt"
+{ echo "love2d/love $LOVE (lz4)"; g++ --version | head -1; x86_64-w64-mingw32-g++-win32 --version 2>/dev/null | head -1; } > "$OUT/build.txt"
 cat "$OUT/build.txt"
 cd "$OUT" && ls -l && sha256sum dgms.*

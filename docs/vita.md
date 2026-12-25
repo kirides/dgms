@@ -44,7 +44,7 @@ A new engine or loader needs a new VPK. When the server cannot be reached, the l
 ## Notes for developers
 
 - LuaJIT compiles here; LÖVE otherwise turns that off on ARM (`love.patch`, `vita.cpp`).
-- The synthesizer runs in C++ on another core (`synth.cpp`, `mixer.cpp`). Changes in `src/synth.lua` have to be made there too;
+- The synthesizer runs in C++ on another core (`synth.cpp`, `mixer.cpp`), as on PCs. Changes in `src/synth.lua` have to be made there too;
   `lovec tools synth_compare` checks that both sound the same.
 - Unpacking, tiles, sprites, water, BC1 and what goes into the picture cache are done in C++ (`convert.cpp`, `pictures.cpp`, called through
   `src/native.lua`), for "Prepare pictures" on all three cores. The Lua code beside each call does the same on the other platforms.

@@ -10,7 +10,7 @@ local Log = require("src.log")
 local function settings() return require("src.settings") end -- not needed by tests without a game
 local Disk = {}
 local DIR = "cache"
-local VERSION = 1 -- raise it when a reader makes something else of the same bytes
+local VERSION = 2 -- raise it when a reader makes something else of the same bytes
 local ready, books, broken = false, {}, false -- books: by folder { at = { [name] = { from, n } or bytes }, size, file, loose, new = { names }, waiting = bytes }
 local ENOUGH, REST = 512 * 1024, 1 -- what is new is written together: from so many bytes on, or after so many seconds
 local due

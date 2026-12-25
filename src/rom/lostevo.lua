@@ -516,11 +516,11 @@ end
 local function addSprites(rom, content)
   local pak = rom.pak
   content.menuSprites = pak("SPR_NCER").count
-  content.menuSprite = nitro.library(function(n)
+  content.menuSprite = nitro.library(function(n, colours)
     local cells = pak("SPR_NCER").read(n)
     -- 13 of the English version say something else about how far apart tiles are; the console asks only the tiles
     if cells and #cells > 36 then cells = cells:sub(1, 32) .. "\2\0\0\0" .. cells:sub(37) end
-    return pak("SPR_NCGR").read(n), pak("SPR_NCLR").read(n), cells, pak("SPR_NANR").read(n)
+    return pak("SPR_NCGR").read(n), pak("SPR_NCLR").read(colours), cells, pak("SPR_NANR").read(n)
   end, rom.keep)
   content.fieldSprite = Shared.kept(function(n)
     local sp = content.menuSprite(n)
@@ -685,7 +685,8 @@ local function addTrees(rom, content)
       for i = 0, 255 do
         colours[i] = pic.palette[i + 16] or pic.palette[i]
       end
-      dark[n] = { w = pic.w, h = pic.h, rgba = Maps.rgba({ w = pic.w, h = pic.h, index = pic.index, palette = colours }) }
+      local own = { w = pic.w, h = pic.h, index = pic.index, palette = colours }
+      dark[n] = { w = pic.w, h = pic.h, rgba = Maps.rgba(own) }
     end
     return dark[n]
   end

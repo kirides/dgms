@@ -56,14 +56,16 @@ function S:leave()
   Scenes.pop()
 end
 
--- The next place in a direction: the nearest one, those off the line count as farther away
+-- The next place in a direction: the nearest one, those off the line count as farther away, joined ones above and
+-- below as nearer
 function S:towards(dir)
   local d, best, least = DIRS[dir], nil, math.huge
   for _, p in ipairs(self.tree.places) do
     local x, y = p.x - self.place.x, p.y - self.place.y
     local along, aside = x * d[1] + y * d[2], math.abs(x * d[2]) + math.abs(y * d[1])
-    if along > 0 and along + 2 * aside < least then
-      best, least = p, along + 2 * aside
+    local far = along + 2 * aside - (d[1] == 0 and Tree.joined(self.place, p) and 1.5 or 0)
+    if along > 0 and far < least then
+      best, least = p, far
     end
   end
   return best

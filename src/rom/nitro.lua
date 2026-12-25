@@ -134,10 +134,13 @@ local function draw(sp, cell)
   end
   local unit = mapping < 0x10 and lshift(32, band(mapping, 3)) or 32
   local tb, tiles = bpp4 and 32 or 64, D.s
+  local many = #pal > 256 -- more than one palette of 256 colours: a part says which one it takes
   for oi = #oams, 1, -1 do
     local o = oams[oi]
     -- numbers of tiles have 10 bits
     local start, tw = (sp.moved or 0) + sp.first + (o.tile - sp.first / unit) % 1024 * unit, o.w / 8
+    local own = many and 256 * o.pal or 0
+    if own >= #pal then own = 0 end
     for ty = 0, o.h / 8 - 1 do
       for tx = 0, tw - 1 do
         local tt = start + (ty * tw + tx) * tb
@@ -160,7 +163,7 @@ local function draw(sp, cell)
           else
             for b = q, math.min(q + 7, D.n - 1) do
               local v = byte(tiles, b + 1)
-              if v ~= 0 then px[at] = pal[v + 1] or px[at] end
+              if v ~= 0 then px[at] = pal[own + v + 1] or px[at] end
               at = at + right
             end
           end
@@ -349,11 +352,12 @@ end
 function M.library(read, keep)
   keep = keep or function(_, make) return make() end
   local have = Cache.new(160)
-  return function(n)
-    local had = have:get(n)
+  return function(n, colours)
+    local key = colours and colours ~= n and n .. "-" .. colours or n
+    local had = have:get(key)
     if had == nil then
-      local ok, sprite = pcall(keep, "menu-" .. n, function() return M.animated(read(n)) end)
-      had = have:put(n, ok and sprite or false)
+      local ok, sprite = pcall(keep, "menu-" .. key, function() return M.animated(read(n, colours or n)) end)
+      had = have:put(key, ok and sprite or false)
     end
     return had or nil
   end

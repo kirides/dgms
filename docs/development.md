@@ -38,6 +38,9 @@ What differs between the games, and what can be modded, is in `data/`.
 **Changed ROMs.** `data/games/<id>/` has the addresses of one ROM, the reference. A ROM whose program has the checksum of a known one takes them as they are.
 Any other, such as one with a translation, is searched for the same tables: by the code that loads their addresses, or else by the tables themselves. An import that
 does not find all of them stops with a message. What was found lies beside the copy of the ROM in `places.txt`.
+Nearly all tables are found by the code that uses them, so their contents may be anything: stats, digivolutions, skills and scripts are always those of the ROM.
+Afterwards `src/rom/sense.lua` looks at what was read: skills, digivolutions and stats have to be possible and scripts may only have commands that exist. A ROM where
+more than 5% of one kind is wrong is refused, and the message names the kind.
 After an address was added or changed, make the signatures again with the reference ROM. They are checksums and hold nothing of the ROM:
 
     luajit tools/signatures.lua ROM NAME

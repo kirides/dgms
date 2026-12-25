@@ -3,7 +3,9 @@ local T = require("src.lang").text
 local Lang = require("src.lang")
 local Offline = require("src.offline")
 local Locate = require("src.rom.locate")
+local Log = require("src.log")
 local Mods = require("src.mods")
+local Sense = require("src.rom.sense")
 local M = {}
 
 -- rom: its bytes, or a src/rom/romfile.lua
@@ -20,10 +22,27 @@ function M.find(rom)
   error(T("launch.unsupported", code:gsub("[^%w]", "?"), table.concat(names, ", ")), 0)
 end
 
+-- Names of what makes no sense in the content of a ROM that is not a known one, nil when all is well
+function M.senseless(game, content)
+  local list, all = Sense.check(content), {}
+  for i, c in ipairs(list) do
+    all[i] = ("%s %d of %d"):format(c.what, c.wrong, c.all)
+  end
+  Log.info("import", "%s: makes no sense: %s", game.id, table.concat(all, ", "))
+  local odd = Sense.odd(list)
+  return #odd > 0 and table.concat(odd, ", ") or nil
+end
+
 -- What the reader of the game makes of the ROM. places: what Locate.find said about it before, else it looks now
 function M.read(rom, game, places)
   places = places or Locate.find(rom, game)
-  local content = require(game.reader).load(rom, Locate.fit(game, places))
+  local fine, content = pcall(require(game.reader).load, rom, Locate.fit(game, places))
+  if not places.known then -- a table that is not what it is taken for may also stop the reader
+    local odd = fine and M.senseless(game, content) or not fine and tostring(content)
+    if odd then error(T("launch.odd", game.title, odd), 0) end
+  elseif not fine then
+    error(content, 0)
+  end
   content.places = places
   return content
 end

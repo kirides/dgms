@@ -103,13 +103,16 @@ return {
   -- to come and to go
   tamer = { at = { -34, 42 }, minX = 204, come = 0.25, go = 0.7 },
   -- where a skill or an item will reach while its target is chosen: places on the ground { half width, half height }
-  -- and everyone it hits. glow: how strong, around and on them, and how much it goes up and down; `around` in px
+  -- and everyone it hits. glow: how strong, around and on them, and how much it goes up and down; `around` in px.
+  -- Of a giant only the parts that are hit glow, `part` times as strong and with edges `soft` px wide
   aim = {
     color = { 0.16, 0.56, 1 },
     place = { 34, 10 },
     ground = 0.5,
     around = { 2, 4 },
     edge = 0.24,
+    soft = 16,
+    part = 1.9,
     body = 0.24,
     pulse = 0.35,
     speed = 4,

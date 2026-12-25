@@ -202,6 +202,26 @@ function G.filled(color, draw, ...)
   love.graphics.setShader()
 end
 
+-- The same, but only from `from` to `to` of the width of the picture (0 to 1), with edges `soft` wide.
+local band = {}
+local function filledBand(color, from, to, soft, draw, ...)
+  G.solidBand = G.solidBand
+    or love.graphics.newShader([[
+    extern vec3 fill; extern vec3 band;
+    vec4 effect(vec4 c, Image t, vec2 uv, vec2 p) {
+      float a = clamp((uv.x - band.x) / band.z + 0.5, 0.0, 1.0) * clamp((band.y - uv.x) / band.z + 0.5, 0.0, 1.0);
+      return vec4(fill, Texel(t, uv).a * c.a * a);
+    }]])
+  filling[1], filling[2], filling[3] = color[1], color[2], color[3]
+  -- far outside is as good as endless, and small numbers suit the short ones of phones
+  band[1], band[2], band[3] = math.max(-2, from), math.min(3, to), soft
+  G.solidBand:send("fill", filling)
+  G.solidBand:send("band", band)
+  love.graphics.setShader(G.solidBand)
+  draw(...)
+  love.graphics.setShader()
+end
+
 local HERE = { 0, 0 }
 local function plain(img, alpha, at, x, y, ...)
   love.graphics.setColor(1, 1, 1, alpha)
@@ -211,14 +231,41 @@ local function plain(img, alpha, at, x, y, ...)
 end
 
 -- The outline of species id filled with one colour, placed like G.digimon. alpha: instead of that of the colour; at:
--- draws it once for each of { dx, dy, dx, dy, ... }, so far beside x, y
-function G.shape(content, id, x, y, fit, color, flip, pose, alpha, at)
+-- draws it once for each of { dx, dy, dx, dy, ... }, so far beside x, y; part: only what lies between { from, to } px
+-- beside x, with edges part.soft px wide
+function G.shape(content, id, x, y, fit, color, flip, pose, alpha, at, part)
   local img = G.image(content, id)
   if not img then return end
   local w, h = sizeOf(img)
   local s = scaleFor(w, h, fit)
   local dx, dy
   img, dx, dy = G.pose(content, id, pose)
+  if part then
+    local wide = sizeOf(img)
+    local from, to = part[1], part[2]
+    if flip then
+      from, to = -to, -from
+    end
+    from, to = (from / s + w / 2 - dx) / wide, (to / s + w / 2 - dx) / wide
+    local a, sx = alpha or color[4] or 1, flip and -s or s
+    return filledBand(
+      color,
+      from,
+      to,
+      part.soft / s / wide,
+      plain,
+      img,
+      a,
+      at or HERE,
+      x,
+      y,
+      0,
+      sx,
+      s,
+      w / 2 - dx,
+      h - dy
+    )
+  end
   G.filled(color, plain, img, alpha or color[4] or 1, at or HERE, x, y, 0, flip and -s or s, s, w / 2 - dx, h - dy)
 end
 

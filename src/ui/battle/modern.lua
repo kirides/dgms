@@ -334,6 +334,29 @@ function M.aimed(self)
   return Combat.covers(what, target), who
 end
 
+-- The parts of a giant m that lie on these places, as { { from, to, soft = }, ... } in px beside its middle before
+-- m.zoom; nil: all of it, or it has no parts. The border of two parts is in the middle between them, as for a touch.
+function M.hitParts(self, m, places)
+  if not (places and m.enemy and next(m.parts or NONE)) then return nil end
+  local out, last, all, k = {}, nil, true, m.zoom or 1
+  local before -- where the part to the left stands
+  for place = 1, 5 do
+    if place == m.place or m.parts[place] then
+      local x, hit = online(L.enemyLine, place), places[place] or false
+      x = (x + (self.aside or 0) - m.pos[1]) / k -- it is drawn k times as large
+      if hit and not last then
+        last = { before and (before + x) / 2 or -math.huge, math.huge, soft = L.aim.soft / k }
+        out[#out + 1] = last
+      elseif not hit then
+        if last then last[2] = (before + x) / 2 end
+        last, all = nil, false
+      end
+      before = x
+    end
+  end
+  return not all and out or nil
+end
+
 local function pulse(self) return 1 - L.aim.pulse * (0.5 - 0.5 * math.sin(self.t * L.aim.speed)) end
 
 -- The places on the ground, the empty ones too
@@ -421,10 +444,13 @@ local function figure(m, x, y, draw, ...)
   lg.pop()
 end
 
--- m in one colour, a: how strong; at: as above
-local function shape(self, m, sp, pose, size, acts, x, y, color, a, at)
+-- m in one colour, a: how strong; at: as above; parts: only these of a giant, see M.hitParts
+local function shape(self, m, sp, pose, size, acts, x, y, color, a, at, parts)
   if sp then return walking(sp, pose, self.t, math.floor(x), math.floor(y), color, a, at) end
-  figure(m, x, y, G.shape, size, color, not m.enemy, acts, a, at)
+  if not parts then return figure(m, x, y, G.shape, size, color, not m.enemy, acts, a, at) end
+  for _, p in ipairs(parts) do
+    figure(m, x, y, G.shape, size, color, not m.enemy, acts, a, at, p)
+  end
 end
 
 -- Where the shapes of the light around a target lie: eight in each distance
@@ -471,13 +497,15 @@ function M.drawMon(self, m)
   local pose, size = direction(m) + (m.walks and 8 or 0), m.box or L.spriteSize
   local acts = not sp and self:pose(m) or nil
   local A, glow = L.aim, self.hits and self.hits[m] and pulse(self)
-  if glow then shape(self, m, sp, pose, size, acts, x, y, A.color, A.edge * glow, lightAt(A.around)) end
+  local parts = glow and M.hitParts(self, m, self.aims)
+  if parts then glow = glow * A.part end
+  if glow then shape(self, m, sp, pose, size, acts, x, y, A.color, A.edge * glow, lightAt(A.around), parts) end
   if sp then
     walking(sp, pose, self.t, math.floor(x), math.floor(y), nil, alpha)
   else
     figure(m, x, y, G.digimon, size, not m.enemy, alpha, acts)
   end
-  if glow then shape(self, m, sp, pose, size, acts, x, y, A.color, A.body * glow) end
+  if glow then shape(self, m, sp, pose, size, acts, x, y, A.color, A.body * glow, nil, parts) end
   if white > 0 then shape(self, m, sp, pose, size, acts, x, y, WHITE, white) end
   if m.status and m.hp > 0 then
     lg.setFont(App.fonts.tiny)
@@ -653,6 +681,7 @@ function M.draw(self)
   if self.phase == "move" then M.drawPlaces(self) end
   local aimed
   aimed, self.hits = M.aimed(self)
+  self.aims = aimed
   if aimed then M.drawAim(self, aimed) end
   for _, m in ipairs(all) do
     if self.opening and m.enemy then -- the opening draws them

@@ -9,7 +9,7 @@ local function utf8(c)
   return string.char(0xE0 + math.floor(c / 4096), 0x80 + math.floor(c / 64) % 64, 0x80 + c % 64)
 end
 
--- What the screens may want besides ASCII: Latin letters with marks and the signs of our own sentences.
+-- What the screens may want besides ASCII: Latin letters with marks, Cyrillic ones and the signs of our own sentences.
 M.wanted = {}
 for c = 0x20, 0x7E do
   M.wanted[#M.wanted + 1] = utf8(c)
@@ -20,6 +20,11 @@ end
 for c = 0x3B1, 0x3B5 do
   M.wanted[#M.wanted + 1] = utf8(c)
 end -- alpha to epsilon
+for _, range in ipairs({ { 0x401, 0x45F }, { 0x490, 0x491 }, { 0x1EA0, 0x1EF9 } }) do -- Cyrillic, Vietnamese
+  for c = range[1], range[2] do
+    M.wanted[#M.wanted + 1] = utf8(c)
+  end
+end
 for _, c in ipairs({
   0x221E,
   0x2665,

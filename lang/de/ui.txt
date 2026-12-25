@@ -48,6 +48,19 @@ key.continue = weiter
 button.tap = Tippen
 
 # Start
+langrom.row = Aus einem ROM übernehmen ...
+langrom.title = Sprache aus einem ROM
+langrom.choose = Übersetztes ROM auswählen
+langrom.nofile = Auf diesem Gerät lässt sich keine Datei auswählen.
+langrom.which = In welcher Sprache ist dieses ROM?
+langrom.letters = {1} für {2}
+langrom.check = {1} {1|Buchstabe hat|Buchstaben haben} ein neues Bild: Tippe ein, was du siehst.
+langrom.done = Alle Buchstaben sind bekannt.
+langrom.type = Tippe den Buchstaben zu diesem Bild
+langrom.reads = Gelesen als
+langrom.import = Importieren
+langrom.saved = {1} Texte sind importiert. Die Sprache ist eingestellt.
+langrom.files = Die Buchstaben lassen sich auch in {1} ändern
 history.version = Version {1}
 history.title = Versionsverlauf
 history.open = Entwicklung

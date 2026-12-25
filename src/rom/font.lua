@@ -147,6 +147,7 @@ local function drawn(f, value, free)
   local w, h = f.w, f.h
   f.width, f.height = M.cols * w, math.ceil(f.count / M.cols) * h
   local made = complete(f, value, free)
+  f.value, f.made = value, made -- as the ROM has them, and those made here
   function f.rgba(colours)
     local clear, c, out = string.char(0, 0, 0, 0), {}, {}
     for v, p in pairs(colours) do
@@ -177,6 +178,7 @@ function M.load(s, charset)
   for code, text in pairs(charset or {}) do
     if code < f.count and (not f.code[text] or code < f.code[text]) then f.code[text] = code end
   end
+  f.given = f.count
   local function value(i, x, y)
     local b = r:u8(
       8 + i * size + 2 + (math.floor(y / 8) * (w / 8) + math.floor(x / 8)) * 32 + (y % 8) * 4 + math.floor(x % 8 / 2)
@@ -205,7 +207,7 @@ function M.nftr(s, decode, edge)
   local cell, widths, map = r:u32(0x20) - 8, r:u32(0x24) - 8, r:u32(0x28)
   local w, h, size, bits = r:u8(cell + 8), r:u8(cell + 9), r:u16(cell + 10), r:u8(cell + 14)
   local count = math.floor((r:u32(cell + 4) - 16) / size)
-  local f = { w = w + 2, h = h, count = count, edge = edge, advance = {}, code = {} }
+  local f = { w = w + 2, h = h, count = count, edge = edge, advance = {}, code = {}, given = count }
   local left = {}
   while widths > 0 do
     for i = r:u16(widths + 8), math.min(r:u16(widths + 10), count - 1) do

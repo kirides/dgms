@@ -8,6 +8,7 @@
 local Combat = require("src.combat")
 local Rules = require("data.rules")
 local Num = require("src.num")
+local Fixes = require("src.fixes")
 local L = setmetatable({}, { __index = Combat })
 
 local STATUS = {
@@ -72,6 +73,7 @@ local function enter(content, m)
   Combat.clear({ m })
   m.stunned = nil
   if m.main then return end
+  m.shielded = Fixes.on(content.game, "defence")
   local sp = content.species[m.id]
   m.lends, m.stage = L.lends(content, m), sp.base and sp.base.stage or 0
   m.own = sp.wild and { hit = sp.wild.hit or 0, crit = sp.wild.crit or 0 } or nil
@@ -261,7 +263,8 @@ end
 L.STAGES = { [0] = 0, 0.9, 0.95, 1, 1.05, 1.1, 1.15 } -- the higher the stage of the attacker, the more (0x0225F298)
 
 -- Damage of one hit (0x02251478, 0x02251250, 0x0225138C), and whether it is critical. What skills do to the defence
--- does not change it: the program asks for the defence the target came with.
+-- does not change it in the original: the program asks for the defence the target came with. With the fix "defence"
+-- (src/fixes.lua; m.shielded) it counts, as it does for the attack.
 function L.damage(a, d, skill, power, rng)
   local atk = (1 + (5 + (a.degree or 0) / 3) / 90)
     * (2 * power + current(a, "atk") + helped(a, "atk"))
@@ -269,7 +272,7 @@ function L.damage(a, d, skill, power, rng)
     * (2 + power / 16)
     / 4
     * (0.94 + 0.01 * rng(10))
-  local def = (d.stats.def - gear(d, "def") + helped(d, "def"))
+  local def = ((d.shielded and current(d, "def") or d.stats.def - gear(d, "def")) + helped(d, "def"))
     * (1 + d.level / 120)
     * (1 + (5 + (d.degree or 0) / 2) / 65)
   local against = d.resist and d.resist[skill.element] or 500
@@ -293,7 +296,8 @@ local function change(m, key, percent, turns)
   m.mods[key] = mod
 end
 
-local function sideEffects(a, m, skill, rng, r)
+-- had: the status it had before the hit; the same one does not begin again
+local function sideEffects(a, m, skill, rng, r, had)
   local who = body(m)
   for _, e in ipairs(skill.effects) do
     if who.hp <= 0 and e.type ~= 0x12 then return end
@@ -307,7 +311,7 @@ local function sideEffects(a, m, skill, rng, r)
       r[#r + 1] = { who = who, mod = "counter", up = true }
     elseif status ~= nil then
       local value = e.value * (999 - math.min(999, resistance(who, status))) / 999
-      local new = status == "ko" or not (who.status and who.status.id == status)
+      local new = status == "ko" or had ~= status and not (who.status and who.status.id == status)
       if new and value > rng(1000) - 1 then
         if status == "ko" then
           hurt(who, who.hp)
@@ -361,8 +365,10 @@ local function assist(a, skill, targets, rng, r)
   end
 end
 
--- One hit of the skill at m with everything that follows. Answers the damage, and what m strikes back.
-local function strike(a, m, skill, power, rng, r)
+-- One hit of the skill at m with everything that follows. Answers the damage, and what m strikes back. Damage ends a
+-- sleep (0x0225C8F0). One on several places is hurt at each of them, but the rest happens to it only once
+-- (0x0225A324, 0x0225A6B8). was: the status each one had when the skill began; it takes effect at all places at once.
+local function strike(a, m, skill, power, rng, r, was, done)
   local who, returned = body(m), 0
   if not hits(a, who, skill, rng) then
     r[#r + 1] = { who = who, miss = true }
@@ -373,7 +379,10 @@ local function strike(a, m, skill, power, rng, r)
   r[#r + 1] = { who = who, damage = dmg, crit = crit, mark = mark, down = who.hp == 0 }
   if who.hp == 0 then return dmg, 0 end
   if who.mods and who.mods.counter and rng(100) <= 50 then returned = math.max(1, math.floor(dmg * 0.55)) end
-  sideEffects(a, m, skill, rng, r)
+  local had = was[who]
+  if had and had.id == Combat.SLEEP and who.status == had then who.status = nil end
+  if not done[who] then sideEffects(a, m, skill, rng, r, had and had.id) end
+  done[who] = true
   local stun = (skill.stagger or 0) * (100 - math.min(100, resistance(who, Combat.STAGGER))) / 100
   if who.hp > 0 and not who.stunned and stun > rng(100) - 1 then
     who.stunned = true
@@ -393,10 +402,13 @@ function L.use(a, skill, targets, rng)
     return r
   end
   local hp, sp = Combat.effect(skill, 2), Combat.effect(skill, 3) -- percent of the damage that comes back
-  local back, returned = 0, 0
+  local back, returned, was, done = 0, 0, {}, {}
+  for _, m in ipairs(targets) do
+    was[body(m)] = body(m).status
+  end
   for _, m in ipairs(targets) do -- each place of a wide one for itself
     if body(m).hp > 0 then
-      local dmg, own = strike(a, m, skill, hit.value, rng, r)
+      local dmg, own = strike(a, m, skill, hit.value, rng, r, was, done)
       returned = returned + own
       if hp then back = back + math.floor(dmg * hp.value / 100) end
       if sp and a.sp >= 0 then a.sp = math.min(a.stats.sp, a.sp + math.floor(dmg * sp.value / 100)) end

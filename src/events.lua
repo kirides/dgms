@@ -11,6 +11,7 @@ local Credits = require("src.scenes.credits")
 local Saves = require("src.saves")
 local Gate = require("src.ui.gate")
 local WorldMap = require("src.ui.worldmap")
+local PortMap = require("src.ui.portmap")
 local Balloon = require("src.ui.balloon")
 local St = require("src.state")
 local Rest = require("src.rest")
@@ -72,7 +73,8 @@ function E:go(answer)
   if q.type == "say" then
     self.dialog = Dialog.say(q.text, q.name, self:speaker(q))
   elseif q.areas and #q.areas > 0 then
-    self.dialog = (WorldMap.fits(q.areas) and WorldMap or Gate).new(q.areas)
+    local page = PortMap.fits(q.areas) and PortMap or WorldMap.fits(q.areas) and WorldMap or Gate
+    self.dialog = page.new(q.areas)
   elseif q.type == "choice" then
     self.dialog = Dialog.choice(q.options, q.question and Dialog.say(q.question) or self.dialog)
   else

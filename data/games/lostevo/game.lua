@@ -138,6 +138,7 @@ return {
     places = { { 60, 180 }, { 148, 180 }, { 236, 180 }, { 324, 180 }, { 412, 180 } },
   },
   encounterRoll = 100, -- steps between two rolls of what a step adds (0x020AA54C), 60 a second as measured in melonDS
+  ports = require("data.games.lostevo.ports"),
   farm = require("data.games.lostevo.farm"),
   report = require("data.games.lostevo.report"),
   passwords = { address = 0x02159544, count = 4, length = 8 }, -- for the Digimon in front of the base (map 1201)

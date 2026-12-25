@@ -438,6 +438,7 @@ function M.new(cfg)
       text = say.text,
       person = say.person,
       itemName = say.itemName,
+      ports = cfg.ports,
       portName = function(i)
         local text, id = cfg.name(i)
         return Lang.say(id, text)

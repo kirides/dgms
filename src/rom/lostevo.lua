@@ -14,6 +14,7 @@ local lepak = require("src.rom.lepak")
 local lefarm = require("src.rom.lefarm")
 local leitems = require("src.rom.leitems")
 local lemaps = require("src.rom.lemaps")
+local leports = require("src.rom.leports")
 local lescript = require("src.rom.lescript")
 local letrees = require("src.rom.letrees")
 local Maps = require("src.rom.maps")
@@ -612,8 +613,11 @@ local function addMaps(rom, content)
     end
     return hashes[hash]
   end
+  local ports = game.ports
+  content.ports = leports.read(main, ports, function(i) return rom.raw(ports.texts, i) end)
   content.maps = lemaps.new({
     a9 = main,
+    ports = content.ports,
     scripts = { at.scripts, at.scriptCount },
     pictures = at.pictures,
     sheets = at.sheets,

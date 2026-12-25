@@ -654,9 +654,10 @@ on(172, function(s, v)
 end)
 
 -- The ports -------------------------------------------------------------------
--- Flags: from 300 on that a port is known, from 330 on that it is new; 361 to 363 the three parts of the world. The
--- names of the ports are the texts from 53 on of the places; the first twelve lie on the first continent.
-local PORT = { known = 300, new = 330, part = 360, count = 26, names = 53, split = 12 }
+-- Flags: from 300 on that a port is known, from 330 on that it is new; 360 to 362 the three parts of the world: the base
+-- and the two continents (0x020ADCD0). The names of the ports are the texts from 53 on of the places; the first twelve
+-- lie on the first continent.
+local PORT = { known = 300, new = 330, part = 360, old = 363, count = 26, names = 53, split = 12 }
 on(118, function(s, v)
   local f, n = s.env.flags, v(1)
   for i = 0, PORT.count - 1 do
@@ -667,31 +668,47 @@ on(118, function(s, v)
   end
 end)
 on(117, function(s, v) s.env.flags[PORT.part + v(1)] = true end)
-local function choose(s, ids)
-  local rows, back = {}, #ids
-  for i, n in ipairs(ids) do
-    rows[i] = s.env.portName(n)
-  end
+local function choose(s, rows, areas)
   rows[#rows + 1] = require("src.lang").text("gate.back")
-  return ask({ type = "choice", options = rows, question = s.env.portName(0) }) or back
+  return ask({ type = "choice", options = rows, areas = areas, question = s.env.portName(0) }) or #rows - 1
 end
 on(119, function(s, _, a)
-  local ids, names = {}, {}
-  for i = 1, 3 do
+  local ids, rows = {}, {}
+  for i = 0, 2 do
     if s.env.flags[PORT.part + i] then
-      ids[#ids + 1], names[#names + 1] = i, i
+      ids[#ids + 1], rows[#rows + 1] = i, i == 0 and require("src.lang").text("gate.base") or s.env.portName(i)
     end
   end
-  s.locals[a[1]] = ids[choose(s, names) + 1] or -1
+  s.locals[a[1]] = ids[choose(s, rows) + 1] or -1
 end)
 on(116, function(s, v, a)
-  local ids, names, second = {}, {}, v(2) == 1
+  local f, ports, second = s.env.flags, s.env.ports, v(2) == 1
+  local ids, rows, areas = {}, {}, ports and { ports = ports, second = second, unknown = {} }
   for i = second and PORT.split or 0, second and PORT.count - 1 or PORT.split - 1 do
-    if s.env.flags[PORT.known + i] then
-      ids[#ids + 1], names[#names + 1] = i, PORT.names + i
+    local known, p = f[PORT.known + i], ports and ports.ports[i]
+    if known then
+      ids[#ids + 1], rows[#rows + 1] = i, s.env.portName(PORT.names + i)
+    end
+    if p and known then
+      areas[#areas + 1] = {
+        k = i,
+        name = p.name,
+        about = p.about,
+        x = p.x,
+        y = p.y,
+        picture = p.picture,
+        species = p.species,
+        new = f[PORT.new + i] and not f[PORT.old],
+      }
+    elseif p then
+      areas.unknown[#areas.unknown + 1] = p
     end
   end
-  s.locals[a[1]] = ids[choose(s, names) + 1] or -1
+  local goal = ports and ports.goals[s:tell("own", "questPort") or -1]
+  if goal and goal.second == second then areas.goal = goal end
+  local n = ids[choose(s, rows, areas) + 1]
+  if n then f[PORT.new + n] = nil end
+  s.locals[a[1]] = n or -1
 end)
 
 return M

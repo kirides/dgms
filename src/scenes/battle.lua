@@ -233,10 +233,7 @@ function Battle:draw()
   if place then
     place:draw()
   else
-    local shaken = self.phase == "cast" and not self:look().shakes and self.cast:shaking() or 0
-    if shaken ~= 0 then love.graphics.translate(0, shaken) end
     self:look().draw(self)
-    if shaken ~= 0 then love.graphics.translate(0, -shaken) end
   end
   if o then
     o:flash()

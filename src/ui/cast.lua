@@ -12,6 +12,7 @@ local Cast = {}
 Cast.__index = Cast
 local TICK = 1 / 60
 local images = Cache.images(60, function() return 4 * 2 ^ 20 end) -- "id:n" -> image, false for none
+local rows = setmetatable({}, { __mode = "k" }) -- quads for each line of a picture that sways
 
 local function picture(fx, id, n)
   local key = id .. ":" .. n
@@ -67,15 +68,12 @@ function Cast:moved(layer)
   return x, y
 end
 
--- How far down the ground is while it shakes; it swings to and fro and comes to rest
-function Cast:shaking()
-  for _, k in ipairs(self.line.shakes or {}) do
-    local t = self.t - k.at
-    if t >= 0 and t < k.ticks then
-      return (math.floor(t / 2) % 2 == 0 and 1 or -1) * math.ceil(k.by * (1 - t / k.ticks))
-    end
-  end
-  return 0
+-- How far line y of what fills the screen stands off now: a wave of 120 lines runs through it (0x0208D4B0)
+function Cast:sway(y)
+  local w = self.line.wave
+  local t = w and self.t - w.at or -1
+  if t < 0 or w.over and self.t >= w.over then return 0 end
+  return math.floor(w.by * math.sin((y + 1 + math.floor(t) * w.speed) * math.pi / 60))
 end
 
 -- The frame of a sequence `ticks` after its start
@@ -127,7 +125,23 @@ function Cast:fill(s, area)
   local im = f and picture(self.fx, s.id, f.n)
   if not im then return end
   lg.setColor(1, 1, 1, math.min(1, f.eva / 16))
-  lg.draw(im, area[1], area[2], 0, area[3] / im:getWidth(), area[4] / im:getHeight())
+  local w, h = im:getDimensions()
+  local wide, high = area[3] / w, area[4] / h
+  if not self.line.wave or self.t < self.line.wave.at then return lg.draw(im, area[1], area[2], 0, wide, high) end
+  -- line by line; what leaves on one side comes in on the other
+  rows[im] = rows[im] or {}
+  for y = 0, h - 1 do
+    -- two, since the drawing may look at them later
+    local q = rows[im][y] or { lg.newQuad(0, y, w, 1, w, h), lg.newQuad(0, y, 1, 1, w, h) }
+    rows[im][y] = q
+    local x = -self:sway(y)
+    q[1]:setViewport(math.max(0, -x), y, w - math.abs(x), 1)
+    lg.draw(im, q[1], area[1] + math.max(0, x) * wide, area[2] + y * high, 0, wide, high)
+    if x ~= 0 then
+      q[2]:setViewport(x > 0 and w - x or 0, y, math.abs(x), 1)
+      lg.draw(im, q[2], area[1] + (x > 0 and 0 or w + x) * wide, area[2] + y * high, 0, wide, high)
+    end
+  end
 end
 
 function Cast:show(s, x, y, zoom)

@@ -5,6 +5,7 @@ local View = require("src.core.view")
 local App = require("src.app")
 local Batch = require("src.core.batch")
 local Cache = require("src.cache")
+local Lang = require("src.lang")
 local Layout = require("src.ui.layout")
 local Settings = require("src.settings")
 local Disk = require("src.diskcache")
@@ -332,23 +333,26 @@ end
 
 -- Letters ---------------------------------------------------------------------
 P.BOLD, P.TECH = "assets/fonts/NotoSans-Bold.ttf", "assets/fonts/Oxanium-Bold.ttf"
-local letters, lettersOf = {}, nil
+local letters, lettersOf, picked = {}, nil, {} -- picked: { [file] = the one in its place }
 -- The font of a file; in the setting for pixels the one called `classic` of App.fonts
 function P.font(file, size, classic)
   if not View.sharp then
     return App.fonts[classic or size >= 16 and "big" or size >= 12 and "talk" or size >= 9 and "small" or "tiny"]
   end
   local k = View.density()
-  if lettersOf ~= k then
-    letters, lettersOf = {}, k
+  local state, Fonts = k .. " " .. Lang.turn, require("src.fonts")
+  if lettersOf ~= state then
+    letters, lettersOf, picked = {}, state, {}
   end
   local key = file .. size
   if not letters[key] then
-    local Fonts = require("src.fonts")
-    local ok, f = pcall(function() return lg.newFont(Fonts.file(file), size, "normal", k) end)
+    picked[file] = picked[file] or Fonts.pick(file, file == P.BOLD)
+    local own = require("src.langfont").get().main
+    local ok, f = pcall(function() return lg.newFont(Fonts.file(picked[file]), size, "normal", k) end)
     letters[key] = ok and f or App.fonts.normal
     if ok then
       f:setFallbacks(
+        lg.newFont(Fonts.file(own and own.name or Fonts.FILE), size, "normal", k),
         lg.newFont(Fonts.file(Fonts.FILE), size, "normal", k),
         lg.newFont(Fonts.file(Fonts.BUTTONS), size, "none", k)
       )

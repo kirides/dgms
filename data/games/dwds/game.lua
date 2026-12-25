@@ -14,6 +14,8 @@ return {
   title = "Digimon World DS",
   tint = { 0.63, 0.61, 0.45 }, -- average colour of the cover art, for the launcher
   reader = "src.rom.dwds", -- module that turns the ROM into engine content
+  -- What is other in another region, see src/games.lua
+  editions = { J = require("data.games.dwds.japan") },
   codes = { "ADNE" }, -- accepted NDS game codes (header 0x0C)
   arm9 = {
     nameTable = 34731232, -- 0x0211F4E0: u32 offsets to species names

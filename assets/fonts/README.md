@@ -16,6 +16,7 @@ The command wheel of battles, its cards and the theme "Cyber Sleuth" use it.
 
 NotoSans-Bold.ttf is the bold weight of the same Noto Sans (OFL.txt), made by tools/bold.py in the same way. The theme "Time Stranger" uses it.
 
-NotoSansJP-Kana.ttf is Noto Sans JP by The Noto Project Authors (https://github.com/notofonts/noto-cjk), under the SIL Open Font
-License (OFL.txt), made with fontTools: the regular weight out of the variable font, only kana, full-width signs and the few kanji the
-Japanese Lost Evolution uses. The other fonts fall back on it.
+The kana, full-width signs and the few kanji of the Japanese ROMs in NotoSans-Regular.ttf are of Noto Sans JP by The Noto Project
+Authors (https://github.com/notofonts/noto-cjk), under the SIL Open Font License (OFL.txt): the regular weight, turned into TrueType
+outlines by tools/kana.py. The signs of signs.ttf are in it as well. They are in one font because LÖVE 12 writes a piece of text twice
+that stands between two pieces of a fallback font.

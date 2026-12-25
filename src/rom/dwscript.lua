@@ -525,7 +525,8 @@ local function picture(o, name)
       end
     end
     s[name].tell = tell
-    tell("effect", s[name], v(1), map and x - PLACE or x, map and y - PLACE or y, map, v(6) == 1)
+    local n = s.env.picture and s.env.picture(v(1)) or v(1)
+    tell("effect", s[name], n, map and x - PLACE or x, map and y - PLACE or y, map, v(6) == 1)
   end)
 end
 picture(0xA8, "high")

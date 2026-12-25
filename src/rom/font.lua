@@ -147,6 +147,7 @@ local function drawn(f, value, free)
   local w, h = f.w, f.h
   f.width, f.height = M.cols * w, math.ceil(f.count / M.cols) * h
   local made = complete(f, value, free)
+  f.value, f.made = value, made -- as the ROM has them, and those made here
   function f.rgba(colours)
     local clear, c, out = string.char(0, 0, 0, 0), {}, {}
     for v, p in pairs(colours) do
@@ -177,11 +178,26 @@ function M.load(s, charset)
   for code, text in pairs(charset or {}) do
     if code < f.count and (not f.code[text] or code < f.code[text]) then f.code[text] = code end
   end
+  f.given = f.count
   local function value(i, x, y)
     local b = r:u8(
       8 + i * size + 2 + (math.floor(y / 8) * (w / 8) + math.floor(x / 8)) * 32 + (y % 8) * 4 + math.floor(x % 8 / 2)
     )
     return x % 2 == 1 and bit.rshift(b, 4) or bit.band(b, 15)
+  end
+  -- Fonts with charset.centred have narrow letters in the middle of the cell, but the advance is that of their ink. They
+  -- are shown from the left as in the others; f.value stays what the ROM has.
+  local left = {}
+  for i = 0, charset and charset.centred and f.count - 1 or -1 do
+    for x = w - 1, 0, -1 do
+      for y = 0, h - 1 do
+        if value(i, x, y) ~= 0 then left[i] = x end
+      end
+    end
+  end
+  local function shown(i, x, y)
+    x = x + (left[i] or 0)
+    return x < w and value(i, x, y) or 0
   end
   -- A picture that stands in four places or more is the block for "no such letter"
   local function look(i) return r:str(8 + i * size + 2, size - 2) end
@@ -190,10 +206,12 @@ function M.load(s, charset)
     local picture = look(i)
     times[picture] = (times[picture] or 0) + 1
   end
-  return drawn(f, value, function(i)
+  drawn(f, shown, function(i)
     local picture = look(i)
     return times[picture] >= 4 and picture:find("[^%z]") ~= nil
   end)
+  f.value = value
+  return f
 end
 
 -- A font of Nintendo's own format (NFTR), as Digimon Story: Lost Evolution has them; the same table as load answers. A
@@ -205,7 +223,7 @@ function M.nftr(s, decode, edge)
   local cell, widths, map = r:u32(0x20) - 8, r:u32(0x24) - 8, r:u32(0x28)
   local w, h, size, bits = r:u8(cell + 8), r:u8(cell + 9), r:u16(cell + 10), r:u8(cell + 14)
   local count = math.floor((r:u32(cell + 4) - 16) / size)
-  local f = { w = w + 2, h = h, count = count, edge = edge, advance = {}, code = {} }
+  local f = { w = w + 2, h = h, count = count, edge = edge, advance = {}, code = {}, given = count }
   local left = {}
   while widths > 0 do
     for i = r:u16(widths + 8), math.min(r:u16(widths + 10), count - 1) do

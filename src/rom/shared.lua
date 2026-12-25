@@ -11,7 +11,15 @@ function M.open(bytes, game)
   local r = nds.reader(bytes)
   local h = nds.header(r)
   local rom = { game = game, header = h, r = r, files = nds.files(r), keep = Disk.keeper(game.id) }
-  function rom.a9(address) return address - h.arm9_ram + h.arm9_offset end
+  local first = h.arm9_offset
+  if game.searched then -- a patch may have packed the program
+    local s, _, packed = nds.program(r)
+    if packed then
+      r, first = nds.extended(r, s), nds.BEHIND
+      rom.r = r
+    end
+  end
+  function rom.a9(address) return address - h.arm9_ram + first end
   function rom.records(t) return nds.records(r, rom.files, t.dir, t.size) end
   function rom.overlay(id) return nds.overlay(r, id) end
   function rom.read(path) return nds.read(r, rom.files, path) end

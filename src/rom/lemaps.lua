@@ -351,7 +351,7 @@ function M.new(cfg)
         d.music = nil
         d.most, d.one = st[14], st[15]
       end
-      lescript.walk(s, s.start, function(o, a)
+      local whole = lescript.walk(s, s.start, function(o, a)
         if o == PICTURE and not d.picture then
           d.picture = a[2]
         elseif o == ZONE and s.zones[a[1]] and a[2] > 0 then
@@ -364,6 +364,7 @@ function M.new(cfg)
           end)
         end
       end)
+      if st and not whole then d.broken = true end -- those without a stage are no places to walk in
       info[index] = d
     end
     return info[index]

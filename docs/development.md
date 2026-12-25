@@ -32,7 +32,28 @@ What differs between the games, and what can be modded, is in `data/`.
 | `src/rom/dwds.lua`, `dwpak.lua`, `shared.lua` | World DS; Dawn and Dusk; what both share |
 | `src/rom/lostevo.lua`, `src/rom/le*.lua`, `src/le*.lua` | Lost Evolution: reader and rules |
 | `src/rom/romfile.lua`, `pack.lua` | A ROM read piece by piece from its file; a ROM in compressed blocks for the browser |
+| `src/rom/locate.lua`, `data/games/<id>/signature.lua` | Finds the tables in a ROM with another program, see below |
+| `src/langrom.lua`, `src/ui/letterpage.lua`, `data/games/<id>/letters.lua` | Takes [a language from a ROM](../lang/README.md#a-language-from-a-rom); the page for its letters; checksums of the letters of the original fonts |
 | `src/library.lua`, `src/store.lua` | Imported games: their parts, writing and reading them |
+
+**Changed ROMs.** `data/games/<id>/` has the addresses of one ROM, the reference. A ROM whose program has the checksum of a known one takes them as they are.
+Any other, such as one with a translation, is searched for the same tables: by the code that loads their addresses, or else by the tables themselves. An import that
+does not find all of them stops with a message. What was found lies beside the copy of the ROM in `places.txt`.
+Nearly all tables are found by the code that uses them, so their contents may be anything: stats, digivolutions, skills and scripts are always those of the ROM.
+Afterwards `src/rom/sense.lua` looks at what was read: skills, digivolutions and stats have to be possible and scripts may only have commands that exist. A ROM where
+more than 5% of one kind is wrong is refused, and the message names the kind.
+After an address was added or changed, make the signatures again with the reference ROM. They are checksums and hold nothing of the ROM:
+
+    luajit tools/signatures.lua ROM NAME
+
+Numbers of entries, and which text or picture has which number in its file, are still those of the reference.
+
+**Japanese ROMs.** World DS, Sunburst and Moonlight are read as the USA versions with the differences in `data/games/<id>/japan.lua`: the letters
+(`data/games/japan.lua`), texts and menu sprites with another number, the pages of the credits. `editions` in `game.lua` names the file by the last letter of
+the game code, and `src/games.lua` puts both together. Inside the engine every text and picture has the number of the USA version, so all languages fit;
+`src/rom/words.lua` and `src/rom/dwtexts.lua` translate them. They have no addresses of their own: those are searched for as in any changed ROM.
+
+`data/games/<id>/letters.lua` is made with `luajit tools/letters.lua`, also from ROMs of the original.
 
 ### Memory
 
@@ -94,7 +115,7 @@ A version is the date and time a package was made, for example `2026.12.24-1045`
     luajit tests/test_fill.lua /tmp/pictures.so
 
 **Checks with real ROMs**, all in `tests/`: `check_maps.lua`, `check_store.lua`, `check_offline.lua` (what is available without wireless) and `check_mods.lua` take
-the path of the ROM from the environment variable `DWDS_ROM`, `check_mods.lua` also from `DAWN_ROM`. `luajit tests/check_content.lua ROM` writes checksums of everything a reader returns, to compare two versions.
+the path of the ROM from the environment variable `DWDS_ROM`, `check_mods.lua` also from `DAWN_ROM`. `luajit tests/check_locate.lua ROM` finds the tables of any ROM by signatures alone; with `dawn` behind the ROM of Dusk it compares what it found with the known addresses. `luajit tests/check_content.lua ROM` writes checksums of everything a reader returns, to compare two versions.
 
 **Comparing two versions:** `python tests/shots.py OLD NEW` plays two folders of the code the same way and compares every picture.
 Use it for changes that must not be visible. `--game` and `--library` play an imported game instead of the demo.

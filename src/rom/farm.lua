@@ -91,6 +91,17 @@ function M.chat(ov, base, cfg)
   return out
 end
 
+-- The lines of the chats by the numbers their texts have here: here(file, i), see Words.messages
+function M.renumber(chat, here)
+  for p, own in pairs(chat) do
+    for _, lines in pairs(type(own) == "table" and own.lines or {}) do
+      for k, i in ipairs(lines) do
+        lines[k] = here(chat.files + p, i)
+      end
+    end
+  end
+end
+
 -- r: the ROM, a9(address) -> offset in it; ov: the overlay (Bytes) and its address; names(table, i), row(i), text(file,
 -- i), said(i) -> strings
 function M.load(r, a9, ov, base, cfg, names, row, text, said)

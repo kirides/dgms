@@ -20,16 +20,16 @@ end
 -- { [path] = { from, to } }. A folder is read when something in it is asked for the first time, so do not walk through
 -- this with pairs.
 function M.files(r)
-  local h, folders, seen = M.header(r), { [""] = 0xF000 }, {}
+  local h, folders, seen, low = M.header(r), { [""] = 0xF000 }, {}, {} -- low: { [path in small letters] = path }
   local files = {}
-  local function open(dir)
+  local function open(dir) -- in small letters, as the keys of folders and seen
     seen[dir] = true
     if dir ~= "" then
       local up = dir:match("^(.*)/[^/]*$") or ""
       if not seen[up] then open(up) end
     end
     if not folders[dir] then return end
-    local e, pre = h.fnt + folders[dir] % 0x1000 * 8, dir == "" and "" or dir .. "/"
+    local e, pre = h.fnt + folders[dir] % 0x1000 * 8, dir == "" and "" or (low[dir] or dir) .. "/"
     local p, fid = h.fnt + r:u32(e), r:u16(e + 4)
     while true do
       local n = r:u8(p)
@@ -38,9 +38,10 @@ function M.files(r)
       local name = pre .. r:str(p + 1, l)
       p = p + 1 + l
       if n >= 128 then
-        folders[name] = r:u16(p)
+        folders[name:lower()], low[name:lower()] = r:u16(p), name
         p = p + 2
       else
+        low[name:lower()] = name
         rawset(files, name, { r:u32(h.fat + fid * 8), r:u32(h.fat + fid * 8 + 4) })
         fid = fid + 1
       end
@@ -48,10 +49,10 @@ function M.files(r)
   end
   return setmetatable(files, {
     __index = function(_, path)
-      local dir = path:match("^(.*)/[^/]*$") or ""
-      if seen[dir] then return nil end
-      open(dir)
-      return rawget(files, path)
+      local small = path:lower()
+      local dir = small:match("^(.*)/[^/]*$") or ""
+      if not seen[dir] then open(dir) end
+      return low[small] and rawget(files, low[small])
     end,
   })
 end

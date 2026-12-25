@@ -86,7 +86,18 @@ end
 function M.sheet(font, height, baseline, other)
   local letters, foot = M.letters(font)
   local cells, names, w = {}, {}, 1
-  for _, ch in ipairs(M.wanted) do
+  local wanted, more, seen = {}, {}, {}
+  for i, ch in ipairs(M.wanted) do
+    wanted[i], seen[ch] = ch, true
+  end
+  for ch in pairs(letters) do -- and what else the game writes with, such as kana; not "bit", which is one sign there
+    if not seen[ch] and ch:find("^[\194-\244][\128-\191]*$") then more[#more + 1] = ch end
+  end
+  table.sort(more)
+  for _, ch in ipairs(more) do
+    wanted[#wanted + 1] = ch
+  end
+  for _, ch in ipairs(wanted) do
     local l, up = letters[ch], foot - baseline
     if not l then
       l, up = other(ch), 0

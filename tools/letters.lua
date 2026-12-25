@@ -3,6 +3,7 @@
 --   luajit tools/letters.lua <ROM> [<ROM> ...]
 package.path = "./?.lua;" .. package.path
 local R = require("src.langrom")
+local Locate = require("src.rom.locate")
 local rows, seen, id, count = {}, {}, nil, 0
 for _, path in ipairs(arg) do
   local rom = require("src.rom.romfile").file(assert(io.open(path, "rb")))
@@ -10,7 +11,7 @@ for _, path in ipairs(arg) do
   assert(not id or id == game.id, "ROMs of one game")
   id = game.id
   if not game.charset then game = setmetatable({ decode = require("src.rom.shiftjis").decode }, { __index = game }) end
-  local content = require(game.reader).load(rom, game)
+  local content = require(game.reader).load(rom, Locate.fit(game, Locate.find(rom, game)))
   local font = content.battleParts.font(game.classic.fonts.text)
   for letter, cell in pairs(font.code) do
     -- a picture made by src/rom/font.lua is not one of the ROM

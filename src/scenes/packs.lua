@@ -40,7 +40,7 @@ function P:nickname(team, i)
   local m = team[i]
   if not m then return self.done() end
   local own, max = App.content.species[m.id].name, Rules.names.digimon
-  local short = own:sub(1, max)
+  local short = require("src.scenes.naming").cut(own, max)
   Scenes.push(require("src.scenes.naming").new({
     title = T("begin.nickname", own),
     max = max,

@@ -8,6 +8,25 @@ local Mods = require("src.mods")
 local Sense = require("src.rom.sense")
 local M = {}
 
+-- The game as it is in a region: game.editions[last letter of the code](game) -> what is other there. Always the same
+-- table for the same game.
+local editions = {}
+local function edition(game, region)
+  local make = game.editions and game.editions[region]
+  if not make then return game end
+  local key = game.id .. region
+  if not editions[key] then
+    local out = {}
+    for _, t in ipairs({ game, make(game) }) do
+      for k, v in pairs(t) do
+        out[k] = v
+      end
+    end
+    editions[key] = out
+  end
+  return editions[key]
+end
+
 -- rom: its bytes, or a src/rom/romfile.lua. The last letter of a game code is the region. Another one than ours is no
 -- reason to refuse a ROM: whether it fits is for the search and for what its data say (M.read).
 function M.find(rom)
@@ -16,7 +35,7 @@ function M.find(rom)
   for _, path in ipairs(require("data.games.init")) do
     local game = require(path)
     for _, c in ipairs(game.codes) do
-      if #code == 4 and c:sub(1, 3) == code:sub(1, 3) then return game end
+      if #code == 4 and c:sub(1, 3) == code:sub(1, 3) then return edition(game, code:sub(4)) end
     end
     names[#names + 1] = game.title
   end

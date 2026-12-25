@@ -203,7 +203,7 @@ function Title:importRom(bytes, source, all)
   end
   self.box, self.job = nil, job
   for i, g in ipairs(self.games) do
-    if g.game == job.game then
+    if g.game.id == job.game.id then
       self.row, self.col = 1, i
     end
   end
@@ -767,7 +767,7 @@ function Title:drawCard(i, x, y, w, h)
   local ty = y + 94
   lg.setFont(App.fonts.small)
   local job = self.job
-  if job and job.game == g.game then
+  if job and job.game.id == g.game.id then
     color(C.cyan)
     lg.print(job.label .. " ...", x + 12, ty)
     lg.setColor(0, 0, 0, 0.5)

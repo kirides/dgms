@@ -248,11 +248,11 @@ end
 local function addTexts(rom, content)
   local r, a9, game, at = rom.r, rom.a9, rom.game, rom.game.arm9
   local function blank() return " " end
-  rom.rawMessage, rom.message = Words.messages(function(file)
+  rom.rawMessage, rom.message, rom.here = Words.messages(function(file)
     local path = type(file) == "string" and "dat/msg/" .. file .. ".sdb"
       or r:str(a9(r:u32(a9(at.textFiles) + 4 * file)), 64):match("^/?([^%z]+)")
     return Bytes.new(rom.read(path)), path:match("([^/]+)%.%w+$")
-  end, function(b, from, insert) return (decodeText(b, from, b.n, game.charset, insert)) end)
+  end, function(b, from, insert) return (decodeText(b, from, b.n, game.charset, insert)) end, game.moved)
   function content.message(file, id) return rom.message(file, id, blank) end
 
   local file = rom.files["dat/msg/skill_help.sdb"]
@@ -353,7 +353,9 @@ local function readFarm(rom)
     local at = cfg.said - base
     return (decodeText(code, at + code:u32(at + 4 * i), nil, rom.game.charset))
   end
-  return farmReader.load(rom.r, rom.a9, code, base, cfg, rom.entry, row, rom.rawMessage, cfg.said and said)
+  local farm = farmReader.load(rom.r, rom.a9, code, base, cfg, rom.entry, row, rom.rawMessage, cfg.said and said)
+  if farm.chat then farmReader.renumber(farm.chat, rom.here) end
+  return farm
 end
 
 -- Field maps with their scripts (content.maps, see src/rom/maps.lua) and the quests, whose rewards a script gives

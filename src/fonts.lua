@@ -5,7 +5,7 @@ local Log = require("src.log")
 local App = require("src.app")
 local View = require("src.core.view")
 local F = {
-  FILE = "assets/fonts/NotoSans-Regular.ttf", -- not the built-in font: that differs between versions of LÖVE
+  FILE = "assets/fonts/NotoSans-Regular.ttf", -- not the built-in font: that differs between versions; with kana (tools/kana.py)
   SIGNS = "assets/fonts/signs.ttf", -- star, note, heart, arrows (tools/signs.py)
   BUTTONS = "assets/fonts/buttons.ttf", -- those of controllers (src/core/pads.lua, tools/signs.py)
 }
@@ -13,7 +13,6 @@ local SIZES = { tiny = 8, small = 10, normal = 12, talk = 14, big = 18, title = 
 local TOUCH = { tiny = 9, small = 11, normal = 13 } -- on a phone
 -- these come from the game in "classic"; the number: size of letters it does not have
 local GAMES = { small = 10, normal = 10, talk = 12 }
-local KANA = "assets/fonts/NotoSansJP-Kana.ttf" -- what a Japanese ROM writes with
 local made, now = {}, nil -- { { key, fonts }, ... }, the ones in use first
 local larger = {} -- the same for parts of the screen that are drawn larger or smaller, by their scale
 
@@ -62,7 +61,6 @@ function F.make(k, game)
     f:setFallbacks(
       love.graphics.newFont(F.file(F.SIGNS), size, how, k),
       love.graphics.newFont(F.file(F.BUTTONS), size, "none", k), -- too fine for pixels without shades
-      love.graphics.newFont(F.file(KANA), size, how, k),
       love.graphics.newFont(size, how, k)
     )
     if View.sharp then

@@ -42,11 +42,28 @@ local function unpacked()
   return love._os == "Windows" and path:gsub("/", "\\") or path
 end
 
+-- LuaJIT opens a library by its name in the letters of the system, LÖVE gives UTF-8: with "Jörg" in the path Windows finds
+-- nothing. Opened once by its real name, it is found by that of the file alone.
+local function openWide(file)
+  local ffi = require("ffi")
+  ffi.cdef([[
+    int MultiByteToWideChar(unsigned int page, unsigned long flags, const char *text, int size, wchar_t *to, int room);
+    void *LoadLibraryW(const wchar_t *path);
+  ]])
+  local wide = ffi.new("wchar_t[?]", #file + 1)
+  ffi.C.MultiByteToWideChar(65001, 0, file, -1, wide, #file + 1)
+  return ffi.C.LoadLibraryW(wide) ~= nil and file:match("[^\\]+$") or file
+end
+
 local path -- of the library in the save folder; false: there is none
 local function brought(name)
   if path == nil then
     local ok, found = pcall(unpacked)
     path = ok and found or false
+    if path and love._os == "Windows" and path:find("[\128-\255]") then
+      ok, found = pcall(openWide, path)
+      path = ok and found or path
+    end
   end
   return path and assert(package.loadlib(path, "luaopen_" .. name:gsub("%.", "_")))()
 end

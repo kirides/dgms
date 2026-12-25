@@ -106,7 +106,7 @@ function Fill.new(game, content)
     end
     crew = {}
   end
-  function job.step(_, budget)
+  local function step(budget)
     local start = love.timer.getTime()
     list = list or tasks(game, content)
     repeat
@@ -130,6 +130,12 @@ function Fill.new(game, content)
       job.progress = (at - math.max(#crew, #again > 0 and 1 or 0)) / #list
     until love.timer.getTime() - start > budget
     return false
+  end
+  function job.step(_, budget)
+    Disk.patient = true
+    local over = step(budget)
+    Disk.patient = false
+    return over
   end
   return job
 end

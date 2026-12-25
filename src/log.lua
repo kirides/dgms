@@ -5,6 +5,7 @@
 --   Log.warn("mod", ...)             something did not work, and the game goes on; written at once
 --   Log.crash(message, trace)        the game stops here
 -- No folders and no names of players in it: Log.clean() takes them out of paths.
+local Writer = require("src.writer")
 local Log = { FILE = "log.txt", KEEP = 3, LARGEST = 256 * 1024, on = false }
 local WAIT = 3 -- s until lines are written that are not urgent
 local PRESSES = 40 -- so many of the last presses stand in a crash
@@ -42,17 +43,24 @@ local function roll()
   if try(fs().write, Log.old(1), text) then try(fs().write, Log.FILE, "") end
 end
 
-function Log.flush()
+-- later: on the thread of src/writer.lua. Else it is written when this returns.
+function Log.flush(later)
   due = nil
+  if not later then try(Writer.wait) end
   if not Log.on or #pending == 0 then return end
   local text = table.concat(pending)
   pending = {}
   if size + #text > Log.LARGEST then
+    try(Writer.wait)
     roll()
     size = 0
   end
   size = size + #text
-  try(fs().append, Log.FILE, text)
+  if later then
+    Writer.append({ Log.FILE, text })
+  else
+    try(fs().append, Log.FILE, text)
+  end
 end
 
 local function add(level, area, text, ...)
@@ -114,7 +122,7 @@ end
 function Log.update(dt)
   if not due then return end
   due = due - dt
-  if due <= 0 then Log.flush() end
+  if due <= 0 then Log.flush(true) end
 end
 
 -- pcall that notes what went wrong, with the way there. For work after which the game goes on.

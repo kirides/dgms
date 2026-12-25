@@ -51,6 +51,46 @@ local function lines(n)
   return list
 end
 
+-- Calls of LÖVE and other C code during a picture, by name and by the line that calls. The library of Lua itself does not
+-- count: that costs little.
+local own = {}
+for _, name in ipairs({ "string", "table", "math", "debug", "os", "io", "coroutine", "package", "bit", "ffi", "utf8" }) do
+  for _, f in pairs(package.loaded[name] or _G[name] or {}) do
+    own[f] = true
+  end
+end
+for _, f in pairs(_G) do
+  own[f] = true
+end
+
+local function calls()
+  local names, places, all, getinfo = {}, {}, 0, debug.getinfo
+  debug.sethook(function()
+    local f = getinfo(2, "Sf")
+    if f.what ~= "C" or own[f.func] then return end
+    local name, from = getinfo(2, "n").name or "?", getinfo(3, "Sl")
+    local place = ("%s %s:%d"):format(name, from and from.short_src or "?", from and from.currentline or 0)
+    all, names[name], places[place] = all + 1, (names[name] or 0) + 1, (places[place] or 0) + 1
+  end, "c")
+  love.update(DT)
+  love.graphics.origin()
+  love.graphics.clear()
+  love.draw()
+  debug.sethook()
+  local stats = love.graphics.getStats()
+  love.graphics.present()
+  return all, names, places, stats
+end
+
+local function sorted(counts)
+  local list = {}
+  for name, n in pairs(counts) do
+    list[#list + 1] = { name, n }
+  end
+  table.sort(list, function(a, b) return a[2] > b[2] or a[2] == b[2] and a[1] < b[1] end)
+  return list
+end
+
 -- note(line): writes a line
 function M.run(note, finish)
   if jit then jit.off() end
@@ -63,12 +103,34 @@ function M.run(note, finish)
     collectgarbage()
     collectgarbage("stop")
     local before = collectgarbage("count")
+    local start = os.clock()
     for _ = 1, M.FRAMES do
       frame()
     end
+    local ms = (os.clock() - start) * 1000 / M.FRAMES
     local all = (collectgarbage("count") - before) / M.FRAMES
-    note(("garbage %-22s %7.1f KB a picture"):format(name, all))
     collectgarbage()
+    local lua = collectgarbage("count") / 1024
+    local n, names, places, stats = calls()
+    note(
+      ("garbage %-20s %6.1f KB, %5d calls, %3d draw calls, %2d canvases, %2d shaders, %5.1f MB textures, %5.1f MB Lua, %5.2f ms"):format(
+        name,
+        all,
+        n,
+        stats.drawcalls,
+        stats.canvasswitches,
+        stats.shaderswitches,
+        stats.texturememory / 2 ^ 20,
+        lua,
+        ms
+      )
+    )
+    for kind, counts in pairs({ calls = names, from = places }) do
+      for i, c in ipairs(sorted(counts)) do
+        if i > M.LINES then break end
+        note(("garbage   %s %5d  %s"):format(kind, c[2], c[1]))
+      end
+    end
     for i, l in ipairs(lines(M.FRAMES)) do
       if i > M.LINES then break end
       note(("garbage   %7d  %s"):format(l[2], l[1]))

@@ -51,7 +51,7 @@ jobs:
           CCACHE_SLOPPINESS: include_file_mtime,include_file_ctime
         run: |
           T=$(cygpath -u "$RUNNER_TEMP") NAME=ccache-$CCACHE-windows-x86_64
-          if [ "$FRESH" = true ]; then WORK="$T/fresh" tools/windows/engine.sh; exit; fi
+          if [ "$FRESH" = true ]; then CCACHE_DISABLE=1 WORK="$T/fresh" tools/windows/engine.sh; exit; fi
           curl -sSfL -o "$T/ccache.zip" "https://github.com/ccache/ccache/releases/download/v$CCACHE/$NAME.zip"
           echo "$CCACHE_SHA256  $T/ccache.zip" | sha256sum -c
           7z x -bd -y -o"$(cygpath -w "$T")" "$(cygpath -w "$T/ccache.zip")" >/dev/null
@@ -113,7 +113,7 @@ jobs:
           CCACHE_SLOPPINESS: include_file_mtime,include_file_ctime
         run: |
           export PATH="$VITASDK/bin:$PATH"
-          if [ "$FRESH" = true ]; then sudo apt-get remove -qy ccache; WORK="$RUNNER_TEMP/fresh" sh tools/vita/engine.sh; exit; fi
+          if [ "$FRESH" = true ]; then CCACHE_DISABLE=1 WORK="$RUNNER_TEMP/fresh" sh tools/vita/engine.sh; exit; fi
           WORK="$RUNNER_TEMP/love" sh tools/vita/engine.sh
           ccache --show-stats
 

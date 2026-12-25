@@ -32,7 +32,7 @@ fi
 [ "$(git -C "$GL" rev-parse HEAD)" = "$VITAGL" ] || { echo "$GL is not at $VITAGL" >&2; exit 1; }
 # With ccache only what has changed is compiled again
 CACHE=
-if command -v ccache >/dev/null; then CACHE="-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"; fi
+if [ -z "${CCACHE_DISABLE:-}" ] && command -v ccache >/dev/null; then CACHE="-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"; fi
 cmake -G Ninja -S "$HERE" -B "$WORK/build" -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake" -DLOVE_DIR="$SRC" -DVITAGL_DIR="$GL" -DCMAKE_BUILD_TYPE=Release $CACHE
 cmake --build "$WORK/build"
 cp "$WORK/build/eboot.bin" "$OUT/eboot.bin"

@@ -40,20 +40,21 @@ PY
 
 rm -rf "$WORK/install" "$WORK/engine"
 # Ninja keeps all cores busy; Visual Studio's own build waits for one library after the other. It needs Visual Studio's variables, so it runs
-# from a batch file.
+# from a batch file. No precompiled headers: ccache can't keep what uses them, and with them SDL3.dll comes out differently.
 VS=$("$(cygpath -u 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe')" -latest -products '*' \
   -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath)
 # The same source gives the same bytes (docs/reproducible.md): no time in what the linker writes, no folders of this machine in the program
 export LINK='-Brepro -PDBALTPATH:%_PDB%'
 export CFLAGS="-d1trimfile:$(cygpath -w "$WORK")" CXXFLAGS="-d1trimfile:$(cygpath -w "$WORK")"
 CACHE=
-if command -v ccache >/dev/null; then                      # compile only what has changed
-  CACHE="-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON"      # it can't keep what uses those
+if [ -z "${CCACHE_DISABLE:-}" ] && command -v ccache >/dev/null; then       # compile only what has changed
+  CACHE="-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
 fi
 cat > "$WORK/build.bat" <<BAT
 @call "$VS\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
 cmake -G Ninja -S "$(cygpath -m "$WORK/mega")" -B "$(cygpath -m "$WORK/ninja")" -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl ^
-  -DCMAKE_INSTALL_PREFIX="$(cygpath -m "$WORK/install")" -DHB_BUILD_SUBSET=OFF -DSDL_TEST_LIBRARY=OFF $CACHE || exit /b 1
+  -DCMAKE_INSTALL_PREFIX="$(cygpath -m "$WORK/install")" -DHB_BUILD_SUBSET=OFF -DSDL_TEST_LIBRARY=OFF ^
+  -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON $CACHE || exit /b 1
 cmake --build "$(cygpath -m "$WORK/ninja")" --target install || exit /b 1
 @set VCToolsVersion > "$(cygpath -w "$WORK/tools.txt")"
 @set WindowsSDKVersion >> "$(cygpath -w "$WORK/tools.txt")"

@@ -103,31 +103,43 @@ function M.outline(h)
   end
 end
 
--- Picture n of a sprite: { x, y, w, h, rgba } in the box all of them share, nil for an empty one. Large sprites have them
--- one by one, .pictures (M.animated in src/rom/nitro.lua), the others all below each other in .rgba.
-function M.picture(sp, n)
-  if sp.pictures then return sp.pictures[n] or nil end
-  local size = sp.w * sp.h * 4
-  return { x = 0, y = 0, w = sp.w, h = sp.h, rgba = sp.rgba:sub(n * size + 1, (n + 1) * size) }
+-- What picture n of a large sprite is made of (.pieces, .cells of M.animated in src/rom/nitro.lua): one after the other
+-- w, h, first line of the piece, x, y in the box, mirrored, upside down. The later ones cover those before.
+function M.parts(sp, n)
+  local c, i = sp.cells[n] or {}, -5
+  return function()
+    i = i + 6
+    if c[i] then return c[i], c[i + 1], c[i + 2], c[i + 3], c[i + 4], c[i + 5] % 2 == 1, c[i + 5] >= 2 end
+  end
 end
 
--- The bytes of the whole box of picture n
+-- The bytes of the piece that is w px wide, h high and begins at line `top` of those
+function M.piece(sp, w, h, top) return sp.pieces[w]:sub(4 * w * top + 1, 4 * w * (top + h)) end
+
+-- The bytes of picture n, in the box all pictures of the sprite share
 function M.box(sp, n)
-  local p = M.picture(sp, n)
-  if p and p.w == sp.w and p.h == sp.h then return p.rgba end
-  local function clear(px) return ("\0"):rep(4 * px) end
-  if not p then return clear(sp.w * sp.h) end
-  local rows, left, right = { clear(sp.w * p.y) }, clear(p.x), clear(sp.w - p.x - p.w)
-  for y = 0, p.h - 1 do
-    rows[#rows + 1] = left .. p.rgba:sub(4 * p.w * y + 1, 4 * p.w * (y + 1)) .. right
+  local size = sp.w * sp.h
+  if not sp.pieces then return sp.rgba:sub(4 * size * n + 1, 4 * size * (n + 1)) end
+  local px = {}
+  for i = 1, size do
+    px[i] = "\0\0\0\0"
   end
-  rows[#rows + 1] = clear(sp.w * (sp.h - p.y - p.h))
-  return table.concat(rows)
+  for w, h, top, x, y, across, down in M.parts(sp, n) do
+    local rgba = M.piece(sp, w, h, top)
+    for v = 0, h - 1 do
+      local row = (y + (down and h - 1 - v or v)) * sp.w + x + 1
+      for u = 0, w - 1 do
+        local at = 4 * (v * w + u)
+        if rgba:byte(at + 4) > 0 then px[row + (across and w - 1 - u or u)] = rgba:sub(at + 1, at + 4) end
+      end
+    end
+  end
+  return table.concat(px)
 end
 
 -- All boxes below each other
 function M.sheet(sp)
-  if not sp.pictures then return sp.rgba end
+  if not sp.pieces then return sp.rgba end
   local out = {}
   for n = 0, sp.count - 1 do
     out[n + 1] = M.box(sp, n)

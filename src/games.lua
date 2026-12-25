@@ -8,14 +8,15 @@ local Mods = require("src.mods")
 local Sense = require("src.rom.sense")
 local M = {}
 
--- rom: its bytes, or a src/rom/romfile.lua
+-- rom: its bytes, or a src/rom/romfile.lua. The last letter of a game code is the region. Another one than ours is no
+-- reason to refuse a ROM: whether it fits is for the search and for what its data say (M.read).
 function M.find(rom)
   local code, names =
     type(rom) == "string" and rom:sub(0x0D, 0x10) or type(rom) == "table" and rom:str(0x0C, 4) or "", {}
   for _, path in ipairs(require("data.games.init")) do
     local game = require(path)
     for _, c in ipairs(game.codes) do
-      if c == code then return game end
+      if #code == 4 and c:sub(1, 3) == code:sub(1, 3) then return game end
     end
     names[#names + 1] = game.title
   end

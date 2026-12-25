@@ -210,7 +210,9 @@ local function read(folder, name)
   local book = open(folder)
   local s = bytes(folder, book, name)
   local ok, v, there = true, nil, clock()
-  if s then ok, v = pcall(function() return Disk.unpack(love.data.decompress("string", "lz4", s)) end) end
+  if s then
+    ok, v = pcall(function() return Disk.unpack(love.data.decompress("string", "lz4", s)) end)
+  end
   Disk.reading, Disk.unpacking = Disk.reading + clock() - start, Disk.unpacking + clock() - there
   if not s then return nil end
   if ok then

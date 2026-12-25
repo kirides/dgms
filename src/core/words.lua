@@ -7,6 +7,7 @@
 local W = {
   LIMIT = 3 * 2 ^ 20, -- bytes of all objects
   LONG = 300, -- pictures after which something that was not seen goes
+  AROUND = 12, -- px: more than any outline and any letter that reaches over its room
   LOOKS = 6, -- of one text in one font: colours, sizes, places between two px
 }
 local LETTER = 200 -- bytes for each letter that is drawn: LÖVE keeps its corners twice, with room to spare
@@ -99,6 +100,13 @@ local function add(it, look, x, y)
 end
 
 local function sizeOf(look) return LETTER * #look.text * (unpacked(look.nx, ox) + 1) end
+
+-- How far a look reaches from where it begins, in px of the screen; to the left and above it is AROUND
+function W.size(look)
+  local rows = select(2, look.text:gsub("\n", "")) + 1
+  local wide, tall = look.font:getWidth(look.text) * look.sx, look.font:getHeight() * look.sy * rows * 1.5
+  return wide + W.AROUND, tall + W.AROUND
+end
 
 local function keep(of, it, bytes)
   of.it, of.bytes = it, bytes
@@ -202,7 +210,7 @@ function W.get(font, text, sx, sy, nx, ny, r, g, b, a, er, eg, eb, ea)
     looks[#looks + 1] = l
   end
   free(l)
-  l.font, l.text, l.known, l.run = font, text, false, nil
+  l.font, l.text, l.known, l.run, l.wide = font, text, false, nil, nil
   l.at, l.sx, l.sy, l.nx, l.ny = now, sx, sy, nx, ny
   l.r, l.g, l.b, l.a, l.er, l.eg, l.eb, l.ea = r, g, b, a, er, eg, eb, ea
   return nil

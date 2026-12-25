@@ -18,6 +18,21 @@ local function graphics()
       }, " ")
     end
   end
+  function g.draw(what, x, ...)
+    out.drawn[#out.drawn + 1] = table.concat({
+      "draw",
+      tostring(what),
+      tostring(x),
+      now[1],
+      now[2],
+      now[3],
+      now[4],
+      now.font,
+      now.mode,
+      now.how,
+    }, " ")
+  end
+  function g.inverseTransformPoint(x, y) return x, y end
   function g.setColor(r, g, b, a)
     out.told = out.told + 1
     if type(r) == "table" then
@@ -104,4 +119,49 @@ for i = 1, #at.drawn do
   assert(at.drawn[i] == too.drawn[i], at.drawn[i] .. "\n" .. too.drawn[i])
 end
 assert(too.told < at.told * 0.8, "and it is told less often")
+-- Words and labels in between: labels may go before words, but not where the two lie on each other
+local Late, Words = require("src.core.late"), require("src.core.words")
+local order, boxes, n = {}, {}, 0
+Words.joined = function() end
+Words.object = function(look) return look.id end
+Words.size = function(look) return look.w + Words.AROUND, look.h + Words.AROUND end
+late.reset()
+too.drawn, at.drawn = {}, {}
+local font = { "font" }
+for _ = 1, 4000 do
+  n = n + 1
+  local x, y, w, h = roll(600), roll(400), 20 + roll(60), 10 + roll(10)
+  local what = roll(10)
+  boxes[n] = { x, y, w, h }
+  if what <= 4 then
+    Late.word({ id = n, font = font, w = w, h = h }, x, y)
+  elseif what <= 8 then
+    Late.label("sheet", n, x, y, w, h, 1, 1)
+  else
+    late.setBlendMode(roll(2) == 1 and "alpha" or "add")
+    late.rectangle(n)
+  end
+end
+late.present()
+local words, blends = 0, {}
+for i, line in ipairs(too.drawn) do
+  local name, first, second, blend = line:match("^(%a+) (%S+) (%S+) %S+ %S+ %S+ %S+ %S+ (%a+ %a+)")
+  if name == "draw" and first == "sheet" then
+    order[tonumber(second)] = i
+    assert(blend == "alpha premultiplied")
+  elseif name ~= "present" then
+    order[tonumber(first)] = i
+    words = words + (name == "draw" and 1 or 0)
+    blends[blend] = true
+  end
+end
+assert(words > 1000 and not blends["alpha premultiplied"])
+for i = 1, n do
+  for k = math.max(1, i - 200), i - 1 do
+    local a, b = boxes[i], boxes[k]
+    if a[1] < b[1] + b[3] and b[1] < a[1] + a[3] and a[2] < b[2] + b[4] and b[2] < a[2] + a[4] then
+      assert(order[k] < order[i], "what was drawn later lies above")
+    end
+  end
+end
 print("late ok")

@@ -19,6 +19,9 @@ local shaded = false -- a shader is set
 
 local looks, xs, ys, count = {}, {}, {}, 0 -- words that wait, and the px of the screen where they begin
 local MOST = 60
+-- Labels (src/core/labels.lua) that wait: they go before the words, so they never lie on one that waits
+local quads, lxs, lys, lsx, lsy, tags, sheet = {}, {}, {}, {}, {}, 0, nil
+local both = 0 -- how many words and labels
 
 local function color(r, g, b, a)
   if red ~= r or green ~= g or blue ~= b or alpha ~= a then
@@ -36,12 +39,21 @@ local function setBlend()
 end
 
 local function words()
-  if count == 0 then return end
-  local n = count
-  count = 0
+  if both == 0 then return end
+  local n, m = count, tags
+  count, tags, both = 0, 0, 0
   if newBlend then setBlend() end
   local r, g, b, a = L.getColor()
   color(1, 1, 1, 1) -- they have their own colours
+  if m > 0 then
+    local mode, multiply = L.getBlendMode()
+    real.setBlendMode("alpha", "premultiplied")
+    for i = 1, m do
+      local x, y = real.inverseTransformPoint(lxs[i], lys[i])
+      real.draw(sheet, quads[i], x, y, 0, 1 / lsx[i], 1 / lsy[i])
+    end
+    real.setBlendMode(mode, multiply)
+  end
   local all = n > 1 and Words.joined(looks, xs, ys, n)
   if all then
     real.draw(all, real.inverseTransformPoint(xs[1], ys[1]))
@@ -56,7 +68,7 @@ local function words()
 end
 
 local function ready()
-  if count > 0 then words() end
+  if both > 0 then words() end
   waits = false
   if newColor then
     newColor = false
@@ -75,10 +87,33 @@ end
 -- A word that begins at px, py on the screen
 function L.word(look, px, py)
   if count > 0 and not rawequal(looks[1].font, look.font) or count >= MOST then words() end
-  count = count + 1
+  count, both = count + 1, both + 1
   looks[count], xs[count], ys[count] = look, px, py
   waits = true
   if shaded then words() end -- the numbers of a shader may change before the next one is drawn
+end
+
+-- Does the box lie on a word that waits?
+local function covers(x, y, w, h)
+  for i = 1, count do
+    local l, wx, wy = looks[i], xs[i], ys[i]
+    if not l.wide then
+      l.wide, l.tall = Words.size(l)
+    end
+    if x < wx + l.wide and wx - Words.AROUND < x + w and y < wy + l.tall and wy - Words.AROUND < y + h then
+      return true
+    end
+  end
+  return false
+end
+
+-- A label: the part `quad` of the picture `from`, w x h px, at px, py on the screen; sx, sy: px of the screen for one of
+-- the view
+function L.label(from, quad, px, py, w, h, sx, sy)
+  if tags > 0 and sheet ~= from or tags >= MOST or count > 0 and covers(px, py, w, h) then words() end
+  sheet, tags, both, waits = from, tags + 1, both + 1, true
+  quads[tags], lxs[tags], lys[tags], lsx[tags], lsy[tags] = quad, px, py, sx, sy
+  if shaded then words() end
 end
 
 local own = {}
@@ -95,7 +130,7 @@ function own.setFont(f)
   newFont, waits, font1 = true, true, f
 end
 function own.setBlendMode(mode, multiply)
-  if count > 0 then words() end
+  if both > 0 then words() end
   newBlend, waits, blend1, how1 = true, true, mode, multiply or "alphamultiply"
 end
 
@@ -119,9 +154,10 @@ function own.getBlendMode()
   end
   return blend, how
 end
+L.getBlendMode = own.getBlendMode
 
 local function forget()
-  waits, newColor, newFont, newBlend, count = false, false, false, false, 0
+  waits, newColor, newFont, newBlend, count, tags, both = false, false, false, false, 0, 0, 0
   red, font, blend = nil, nil, nil
 end
 
@@ -132,7 +168,7 @@ function own.push(kind)
   return real.push(kind)
 end
 function own.pop()
-  if count > 0 then words() end
+  if both > 0 then words() end
   if kinds[depth] == "all" then
     forget()
     shaded = shades[depth]
@@ -141,13 +177,13 @@ function own.pop()
   return real.pop()
 end
 function own.reset()
-  if count > 0 then words() end
+  if both > 0 then words() end
   forget()
   shaded = false
   return real.reset()
 end
 function own.setShader(shader)
-  if count > 0 then words() end
+  if both > 0 then words() end
   shaded = shader ~= nil
   if shader then return real.setShader(shader) end
   return real.setShader()
@@ -170,7 +206,7 @@ function L.install()
   end
   for _, name in ipairs(BEFORE) do
     own[name] = function(...)
-      if count > 0 then words() end
+      if both > 0 then words() end
       return real[name](...)
     end
   end

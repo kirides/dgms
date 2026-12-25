@@ -349,6 +349,19 @@ function V.slide(done)
   return math.max(0, done - (U.stay - b.come)) * b.speed
 end
 
+-- Every second line of the picture, as one thing to draw
+local stripes
+local function lined()
+  local corners = {}
+  for y = 0, U.h - 1, 2 do
+    -- stylua: ignore
+    for _, c in ipairs({ { 0, y }, { U.w, y }, { 0, y + 1 }, { U.w, y }, { U.w, y + 1 }, { 0, y + 1 } }) do
+      corners[#corners + 1] = c
+    end
+  end
+  return lg.newMesh(corners, "triangles", "static")
+end
+
 -- What lies over the farm: lighter lines like on the picture of a camera, the frame, a sign, the name of the farm
 local function over(self, balloon)
   if self.light > 0 then
@@ -356,9 +369,8 @@ local function over(self, balloon)
     local by = s and s.light or U.live.light
     lg.setBlendMode("add")
     lg.setColor(by[1], by[2], by[3], self.light)
-    for y = 0, U.h - 1, 2 do
-      lg.rectangle("fill", 0, y, U.w, 1)
-    end
+    stripes = stripes or lined()
+    lg.draw(stripes)
     lg.setBlendMode("alpha")
   end
   local content = App.content

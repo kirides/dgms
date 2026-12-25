@@ -182,7 +182,9 @@ function M.run(note, finish)
   end
   table.sort(ids)
   local members = { ids[1], ids[2], ids[3] }
-  Scenes.push(require("src.scenes.battle").new({ slots = { { rate = 1, members = members } } }))
+  Scenes.push(
+    require("src.scenes.battle").new({ slots = { { rate = 1, members = members } } }, nil, nil, map:battlefield())
+  )
   measure("battle, begins")
   for _ = 1, 200 do
     frame()

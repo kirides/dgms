@@ -10,6 +10,7 @@
 -- SpriteBatch, a stencil) is drawn at once, after all that was noted before it.
 if jit then jit.off(true, true) end -- many short loops of changing length: compiling them costs more than it saves
 local Words = require("src.core.words")
+local Labels = require("src.core.labels")
 local Late = require("src.core.late")
 local B = { grouped = true, noted = 0, hidden = 0 }
 local lg = love and love.graphics
@@ -769,6 +770,17 @@ function B.outlined(text, x, y, around, far, edge, alpha, font, c, strong)
   local w, h = measure(font, text)
   if text:find("\n", 1, true) then h = h * (1 + select(2, text:gsub("\n", ""))) * max(1, font:getLineHeight()) end
   note(op, x - far, y - far, w + 2 * far, h + 2 * far, 2)
+end
+
+-- A label in two colours from src/core/labels.lua, cut: where the upper one ends. false: draw it letter by letter. The
+-- font stays set.
+function B.label(text, x, y, font, top, bottom, edge, cut)
+  if noting then return false end
+  local sx, sy = zoom()
+  if not sx or not Labels.draw(text, x, y, font, top, bottom, edge, cut, sx, sy) then return false end
+  lg.setFont(font)
+  lg.setColor(top)
+  return true
 end
 
 -- A mesh that nobody needs any more once it is drawn; x0 to y1: where its points are

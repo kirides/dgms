@@ -19,6 +19,15 @@ function P.load(n)
   return map, App.content.farm.maps[n]
 end
 
+-- Its images, freed at once and not when Lua gets to it
+function P.free(map)
+  for _, l in ipairs(map.layers) do
+    for _, image in ipairs({ l.image or l.numbers, l.strip }) do
+      image:release()
+    end
+  end
+end
+
 -- Who and what stands there: { { at = place or nil, m = Digimon or good = good }, ... }
 function P.spots(i, places)
   local out = {}

@@ -43,8 +43,9 @@ function S.fancy(text, x, y, style, font, align, w)
   elseif align == "right" then
     x = x + w - wide
   end
-  Batch.outlined(text, x, y, AROUND, 1, style[3], 1, font, style[2])
   local h = font:getHeight()
+  if Batch.label(text, x, y, font, style[1], style[2], style[3], y + math.floor(h * 0.56)) then return wide end
+  Batch.outlined(text, x, y, AROUND, 1, style[3], 1, font, style[2])
   View.scissor(x - 2, y - 2, wide + 4, math.floor(h * 0.56) + 2)
   lg.setColor(style[1])
   lg.print(text, x, y)

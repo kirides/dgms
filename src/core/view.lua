@@ -4,6 +4,7 @@
 -- they have pixels, too. touch: on a phone the view is less high, down to `small` as long as it stays `roomy` wide, so
 -- that everything is larger there.
 local Batch = require("src.core.batch")
+local Labels = require("src.core.labels")
 local V = {
   sharp = true,
   h = 360,
@@ -92,6 +93,7 @@ end
 
 function V.resize()
   dpi = nil
+  Labels.clear()
   local W, H = love.graphics.getDimensions()
   if V.wantW then
     V.scale, V.w, V.h = V.whole(W, H, V.wantW, V.wantH)

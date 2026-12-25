@@ -734,6 +734,11 @@ function M.load(bytes, game)
     return p and p.sprite
   end)
   addBattleParts(rom, content)
+  content.film = require("src.rom.film").pak(game.films, lepak.open(rom.r, rom.files[game.films.file][1]))
+  local words = game.films.words
+  function content.filmText(what, name)
+    return rom.message(words.file, words[what], function() return name end)
+  end
   Shared.pictures(rom, content)
   return content
 end

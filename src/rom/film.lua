@@ -15,6 +15,16 @@ function M.rom(cfg, files, read)
   end)
 end
 
+-- The films of Lost Evolution are an archive each: the screen, the colours, then the tiles of every picture.
+function M.pak(cfg, pak)
+  return M.new(cfg, function(name, test)
+    local k = name:match("^0_(%d+)c$")
+    local i = k and k + 2 or name == "0s" and 0 or name == "0p" and 1
+    if not i or i >= pak.count then return nil end
+    return test or lz.longer(pak.read(i))
+  end)
+end
+
 -- file(name) returns the unpacked file dat/movie/<name> or nil. Returns a function film(n): { count, round, ticks, w,
 -- h, picture(k) = rgba } or nil.
 function M.new(cfg, file)

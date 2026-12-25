@@ -98,6 +98,33 @@ return {
     body = { w = 16, h = 10 }, -- what stops the player
   },
   ownStages = true, -- the stage is part of each species: 1 In-Training, 2 Rookie, 3 Champion, 4 Ultimate, 5 Mega, 6 Ultra
+  -- The film behind a Digimon that changes its form, in the form of data/games/dawn/game.lua: always the second one
+  -- (0x020F6430; the program names the first and never shows it). times: see src/scenes/evolve.lua, measured in melonDS.
+  films = {
+    file = "NCG_MOVIE/MV0002.bin",
+    stage = {},
+    round = 30,
+    ticks = 4,
+    y = 24,
+    h = 144,
+    tune = 3,
+    back = 3,
+    effect = 6,
+    -- its own words: the file, then which text for what
+    words = { file = 1009, hatching = 0, digivolved = 1, degenerated = 2, stage = 3, born = 4, newform = 5 },
+    egg = { sprite = 59, y = 72 }, -- what a DigiEgg shows until it hatches, and its middle in the film (0x020ED734)
+    times = {
+      shape = 60,
+      shown = 145,
+      words = 210,
+      stand = 120,
+      pale = 444,
+      burst = 633,
+      clear = 170,
+      form = { 150, 276 },
+      over = 336,
+    },
+  },
   evolve = require("data.games.lostevo.evolve"),
   conditions = require("data.games.lostevo.conditions"),
   -- Things that bring a species back: from the first one on in the order of the species, two for each of `double`

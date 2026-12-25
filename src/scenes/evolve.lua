@@ -28,8 +28,10 @@ local CHANGE = 2.4 -- seconds the change takes
 -- With a film (ticks, 0x020474E4 in World DS): the film alone, the old form as a white shape that gets its colours,
 -- words that run through, old form and film turn white until the burst, the new form is white until that is over, then
 -- gets its colours.
-local SHAPE, SHOWN, PALE_FROM, BURST, CLEAR = 60, 122, 228, 321, 31
-local SLIDE, STAND = 23, 60 -- words come in, stay and leave
+-- Ticks from the start: the shape comes, has its colours, the words come, all turns white, the burst; and after the
+-- burst: the film is clear again, the new form gets and has its colours, the end. A game may have its own (films.times).
+local TIMES = { shape = 60, shown = 122, words = 122, stand = 60, pale = 228, burst = 321 }
+local CLEAR, SLIDE = 31, 23 -- the white goes; words come in and leave, in between they stay for `stand`
 local FEET = 115 -- where a Digimon stands in the film, in its pixels
 local STATS = {
   { "hp", "stat.hp" },
@@ -171,7 +173,9 @@ function S:confirm()
     local film = films and App.content.film(films.stage[Quests.stage(App.content, m.id)] or 0)
     if film then
       self.change.film, self.change.before_tune = film, Sound.playing() or false
-      self.change.length = (BURST + (film.count - film.round) * film.ticks + CLEAR) / 60
+      local times = films.times or TIMES
+      self.change.times = times
+      self.change.length = (times.burst + (times.over or (film.count - film.round) * film.ticks + CLEAR)) / 60
       Sound.music((row.back or row.partner) and films.back or films.tune)
     elseif App.content.game.sounds.evolve then
       self.change.before_tune = Sound.playing() or false
@@ -219,8 +223,8 @@ function S:pressed(a, isRepeat)
     if a ~= "primary" or isRepeat then return end
     if c.t > (c.length or CHANGE) then
       self:settle()
-    elseif c.film and c.t * 60 < PALE_FROM then
-      c.t, c.said = PALE_FROM / 60, true
+    elseif c.film and c.t * 60 < c.times.pale then
+      c.t, c.said = c.times.pale / 60, true
     end -- on to the burst
     return
   end
@@ -256,7 +260,7 @@ function S:update(dt)
   local c = self.change
   if c then
     c.t = c.t + dt
-    if c.film and not c.said and c.t * 60 >= SHOWN then
+    if c.film and not c.said and c.t * 60 >= c.times.shown then
       c.said = true
       Sound.effect(App.content.game.films.effect)
     end
@@ -267,11 +271,18 @@ function S:update(dt)
   end
 end
 
+-- What stands over the film, in the words of the game where it has some of its own
+local function says(what, name)
+  local own = App.content.filmText and App.content.filmText(what, name)
+  return own or T("evolve." .. (what == "hatching" and "born" or what), name)
+end
+
 -- The film of the original with the Digimon in front. Returns true until the change is over.
 function S:drawFilm(x, y, w, h)
   local c, content, lg = self.change, App.content, love.graphics
   local film, ticks = c.film, c.t * 60
-  local k, past = Film.at(film, ticks, BURST)
+  local t = c.times
+  local k, past = Film.at(film, ticks, t.burst)
   if c.shown ~= k then
     local data = love.image.newImageData(film.w, film.h, "rgba8", film.picture(k))
     if c.image then
@@ -288,19 +299,30 @@ function S:drawFilm(x, y, w, h)
   View.scissor(x, y, w, h)
   lg.setColor(1, 1, 1)
   lg.draw(c.image, x, fy, 0, s, s)
-  local new = ticks >= BURST
-  local white = new and 1 - (ticks - BURST) / CLEAR or (ticks - PALE_FROM) / (BURST - PALE_FROM)
+  local new = ticks >= t.burst
+  local white = new and 1 - (ticks - t.burst) / (t.clear or CLEAR) or (ticks - t.pale) / (t.burst - t.pale)
   white = Layout.clamp(white, 0, 1)
   lg.setColor(1, 1, 1, white)
   lg.rectangle("fill", x, fy, w, fh)
-  local pale = new and Layout.clamp(1 - past / CLEAR, 0, 1)
-    or Layout.clamp(1 - (ticks - SHAPE) / (SHOWN - SHAPE), white, 1)
-  if ticks >= SHAPE then G.figure(content, new and self.m.id or c.from, x + w / 2, fy + FEET * s, s, pale, y + 42) end
-  if ticks >= SHOWN and ticks < PALE_FROM then -- from the left to the right end, and out there
-    local text, font =
-      T(c.egg and "evolve.born" or c.down and "evolve.degenerated" or "evolve.digivolved", c.name), App.fonts.big
-    local tw, at = font:getWidth(text), ticks - SHOWN
-    local come, go = math.max(0, 1 - at / SLIDE), math.max(0, (at - SLIDE - STAND) / SLIDE)
+  local since = t.form and ticks - t.burst - t.form[1] or past
+  local pale = new and Layout.clamp(1 - since / (t.form and t.form[2] - t.form[1] or CLEAR), 0, 1)
+    or Layout.clamp(1 - (ticks - t.shape) / (t.shown - t.shape), white, 1)
+  local egg = c.egg and not new and content.game.films.egg
+  if egg and ticks >= t.shape then
+    local function draw(alpha) G.fieldSprite(content.menuSprite(egg.sprite), 0, ticks, 0, 0, alpha) end
+    lg.push()
+    lg.translate(x + w / 2, fy + egg.y * s)
+    lg.scale(s)
+    draw(1)
+    if pale > 0 then G.filled({ 1, 1, 1 }, function() draw(pale) end) end
+    lg.pop()
+  elseif ticks >= t.shape then
+    G.figure(content, new and self.m.id or c.from, x + w / 2, fy + FEET * s, s, pale, y + 42)
+  end
+  if ticks >= t.words and ticks < t.words + 2 * SLIDE + t.stand then -- from the left to the right end, and out there
+    local text, font = says(c.egg and "hatching" or c.down and "degenerated" or "digivolved", c.name), App.fonts.big
+    local tw, at = font:getWidth(text), ticks - t.words
+    local come, go = math.max(0, 1 - at / SLIDE), math.max(0, (at - SLIDE - t.stand) / SLIDE)
     local stand = w - 24 - tw
     lg.setColor(0.03, 0.05, 0.12, 0.7 * (1 - math.max(come, go)))
     lg.rectangle("fill", x, y + h - 44, w, 44)
@@ -345,10 +367,12 @@ function S:drawChange(x, y, w, h)
   end
   local new, stage = names[m.id].name, Quests.stage(content, m.id)
   if c.film and not c.changes and stage then -- the stage comes in from the right, the name from the left
-    local k, name, font = math.max(0, 1 - (c.t - c.length) * 60 / SLIDE), T("evolve.newform", new), App.fonts.big
+    local k, font = math.max(0, 1 - (c.t - c.length) * 60 / SLIDE), App.fonts.big
+    local name = says(c.egg and content.filmText and "born" or "newform", new)
     local stand = w - 14 - font:getWidth(name)
     View.scissor(x, y, w, h)
-    G.text(T("evolve.stage", T("stage." .. stage)), x + 14 + w * k * k, y + 12, GOLD, font)
+    local rank = content.game.ownStages and content.game.stages[stage] or T("stage." .. stage)
+    G.text(says("stage", rank), x + 14 + w * k * k, y + 12, GOLD, font)
     G.text(name, x + stand - w * k * k, y + 12, GOLD, font)
     View.scissor()
   else

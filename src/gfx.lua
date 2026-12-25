@@ -2,6 +2,7 @@
 local Num = require("src.num")
 local Cache = require("src.cache")
 local Batch = require("src.core.batch")
+local Native = require("src.native")
 local hasFFI, ffi = pcall(require, "ffi")
 local G = { cache = Cache.new(120) } -- { image, top, columns } of a species, and { image, dx, dy } of its poses
 
@@ -28,8 +29,11 @@ end
 function G.compact(data)
   local w, h = data:getDimensions()
   local small = love.image.newImageData(w, h, "rgb5a1")
-  local from = hasFFI and data:getFormat() == "rgba8" and data:getFFIPointer()
-  if from then
+  local plain = data:getFormat() == "rgba8"
+  local from = hasFFI and plain and data:getFFIPointer()
+  if Native.there and plain then
+    Native.call("shorten", data:getPointer(), small:getPointer(), w * h)
+  elseif from then
     shorten(ffi.cast("const int32_t*", from), ffi.cast("uint16_t*", small:getFFIPointer()), w * h)
   else
     small:paste(data, 0, 0, 0, 0, w, h)
@@ -40,7 +44,11 @@ end
 local function made(sp)
   local data = sp.rgba and love.image.newImageData(sp.w, sp.h, "rgba8", sp.rgba) or love.image.newImageData(sp.w, sp.h)
   local top, columns = sp.h, {}
-  for y = 0, sp.h - 1 do
+  local quick = Native.there and sp.rgba and not sp.px
+  if quick then
+    top, columns = Native.call("columns", sp.rgba, sp.w, sp.h)
+  end
+  for y = 0, quick and -1 or sp.h - 1 do
     for x = 0, sp.w - 1 do
       local at = y * sp.w + x + 1
       local c = sp.px and sp.px[at]

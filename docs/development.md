@@ -87,6 +87,12 @@ A version is the date and time a package was made, for example `2026.12.24-1045`
 
 **Unit tests** run without LÖVE, for example `luajit tests/test_rom.lua`.
 
+**The C++ of the Vita** is compared with the Lua code on any PC with a compiler, LuaJIT, SDL 2 and LZ4:
+
+    sh tests/native.sh /tmp/pictures.so
+    luajit tests/test_native.lua /tmp/pictures.so
+    luajit tests/test_fill.lua /tmp/pictures.so
+
 **Checks with real ROMs**, all in `tests/`: `check_maps.lua`, `check_store.lua`, `check_offline.lua` (what is available without wireless) and `check_mods.lua` take
 the path of the ROM from the environment variable `DWDS_ROM`, `check_mods.lua` also from `DAWN_ROM`. `luajit tests/check_content.lua ROM` writes checksums of everything a reader returns, to compare two versions.
 

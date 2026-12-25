@@ -3,6 +3,7 @@
 local bit = require("bit")
 local Cache = require("src.cache")
 local Bytes = require("src.rom.bytes")
+local Native = require("src.native")
 local band, rshift, lshift = bit.band, bit.rshift, bit.lshift
 
 local M = {}
@@ -90,10 +91,10 @@ local function firstTile(k, cell)
   return list + 4 <= k.n and k:u32(list) or 0
 end
 
--- One cell: pixels px[(y*W+x)+1] = its four bytes or false, W, H, and where its upper left corner is, seen from the sprite's own
--- point.
-local function draw(sp, cell)
-  local bpp4, D, pal, k = sp.bpp4, sp.tiles, sp.pal, sp.cells
+-- What one cell is made of: { x, y, w, h, start = first byte of the tiles, pal, hf, vf = mirrored }, W, H, and where its upper
+-- left corner is, seen from the sprite's own point.
+local function parts(sp, cell)
+  local k = sp.cells
   local n, ext, coff, mapping = k:u16(0), k:u16(2), k:u32(4), k:u32(8)
   local esz = band(ext, 1) == 1 and 16 or 8
   local base = coff + n * esz
@@ -128,16 +129,37 @@ local function draw(sp, cell)
     y1 = math.max(y1, o.y + o.h)
   end
   local W, H = x1 - x0, y1 - y0
+  -- numbers of tiles have 10 bits
+  local unit = mapping < 0x10 and lshift(32, band(mapping, 3)) or 32
+  for _, o in ipairs(oams) do
+    o.start = (sp.moved or 0) + sp.first + (o.tile - sp.first / unit) % 1024 * unit
+  end
+  return oams, W, H, x0, y0
+end
+
+-- For Native.call("objects"): those parts one after the other, dx, dy px further
+local function flat(out, oams, dx, dy)
+  for _, o in ipairs(oams) do
+    for _, v in ipairs({ o.x + dx, o.y + dy, o.w, o.h, o.start, o.pal, o.hf and 1 or 0, o.vf and 1 or 0 }) do
+      out[#out + 1] = v
+    end
+  end
+  return out
+end
+
+-- One cell: pixels px[(y*W+x)+1] = its four bytes or false, the rest as in parts()
+local function draw(sp, cell)
+  local bpp4, D, pal = sp.bpp4, sp.tiles, sp.pal
+  local oams, W, H, x0, y0 = parts(sp, cell)
+  if not oams then return nil end
   local px = {}
   for i = 1, W * H do
     px[i] = false
   end
-  local unit = mapping < 0x10 and lshift(32, band(mapping, 3)) or 32
   local tb, tiles = bpp4 and 32 or 64, D.s
   for oi = #oams, 1, -1 do
     local o = oams[oi]
-    -- numbers of tiles have 10 bits
-    local start, tw = (sp.moved or 0) + sp.first + (o.tile - sp.first / unit) % 1024 * unit, o.w / 8
+    local start, tw = o.start, o.w / 8
     for ty = 0, o.h / 8 - 1 do
       for tx = 0, tw - 1 do
         local tt = start + (ty * tw + tx) * tb
@@ -180,7 +202,15 @@ function M.sprite(cg, pl, ce, cell, first)
   sp.first = first or 0
   local n = sp.cells:u16(0)
   if n == 0 then return nil end
-  local px, W, H, x0, y0 = draw(sp, math.min(cell or 0, n - 1))
+  cell = math.min(cell or 0, n - 1)
+  if Native.there then
+    local oams, W, H, x0, y0 = parts(sp, cell)
+    if not oams then return nil end
+    local rgba, x, y, w, h =
+      Native.call("objects", flat({}, oams, -x0, -y0), sp.tiles.s, sp.bpp4, table.concat(sp.pal), W, H, true)
+    return rgba and { w = w, h = h, rgba = rgba, x = x0 + x, y = y0 + y } or nil
+  end
+  local px, W, H, x0, y0 = draw(sp, cell)
   if not px then return nil end
   -- trim
   local a, b, c, e = W, H, -1, -1
@@ -279,17 +309,18 @@ function M.animated(cg, pl, ce, an)
   local x0, y0, x1, y1 = 0, 0, 1, 1
   for i = 0, sp.cells:u16(0) - 1 do
     sp.moved = firstTile(sp.cells, i)
-    local px, W, H, x, y = draw(sp, i)
+    local px, W, H, x, y = (Native.there and parts or draw)(sp, i)
     cells[i] = px and { px = px, w = W, h = H, x = x, y = y } or false
     if px then
       x0, y0, x1, y1 = math.min(x0, x), math.min(y0, y), math.max(x1, x + W), math.max(y1, y + H)
     end
   end
   local out = { w = x1 - x0, h = y1 - y0, count = sp.cells:u16(0), anims = {} }
-  local rows, clear = {}, string.char(0, 0, 0, 0)
+  local rows, clear, list = {}, string.char(0, 0, 0, 0), {}
   for i = 0, out.count - 1 do
     local c = cells[i]
-    for y = y0, y1 - 1 do
+    if Native.there and c then flat(list, c.px, -x0, i * out.h - y0) end
+    for y = y0, Native.there and y0 - 1 or y1 - 1 do
       local row = {}
       for x = x0, x1 - 1 do
         local p = c
@@ -303,7 +334,9 @@ function M.animated(cg, pl, ce, an)
       rows[#rows + 1] = table.concat(row)
     end
   end
-  out.rgba = table.concat(rows)
+  out.rgba = Native.there
+      and Native.call("objects", list, sp.tiles.s, sp.bpp4, table.concat(sp.pal), out.w, out.h * out.count)
+    or table.concat(rows)
   local a = M.sections(an).KNBA -- animations: 16 bytes each, frames of 8 bytes, then what a frame shows
   local seqs, frames, data = a:u32(4), a:u32(8), a:u32(12)
   for i = 0, a:u16(0) - 1 do
@@ -390,6 +423,34 @@ function M.bare(tiles, colours, screen, w, h)
   )
 end
 
+-- The end of M.compose in C++. Tiles that come from somewhere else are gathered first.
+local function tiled(bpp4, D, colours, ns, start, w, h, cell, tile)
+  local list, known, tiles, size = {}, {}, {}, bpp4 and 32 or 64
+  local function entry(e)
+    if not tile then return e end
+    local from, n = tile(e % 1024, D)
+    if not from then return 0 end -- the first one is empty
+    tiles[1] = tiles[1] or ("\0"):rep(size)
+    local s, at = from:slice(n * size, (n + 1) * size), #tiles
+    tiles[at + 1] = s .. ("\0"):rep(size - #s)
+    return e - e % 1024 + at % 1024 + floor(at / 1024) * 65536
+  end
+  for y = 0, h - 1 do
+    for x = 0, w - 1 do
+      local e = ns:u16(start + 2 * cell(x, y))
+      known[e] = known[e] or entry(e)
+      list[#list + 1] = known[e]
+    end
+  end
+  local strip = {}
+  for i = 0, 255 do
+    strip[i + 1] = i > 0 and colours[i] or CLEAR
+  end
+  local from = tile and table.concat(tiles) or D.s
+  local rgba = Native.call("cells", list, w, h, from, 0, bpp4, table.concat(strip))
+  return { w = w * 8, h = h * 8, rgba = rgba }
+end
+
 -- D: the tiles, ns: a screen of `cols` tiles in a row from byte `start` on; the rest as above
 function M.compose(bpp4, D, pal, ns, cols, start, w, h, more)
   local clear, colours = CLEAR, {}
@@ -411,6 +472,9 @@ function M.compose(bpp4, D, pal, ns, cols, start, w, h, more)
       if cols <= 32 then return ty * cols + tx end
       return 1024 * (rshift(ty, 5) * rshift(cols, 5) + rshift(tx, 5)) + band(ty, 31) * 32 + band(tx, 31)
     end
+  if Native.there then
+    return tiled(bpp4, D, colours, ns, start, w, h, function(x, y) return cell(x0 + x, y0 + y) end, tile)
+  end
   local out, empty, known, size = {}, {}, {}, bpp4 and 32 or 64
   for y = 0, 7 do
     empty[y] = clear:rep(8)

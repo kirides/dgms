@@ -39,30 +39,32 @@ index 593759c..49c34a4 100644
  
  	printf("PSVita Mode. Using custom command line args");
  
-@@ -166,6 +167,11 @@ static void set_app_arguments(int argc, char **argv, int &new_argc, char **&new_
+@@ -166,6 +167,12 @@ static void set_app_arguments(int argc, char **argv, int &new_argc, char **&new_
  
  #endif // __vita__
  
 +#ifdef __vita__
 +extern "C" int luaopen_vita_memory(lua_State *L); // tools/vita/vita.cpp
 +extern "C" int luaopen_vita_synth(lua_State *L); // tools/vita/mixer.cpp
++extern "C" int luaopen_vita_pictures(lua_State *L); // tools/vita/pictures.cpp
 +#endif
 +
  static int love_preload(lua_State *L, lua_CFunction f, const char *name)
  {
  	lua_getglobal(L, "package");
-@@ -204,6 +210,10 @@ static DoneAction runlove(int argc, char **argv, int &retval)
+@@ -204,6 +211,11 @@ static DoneAction runlove(int argc, char **argv, int &retval)
  	// get_app_arguments because that loads external library code. This is also
  	// loaded inside love's Lua threads. Note that it doesn't use the love table.
  	love_preload(L, luaopen_love_jitsetup, "love.jitsetup");
 +#ifdef __vita__
 +	love_preload(L, luaopen_vita_memory, "vita.memory");
 +	love_preload(L, luaopen_vita_synth, "vita.synth");
++	love_preload(L, luaopen_vita_pictures, "vita.pictures");
 +#endif
  	lua_getglobal(L, "require");
  	lua_pushstring(L, "love.jitsetup");
  	lua_call(L, 1, 0);
-@@ -306,8 +316,20 @@ static DoneAction runlove(int argc, char **argv, int &retval)
+@@ -306,8 +318,20 @@ static DoneAction runlove(int argc, char **argv, int &retval)
  	return done;
  }
  

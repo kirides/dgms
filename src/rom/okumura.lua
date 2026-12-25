@@ -1,4 +1,5 @@
 -- The two compressions of Digimon Story: Lost Evolution. Input and output are Lua strings.
+local Native = require("src.native")
 local unpack = unpack or table.unpack
 local char, floor = string.char, math.floor
 local M = {}
@@ -15,6 +16,7 @@ end
 -- lowest bit first. 1 = a byte as it is, 0 = a, b: a copy of (b & 15) + 3 bytes from place a | (b & 0xF0) << 4 of a
 -- window of 4096 bytes, which is empty at first and filled from 0xFEE on.
 function M.expand(s, size)
+  if Native.there then return Native.call("expand", s, size) end
   local out, o, p, last = {}, 0, 5, #s
   while o < size and p <= last do
     local flags = s:byte(p)

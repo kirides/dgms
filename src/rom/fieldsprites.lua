@@ -10,7 +10,9 @@
 -- Animations 0..7 stand and 8..15 walk, one per direction (see DIRS).
 local Bytes = require("src.rom.bytes")
 local Cache = require("src.cache")
+local Native = require("src.native")
 local band, rshift = bit.band, bit.rshift
+local Maps = require("src.rom.maps")
 local char, floor = string.char, math.floor
 local M = {}
 
@@ -62,6 +64,17 @@ function M.decode(a, c, p)
     pal[i] = char(c8(0), c8(5), c8(10), 255)
   end
   local bytes, tw, rows = C:u32(4), sp.w / 8, {}
+  if Native.there and bytes % 32 == 0 then
+    local cells, each = {}, sp.w * sp.h / 64
+    for f = 0, sp.count - 1 do
+      for i = 0, each - 1 do -- the number of a tile has 10 bits, more of it follows from bit 16 on
+        local n = f * bytes / 32 + i
+        cells[#cells + 1] = n % 1024 + floor(n / 1024) * 65536
+      end
+    end
+    sp.rgba = Native.call("cells", cells, tw, sp.count * sp.h / 8, c, 8, true, Maps.strip(pal))
+    return sp
+  end
   for f = 0, sp.count - 1 do
     for y = 0, sp.h - 1 do
       local row = {}

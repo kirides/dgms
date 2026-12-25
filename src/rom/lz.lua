@@ -1,5 +1,6 @@
 -- Nintendo BIOS-style decompression: LZ77 (type 0x10) and RLE (type 0x30).
 -- Input and output are Lua strings; anything else is returned unchanged.
+local Native = require("src.native")
 local unpack = unpack or table.unpack
 local floor = math.floor
 
@@ -14,6 +15,7 @@ end
 local function decomp(s)
   local t = s:byte(1)
   if t ~= 0x10 and t ~= 0x30 then return s end
+  if Native.there then return Native.call("lz", s) end
   local n = s:byte(2) + s:byte(3) * 256 + s:byte(4) * 65536
   local out, o, p = {}, 0, 5
   if t == 0x30 then
@@ -68,6 +70,7 @@ end
 -- begin with this byte as well.
 local function longer(s)
   assert(s:byte(1) == 0x11, "not packed this way")
+  if Native.there then return Native.call("longer", s) end
   local n = s:byte(2) + s:byte(3) * 256 + s:byte(4) * 65536
   local out, o, p = {}, 0, 5
   while o < n do

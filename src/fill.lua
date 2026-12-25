@@ -6,10 +6,13 @@
 local T = require("src.lang").text
 local Cache = require("src.cache")
 local Disk = require("src.diskcache")
+local Native = require("src.native")
 local Water = require("src.ui.water")
 local Fill = {}
 local BEHIND = 200 -- pictures behind battles are tried up to this number
 local MENU = 1700 -- and those of menus, where the game does not say how many there are (content.menuSprites)
+local MANY = 8 -- so many of them at a time where other cores help (src/native.lua),
+local HELD = 12 * 1024 * 1024 -- and no further one while those need so many bytes
 local ROOM = 16 * 1024 -- KB of Lua memory after which it is cleaned up: this is for devices that have little
 
 -- All there is to do, as functions
@@ -63,27 +66,50 @@ function Fill.new(game, content)
   -- longer steps than usual: what a step leaves of a frame is lost with waiting for the display
   local job = { game = game, budget = 0.1, label = T("fill.working"), progress = 0 }
   local list, at, used = nil, 0, collectgarbage("count")
+  local crew = {} -- the tasks that have begun
+  local function begin()
+    local n = #crew
+    while list[at + 1] and n < MANY and (n == 0 or Native.held() < HELD) do
+      at = at + 1
+      local task = Native.task(list[at]) -- what cannot be read is not shown in the game either
+      if task:go() then return true end
+      n = n + 1
+      crew[n] = task
+    end
+  end
+  local function advance()
+    for i, task in ipairs(crew) do
+      if task:go() then return table.remove(crew, i) end
+    end
+  end
+  local function drop()
+    for _, task in ipairs(crew) do
+      task:close()
+    end
+    crew = {}
+  end
   function job.step(_, budget)
     local start = love.timer.getTime()
     list = list or tasks(game, content)
     repeat
-      at = at + 1
-      if job.stop or not list[at] then
+      if job.stop or not list[at + 1] and #crew == 0 then
+        drop()
         Disk.flush()
         job.done = not job.stop
         return true
       end
-      pcall(list[at]) -- what cannot be read is not shown in the game either
+      if not advance() and not begin() then Native.wait(0.01) end
       Cache.age()
       if collectgarbage("count") - used > ROOM then
         collectgarbage()
         used = collectgarbage("count")
       end
       if not Disk.on() then
+        drop()
         job.error = T("fill.noroom")
         return true
       end
-      job.progress = at / #list
+      job.progress = (at - #crew) / #list
     until love.timer.getTime() - start > budget
     return false
   end

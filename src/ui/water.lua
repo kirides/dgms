@@ -16,6 +16,7 @@
 local found, ffi = pcall(require, "ffi") -- not everywhere, in browsers for example
 local Settings = require("src.settings")
 local Layers = require("src.ui.layers")
+local Native = require("src.native")
 local U = require("data.ui.field").water
 local Layout = require("src.ui.layout")
 local W = {}
@@ -26,6 +27,10 @@ local shader
 -- (W.memory).
 W.memory = found
 function W.mask(layers, w, h, rule, moving)
+  local quick = Native.there
+  for _, l in ipairs(layers) do
+    quick = quick and l.index
+  end
   local function set(colours)
     local out = {}
     for _, c in ipairs(colours or {}) do -- in memory red comes first, the lowest byte
@@ -33,13 +38,14 @@ function W.mask(layers, w, h, rule, moving)
     end
     return out
   end
-  local wet, light, out = set(rule.colours), set(rule.light), W.memory and ffi.new("uint8_t[?]", w * h) or {}
-  if not W.memory then
+  local wet, light, out =
+    set(rule.colours), set(rule.light), not quick and W.memory and ffi.new("uint8_t[?]", w * h) or {}
+  if not W.memory and not quick then
     for i = 0, w * h - 1 do
       out[i] = 0
     end
   end
-  if rule.empty then
+  if rule.empty and not quick then
     for i = 0, w * h - 1 do
       out[i] = 255
     end
@@ -48,6 +54,7 @@ function W.mask(layers, w, h, rule, moving)
     local r, g, b, a = rgba:byte(1, 4)
     return a > 0 and r + g * 256 + b * 65536 or nil
   end
+  local list, code = {}, { [0] = "\1", [255] = "\2" } -- for C++
   for _, l in ipairs(layers) do
     if l.index and (not l.blend or rule.light) then
       local is = {} -- number of a colour -> what it makes of the px below, nil: nothing
@@ -59,8 +66,17 @@ function W.mask(layers, w, h, rule, moving)
           is[i] = 255
         end
       end
+      if quick then
+        local makes = {}
+        for i = 0, 255 do
+          makes[i + 1] = code[is[i]] or "\0"
+        end
+        for _, v in ipairs({ l.index, l.w, l.h, table.concat(makes) }) do
+          list[#list + 1] = v
+        end
+      end
       local px = W.memory and ffi.cast("const uint8_t *", l.index)
-      for y = 0, math.min(h, l.h) - 1 do
+      for y = 0, quick and -1 or math.min(h, l.h) - 1 do
         local from, to = y * l.w, y * w
         for x = 0, math.min(w, l.w) - 1 do
           local v = is[px and px[from + x] or l.index:byte(from + x + 1)]
@@ -91,6 +107,7 @@ function W.mask(layers, w, h, rule, moving)
       end
     end
   end
+  if quick then return Native.call("water", list, w, h, rule.empty) end
   if W.memory then return ffi.string(out, w * h) end
   local rows = {}
   for y = 0, h - 1 do

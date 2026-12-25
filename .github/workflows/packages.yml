@@ -1,88 +1,68 @@
 name: Packages
 
-# Builds the engines of the packages for Windows and the PS Vita. release.yml puts the game into them.
-#   An engine takes a while, so it is kept until something it is made of changes (GitHub also drops it after a week without a release).
+# Tries what the packages for Windows and the PS Vita are made of. release.yml makes the ones for a release.
+#   A changed engine is built twice, and has to come out the same, byte for byte (docs/reproducible.md).
 #   A pull request that changes them gets both packages as a download, to try them before they are in a release.
+#   A change on main builds them at once, so that the next release finds them: it can't use what a pull request has kept.
 
 on:
-  workflow_call:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/engines.yml
+      - .github/workflows/packages.yml
+      - tools/vita/**
+      - tools/windows/engine.sh
+      - tools/web/icons/icon-192.png
   pull_request:
     paths:
+      - .github/workflows/engines.yml
       - .github/workflows/packages.yml
       - tools/release.py
       - tools/android/loader/**
       - tools/vita/**
       - tools/windows/**
+      - tools/web/icons/icon-192.png
 
 permissions:
   contents: read
 
+# Only the newest state of a pull request is worth building
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  windows:
-    runs-on: windows-2025
-    steps:
-      - uses: actions/checkout@v7
+  engines:
+    uses: ./.github/workflows/engines.yml
 
-      - name: Look for a kept engine
-        id: kept
-        uses: actions/cache@v6
-        with:
-          path: build/windows/engine.zip
-          key: windows-${{ hashFiles('tools/windows/engine.sh', 'tools/web/icons/icon-192.png') }}
+  again:
+    uses: ./.github/workflows/engines.yml
+    with:
+      fresh: true
 
-      - name: Build it
-        if: steps.kept.outputs.cache-hit != 'true'
-        shell: bash
-        run: WORK="$(cygpath -u "$RUNNER_TEMP")/love" tools/windows/engine.sh
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: engine-windows
-          path: build/windows/engine.zip
-          if-no-files-found: error
-          retention-days: 1
-
-  vita:
+  same:
+    needs: [engines, again]
     runs-on: ubuntu-24.04
-    env:
-      VITASDK: /opt/vitasdk
-      VITASDK_CHANNEL: '2026.08'
-      VDPM: 3e1cef9b2cfea36dba0ce7b03f32ee6c52499e3b       # of https://github.com/vitasdk/vdpm
     steps:
-      - uses: actions/checkout@v7
-
-      - name: Look for a kept engine
-        id: kept
-        uses: actions/cache@v6
-        with:
-          path: build/vita/eboot.bin
-          key: vita-${{ env.VITASDK_CHANNEL }}-${{ hashFiles('tools/vita/engine.sh', 'tools/vita/CMakeLists.txt', 'tools/vita/*.patch', 'tools/vita/*.cpp', 'tools/vita/*.h') }}
-
-      - name: Install VitaSDK
-        if: steps.kept.outputs.cache-hit != 'true'
-        run: |
-          sudo apt-get update -q && sudo apt-get install -qy ninja-build
-          git init -q "$RUNNER_TEMP/vdpm" && cd "$RUNNER_TEMP/vdpm"
-          git fetch -q --depth 1 https://github.com/vitasdk/vdpm "$VDPM" && git checkout -q FETCH_HEAD
-          sudo install -d -o "$USER" /opt
-          ./bootstrap-vitasdk.sh --install-dir "$VITASDK"
-          export PATH="$VITASDK/bin:$PATH" VDPM_NONINTERACTIVE=1
-          vdpm install luajit sdl2_vitagl vitaGL openal-soft freetype libmodplug mpg123 libvorbis libogg libtheora zlib libpng bzip2 curl
-
-      - name: Build it
-        if: steps.kept.outputs.cache-hit != 'true'
-        run: PATH="$VITASDK/bin:$PATH" WORK="$RUNNER_TEMP/love" sh tools/vita/engine.sh
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: engine-vita
-          path: build/vita/eboot.bin
-          if-no-files-found: error
-          retention-days: 1
+      - uses: actions/download-artifact@v8
+      - run: |
+          for os in windows vita; do
+            if [ ! -d engine-$os-fresh ]; then echo "$os: kept, compared before"; continue; fi
+            if diff -r engine-$os engine-$os-fresh; then
+              echo "$os: the same"; continue
+            fi
+            echo "::error::Two builds of the engine for $os differ"; bad=1
+            for f in engine-$os engine-$os-fresh; do
+              (cd $f; if [ -f engine.zip ]; then unzip -q engine.zip; rm engine.zip; fi; sha256sum *)
+            done
+            for f in engine-$os/*; do cmp -l "$f" "engine-$os-fresh/${f##*/}" | head -40 || true; done
+          done
+          exit ${bad:-0}
 
   try:
     if: github.event_name == 'pull_request'
-    needs: [windows, vita]
+    needs: engines
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7

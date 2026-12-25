@@ -6,6 +6,9 @@ set(LOVE_DIR "" CACHE PATH "checkout of love-vita")
 set(VITAGL_DIR "" CACHE PATH "checkout of vitaGL")
 set(S ${LOVE_DIR}/src)
 set(CMAKE_CXX_STANDARD 11)
+# The same source gives the same bytes, in whatever folder it is (docs/reproducible.md)
+add_compile_options(-ffile-prefix-map=${LOVE_DIR}=love -ffile-prefix-map=${VITAGL_DIR}=vitaGL -ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=vita
+  -ffile-prefix-map=${VITASDK}=vitasdk)
 set(CMAKE_CXX_EXTENSIONS ON)
 
 file(GLOB_RECURSE SRC ${S}/common/*.c* ${S}/modules/*.c*)
@@ -30,6 +33,10 @@ target_include_directories(love PRIVATE ${S} ${S}/modules ${S}/libraries ${S}/li
   ${INC}/SDL2 ${INC}/freetype2 ${INC}/luajit-2.1 ${INC}/AL ${INC}/libmodplug)
 target_compile_definitions(love PRIVATE HAS_SOCKLEN_T LOVE_BUILD_EXE)
 target_compile_options(love PRIVATE -w -mcpu=cortex-a9 -mfpu=neon -fno-strict-aliasing)
+# glslang only checks each shader once, but with -O3 it keeps this compiler busy for minutes, one file alone for more than two. The game
+# has no EXR pictures.
+file(GLOB_RECURSE SLOW ${S}/libraries/glslang/*.cpp)
+set_source_files_properties(${SLOW} ${S}/modules/image/magpie/EXRHandler.cpp PROPERTIES COMPILE_OPTIONS -O1)
 target_link_libraries(love
   SDL2 vitagl_cached vitashark SceShaccCgExt SceShaccCg_stub mathneon
   luajit-5.1 dl taihen_stub openal freetype png16 bz2 modplug mpg123 vorbisfile vorbis theoradec ogg z m pthread stdc++

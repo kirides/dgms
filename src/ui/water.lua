@@ -167,9 +167,9 @@ function W.prepare(map, rule)
 end
 
 -- When the player turns the reflections on or off in this place. load: gives the map once more, with its px
-function W.switch(map, load)
+function W.switch(map, load, of)
   if map.dry and Settings.reflections then
-    map.water, map.dry = W.prepare(load(), map.dry).water, nil
+    map.water, map.dry = W.prepare(load(of), map.dry).water, nil
   elseif map.water and not Settings.reflections then
     map.water, map.dry = nil, map.water.rule
   end

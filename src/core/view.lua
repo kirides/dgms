@@ -143,6 +143,13 @@ function V.leave()
   love.graphics.setCanvas()
 end
 
+local function whole(v, d) return math.floor(v * d + 0.5) / d end
+local function show(s) -- what V.screen noted
+  local d = love.graphics.getDPIScale()
+  love.graphics.setColor(1, 1, 1, s.alpha)
+  love.graphics.draw(s.image, whole(V.ox + s.x * V.scale, d), whole(V.oy + s.y * V.scale, d), 0, s.size, s.size)
+end
+
 function V.finish()
   love.graphics.setColor(1, 1, 1, 1)
   if not V.direct then
@@ -150,9 +157,9 @@ function V.finish()
     local k = 1 / love.graphics.getDPIScale()
     love.graphics.draw(V.canvas, V.ox, V.oy, 0, k, k)
   end
-  for i, paint in ipairs(V.later) do
+  for i, s in ipairs(V.later) do
     V.later[i] = nil
-    paint()
+    show(s)
   end
   love.graphics.setColor(1, 1, 1, 1)
 end
@@ -190,12 +197,7 @@ function V.enlarge(canvas, k)
 end
 
 function V.screen(image, x, y, k, alpha, m)
-  V.later[#V.later + 1] = function()
-    local d = love.graphics.getDPIScale()
-    local function whole(v) return math.floor(v * d + 0.5) / d end
-    love.graphics.setColor(1, 1, 1, alpha or 1)
-    love.graphics.draw(image, whole(V.ox + x * V.scale), whole(V.oy + y * V.scale), 0, k * V.scale / m, k * V.scale / m)
-  end
+  V.later[#V.later + 1] = { image = image, x = x, y = y, size = k * V.scale / m, alpha = alpha or 1 }
 end
 
 -- love.graphics.setScissor in px of the view; without arguments it ends.

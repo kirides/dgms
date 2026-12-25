@@ -413,20 +413,21 @@ function S.scan(n, full, most, x, y, w)
   end
 end
 
+local function heart(x, y, o)
+  lg.circle("fill", x + 3, y + 3.5, 3 + o)
+  lg.circle("fill", x + 8, y + 3.5, 3 + o)
+  lg.polygon("fill", x - o, y + 5, x + 11 + o, y + 5, x + 5.5, y + 11 + o)
+end
+
 -- n of 3 hearts are red
 function S.hearts(n, x, y)
   for i = 0, 2 do
     local cx = x + i * 13
     if not Parts.draw(i < n and "heart" or "heart.none", cx - 3, y - 2) then
-      local function heart(o)
-        lg.circle("fill", cx + 3, y + 3.5, 3 + o)
-        lg.circle("fill", cx + 8, y + 3.5, 3 + o)
-        lg.polygon("fill", cx - o, y + 5, cx + 11 + o, y + 5, cx + 5.5, y + 11 + o)
-      end
       lg.setColor(0.2, 0.1, 0.35)
-      heart(1)
+      heart(cx, y, 1)
       lg.setColor(i < n and { 1, 0.25, 0.45 } or { 0.25, 0.25, 0.65 })
-      heart(0)
+      heart(cx, y, 0)
     end
   end
 end

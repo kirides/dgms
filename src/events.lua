@@ -407,7 +407,8 @@ function E:tickScript()
   local q, script = self.request, self.script
   if not q or self.asking then return end
   if script.tick then
-    script:tick(function(r) return self:arrived(r) end)
+    self.reached = self.reached or function(r) return self:arrived(r) end
+    script:tick(self.reached)
     if self.field.events ~= self then return end -- it has led to another place
     if not self.busy and script:parked() then return self:go() end
   end

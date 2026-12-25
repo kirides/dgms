@@ -174,13 +174,13 @@ end
 -- cx, cy: the middle; buttons: those around it; choice: the id of the chosen one, nil: the middle; active: may be used
 -- now; t: seconds
 local out, last = {}, 0
+local size = 2 * (U.outer + 12)
+local function part(name) return picture("wheel." .. name, size, size, paint[name]) end
+local function board(name) return picture("wheel." .. name, U.plate.w + 24, U.plate.h + 24, paint[name]) end
 function W.draw(cx, cy, buttons, choice, active, t)
   local dt = Layout.clamp(t - last, 0, 0.1)
   last = t
   local alpha = active and 1 or U.asleep
-  local size = 2 * (U.outer + 12)
-  local function part(name) return picture("wheel." .. name, size, size, paint[name]) end
-  local function board(name) return picture("wheel." .. name, U.plate.w + 24, U.plate.h + 24, paint[name]) end
   local pulse = 0.85 + 0.15 * math.sin(t * U.pulse)
   lg.push("all")
   put(part("base"), cx, cy, 0, alpha)

@@ -34,15 +34,16 @@ function I.scale(w, h, size, density)
   return (most >= 1 and math.floor(most + 0.001) or most) / density
 end
 
+local function whole(v, d) return math.floor(v * d + 0.5) / d end
+
 -- Draws picture p in the middle of a square with its corner at (x, y).
 function I.draw(p, x, y, size, alpha)
   if not p then return end
   local d = View.zoom()
   local s, img = I.scale(p.w, p.h, size, d), G.picture(p)
-  local function whole(v) return math.floor(v * d + 0.5) / d end
   img:setFilter(s * d < 1 and "linear" or "nearest", "nearest")
   love.graphics.setColor(1, 1, 1, alpha or 1)
-  love.graphics.draw(img, whole(x + (size - p.w * s) / 2), whole(y + (size - p.h * s) / 2), 0, s)
+  love.graphics.draw(img, whole(x + (size - p.w * s) / 2, d), whole(y + (size - p.h * s) / 2, d), 0, s)
 end
 
 -- The same in a frame, for the details. Returns the room it takes to the right, 0 without a picture.

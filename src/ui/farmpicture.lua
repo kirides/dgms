@@ -65,36 +65,41 @@ local function one(s, x, y, ticks)
   end
 end
 
+local function further(a, b)
+  if (a.depth or 0) ~= (b.depth or 0) then return (a.depth or 0) < (b.depth or 0) end
+  return (a.at and a.at[2] or 0) < (b.at and b.at[2] or 0)
+end
+
+local function everyone(spots, cx, cy, ticks, below, above)
+  table.sort(spots, further)
+  for _, s in ipairs(spots) do
+    if s.at then
+      local x, y = s.at[1] - cx, s.at[2] - cy
+      if below then below(s, x, y) end
+      if s.draw then
+        s.draw(x, y)
+      else
+        one(s, x, y, ticks)
+      end
+      if above then above(s, x, y) end
+    end
+  end
+  love.graphics.setColor(1, 1, 1)
+end
+
 -- Draws the map from its point cx, cy on, with the spots from back to front; a spot can have a draw(x, y), a depth and,
 -- for goods, an alpha of its own. below(s, x, y), above(s, x, y): more to draw for one.
 function P.draw(map, spots, cx, cy, ticks, below, above)
   local drawn = false
-  local function everyone()
-    drawn = true
-    table.sort(spots, function(a, b)
-      if (a.depth or 0) ~= (b.depth or 0) then return (a.depth or 0) < (b.depth or 0) end
-      return (a.at and a.at[2] or 0) < (b.at and b.at[2] or 0)
-    end)
-    for _, s in ipairs(spots) do
-      if s.at then
-        local x, y = s.at[1] - cx, s.at[2] - cy
-        if below then below(s, x, y) end
-        if s.draw then
-          s.draw(x, y)
-        else
-          one(s, x, y, ticks)
-        end
-        if above then above(s, x, y) end
-      end
-    end
-    love.graphics.setColor(1, 1, 1)
-  end
   Layers.turn(map, ticks)
   for _, l in ipairs(map.layers) do
-    if map.spriteOver == false and l.name == "b" and not drawn then everyone() end
+    if map.spriteOver == false and l.name == "b" and not drawn then
+      everyone(spots, cx, cy, ticks, below, above)
+      drawn = true
+    end
     Layers.draw(l, -cx, -cy)
   end
-  if not drawn then everyone() end
+  if not drawn then everyone(spots, cx, cy, ticks, below, above) end
 end
 
 return P

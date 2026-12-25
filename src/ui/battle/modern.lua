@@ -585,6 +585,8 @@ function M.drawTarget(self)
   })
 end
 
+local function lower(a, b) return a.pos[2] < b.pos[2] end
+
 function M.draw(self)
   require("src.ui.skin").dress() -- the colours of the game that runs
   M.layoutUnits(self)
@@ -594,15 +596,22 @@ function M.draw(self)
     lg.rectangle("fill", 0, 0, View.w, View.h)
   end
   -- draw back to front by y
-  local all = {}
+  local all = self.standing or {}
+  self.standing = all
+  for i = #all, 1, -1 do
+    all[i] = nil
+  end
   for _, m in ipairs(self.units) do
     if not m.main then all[#all + 1] = m end
   end
   if (self.tamer or 0) > 0 then
     local x, y = online(L.partyLine, 3)
-    all[#all + 1] = { tamer = true, pos = { math.max(L.tamer.minX, x + L.tamer.at[1]), y + L.tamer.at[2] } }
+    self.tamerUnit = self.tamerUnit or { tamer = true, pos = {} }
+    local pos = self.tamerUnit.pos
+    pos[1], pos[2] = math.max(L.tamer.minX, x + L.tamer.at[1]), y + L.tamer.at[2]
+    all[#all + 1] = self.tamerUnit
   end
-  table.sort(all, function(a, b) return a.pos[2] < b.pos[2] end)
+  table.sort(all, lower)
   if self.phase == "move" then M.drawPlaces(self) end
   local aimed
   aimed, self.hits = M.aimed(self)

@@ -33,6 +33,9 @@ local SIZES = {
   { 32, 64 },
 }
 
+-- One part of a colour of 15 bits, from bit sh on, as a byte
+local function part(v, sh) return floor(band(rshift(v, sh), 31) * 255 / 31 + 0.5) end
+
 -- Returns { w, h, count, rgba, anims }. rgba holds all frames below each other (w x h * count).
 function M.decode(a, c, p)
   local A, C, P = Bytes.new(a), Bytes.new(c), Bytes.new(p)
@@ -60,8 +63,7 @@ function M.decode(a, c, p)
   local pal = { [0] = char(0, 0, 0, 0) }
   for i = 1, 15 do
     local v = P:u16(2 * i)
-    local function c8(sh) return floor(band(rshift(v, sh), 31) * 255 / 31 + 0.5) end
-    pal[i] = char(c8(0), c8(5), c8(10), 255)
+    pal[i] = char(part(v, 0), part(v, 5), part(v, 10), 255)
   end
   local bytes, tw, rows = C:u32(4), sp.w / 8, {}
   if Native.there and bytes % 32 == 0 then

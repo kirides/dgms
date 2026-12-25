@@ -1,4 +1,4 @@
-// convert.cpp for src/native.lua, on the calling thread or on two of its own:
+// convert.cpp for src/native.lua, on the calling thread or on some of its own (threads.h):
 //   P = require("dgms.pictures")   P.version: src/native.lua leaves out one that it does not know
 //   P.run(name, ...) -> results          the names are in WORKS below, with what they take
 //   job = P.start(name, ...)   job:done() -> true when it is ready   job:finish() -> results, waits for them   job:close() gives it up
@@ -23,7 +23,7 @@ using namespace convert;
 namespace
 {
 
-const int VERSION = 1, THREADS = 2, DEEP = 200;
+const int VERSION = 1, DEEP = 200;
 const size_t SMALL = 4096; // jobs of fewer bytes are done at once: handing them over would take longer
 const size_t MOST = 64 * 1024 * 1024; // bytes of one result; more is a broken file
 
@@ -581,7 +581,7 @@ bool ableToHelp()
 	if (running < 0)
 	{
 		running = 0;
-		for (int i = 0; i < THREADS; i++)
+		for (int i = threads::count(); i > 0; i--)
 			running += threads::start(crew);
 	}
 	return running > 0;

@@ -36,6 +36,9 @@ inline bool start(int (*f)(void *))
 	return t != nullptr;
 }
 
+// So many beside the main thread
+inline int count() { return 2; }
+
 // Called by a thread when it begins
 inline void settle()
 {
@@ -80,6 +83,13 @@ inline bool start(int (*f)(void *))
 	{
 		return false;
 	}
+}
+
+// One for each core but that of the main thread. Of many cores only some are fast on a phone, and src/fill.lua has at most 8 tasks at a time.
+inline int count()
+{
+	int cores = std::thread::hardware_concurrency(); // 0: not known
+	return cores == 0 ? 2 : cores < 3 ? 1 : cores > 5 ? 4 : cores - 1;
 }
 
 inline void settle() {}

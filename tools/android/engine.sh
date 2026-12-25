@@ -1,9 +1,10 @@
 #!/bin/sh
 # Builds the engine package: LÖVE 12 for Android with the game's name and icon, but without the loader and not signed.
-# Only needed when LÖVE itself or the files in overlay/ change; wrapper.py puts the loader in. Needs Linux, git, a JDK (17 or later) and
-# the Android SDK in ANDROID_HOME with the NDK and platform that LÖVE's app/build.gradle names.
+# Only needed when LÖVE itself, the files in overlay/ or the C++ for the pictures (tools/vita, see pictures/) change; wrapper.py puts the
+# loader in. Needs Linux, git, a JDK (17 or later) and the Android SDK in ANDROID_HOME with the NDK and platform that LÖVE's app/build.gradle names.
 #
 #   ANDROID_HOME=/path/to/sdk tools/android/engine.sh      -> build/android/engine.zip
+#   tools/android/engine.sh -Pabis=arm64-v8a,armeabi-v7a,x86_64          for more processors in one APK, or one of them alone
 set -eu
 COMMIT=1c89bb0b2e35ac497e6b8f3f159c73df32cd5cb4            # of https://github.com/love2d/love-android, main (LÖVE 12)
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -18,6 +19,10 @@ if [ ! -d "$SRC" ]; then
 fi
 [ "$(git -C "$SRC" rev-parse HEAD)" = "$COMMIT" ] || { echo "$SRC is not at $COMMIT" >&2; exit 1; }
 cp -R "$HERE/overlay/." "$SRC/app/src/embed/"
+PICTURES=$SRC/app/src/main/cpp/lua-modules/dgms-pictures
+mkdir -p "$PICTURES"
+cp "$HERE/pictures/CMakeLists.txt" "$PICTURES/"
+for f in pictures.cpp convert.cpp convert.h threads.h; do cp "$HERE/../vita/$f" "$PICTURES/"; done
 cp "$HERE/wrapper.gradle" "$SRC/app/"
 grep -q wrapper.gradle "$SRC/app/build.gradle" || echo 'apply from: "wrapper.gradle"' >> "$SRC/app/build.gradle"
 # LÖVE's https has no time limits: a server that does not answer would be waited for without end

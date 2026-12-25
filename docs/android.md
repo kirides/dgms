@@ -18,7 +18,10 @@ The app is LÖVE 12 with a loader that fetches the game, so a new version of the
 
 **Keep a copy of the key** in `~/.digital-world-android`. Android updates the app only with the same key; otherwise it has to be uninstalled, and its saves go with it.
 
-Both steps are needed again only when LÖVE, the loader or the icon change.
+Both steps are needed again only when LÖVE, the C++ for the pictures, the loader or the icon change.
+
+For other processors than 64-bit ARM, name them: `tools/android/engine.sh -Pabis=arm64-v8a,armeabi-v7a,x86_64`.
+`x86` is possible, too. Each adds about 7 MB; one alone gives an APK for that one.
 
 | Option | What |
 |---|---|
@@ -34,6 +37,8 @@ Both steps are needed again only when LÖVE, the loader or the icon change.
 
 ## Notes for developers
 
+- Pictures are converted in C++, with the same source as on the [PS Vita](vita.md) (`tools/vita/pictures.cpp`, built by `tools/android/pictures/`).
+  Apps without it do the same in Lua, only slower.
 - When the game needs something new from the app, raise `WRAPPER` in `tools/android/loader/loader/versions.lua` and `NEEDS` in `tools/release.py`.
   Older apps then keep their last version and say that they are too old.
 - The app uses the loader's `conf.lua`, not that of the game.

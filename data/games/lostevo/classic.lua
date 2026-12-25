@@ -149,6 +149,10 @@ return {
     one = true, -- EXP in one sum, a page of its own for a new level
     ink = { { 1, 1, 1 }, { 0.12, 0.42, 0.6 } },
   },
+  -- the patterns behind INFORMATION and NEXT DIGIMON wander: px a second to the left and up; and where enemies stand in
+  -- the small view: the first and the fourth place and the speeds are measured in a recording of melonDS, the others are between
+  roll = { [P.info] = { 0, 30 }, [P.next] = { 60, 0 } },
+  miniPlaces = { { 29, 167 }, { 46, 167 }, { 64, 167 }, { 81, 167 }, { 98, 167 } },
   panels = { grid = P.grid, info = P.info, heads = P.heads, next = P.next, met = P.met, boss = P.warning },
   -- numbers in FONT_NFTR.PAK; ink: the colours of their values, edge: the value of the edge
   fonts = { text = 0, level = 1, number = 2, name = 3 },

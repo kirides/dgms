@@ -211,6 +211,8 @@ end
 -- stands in a list.
 local function readSpecies(rom, skills)
   local r, a9, game, at, out = rom.r, rom.a9, rom.game, rom.game.arm9, {}
+  -- the menu sprite of the small view of a battlefield
+  local function mini(id) return r:u16(a9(at.walkers) + 16 * id + 10) end
   local function walker(id, word) return r:u32(a9(at.walkers) + 16 * id + 4 * word) end
   local evolving, enemies = rom.records(game.tables.sk), rom.records(game.tables.en)
   local count = #evolving
@@ -219,10 +221,12 @@ local function readSpecies(rom, skills)
     local evo, degen, needs = M.evolutions(evolving[i + 1].rec)
     out[i] =
       { id = i, name = name, evolutions = evo, degeneratesTo = degen, degenerateNeeds = needs, walker = walker(i, 0) }
+    out[i].mini = mini(i)
     Lang.bind(out[i], "name", "species/" .. i .. "/name")
   end
   for i = count, #enemies - 1 do
     out[i] = { id = i, evolutions = {}, boss = true, walker = walker(i, 0), sprite = walker(i, 1) }
+    out[i].mini = mini(i)
     Words.put(out[i], "name", rom.entry(at.peopleNames, i), "people/" .. i .. "/name")
     out[i].width = r:u16(rom.files["dat/btchr/chrsize.bin"][1] + 4 * out[i].sprite + 2)
   end

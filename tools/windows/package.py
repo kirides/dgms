@@ -5,13 +5,14 @@
     python tools/windows/package.py --server https://my.server/game      another update channel than the releases on GitHub
 
 Like the apps it starts with the loader (tools/android/loader), which fetches newer versions from the update channel. Needs only Python, and
-build/windows/engine.zip, which tools/windows/engine.sh makes.
+build/windows/engine.zip, which tools/windows/engine.sh makes. With build/native/dgms.dll (tools/native/library.sh) pictures and sound are made
+in C++, otherwise in Lua.
 """
 import argparse, pathlib, sys, zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
-from release import clock, loader, pack_game, write_zip
+from release import clock, loader, native, pack_game, write_zip
 
 OUT = ROOT / "build" / "windows"
 FOLDER = "Digital World"                                     # in the zip
@@ -36,6 +37,7 @@ def build(engine, target, server):
     with zipfile.ZipFile(engine) as z:
         files = {n: z.read(n) for n in z.namelist()}
     files["Digital World.exe"] = files.pop("love.exe") + loader(server, game)     # how LÖVE finds a game in itself ("fused")
+    files.update(native("dgms.dll"))                         # require() looks beside the program (src/cpp.lua)
     files["README.txt"] = README.replace("\n", "\r\n").encode("utf-8-sig")
     target.parent.mkdir(parents=True, exist_ok=True)
     write_zip(target, [(f"{FOLDER}/{path}", files[path]) for path in sorted(files)])

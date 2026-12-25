@@ -1,5 +1,5 @@
--- Finds the parts of the game that are also there in C++ (tools/vita/): "dgms.pictures" for src/native.lua, "dgms.synth"
--- for src/mixer.lua. nil: not here, the Lua code does the same work.
+-- Finds the parts of the game that are also there in C++ (tools/vita/): "dgms.pictures" for src/native.lua and
+-- "dgms.synth" for src/mixer.lua. nil: not here, the Lua code does the same work.
 --   PS Vita: built into the engine. Android: a library of its own for each.
 --   Windows: dgms.dll beside the program, where require() looks. Linux: the .love file brings dgms.so for LÖVE of the
 --   player's system, and it is put into the save folder, as the system only loads libraries that are files.

@@ -6,7 +6,8 @@ local PLACES = tonumber(arg[2]) or 12
 local files, ffi = {}, require("ffi")
 ffi.cdef("typedef struct { long s, ns; } spec; int clock_gettime(int, spec *);")
 local spec = ffi.new("spec")
-local function clock()
+local function clock() -- by the wall: os.clock() counts all threads, but not on Windows
+  if ffi.os == "Windows" then return os.clock() end
   ffi.C.clock_gettime(1, spec)
   return tonumber(spec.s) + tonumber(spec.ns) / 1e9
 end

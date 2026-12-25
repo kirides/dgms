@@ -19,6 +19,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 KEPT = ROOT / "build" / "release.json"
 LAST = ROOT / "build" / "version.json"                      # the version that was packed last
 LOADER = ROOT / "tools" / "android" / "loader"
+NATIVE = ROOT / "build" / "native"                          # the C++ of the game for PCs, by tools/native/library.sh
 SHARED = {"loader/channel.lua": "src/channel.lua", "loader/textedit.lua": "src/textedit.lua"}   # what the loader has of the game
 GAME = ["main.lua", "conf.lua", "src", "data", "lang", "assets"]
 NEEDS = 1                                                   # the lowest WRAPPER (tools/android/loader/loader/versions.lua) this game runs on
@@ -98,10 +99,19 @@ def pack_game(now):
     return pack(ROOT, GAME, {"version.txt": last["version"].encode()}), last["code"], last["version"]
 
 
-def loader(server=None, game=None):
+def native(name):
+    """A library with the C++ of the game, as { name: bytes }. Empty when it was not built: the game does the same in Lua, only slower."""
+    file = NATIVE / name
+    if file.exists():
+        return {name: file.read_bytes()}
+    print(f"Without {name}: tools/native/library.sh makes it")
+    return {}
+
+
+def loader(server=None, game=None, more={}):
     """The app without the engine, as a .love file. server: the update channel it begins with, otherwise that of src/channel.lua. game: what
-    pack_game() returns, to start without a server."""
-    more = {name: (ROOT / file).read_bytes() for name, file in SHARED.items()}
+    pack_game() returns, to start without a server. more: name -> bytes of other files."""
+    more = {**more, **{name: (ROOT / file).read_bytes() for name, file in SHARED.items()}}
     if server:
         more["loader/address.lua"] = f"return {json.dumps(server)}\n".encode()
     if game:
@@ -154,7 +164,8 @@ def github(repository, index, folder, now, tag=None, notes=None):
     new = entry(versions, game, url, (notes or commit()).strip()[:400])
     folder.mkdir(parents=True, exist_ok=True)
     write(folder / file, data)
-    write(folder / "digital-world.love", loader(game=game))
+    linux = {f"native/linux-x64/{file}": data for file, data in native("dgms.so").items()}     # src/cpp.lua loads it from there
+    write(folder / "digital-world.love", loader(game=game, more=linux))
     save(index, [{**new, "tag": tag}] + [v for v in versions if v.get("tag") != tag])
     return tag
 

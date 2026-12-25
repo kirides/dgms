@@ -25,11 +25,13 @@ namespace
 
 const int VERSION = 1, THREADS = 2, DEEP = 200;
 const size_t SMALL = 4096; // jobs of fewer bytes are done at once: handing them over would take longer
+const size_t SPARE = 64 * 1024;
 const size_t MOST = 64 * 1024 * 1024; // bytes of one result; more is a broken file
 
 struct Work
 {
 	std::atomic<bool> stop{false};
+	bool full = false; // there was not enough memory
 	std::string out;
 	virtual ~Work() {}
 	virtual size_t read(lua_State *L) = 0; // arguments from 2 on -> bytes it will hold. Lua's errors jump out of here: no objects on the stack
@@ -390,6 +392,8 @@ struct Bake : Work
 			const char *s = lua_tolstring(L, i, &n);
 			snprintf(text, sizeof(text), "s%u:", (unsigned) n);
 			plain += text;
+			if (n > SPARE) // what follows would double it
+				plain.reserve(plain.size() + n + SPARE);
 			plain.append(s, n);
 			return true;
 		}
@@ -543,6 +547,7 @@ bool attempt(Work *w) // memory can run out on any thread
 	}
 	catch (const std::exception &)
 	{
+		w->full = true;
 		return false;
 	}
 }
@@ -642,7 +647,7 @@ Job *begin(lua_State *L)
 		j->size = 0;
 	}
 	if (full)
-		luaL_error(L, "out of memory");
+		luaL_error(L, "not enough memory");
 	held += j->size;
 	lua_settop(L, top);
 	return j;
@@ -652,8 +657,9 @@ int results(lua_State *L, Job *j)
 {
 	if (!j->fine)
 	{
+		bool full = j->work->full;
 		leave(j);
-		return luaL_error(L, "broken, or out of memory");
+		return luaL_error(L, full ? "not enough memory" : "broken");
 	}
 	lua_settop(L, 1);
 	int n = j->work->give(L);

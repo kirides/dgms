@@ -392,6 +392,7 @@ function M.library(read, keep)
     local had = have:get(key)
     if had == nil then
       local ok, sprite = pcall(keep, "menu-" .. key, function() return M.animated(read(n, colours or n)) end)
+      if not ok and Native.short(sprite) then error(sprite, 0) end
       had = have:put(key, ok and sprite or false)
     end
     return had or nil

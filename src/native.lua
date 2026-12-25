@@ -17,19 +17,32 @@ function N.call(name, ...)
   return job:finish()
 end
 
--- f as a task: :go() goes on with it as far as it can -> true when it is over, also by an error. :close() gives it up.
+-- Whether an error in a task says that there was not enough memory: src/fill.lua tries that one again, so nobody should
+-- take it for a broken file
+function N.short(why)
+  local co = coroutine.running()
+  return co and tasks[co] and N.memory(why) or false
+end
+function N.memory(why) return type(why) == "string" and why:find("not enough memory", 1, true) ~= nil end
+
+-- f as a task: :go() goes on with it as far as it can -> true when it is over, also by an error (.why). :close() gives it
+-- up.
 local Task = {}
 Task.__index = Task
 function N.task(f)
   local co = coroutine.create(f)
   tasks[co] = true
-  return setmetatable({ co = co }, Task)
+  return setmetatable({ co = co, f = f }, Task)
 end
 
 function Task:go()
   while not self.job or self.job:done() do
     local fine, job = coroutine.resume(self.co)
-    if not fine or coroutine.status(self.co) == "dead" then return true end
+    if not fine then
+      self.why = job
+      return true
+    end
+    if coroutine.status(self.co) == "dead" then return true end
     self.job = job
   end
   return false

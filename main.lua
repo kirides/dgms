@@ -156,6 +156,7 @@ function love.load(args)
   Settings.load()
   View.sharp = Settings.font == "modern"
   Batch.install()
+  require("src.core.measure").install(love.graphics.getFont())
   Slow.install()
   View.resize()
   Fonts.refresh()

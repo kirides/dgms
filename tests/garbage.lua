@@ -69,6 +69,7 @@ local function calls()
     local f = getinfo(2, "Sf")
     if f.what ~= "C" or own[f.func] then return end
     local name, from = getinfo(2, "n").name or "?", getinfo(3, "Sl")
+    if name == "(for generator)" then return end -- next, by another way
     local place = ("%s %s:%d"):format(name, from and from.short_src or "?", from and from.currentline or 0)
     all, names[name], places[place] = all + 1, (names[name] or 0) + 1, (places[place] or 0) + 1
   end, "c")

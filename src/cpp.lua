@@ -1,11 +1,17 @@
 -- Finds the parts of the game that are also there in C++ (tools/vita/): "dgms.pictures" for src/native.lua and
 -- "dgms.synth" for src/mixer.lua. nil: not here, the Lua code does the same work.
---   PS Vita: built into the engine. Android: a library of its own for each.
---   Windows: dgms.dll beside the program, where require() looks. Linux: the .love file brings dgms.so for LÖVE of the
---   player's system, and it is put into the save folder, as the system only loads libraries that are files.
+--   Windows, Linux, Android: the zip of the game brings a library for each (tools/release.py), so an update brings it,
+--   too. The system only loads libraries that are files, so it is put into the save folder.
+--   PS Vita: built into the engine, which src/engine.lua keeps up to date.
+-- Without one in the zip, or when the system does not take it, that of the program counts: dgms.dll beside it on
+-- Windows, two libraries of their own in the Android app.
 -- With --lua on the command line there is none, to compare both.
 local M = {}
-local FILE = "native/linux-x64/dgms.so" -- in the .love file, by tools/release.py
+local FILES = {
+  Windows = { x64 = "native/windows-x64/dgms.dll" },
+  Linux = { x64 = "native/linux-x64/dgms.so" },
+  Android = { arm64 = "native/android-arm64/dgms.so" },
+}
 local FOLDER = "native"
 
 local wanted = true
@@ -16,36 +22,42 @@ end
 -- The path of the library as a file, nil: there is none for this system
 local function unpacked()
   local fs = love.filesystem
-  if not (fs and jit and jit.os == "Linux" and jit.arch == "x64") then return nil end
-  local bytes = fs.read(FILE)
+  local file = jit and FILES[love._os] and FILES[love._os][jit.arch]
+  local bytes = file and fs and fs.read(file)
   if not bytes then return nil end
   local sum = (love._version_major or 11) >= 12 and love.data.hash("string", "sha256", bytes)
     or love.data.hash("sha256", bytes)
   -- another version is another file: a game that still runs keeps its own
-  local name = "dgms-" .. love.data.encode("string", "hex", sum):sub(1, 16) .. ".so"
+  local ending = file:match("%.%a+$")
+  local name = "dgms-" .. love.data.encode("string", "hex", sum):sub(1, 16) .. ending
   local path = FOLDER .. "/" .. name
   if fs.read(path) ~= bytes then
     fs.createDirectory(FOLDER)
     if not fs.write(path, bytes) then return nil end
     for _, old in ipairs(fs.getDirectoryItems(FOLDER)) do
-      if old ~= name and old:match("^dgms%-%x+%.so$") then fs.remove(FOLDER .. "/" .. old) end
+      if old ~= name and old:match("^dgms%-%x+%.%a+$") then fs.remove(FOLDER .. "/" .. old) end
     end
   end
-  return fs.getSaveDirectory() .. "/" .. path
+  path = fs.getSaveDirectory() .. "/" .. path
+  return love._os == "Windows" and path:gsub("/", "\\") or path
+end
+
+local path -- of the library in the save folder; false: there is none
+local function brought(name)
+  if path == nil then
+    local ok, found = pcall(unpacked)
+    path = ok and found or false
+  end
+  return path and assert(package.loadlib(path, "luaopen_" .. name:gsub("%.", "_")))()
 end
 
 function M.find(name)
   if not wanted then return nil end
-  local ok, part = pcall(require, name)
-  if ok then return part end
-  local os = love and love._os
-  if os == "Android" then
+  local ok, part = pcall(brought, name)
+  if ok and part then return part end
+  ok, part = pcall(require, name)
+  if not ok and love and love._os == "Android" then
     ok, part = pcall(require, "lib-" .. name) -- its name as a file, see tools/android/native/
-  elseif os == "Linux" then
-    ok, part = pcall(function()
-      local path = unpacked()
-      return path and assert(package.loadlib(path, "luaopen_" .. name:gsub("%.", "_")))()
-    end)
   end
   return ok and part or nil
 end

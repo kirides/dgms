@@ -65,7 +65,7 @@ jobs:
           name: engine-vita
           path: build/vita
 
-      - name: Fetch the C++ of the game for PCs
+      - name: Fetch the C++ of the game for PCs and Android
         if: github.event.action != 'deleted'
         uses: actions/download-artifact@v8
         with:
@@ -97,7 +97,7 @@ jobs:
               echo '| `digital-world-windows-x64.zip` | Windows: unpack it and start `Digital World.exe` |'
               echo '| `digital-world.vpk` | PS Vita: install it with VitaShell, see [what it needs](https://github.com/kirides/dgms/blob/main/docs/vita.md) |'
               echo '| `digital-world.love` | Linux and macOS, with [LÖVE 12](https://github.com/love2d/love) |'
-              echo '| `digital-world-<version>.zip` | fetched by installed apps, not needed by hand |'
+              echo '| `digital-world-<version>.zip`, `digital-world-vita-....bin` | fetched by installed apps, not needed by hand |'
               echo
               echo 'Installed apps, also on Android, fetch this version by themselves. No ROM is included: import your own.'
             } > notes.md

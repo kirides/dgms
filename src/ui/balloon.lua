@@ -88,9 +88,8 @@ end
 
 -- Number of the menu sprite with the face of a species
 function B.face(id)
-  local c = App.content
-  local s, first = c.species[id], c.game.classic and c.game.classic.face
-  return s and s.sprite and first and first + s.sprite or nil
+  local s = App.content.species[id]
+  return s and s.face
 end
 
 -- Outline of a box with round ends, or with round corners if it has `corner`, as x, y, x, y, ...: `inset` px inside its

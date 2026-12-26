@@ -61,7 +61,6 @@ return {
   emotes = 0xE2,
   -- field sprites; actors: the player in scenes and in the credits (0x020307B4)
   field = { boy = 2, girl = 3, actors = { boy = 6, girl = 7 }, shadows = 898 },
-  face = 1119,
   results = {
     skip = 149,
     next = 150,

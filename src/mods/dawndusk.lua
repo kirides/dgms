@@ -262,7 +262,6 @@ return function(add)
       wild.exp[r] = r == base.race and wild.expTotal or 0
     end
 
-    local face = guest.game.classic.face - content.game.classic.face
     local out = {
       id = Mods.FIRST + id,
       from = bank + id,
@@ -270,7 +269,7 @@ return function(add)
       evolutions = {},
       degeneratesTo = species(before(id)),
       walker = sp.walker and bank + sp.walker,
-      sprite = sp.sprite and bank + face + sp.sprite, -- only for its face, src/ui/balloon.lua
+      face = sp.face and bank + sp.face,
       base = base,
       wild = wild,
     }

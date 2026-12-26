@@ -85,7 +85,6 @@ return {
     arrow = 53,
     races = { [0] = 2, 3, 0, 1, 6, 5, 4, 7, 8 },
   },
-  face = 976, -- and the number of its sprite
   -- the screens of a battle; heads: with the small view of each backdrop
   battleSheets = {
     window = 86,

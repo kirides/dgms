@@ -164,12 +164,13 @@ local function readSpecies(rom)
         }
       end
     end
-    local degen = u32at(rec, 21)
+    local degen, face = u32at(rec, 21), r:u16(sprites + 16 * id + 4)
     out[id] = {
       id = id,
       evolutions = evolutions,
       degeneratesTo = degen ~= NONE and degen or nil,
       sprite = r:u16(sprites + 16 * id),
+      face = face ~= 0xFFFF and face or nil, -- the menu sprite of its portrait; not every species has a battle sprite
       mini = r:u16(sprites + 16 * id + 6), -- the menu sprite of the small view of a battlefield
       walker = r:u16(sprites + 16 * id - 4), -- its field sprite, for content.fieldSprite
     }

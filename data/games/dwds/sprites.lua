@@ -64,7 +64,6 @@ return {
   trainings = 399,
   emotes = 0x21C, -- the bubbles over people's heads
   field = { boy = 0, girl = 1, shadows = 623 }, -- field sprites; shadows: the first of them (0x020C8110)
-  face = 597, -- of a Digimon: this number + that of its battle sprite
   results = {
     skip = 344,
     titles = 345,

@@ -20,7 +20,7 @@ The last columns of `perf.txt` say what the slowest frame of a row was busy with
 
 ## Settings that matter
 
-- **Combine draw calls** (off by default): `src/core/batch.lua` records a frame, groups what uses the same texture and leaves out what an opaque box hides.
+- **Combine draw calls** (off by default, on the page "Speed", counts after a restart): `src/core/batch.lua` records a frame, groups what uses the same texture and leaves out what an opaque box hides.
   This saves work on the graphics chip but costs Lua time: about a millisecond per menu frame on a PC without its JIT, much more on slow devices. Compare both.
 - **Transparent UI** off: with draw calls combined, the panels hide what is under them, so less is drawn, most of all in the theme Time Stranger.
 - **Compress menu backgrounds** (on for phones and the Vita): stores them as BC1, an eighth of the memory (`src/bc1.lua`).

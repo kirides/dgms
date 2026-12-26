@@ -182,6 +182,22 @@ do -- a finger: a tap counts where it came down, a drag is no tap, buttons and s
   eq(took(), "")
   eq(#taps, 3, "beside it")
   I.spot = nil
+  -- a cross of directions: the one under the finger is held, also when it moves on, and it is no tap
+  local taps, onPointer = 0, I.onPointer
+  I.onPointer = function() taps = taps + 1 end
+  I.spots = { { x = 60, y = 200, r = 40, cross = true }, { x = 200, y = 200, r = 20, action = "secondary" } }
+  I.touch(1, 90, 200, "pressed")
+  assert(I.isDown("right"))
+  I.touch(1, 60, 170, "moved")
+  assert(I.isDown("up") and not I.isDown("right"))
+  I.touch(1, 60, 200, "moved")
+  assert(I.isDown("up"), "the middle keeps it")
+  I.touch(2, 205, 200, "pressed")
+  assert(I.isDown("secondary"), "a second finger")
+  I.touch(2, 205, 200, "released")
+  I.touch(1, 60, 170, "released")
+  assert(not I.isDown("up") and not I.isDown("secondary") and taps == 0)
+  I.spots, I.onPointer = nil, onPointer
   for _, b in ipairs(L.buttons) do
     assert(
       View.w - b.x - b.r >= 30 and View.h - b.y - b.r >= 30,

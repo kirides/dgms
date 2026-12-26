@@ -68,4 +68,27 @@ A()
 assert(b.cursor == 1)
 A()
 assert(b.targets[b.cursor] == two, "with keys as in the original")
+
+-- the modern look: A in one place in every phase, the cross and B once there is something to go back from
+local Modern, View = require("src.ui.battle.modern"), require("src.core.view")
+Input.device, View.w, View.h = "touch", 710, 300
+local x, y = Modern.thumb(b)
+for _, phase in ipairs({ "command", "skills", "bag", "target", "move" }) do
+  b.phase = phase
+  local px, py = Modern.thumb(b)
+  assert(px == x and py == y)
+  local cross, back = Modern.pads(b)
+  assert((cross == nil) == (phase == "command"))
+  if back then assert((back.x - x) ^ 2 + (back.y - y) ^ 2 > 40 ^ 2, "beside A, not on it") end
+end
+-- the cards leave room for them, in a row or stacked
+local Pieces = require("src.ui.battle.pieces")
+for _, w in ipairs({ 480, 600, 710 }) do
+  View.w = w
+  local cards = Pieces.cards(3)
+  for _, r in ipairs(cards) do
+    assert(r[1] + r[3] <= w - 98)
+  end
+  assert(Modern.place(b, 5) < View.w - 98 and Modern.place(b, 1) < Modern.place(b, 5))
+end
 print("thumb tests passed")

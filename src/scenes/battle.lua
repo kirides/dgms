@@ -244,7 +244,7 @@ function Battle:draw()
 end
 
 -- For a finger: one button A in one place for command, skill and target, so that A, A, A attacks. The look may say
--- where (thumb).
+-- where (thumb), and have a cross of directions and a button B as well (pads).
 function Battle:drawThumb()
   if Input.device ~= "touch" then return end
   local at = Layout.thumb
@@ -256,6 +256,23 @@ function Battle:drawThumb()
   if shown and CHOICE[self.phase] then
     Input.drawButton({ x = x, y = y, r = at.shown, label = "A", tint = { 0.45, 1, 0.6 }, action = "primary" })
   end
+  local cross, back = nil, nil
+  if CHOICE[self.phase] and self:look().pads then
+    cross, back = self:look().pads(self)
+  end
+  if not cross then return end
+  Input.spots = { { x = cross.x, y = cross.y, r = cross.r, cross = true } }
+  Input.drawCross({ x = cross.x, y = cross.y, r = cross.shown })
+  if self.phase == "command" then return end -- nothing to go back to
+  Input.spots[2] = { x = back.x, y = back.y, r = back.r, action = "secondary" }
+  Input.drawButton({
+    x = back.x,
+    y = back.y,
+    r = back.shown,
+    label = "B",
+    tint = { 1, 0.62, 0.5 },
+    action = "secondary",
+  })
 end
 
 -- A finger that moves goes through the skills and the bag, never through the commands.

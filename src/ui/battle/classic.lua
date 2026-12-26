@@ -2,8 +2,9 @@
 -- screen with the order of turns, INFORMATION and BATTLEFIELD, the lower one with the enemies, the menu and the cards
 -- of the five places. "classic" puts the two above each other as on a DS, "horizontal" makes one wide screen of them:
 -- the order on the left, the battlefield as wide as its picture, INFORMATION below. All sizes are pixels of the DS; the
--- view is scaled by whole numbers (V.fit in src/core/view.lua). See src/ui/battle/modern.lua for what a look has to
--- offer.
+-- view is scaled by whole numbers (V.fit in src/core/view.lua). For a finger the wide one is laid out anew, half as large
+-- again: the battlefield as high as the lower screen, the team in a strip below it, and what one taps larger still. See
+-- src/ui/battle/modern.lua for what a look has to offer.
 local Lang = require("src.lang")
 local W = Lang.text
 local View = require("src.core.view")
@@ -32,6 +33,23 @@ local PLACE, ROWS = 48, 3 -- width of a card of a place; rows of the list of ski
 local C, P -- game.classic and content.battleParts while drawing
 
 local function wide() return Settings.battle == "horizontal" end
+local function touch() return wide() and Input.touchMode end
+
+-- For a finger, in px of the view: height of the strip with the team, how much larger the buttons and the lists are, the
+-- button A from the lower right corner, B and the cross of directions (r: what a finger hits, shown: what is seen), what
+-- is free for A and B there and for the cross at the left, and how far a tap reaches beyond the ends of a list (px of
+-- the list)
+local TOUCH = {
+  strip = 40,
+  buttons = 1.4,
+  list = 1.75,
+  thumb = { x = 38, y = 34, r = 26 },
+  back = { x = 82, y = 21, r = 20, shown = 16 },
+  cross = { x = 52, y = 42, r = 46, shown = 37 },
+  corner = 100,
+  foot = 84,
+  beyond = 20,
+}
 
 -- Times in seconds as in the original (melonDS, Dawn): what happened to somebody is shown for `life`, an enemy is there
 -- for `ready` before it acts
@@ -45,14 +63,18 @@ function M.landings() return Slide.landings() end -- when the cards of the turn 
 function M.turn(self) self.turned = 0 end -- a new turn: they move on, steps since then
 function M.screens() return wide() and 1 or 2 end
 M.rests = "middle" -- where the menu begins after "Auto"
-function M.view()
+function M.view(self)
+  if touch() then
+    if self.phase == "results" then return 512, 200, true end -- both pages side by side
+    return 384, 192 + TOUCH.strip, true
+  end
   if wide() then return 480, 360 end
   return 256, 384
 end
 
 -- Where things are. low: the battlefield, x, y, w, h; order: the column of turns, with the y of "NEXT DIGIMON"; info:
--- INFORMATION.
-function M.layout(W, H, horizontal)
+-- INFORMATION. finger: laid out for one.
+function M.layout(W, H, horizontal, finger)
   if not horizontal then
     local x, y = math.floor((W - 256) / 2), math.floor((H - 384) / 2)
     return {
@@ -61,6 +83,16 @@ function M.layout(W, H, horizontal)
       mini = { x = x + 112, y = y },
       low = { x = x, y = y + 192, w = 256, h = 192 },
       screen = { x = x, y = y, w = 256, h = 192 },
+    }
+  end
+  if finger and H < 256 + 192 then
+    local w, h = math.min(472, W - 112), math.min(256, H - TOUCH.strip)
+    local y = math.min(h, H - TOUCH.foot) - 64
+    return {
+      order = { x = 0, y = y, top = y % 32 - 32, first = 0 },
+      info = { x = W - w, y = h, w = w - TOUCH.corner, columns = 3, strip = true },
+      low = { x = W - w, y = 0, w = w, h = h },
+      screen = { x = 0, y = 0, w = W, h = H },
     }
   end
   local w = math.min(472, W - 112)
@@ -77,6 +109,67 @@ function M.layout(W, H, horizontal)
     low = { x = x, y = 0, w = w, h = 256 },
     screen = { x = 0, y = 0, w = W, h = H },
   }
+end
+
+local function layout() return M.layout(View.w, View.h, wide(), touch()) end
+
+-- Where the button A of a finger is, see Battle:drawThumb
+function M.thumb()
+  if touch() then
+    local at = TOUCH.thumb
+    return View.w - at.x, View.h - at.y, at.r, true
+  end
+  local at = require("data.ui.battle").thumb
+  return View.w - at.right, View.h - at.bottom, at.r, true
+end
+
+-- The cross of directions and the button B, nil where they have no room
+function M.pads()
+  local W, H, t = View.w, View.h, TOUCH
+  if layout().info.strip then
+    return { x = t.cross.x, y = H - t.cross.y, r = t.cross.r, shown = t.cross.shown }, {
+      x = W - t.back.x,
+      y = H - t.back.y,
+      r = t.back.r,
+      shown = t.back.shown,
+    }
+  end
+  local x = wide() and 172 or 76 -- upright below the panel; or beside the two screens
+  if wide() and H < 628 or not wide() and W < 560 then return end
+  local r = wide() and 44 or 58
+  return { x = x, y = H - r - 16, r = r + 8, shown = r }, { x = W - 114, y = H - 40, r = 28, shown = 24 }
+end
+
+-- For a finger some parts are k times as large, seen from the point x, y that stays: { x, y, k }. zoomed() draws them
+-- so, cut() is View.scissor inside of it, and under() tells which of their px lies under a finger.
+local function buttonZoom(at) return { at.low.x + at.low.w, at.low.y, touch() and TOUCH.buttons or 1 } end
+local function cardZoom(at)
+  return { at.low.x + math.floor(at.low.w / 2), at.low.y, touch() and math.min(TOUCH.buttons, at.low.w / 256) or 1 }
+end
+local function listZoom(at)
+  return { at.low.x + at.low.w, at.low.y + at.low.h, touch() and math.min(TOUCH.list, View.w / 256) or 1 }
+end
+
+local zoom
+local function zoomed(z, draw, ...)
+  zoom = z
+  lg.push()
+  lg.translate(z[1], z[2])
+  lg.scale(z[3])
+  lg.translate(-z[1], -z[2])
+  draw(...)
+  lg.pop()
+  zoom = nil
+end
+local function cut(x, y, w, h)
+  local z = zoom or { 0, 0, 1 }
+  View.scissor(z[1] + (x - z[1]) * z[3], z[2] + (y - z[2]) * z[3], w * z[3], h * z[3])
+end
+local function under(z, x, y) return z[1] + (x - z[1]) / z[3], z[2] + (y - z[2]) / z[3] end
+-- What a list may cover: for a finger also the turns beside the field
+local function listField(at)
+  if touch() then return View.scissor(0, at.low.y, at.screen.w, at.low.h) end
+  View.scissor(at.low.x, at.low.y, at.low.w, at.low.h)
 end
 
 -- parts -----------------------------------------------------------------------
@@ -343,18 +436,45 @@ local function plate(m, x, y, t, w)
   if (m.sp or 0) >= 0 then number((m.sp or 0) .. "/ " .. m.stats.sp, x + 72, y + 40, "right", w) end
 end
 
--- What a skill or item does or, for a change, what is asked, in a window over the upper screen
-local function described(self, at)
+-- What a skill or item does or, for a change, what is asked
+local function explained(self)
   local what, kind = chosen(self)
-  local asks = self.phase == "bag" and self.changes and self.message -- whom to change: no text of its own
-  if not (what or asks) or self.phase == "target" then return end
+  if C.describe and self.phase == "target" then return end
+  -- whom to change: no text of its own
+  return C.describe and self.phase == "bag" and self.changes and self.message or what and describe(what, kind)
+end
+
+-- The same without the level on `w` px, where there is less room than 114: with 98 the MP are closer to the HP, with
+-- less there are only the name and the HP
+local function slim(m, x, y, w, t)
+  local all = w >= 98
+  name(m.name, x, y + 16, "left", all and 64 or w)
+  View.scissor(x, y + 34, 50, 22) -- of the sprite with all the signs
+  part(C.bars, x, y + 9)
+  if all then
+    View.scissor(x + 50, y + 34, 48, 22)
+    part(C.bars, x - 6, y + 9)
+  end
+  View.scissor()
+  hp(m, x + 16, y + 35, 32)
+  number(m.hp .. "/ " .. m.stats.hp, x, y + 40, "right", 48)
+  if not all then return end
+  sign(m, x + 66, y + 16, t)
+  mp(m, x + 66, y + 35, 32)
+  if (m.sp or 0) >= 0 then number((m.sp or 0) .. "/ " .. m.stats.sp, x + 50, y + 40, "right", 48) end
+end
+
+-- In a window over the upper screen
+local function described(self, at)
+  local words = explained(self)
+  if not words then return end
   local d, s = C.describe, at.screen
   local x, y = s.x + d[2], s.y + d[3]
   if wide() then
     x, y = at.low.x + math.floor((at.low.w - 200) / 2), at.info.y + 34
   end
   part(d[1], x, y)
-  for i, l in ipairs(T.wrap(P.font(C.fonts.text), asks or describe(what, kind), 188)) do
+  for i, l in ipairs(T.wrap(P.font(C.fonts.text), words, 188)) do
     if i <= 3 then text(l, x + 6, y + 8 + (i - 1) * 14) end
   end
 end
@@ -363,6 +483,7 @@ function M.drawInfo(self, at)
   local I = at.info
   local x0, y0 = I.x, I.y
   local what, kind = chosen(self)
+  if I.strip and explained(self) then return end -- see explain
   if what and not C.describe then
     local style, x, y = C.text.info, x0 + 8, y0 + (I.columns > 1 and 24 or 16)
     local icon = kind == "item" and Icons.item(what.id)
@@ -390,11 +511,35 @@ function M.drawInfo(self, at)
   end
   for i, m in ipairs(self.party) do
     local x, y = x0, y0 + 32 * (i - 1) - 1
-    if I.columns > 1 then
+    local narrow = I.strip and math.floor(I.w / 3) < 114
+    if I.strip then
+      local w = math.floor(I.w / 3)
+      x, y = x0 + math.floor((w - 114) / 2) - 16 + (i - 1) * w, y0 - 9
+    elseif I.columns > 1 then
       local w = math.floor(at.low.w / 3)
       x, y = x0 + math.floor((w - 120) / 2) - 16 + (i - 1) * w, y0 + 16
     end
-    plate(m, x, y, self.t)
+    if narrow then
+      local w = math.floor(I.w / 3)
+      slim(m, x0 + (i - 1) * w + 2, y0 - 9, w - 3, self.t)
+    else
+      plate(m, x, y, self.t)
+    end
+  end
+end
+
+-- For a finger, instead of the team: what the chosen skill or item does. It grows upwards.
+local function explain(self, at)
+  local I, words = at.info, explained(self)
+  if not words then return end
+  local lines = T.wrap(P.font(C.fonts.text), words, I.w - 16)
+  View.scissor()
+  local n = math.max(2, math.min(3, #lines))
+  local y = at.screen.h - n * 16 - 6
+  if at.screen.h - I.y > 60 then y = I.y + 2 end
+  box(I.x + 2, y, I.w - 4, n * 16 + 4)
+  for i = 1, math.min(n, #lines) do
+    text(lines[i], I.x + 8, y + 2 + (i - 1) * 16)
   end
 end
 
@@ -454,7 +599,11 @@ function M.drawUpper(self, at)
   behind(at)
   local o = self.opening
   if o and o.t < o.at.leave then return View.scissor() end -- nothing else beside the words
-  if wide() then
+  if at.info.strip then
+    for x = at.low.x, s.x + s.w - 1, 128 do
+      pattern(C.panels.info, self.t, 4, 0, math.min(128, s.x + s.w - x), s.h - at.info.y, x, at.info.y)
+    end
+  elseif wide() then
     for x = at.low.x, at.low.x + at.low.w - 1, 128 do
       pattern(C.panels.info, self.t, 4, 0, math.min(128, at.low.x + at.low.w - x), s.h - 256, x, 256)
     end
@@ -473,6 +622,7 @@ function M.drawUpper(self, at)
     pattern(C.panels.info, self.t, 0, 0, 136, 192, at.info.x, at.info.y)
     panel(heads, 0, 0, 136, 192, at.info.x, at.info.y)
     M.drawMini(self, at)
+  elseif at.info.strip then -- no room for the heading
   elseif wide() then
     panel(heads, 0, 0, 136, 16, at.info.x + math.floor((at.low.w - 136) / 2), at.info.y)
   else
@@ -481,7 +631,7 @@ function M.drawUpper(self, at)
   end
   M.drawInfo(self, at)
   M.drawOrder(self, at)
-  if C.describe then described(self, at) end
+  if C.describe and not at.info.strip then described(self, at) end
   View.scissor()
 end
 
@@ -500,7 +650,7 @@ end
 
 function M.tilts(self)
   local t = self.phase == "target" and self.targets[self.cursor]
-  return t and t.enemy and deep(self, M.layout(View.w, View.h, wide())) > 0 or false
+  return t and t.enemy and deep(self, layout()) > 0 or false
 end
 
 -- Left edge of the view over places { [1..5] = true }: the middle of what the original has for each (0x02254462), or of
@@ -601,7 +751,7 @@ function M.update(self, dt)
   for i, up in ipairs({ own, foe }) do
     self.cards[i] = Layout.clamp(self.cards[i] + (up and dt or -dt) / SLIDE, 0, 1)
   end
-  local at = M.layout(View.w, View.h, wide())
+  local at = layout()
   if not M.tilts(self) then
     self.tilt = nil
   elseif Input.isDown("up") ~= Input.isDown("down") then -- up to the head of a tall one: 2 px a frame, over the whole picture
@@ -936,10 +1086,21 @@ local function menu(self, at)
   View.scissor()
 end
 
+-- Place and size of a button like "Back". For a finger the button A is in the lower corner, so what the original has there
+-- goes to the upper one; the "Back" of the bag stays above the list.
+local function buttonAt(at, b)
+  local x, y = at.low.x + at.low.w - 256 + b[2], at.low.y + b[3]
+  if not touch() then return x, y, buttonZoom(at) end
+  if b == C.bagBack then return x, y + at.low.h - 192 - 7, listZoom(at) end -- the list is higher there
+  if b[3] >= 96 then y = at.low.y + 6 end
+  return x, y, buttonZoom(at)
+end
+
 local function buttons(at, ...)
   View.scissor(at.low.x, at.low.y, at.low.w, at.low.h)
   for _, b in pairs({ ... }) do -- there may be no "Okay"
-    part(b[1], at.low.x + at.low.w - 256 + b[2], at.low.y + b[3])
+    local x, y, z = buttonAt(at, b)
+    zoomed(z, part, b[1], x, y)
   end
   View.scissor()
 end
@@ -953,7 +1114,7 @@ function M.list(self, at)
   local first = math.max(1, math.min(Layout.clamp(self.first or 1, sel - ROWS + 1, sel), n - ROWS + 1))
   self.first = first
   local x = at.low.x + at.low.w - 256 + (items and 0 or 104)
-  return x, at.low.y + at.low.h - (items and 59 or 66), items and 198 or 96, first, n, sel
+  return x, at.low.y + at.low.h - (items and not touch() and 59 or 66), items and 198 or 96, first, n, sel
 end
 
 -- The skills on cards, two at a time. Answers the x and y of the first, which one that is, how many there are.
@@ -990,6 +1151,7 @@ local function drawList(self, at)
   local bag = self.phase == "bag"
   local right = at.low.x + at.low.w - (bag and 14 or 0)
   local window = bag and C.windows.items or C.windows.skills
+  listField(at)
   part(window[1], x - window[2], y - 6)
   part(C.windows.side, at.low.x + at.low.w - 64, y - 6)
   for i = first, math.min(n, first + ROWS - 1) do
@@ -998,11 +1160,11 @@ local function drawList(self, at)
     if bag then
       label, dim = row.label or row.title, row.dim
     end
-    View.scissor(x, y, w - 3, 53)
+    cut(x, y, w - 3, 53)
     local icon = self.phase == "bag" and self.bag.rows[i].icon
     if icon then Icons.draw(icon, x + 24, yy, 16, dim and 0.8 or 1) end
     text(label, x + (icon and 40 or bag and 24 or 10), yy, dim and C.text.dim or nil)
-    View.scissor(at.low.x, at.low.y, at.low.w, at.low.h)
+    listField(at)
     if i == sel then part(C.cursor, x - (bag and 17 or 23), yy + 4) end
   end
   if first > 1 then part(C.up, x + (bag and 88 or 40), y - 11) end
@@ -1134,7 +1296,7 @@ local D = { part = part, panel = panel, text = text, name = name, number = rank,
 function M.draw(self)
   C, P = App.content.game.classic, App.content.battleParts
   C.text.dim = C.text.dim or { { 0.6, 0.65, 0.72 }, C.text.box[2] }
-  local at = M.layout(View.w, View.h, wide())
+  local at = layout()
   lg.setLineWidth(1)
   lg.setLineStyle("rough")
   if self.phase == "results" then
@@ -1153,6 +1315,7 @@ function M.draw(self)
   M.drawUpper(self, at)
   M.drawField(self, at)
   if self.opening then return M.drawOpening(self, at) end
+  if at.info.strip then explain(self, at) end
   local phase = self.phase
   local own = phase == "target" and self.targets[self.cursor] and not self.targets[self.cursor].enemy
   local up = self.cards or { 0, 0 }
@@ -1171,12 +1334,21 @@ function M.draw(self)
     self.cast:draw(places, 1, { at.low.x, at.low.y, at.low.w, at.low.h })
   end
   if phase == "command" or phase == "skills" or phase == "bag" then
-    if phase ~= "bag" then actorCard(self, at) end
-    if phase == "command" or not C.menu.cross then menu(self, at) end
+    -- for a finger the list may need the place of the card; whose turn it is stands at "NEXT DIGIMON", too
+    local covered = phase == "skills"
+      and touch()
+      and at.low.w < (C.cards and 208 + 128 * cardZoom(at)[3] or 104 + 176 * listZoom(at)[3])
+    if phase ~= "bag" and not covered then actorCard(self, at) end
+    if C.menu.cross then
+      if phase == "command" then menu(self, at) end
+    elseif phase == "command" or not touch() then -- the larger list has no room beside it
+      zoomed(buttonZoom(at), menu, self, at)
+    end
     if phase == "skills" and C.cards then
-      drawCards(self, at)
+      zoomed(cardZoom(at), drawCards, self, at)
     elseif phase ~= "command" then
-      drawList(self, at)
+      zoomed(listZoom(at), drawList, self, at)
+      View.scissor()
     end
     if phase ~= "command" and C.menu.cross then buttons(at, phase == "bag" and C.bagBack or C.back) end
   elseif own then
@@ -1242,17 +1414,35 @@ function M.pressed(self, a)
   end
 end
 
+-- Row `to` of the skills or items is chosen, or the next one behind it that is no title
+function M.scroll(self, to)
+  if self.phase ~= "bag" then
+    self.cursor = to
+    return
+  end
+  local rows, by = self.bag.rows, to < self.bag.sel and -1 or 1
+  while rows[to] and rows[to].title do
+    to = to + by
+  end
+  if rows[to] then self.bag.sel = to end
+end
+
 function M.pointer(self, x, y)
   local function inside(...) return Layout.holds({ ... }, x, y) end
   C, P = App.content.game.classic, App.content.battleParts
-  local at = M.layout(View.w, View.h, wide())
-  local right, phase = at.low.x + at.low.w - 256, self.phase
+  local at = layout()
+  local phase = self.phase
   if phase == "results" then return self:pressed("primary") end
-  local function on(b) return inside(right + b[2], at.low.y + b[3] + (b[4] or 0), 80, 32) end
+  local function on(b)
+    local bx, by, z = buttonAt(at, b)
+    local px, py = under(z, x, y)
+    return Layout.holds({ bx, by + (b[4] or 0), 80, 32 }, px, py)
+  end
   if phase == "command" then
     for i, b in ipairs(C.menu.cross and {} or C.menu) do
       local bx, by = button(self, at, i)
-      if inside(bx, by + C.menu.inset, 64, C.menu.step) then
+      local px, py = under(buttonZoom(at), x, y)
+      if Layout.holds({ bx, by + C.menu.inset, 64, C.menu.step }, px, py) then
         self.choice = b.id
         return self:command(b.id)
       end
@@ -1268,6 +1458,7 @@ function M.pointer(self, x, y)
     end
   elseif phase == "skills" and C.cards then
     local cx, cy, first, n, sel = M.cards(self, at)
+    x, y = under(cardZoom(at), x, y)
     for i = first, math.min(n, first + 1) do
       if inside(cx + 8, cy + (i - first) * C.cards.step + 8, 112, 36) then
         if i == sel then return self:pressed("primary") end
@@ -1282,7 +1473,17 @@ function M.pointer(self, x, y)
     end
     self:pressed("secondary")
   elseif phase == "skills" or phase == "bag" then
+    if phase == "bag" and C.bagBack and touch() and on(C.bagBack) then return self:pressed("secondary") end
     local lx, ly, w, first, n, sel = M.list(self, at)
+    x, y = under(listZoom(at), x, y)
+    if touch() then -- a tap beyond an end shows what comes there
+      local to = inside(lx, ly - TOUCH.beyond, w, TOUCH.beyond - 1) and first - 1
+        or inside(lx, ly + 51, w, TOUCH.beyond) and first + ROWS
+      if to then
+        if to >= 1 and to <= n then M.scroll(self, to) end
+        return
+      end
+    end
     if inside(lx, ly, w, 53) then
       local i = first + Layout.clamp(math.floor((y - ly - 2) / 16), 0, ROWS - 1)
       if i > n then return end

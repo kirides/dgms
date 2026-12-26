@@ -306,11 +306,13 @@ Different on purpose, or assumed:
   - *Rules, World DS, Dawn and Dusk:* damage, healing, status, changed stats, EXP, level-ups and the order of turns come out the same. What wild
     Digimon do was compared by how often they do it. Not compared: the effects of items, digivolving, the farm, and Lost Evolution as a whole.
   - *Put right by it:* Skill Adept and Skill Master make only a status last longer; the chances of changed stats, a status in place of another and
-    resistances in Dawn and Dusk; those that are down count for the order of turns; whom wild ones help and heal; and water and lights over a
+    resistances in Dawn and Dusk; those that are down count for the order of turns; whom wild ones help and heal; a skill
+    that a wild one knows twice (Patamon in Dawn and Dusk) was used too often; and water and lights over a
     map were mixed the wrong way round (12/16 of the water and 6/16 of the ground instead of the other way), so that they looked duller.
   - *Left out on purpose:* the fourth hit of Multi Gatling (skill 502, Dawn and Dusk) reads the number of the skill as a place once its target has
     fallen; ours goes on to the next one. A wild one in World DS with a skill for its own side that reaches more than there are places reads old
-    memory; ours stays within the places. In all three the colours that move in the place one leaves go on once more in the new place and leave a
+    memory; ours stays within the places.
+    Dawn and Dusk do the like with skills that raise resistances when no place reaches two of its side; ours takes anyone. In all three the colours that move in the place one leaves go on once more in the new place and leave a
     few of its colours mixed up; ours do not. World DS lifts the darkest colours of figures from 0 to 1 of 31.
   - *Now a choice in the menu* (mistakes of the original, on = put right): attacks that knock out by chance (they left the enemy with its HP), and
     skills that raise all resistances (Dawn and Dusk left out four of the eight).

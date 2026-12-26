@@ -780,6 +780,16 @@ do
   local skill, target = C.choose(w, { w, friend }, { x }, deadly, yes)
   assert(skill == w.healSkill and target.place == 4, "it moves inwards")
 
+  -- a skill that stands there twice counts once with the weight of both
+  local s1, s2 = sk({ id = 1 }), sk({ id = 2 })
+  w.healSkill, w.skills, w.weights = nil, { s1, s2, s2 }, { 60, 40 }
+  local of
+  C.choose(w, { w }, { x }, deadly, function(m)
+    of = of or m
+    return 1
+  end)
+  assert(of == 100)
+
   -- those that are down count for the steps, and two never have the same clock in Dawn and Dusk
   local slow, fast = mon("slow", 10, true), mon("fast", 100)
   slow.hp = 0

@@ -882,7 +882,10 @@ function C.choose(a, own, foes, basic, rng, heals)
     end
   end
   local total, skill = 0, basic
-  local function weight(s)
+  local function weight(s, i)
+    for k = 1, i - 1 do -- one that stands there twice: its weight is already that of both (Patamon in Dawn and Dusk)
+      if a.skills[k] == s then return 0 end
+    end
     if heals and s.kind == 2 and not needing(s, own, rng) then return 0 end
     if s.all then
       local covered, stands = C.covers(s), false
@@ -893,13 +896,13 @@ function C.choose(a, own, foes, basic, rng, heals)
     end
     return a.weights and (a.weights[s.id] or 0) or 1
   end
-  for _, s in ipairs(a.skills or {}) do
-    total = total + weight(s)
+  for i, s in ipairs(a.skills or {}) do
+    total = total + weight(s, i)
   end
   if total > 0 then
     local n = rng(total)
-    for _, s in ipairs(a.skills) do
-      n = n - weight(s)
+    for i, s in ipairs(a.skills) do
+      n = n - weight(s, i)
       if n <= 0 then
         skill = s
         break

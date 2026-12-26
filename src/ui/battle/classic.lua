@@ -36,14 +36,18 @@ local function wide() return Settings.battle == "horizontal" end
 local function touch() return wide() and Input.touchMode end
 
 -- For a finger, in px of the view: height of the strip with the team, how much larger the buttons and the lists are, the
--- button A from the lower right corner, what is free for it there, and how far a tap reaches beyond the ends of a list
--- (px of the list)
+-- button A from the lower right corner, B and the cross of directions (r: what a finger hits, shown: what is seen), what
+-- is free for A and B there and for the cross at the left, and how far a tap reaches beyond the ends of a list (px of
+-- the list)
 local TOUCH = {
   strip = 40,
   buttons = 1.4,
   list = 1.75,
-  thumb = { x = 42, y = 32, r = 30 },
-  corner = 76,
+  thumb = { x = 38, y = 34, r = 26 },
+  back = { x = 82, y = 21, r = 20, shown = 16 },
+  cross = { x = 52, y = 42, r = 46, shown = 37 },
+  corner = 100,
+  foot = 84,
   beyond = 20,
 }
 
@@ -83,9 +87,10 @@ function M.layout(W, H, horizontal, finger)
   end
   if finger and H < 256 + 192 then
     local w, h = math.min(472, W - 112), math.min(256, H - TOUCH.strip)
+    local y = math.min(h, H - TOUCH.foot) - 64
     return {
-      order = { x = 0, y = h - 64, top = (h - 64) % 32 - 32, first = 0 },
-      info = { x = 0, y = h, w = W - TOUCH.corner, columns = 3, strip = true },
+      order = { x = 0, y = y, top = y % 32 - 32, first = 0 },
+      info = { x = W - w, y = h, w = w - TOUCH.corner, columns = 3, strip = true },
       low = { x = W - w, y = 0, w = w, h = h },
       screen = { x = 0, y = 0, w = W, h = H },
     }
@@ -116,6 +121,23 @@ function M.thumb()
   end
   local at = require("data.ui.battle").thumb
   return View.w - at.right, View.h - at.bottom, at.r, true
+end
+
+-- The cross of directions and the button B, nil where they have no room
+function M.pads()
+  local W, H, t = View.w, View.h, TOUCH
+  if layout().info.strip then
+    return { x = t.cross.x, y = H - t.cross.y, r = t.cross.r, shown = t.cross.shown }, {
+      x = W - t.back.x,
+      y = H - t.back.y,
+      r = t.back.r,
+      shown = t.back.shown,
+    }
+  end
+  local x = wide() and 172 or 76 -- upright below the panel; or beside the two screens
+  if wide() and H < 628 or not wide() and W < 560 then return end
+  local r = wide() and 44 or 58
+  return { x = x, y = H - r - 16, r = r + 8, shown = r }, { x = W - 114, y = H - 40, r = 28, shown = 24 }
 end
 
 -- For a finger some parts are k times as large, seen from the point x, y that stays: { x, y, k }. zoomed() draws them
@@ -422,6 +444,16 @@ local function explained(self)
   return C.describe and self.phase == "bag" and self.changes and self.message or what and describe(what, kind)
 end
 
+-- The same on `w` px: the name and the HP
+local function slim(m, x, y, w)
+  View.scissor(x, y, math.min(w, 52), 60)
+  name(m.name, x, y + 16, "left", w)
+  part(C.bars, x, y + 9)
+  hp(m, x + 16, y + 35, 32)
+  number(m.hp .. "/ " .. m.stats.hp, x, y + 40, "right", 48)
+  View.scissor()
+end
+
 -- In a window over the upper screen
 local function described(self, at)
   local words = explained(self)
@@ -441,14 +473,8 @@ function M.drawInfo(self, at)
   local I = at.info
   local x0, y0 = I.x, I.y
   local what, kind = chosen(self)
-  local words = I.strip and explained(self)
-  if words then -- the list says the rest
-    box(x0 + 2, y0 + 2, I.w - 4, 36)
-    for i, l in ipairs(T.wrap(P.font(C.fonts.text), words, I.w - 20)) do
-      if i <= 2 then text(l, x0 + 10, y0 + 4 + (i - 1) * 16) end
-    end
-    return
-  elseif what and not C.describe then
+  if I.strip and explained(self) then return end -- see explain
+  if what and not C.describe then
     local style, x, y = C.text.info, x0 + 8, y0 + (I.columns > 1 and 24 or 16)
     local icon = kind == "item" and Icons.item(what.id)
     if icon then Icons.draw(icon, x, y, 16, 1) end
@@ -475,6 +501,7 @@ function M.drawInfo(self, at)
   end
   for i, m in ipairs(self.party) do
     local x, y = x0, y0 + 32 * (i - 1) - 1
+    local narrow = I.strip and math.floor(I.w / 3) < 101
     if I.strip then
       local w = math.floor(I.w / 3)
       x, y = x0 + math.floor((w - 104) / 2) - 16 + (i - 1) * w, y0 - 9
@@ -482,7 +509,27 @@ function M.drawInfo(self, at)
       local w = math.floor(at.low.w / 3)
       x, y = x0 + math.floor((w - 120) / 2) - 16 + (i - 1) * w, y0 + 16
     end
-    plate(m, x, y, self.t)
+    if narrow then
+      local w = math.floor(I.w / 3)
+      slim(m, x0 + (i - 1) * w + 3, y0 - 9, w - 6)
+    else
+      plate(m, x, y, self.t)
+    end
+  end
+end
+
+-- For a finger, instead of the team: what the chosen skill or item does. It grows upwards.
+local function explain(self, at)
+  local I, words = at.info, explained(self)
+  if not words then return end
+  local lines = T.wrap(P.font(C.fonts.text), words, I.w - 16)
+  View.scissor()
+  local n = math.max(2, math.min(3, #lines))
+  local y = at.screen.h - n * 16 - 6
+  if at.screen.h - I.y > 60 then y = I.y + 2 end
+  box(I.x + 2, y, I.w - 4, n * 16 + 4)
+  for i = 1, math.min(n, #lines) do
+    text(lines[i], I.x + 8, y + 2 + (i - 1) * 16)
   end
 end
 
@@ -543,7 +590,7 @@ function M.drawUpper(self, at)
   local o = self.opening
   if o and o.t < o.at.leave then return View.scissor() end -- nothing else beside the words
   if at.info.strip then
-    for x = s.x, s.x + s.w - 1, 128 do
+    for x = at.low.x, s.x + s.w - 1, 128 do
       pattern(C.panels.info, self.t, 4, 0, math.min(128, s.x + s.w - x), s.h - at.info.y, x, at.info.y)
     end
   elseif wide() then
@@ -1258,6 +1305,7 @@ function M.draw(self)
   M.drawUpper(self, at)
   M.drawField(self, at)
   if self.opening then return M.drawOpening(self, at) end
+  if at.info.strip then explain(self, at) end
   local phase = self.phase
   local own = phase == "target" and self.targets[self.cursor] and not self.targets[self.cursor].enemy
   local up = self.cards or { 0, 0 }

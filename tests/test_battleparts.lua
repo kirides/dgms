@@ -126,8 +126,14 @@ assert(uneven(857, 362, 384, 232) == "1.56 549 232" and uneven(640, 360, 384, 23
 for _, size in ipairs({ { 384, 232 }, { 412, 232 }, { 549, 232 }, { 384, 288 } }) do
   local t = Classic.layout(size[1], size[2], true, true)
   assert(t.low.w >= 256 and t.low.h >= 192 and t.low.x >= 112 and t.low.x + t.low.w == size[1])
-  assert(t.info.y == t.low.h and t.info.y + 40 <= size[2] and t.info.w >= 3 * 102 and t.info.w <= size[1] - 72)
-  assert(t.order.y + 64 == t.low.h)
+  assert(
+    t.info.y == t.low.h
+      and t.info.y + 40 <= size[2]
+      and t.info.w >= 3 * 57
+      and t.info.x == t.low.x
+      and t.info.x + t.info.w <= size[1] - 98
+  )
+  assert(t.order.y + 64 <= math.min(t.low.h, size[2] - 80), "the cross of directions is below")
 end
 assert(not Classic.layout(480, 480, true, true).info.strip, "an upright phone has room for the whole panel")
 -- an arrow of the list goes to the row behind the last one seen, past a title

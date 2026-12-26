@@ -119,6 +119,24 @@ assert(
     and sq.info.x + 136 <= 480
 )
 assert(not Classic.layout(640, 360, true).mini)
+
+-- for a finger: everything of the lower screen fits, and the team has a strip that leaves room for the button A
+local function uneven(W, H, w, h) return ("%.2f %d %d"):format(View.whole(W, H, w, h, true)) end
+assert(uneven(857, 362, 384, 232) == "1.56 549 232" and uneven(640, 360, 384, 232) == "1.55 412 232")
+for _, size in ipairs({ { 384, 232 }, { 412, 232 }, { 549, 232 }, { 384, 288 } }) do
+  local t = Classic.layout(size[1], size[2], true, true)
+  assert(t.low.w >= 256 and t.low.h >= 192 and t.low.x >= 112 and t.low.x + t.low.w == size[1])
+  assert(t.info.y == t.low.h and t.info.y + 40 <= size[2] and t.info.w >= 3 * 102 and t.info.w <= size[1] - 72)
+  assert(t.order.y + 64 == t.low.h)
+end
+assert(not Classic.layout(480, 480, true, true).info.strip, "an upright phone has room for the whole panel")
+-- an arrow of the list goes to the row behind the last one seen, past a title
+local listed = { phase = "bag", bag = { sel = 3, rows = { {}, {}, {}, { title = "x" }, {} } } }
+Classic.scroll(listed, 4)
+assert(listed.bag.sel == 5)
+Classic.scroll(listed, 4)
+assert(listed.bag.sel == 3)
+
 -- small views of the battlefields: the last panel that begins at or before the picture; two that begin together: the
 -- later one
 assert(

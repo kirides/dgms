@@ -210,7 +210,12 @@ end
 function M.draw(D, r, at, wide)
   local one, s = r.pages[r.page], at.screen
   local X, Y, LX, LY = s.x, s.y, at.low.x, at.low.y
-  if wide then -- one below the other, without the empty half of the upper one if there is no reserve
+  local beside = wide and s.w >= 512 and s.h < 121 + 172 -- on a phone: the team and what was won side by side
+  if beside then
+    X = math.floor((s.w - 512) / 2)
+    Y = math.floor((s.h - 192) / 2)
+    LX, LY = one and math.floor((s.w - 256) / 2) or X + 256, Y
+  elseif wide then -- one below the other, without the empty half of the upper one if there is no reserve
     local h = #r.team > 3 and 188 or 121
     X = math.floor((s.w - 256) / 2)
     LX = X
@@ -227,11 +232,11 @@ function M.draw(D, r, at, wide)
   end
   if r:runs() then
     local own = D.C.results.skipAt or { 184, 0 }
-    local beside = wide and not D.C.results.one
+    local aside = wide and not beside and not D.C.results.one
     D.part(
       D.C.results.skip,
-      LX + (beside and 264 or own[1]),
-      LY + (beside and 16 or own[2]),
+      LX + (aside and 264 or own[1]),
+      LY + (aside and 16 or own[2]),
       math.floor(r.t / 16) % (D.C.results.one and 1 or 2)
     )
   end

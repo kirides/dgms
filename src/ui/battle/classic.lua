@@ -945,7 +945,7 @@ function M.drawEnemies(self, dx, dy, which)
       -- it blinks, and turns white before it is gone
       if hit and hit < 0.65 and math.floor(hit * 15) % 2 == 0 then white = 0.45 end
       if hit and e.hp <= 0 and hit > 0.65 then white = math.min(1, 0.3 + (hit - 0.65) * 2) end
-      if there and (e.hp > 0 or self.phase == "cast" or hit and hit < 1) then
+      if there and (e.hp > 0 or hit and hit < 1) then
         local img, pose = G.image(App.content, e.id), self:pose(e)
         shadow(e, x, e.pos[2])
         local fig = App.content.sprite and App.content.sprite(e.id)

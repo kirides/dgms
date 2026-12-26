@@ -159,6 +159,7 @@ function love.load(args)
   Settings.load()
   View.sharp = Settings.font == "modern"
   Cdraw.choose(Settings.started)
+  if Cdraw.there then Log.info("drawing", "in C++: %s", Cdraw.names()) end
   Batch.grouped = Settings.started.grouped
   Batch.install()
   require("src.ui.paint").install()

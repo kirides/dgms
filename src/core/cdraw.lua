@@ -12,6 +12,7 @@ C.there = engine ~= nil
 -- started: the settings as they were at the start (src/settings.lua)
 function C.choose(started)
   local on = engine and not started.grouped
+  C.chosen = true
   C.text = on and started.cppText and engine or nil
   C.sprites = on and started.cppSprites and engine or nil
   C.boxes = on and started.cppBoxes and engine or nil
@@ -30,7 +31,7 @@ end
 
 -- What is on, for the log and perf.txt
 function C.names()
-  if not C.there then return "" end
+  if not C.there or not C.chosen then return "" end
   local out = {}
   for _, name in ipairs({ "text", "sprites", "boxes" }) do
     if C[name] then out[#out + 1] = name end

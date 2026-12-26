@@ -395,9 +395,20 @@ local function change(m, key, percent, turns)
   m.mods[key] = mod
 end
 
+-- Is this the only one of both sides still standing? Then nothing knocks it out at once (0x02250394), so that somebody wins.
+local function alone(sides)
+  local n = 0
+  for _, side in ipairs(sides or {}) do
+    for _, m in ipairs(side) do
+      if m.hp > 0 then n = n + 1 end
+    end
+  end
+  return n == 1
+end
+
 -- What a skill does besides, to everybody it reaches (0x0225A288 to 0x0225B118). struck[m]: did it hit that place? One on
 -- several places gets it once, and only if it was hit on the first of them. was: the status each one had before.
-local function sideEffect(a, e, skill, targets, struck, was, rng, r)
+local function sideEffect(a, e, skill, targets, struck, was, rng, r, sides)
   local stat, status = STAT[e.type], STATUS[e.type]
   local value, before = e.value, nil
   for _, m in ipairs(targets) do
@@ -422,7 +433,7 @@ local function sideEffect(a, e, skill, targets, struck, was, rng, r)
       if not had and against < 999 then
         -- As in the original, what one resists makes it less likely for those after it, too
         value = math.floor(value * (999 - against) / 999)
-        if rng(1000) <= value and struck[m] and who.hp > 0 then
+        if rng(1000) <= value and struck[m] and who.hp > 0 and not (status == "ko" and alone(sides)) then
           if status == "ko" then
             hurt(who, who.hp)
           else
@@ -538,7 +549,8 @@ local function throw(a, targets, struck, by, skill, side, was, rng, r)
 end
 
 -- Results as those of Combat.use. The order in which numbers are drawn is that of the original (0x02257738, 0x02258B98).
-function L.use(a, skill, targets, rng, side)
+-- sides: everybody in the fight, { team, enemies }.
+function L.use(a, skill, targets, rng, side, _, sides)
   local r, out = {}, nil
   a = body(a)
   if a.sp and a.sp >= 0 then a.sp = math.max(0, a.sp - L.cost(a, skill)) end
@@ -591,7 +603,7 @@ function L.use(a, skill, targets, rng, side)
     elseif skill.kind == 2 then
       help(a, e, targets, r)
     else
-      sideEffect(a, e, skill, targets, struck, had, rng, r)
+      sideEffect(a, e, skill, targets, struck, had, rng, r, sides)
     end
   end
   return r

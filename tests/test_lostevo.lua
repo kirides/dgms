@@ -731,6 +731,13 @@ do -- a hit ends a sleep; on several places it hurts at each, but the rest happe
   assert(foe.status.id == C.SLEEP, "the second place does not wake it")
   L.use(a, hit, C.reach({ foe }, hit, foe), one)
   assert(not foe.status, "it had that one, so it wakes and stays awake")
+  hit.effects = { { type = 0x0A, value = 1000 } }
+  local function knock(who)
+    a.hp = who
+    L.use(a, hit, C.reach({ foe }, hit, foe), one, { foe }, nil, { { a }, { foe } })
+    return foe.hp
+  end
+  assert(knock(0) > 0 and knock(1) == 0, "the last one standing is not knocked out at once")
 end
 do -- the cross of the menu: every way leads to a sign there is, every sign can be reached
   local menu, there, reached = require("data.games.lostevo.classic").menu, {}, { skill = true }

@@ -452,7 +452,7 @@ function Battle:hit(a, skill, target)
   local side = ((a.enemy or false) == (skill.own or false)) and self.enemies or self.party
   local fixes = Fixes.fight(App.content.game)
   side.reserve = self.law.throws and #self:waiting() > 0 or nil
-  local results = self.law.use(a, skill, Combat.reach(side, skill, target), rng, side, fixes)
+  local results = self.law.use(a, skill, Combat.reach(side, skill, target), rng, side, fixes, { self.party, self.enemies })
   side.reserve = nil
   for _, r in ipairs(results) do
     if r.thrown then self.thrown = r.who end

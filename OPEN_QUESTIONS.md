@@ -304,7 +304,7 @@ Different on purpose, or assumed:
   runs next to this engine in one process. For the rules it calls the original's own routine on invented fighters with the same random numbers; for
   the pictures it goes to each place and into a fight against each kind of Digimon and compares the screen px by px (5 bits for each colour).
   - *Rules, World DS, Dawn and Dusk:* damage, healing, status, changed stats, EXP, level-ups and the order of turns come out the same. What wild
-    Digimon do was compared by how often they do it. Not compared: the effects of items, digivolving, the farm, and Lost Evolution as a whole.
+    Digimon do was compared by how often they do it. Not compared: the effects of items, digivolving and the farm.
   - *Put right by it:* Skill Adept and Skill Master make only a status last longer; the chances of changed stats, a status in place of another and
     resistances in Dawn and Dusk; those that are down count for the order of turns; whom wild ones help and heal; a skill
     that a wild one knows twice (Patamon in Dawn and Dusk) was used too often; and water and lights over a
@@ -316,6 +316,21 @@ Different on purpose, or assumed:
     few of its colours mixed up; ours do not. World DS lifts the darkest colours of figures from 0 to 1 of 31.
   - *Now a choice in the menu* (mistakes of the original, on = put right): attacks that knock out by chance (they left the enemy with its HP), and
     skills that raise all resistances (Dawn and Dusk left out four of the eight).
+  - *Lost Evolution.* Actions, the order and number of turns, the start and end of a turn, running away, the choices of wild Digimon and "Auto", EXP, money and scan
+    data of a victory, level-ups, friendship, digivolving and going back come out the same on invented fighters. It reckons with floats of single
+    precision, so ours does too. Not compared: items, the farm and what the skills look like.
+    - *Put right:* wild Digimon left no items behind; EXP won on the highest level was lost instead of counting on; going back took too many stats
+      and did not raise the highest level (+0, 1, 2, 4, 5, 5, 0 by stage); those in reserve got no friendship; the bonus for EXP and money was
+      the best one instead of the sum.
+    - *Put right in fights:* what lasts some turns lasted one too long; a confused one attacks the other side with its weakest skill; poison hurts
+      once, after everybody has acted; the order at equal speed; skills that throw one out of the fight were missing; HP and MP drained are
+      half of the damage; skills that drain cause no counter and no stagger; "Auto" chose by chance; the last one standing of both sides
+      cannot be knocked out at once.
+    - *Left as they are:* only living Digimon come in from the reserve; the traits for finding items (35 to 37) do nothing, as in the original;
+      its page of a victory hides the names of evolution plates one does not know, ours shows them.
+    - *Seen:* one screen of 248 places: 246 are the same in every px; two of Thriller Ruins (2361, 2370) have a hole of one px, light green in the
+      original and black in ours. The standing figures of 304 wild Digimon; Kimeramon differs in 4 black px. Everybody and everything on the maps
+      in these screens. Six places of scenes (1040 to 1045) and the credits were not looked at.
   - *Seen:* one screen of 170 places of World DS and of 245 each of Dawn and Dusk; the standing pictures of all figures of wild Digimon. The
     pictures of attacks and of being hit come from the same files and were not looked at one by one.
 - **Compared with the running originals** (melonDS, the same save in both; December 2026). The same in both unless noted:

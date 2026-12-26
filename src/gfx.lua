@@ -311,9 +311,41 @@ local function single(sp, im, n, f, x, y, alpha)
   end
 end
 
+-- All pictures of a sprite as one, below each other
+local function whole(sp)
+  local im = { image = G.compact(love.image.newImageData(sp.w, sp.h * sp.count, "rgba8", sp.rgba)), quads = {} }
+  im.image:setFilter("nearest", "nearest")
+  for i = 0, sp.count - 1 do
+    im.quads[i] = love.graphics.newQuad(0, i * sp.h, sp.w, sp.h, sp.w, sp.h * sp.count)
+  end
+  images[sp] = im
+  return im
+end
+
+-- The same in C++ where the engine can, see tools/vita/draw.cpp. false: in pieces, or too tall for one picture
+local Draw = require("src.cpp").find("dgms.draw")
+local strips = setmetatable({}, { __mode = "k" })
+local function strip(sp)
+  local s = strips[sp]
+  if s == nil then
+    local below = sp.below and strip(sp.below)
+    if sp.pieces or sp.h * sp.count > TALL or below == false then
+      s = false
+    else
+      s = Draw.strip((images[sp] or whole(sp)).image, sp.w, sp.h, sp.count, sp.anims, below)
+    end
+    strips[sp] = s
+  end
+  return s
+end
+
 -- Draw a decoded field sprite (src/rom/fieldsprites.lua) with its feet at (x, y), `ticks` sixtieths of a second into an
 -- animation. image: this one instead of what the animation shows; bare: no shadow
 function G.fieldSprite(sp, anim, ticks, x, y, alpha, image, bare)
+  if Draw and not Batch.grouped then
+    local s = strip(sp)
+    if s then return Draw.sprite(s, anim, ticks, x, y, alpha, image, bare) end
+  end
   local f = Sprites().at(sp, anim, ticks)
   if not f then return end
   if sp.below and not bare then G.fieldSprite(sp.below, 0, 0, x, y, alpha) end -- its shadow
@@ -322,12 +354,7 @@ function G.fieldSprite(sp, anim, ticks, x, y, alpha, image, bare)
     im = { single = {}, quads = {} }
     images[sp] = im
   elseif not im then
-    im = { image = G.compact(love.image.newImageData(sp.w, sp.h * sp.count, "rgba8", sp.rgba)), quads = {} }
-    im.image:setFilter("nearest", "nearest")
-    for i = 0, sp.count - 1 do
-      im.quads[i] = love.graphics.newQuad(0, i * sp.h, sp.w, sp.h, sp.w, sp.h * sp.count)
-    end
-    images[sp] = im
+    im = whole(sp)
   end
   if im.single then return single(sp, im, image and image < sp.count and image or f.frame, f, x, y, alpha) end
   local n = image and im.quads[image] and image or f.frame

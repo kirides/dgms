@@ -376,3 +376,11 @@ extern "C" int luaopen_vita_pictures(lua_State *L)
 	lua_pop(L, 1);
 	return 1;
 }
+
+extern "C" int luaopen_dgms_draw(lua_State *L);
+extern "C" int luaopen_vita_draw(lua_State *L)
+{
+	luaopen_dgms_draw(L);
+	measure(L);
+	return 1;
+}

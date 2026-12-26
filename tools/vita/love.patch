@@ -58,7 +58,7 @@ index 3f029f0..7955404 100644
  #include <assert.h>
  #include <errno.h>
 diff --git a/src/love.cpp b/src/love.cpp
-index 593759c..2e917a8 100644
+index 593759c..31c97fe 100644
 --- a/src/love.cpp
 +++ b/src/love.cpp
 @@ -149,6 +149,7 @@ static void set_app_arguments(int argc, char **argv, int &new_argc, char **&new_
@@ -69,7 +69,7 @@ index 593759c..2e917a8 100644
  
  	printf("PSVita Mode. Using custom command line args");
  
-@@ -166,6 +167,15 @@ static void set_app_arguments(int argc, char **argv, int &new_argc, char **&new_
+@@ -166,6 +167,16 @@ static void set_app_arguments(int argc, char **argv, int &new_argc, char **&new_
  
  #endif // __vita__
  
@@ -79,13 +79,14 @@ index 593759c..2e917a8 100644
 +extern "C" int luaopen_vita_power(lua_State *L); // tools/vita/vita.cpp
 +extern "C" int luaopen_vita_times(lua_State *L); // tools/vita/times.cpp
 +extern "C" int luaopen_vita_synth(lua_State *L); // of mixer.cpp, measured by times.cpp
++extern "C" int luaopen_vita_draw(lua_State *L); // of draw.cpp, measured by times.cpp
 +extern "C" int luaopen_vita_pictures(lua_State *L); // of pictures.cpp, measured by times.cpp
 +#endif
 +
  static int love_preload(lua_State *L, lua_CFunction f, const char *name)
  {
  	lua_getglobal(L, "package");
-@@ -204,6 +214,15 @@ static DoneAction runlove(int argc, char **argv, int &retval)
+@@ -204,6 +215,16 @@ static DoneAction runlove(int argc, char **argv, int &retval)
  	// get_app_arguments because that loads external library code. This is also
  	// loaded inside love's Lua threads. Note that it doesn't use the love table.
  	love_preload(L, luaopen_love_jitsetup, "love.jitsetup");
@@ -97,11 +98,12 @@ index 593759c..2e917a8 100644
 +	love_preload(L, luaopen_vita_synth, "dgms.synth");
 +	love_preload(L, luaopen_vita_synth, "vita.synth"); // as older versions of the game call it
 +	love_preload(L, luaopen_vita_pictures, "dgms.pictures");
++	love_preload(L, luaopen_vita_draw, "dgms.draw");
 +#endif
  	lua_getglobal(L, "require");
  	lua_pushstring(L, "love.jitsetup");
  	lua_call(L, 1, 0);
-@@ -306,8 +325,20 @@ static DoneAction runlove(int argc, char **argv, int &retval)
+@@ -306,8 +327,20 @@ static DoneAction runlove(int argc, char **argv, int &retval)
  	return done;
  }
  

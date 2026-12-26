@@ -12,6 +12,8 @@ if jit then jit.off(true, true) end -- many short loops of changing length: comp
 local B = { grouped = true, noted = 0, hidden = 0 }
 local lg = love and love.graphics
 local real = {} -- the functions of LÖVE
+local mine = {} -- those that take their place while pieces are noted
+local Draw = require("src.cpp").find("dgms.draw") -- text in C++, where the engine has it: tools/vita/draw.cpp
 local ceil, floor, min, max, abs = math.ceil, math.floor, math.min, math.max, math.abs
 
 local active = false -- between begin and finish
@@ -1011,6 +1013,22 @@ local ATONCE = {
 -- Nobody uses these, and their state is not kept here
 local UNKNOWN = { "applyTransform", "replaceTransform", "shear", "intersectScissor" }
 
+-- Without grouping most calls go to LÖVE itself; only text still has to begin on whole px
+local installed
+local outlinedHere = B.outlined
+local function choose()
+  if installed == B.grouped then return end
+  installed = B.grouped
+  for name, f in pairs(mine) do
+    lg[name] = installed and f or real[name]
+  end
+  lg.print, lg.printf, B.outlined = print, printf, outlinedHere
+  if Draw and not installed then
+    Draw.fallback(print)
+    lg.print, B.outlined = Draw.print, Draw.outlined
+  end
+end
+
 -- Takes the place of the functions of LÖVE, once
 function B.install()
   if real.draw then return end
@@ -1029,37 +1047,40 @@ function B.install()
     print = print,
     printf = printf,
   }) do
-    lg[name] = f
+    mine[name] = f
   end
   for name, f in pairs(setters) do
-    lg[name] = f
+    mine[name] = f
   end
   for name, f in pairs(getters) do
-    lg[name] = function(...)
+    mine[name] = function(...)
       if active then return f(...) end
       return real[name](...)
     end
   end
   for _, name in ipairs(ATONCE) do
     if real[name] then
-      lg[name] = function(...)
+      mine[name] = function(...)
         if noting then settle() end
         return real[name](...)
       end
     end
   end
   for _, name in ipairs(UNKNOWN) do
-    lg[name] = function(...)
+    mine[name] = function(...)
       if active then error("love.graphics." .. name .. " is not known to src/core/batch.lua", 2) end
       return real[name](...)
     end
   end
+  choose()
 end
 
 -- What is drawn from now on to the canvas that is set is noted
 function B.begin()
   B.noted, B.hidden = 0, 0
-  if not real.draw or not B.grouped then return end
+  if not real.draw then return end
+  choose()
+  if not B.grouped then return end
   target, depth = real.getCanvas(), 0
   fresh() -- the rest is as the picture before left it, line widths for example
   now.canvas, now.font = target, real.getFont()

@@ -295,9 +295,9 @@ end
 function E.back(state, content, m, id)
   local now, step, percent, aptitude = E.step(content, m.id), E.step(content, id), {}, E.backAptitude(content, m, id)
   for k, v in pairs(content.evolve.down[content.species[id].base.statType]) do
-    percent[k] = v - 10 * (now - step - 1)
+    percent[k] = cfg(content) and cfg(content).floor and v or v - 10 * (now - step - 1)
   end
-  local left = become(state, content, m, id, percent)
+  local left = become(state, content, m, id, percent, nil, cfg(content) and cfg(content).floor) -- (0x020B0F98)
   if cfg(content) and cfg(content).near then m.forms[step] = id end -- which need not be the one it was
   for s = step + 1, 6 do
     m.forms[s] = nil
@@ -455,7 +455,8 @@ end
 function E.scanGain(state, content, id, bonus)
   local own = cfg(content) and cfg(content).scanned
   if own then
-    local s = own[content.species[id].base.stage] or own[#own]
+    local s = own[content.species[id].base.stage]
+    if not s then return 0 end -- one without a stage gives none
     local i = (state.scan[id] or 0) < 100 and 1 or 3
     return s[i] + math.random(0, s[i + 1]) + (bonus or 0)
   end
@@ -532,7 +533,9 @@ function E.addExp(content, m, races, rng)
     sum = sum + n
   end
   local cap = math.min(99, m.aptitude or sp.base and sp.base.aptitude or 99)
-  if m.level < cap then m.exp = m.exp + sum end
+  -- Lost Evolution goes on counting on the last level, and all of it counts once a higher one is allowed (0x020AE1C4).
+  local keeps = cfg(content) and cfg(content).keepExp
+  if m.level < cap or keeps then m.exp = m.exp + sum end
   while m.level < cap and m.exp >= Rules.expPerLevel(m.level, sp, content.growth) do
     m.exp = m.exp - Rules.expPerLevel(m.level, sp, content.growth)
     local old, gain =
@@ -547,7 +550,7 @@ function E.addExp(content, m, races, rng)
     end
     reach(content, m)
   end
-  if m.level >= cap then m.exp = 0 end
+  if m.level >= cap and not keeps then m.exp = 0 end
   if m.level > before then
     St.refresh(content, m)
     m.hp, m.sp = m.stats.hp, m.stats.sp -- a new level fills it up (DS 0x0207F9FC, Dawn 0x02055BD0)

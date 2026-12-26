@@ -86,7 +86,7 @@ E.scanGain, E.addScan =
     s.scan[id] = (s.scan[id] or 0) + n
     return s.scan[id]
   end
-local wild = { rules = {}, party = { { gear = { scan = 5 } } } }
+local wild = { rules = {}, law = {}, party = { { gear = { scan = 5 } } } }
 assert(Battle.scan(wild, { id = 1 }) == 55 and App.state.scan[1] == 55 and not Battle.scan(wild, { id = 2 }))
 assert(
   not Battle.scan({ rules = {}, fixed = true, party = {} }, { id = 1 })

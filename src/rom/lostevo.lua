@@ -271,10 +271,10 @@ end
 -- What src/evolve.lua needs
 local function evolve(a9, at)
   local out = { up = shares(a9, at.up), down = shares(a9, at.down), aptitude = {}, scan = shares(a9, at.scan) }
-  for from = 0, 6 do -- going back does not raise the highest level
+  for from = 0, 6 do -- how much going back to a form of that stage raises the highest level, wherever it comes from
     out.aptitude[from] = {}
     for to = 0, 6 do
-      out.aptitude[from][to] = 0
+      out.aptitude[from][to] = a9:u8(at.down - 0x2B + to)
     end
   end
   for i, t in pairs(out.scan) do -- here in 100ths of a percent, src/evolve.lua counts in 1000ths
@@ -633,6 +633,17 @@ local function addMaps(rom, content)
     local p = rom.person(n)
     return p and p.name or "?"
   end
+  -- What wild ones leave: 247 lists of six { weight out of 1000, item } (0x020B3838)
+  local left = Bytes.new(rom.pak("STAGE_DATA").read(1))
+  content.loot = {}
+  for i = 0, left.n / 48 - 1 do
+    local list = { of = 1000 }
+    for k = 0, 5 do
+      local item = left:s16(48 * i + 8 * k + 4)
+      list[k + 1] = { weight = left:u32(48 * i + 8 * k), item = item >= 0 and item or nil }
+    end
+    content.loot[i] = list
+  end
   content.groups = {}
   for index, st in pairs(content.maps.stage) do
     local wild = math.floor(st[8] / 16) % 2 == 1
@@ -732,7 +743,6 @@ function M.load(bytes, game)
     traits = readTraits(rom),
     items = items,
     shops = leitems.shops(overlay, from, game.shops, items),
-    loot = {},
     growth = growth(main, at),
     evolve = evolve(main, at),
     abilities = readAbilities(rom),

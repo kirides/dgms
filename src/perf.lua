@@ -22,6 +22,36 @@ local sum, rows, headed, written = nil, {}, false, 0 -- of the pictures since th
 
 local function clock() return love.timer.getTime() end
 
+-- Where the time goes, on the Vita: tools/vita/times.cpp measures one picture in EACH, since measuring takes time itself
+local EACH, LONG = 7, 0.2 -- a picture that took longer (s) loaded something, and would hide what the others are like
+local PARTS = { "lua", "love", "game", "gl", "scenes", "wait", "loveCalls", "glCalls" }
+local Times = nil -- false where there is none
+local measuring, count = false, 0
+
+local function measure()
+  if Times == nil then
+    local ok, found = pcall(require, "vita.times")
+    Times = love._os == "Vita" and ok and found or false
+  end
+  if not Times then return end
+  count = count % EACH + 1
+  local all, lv, game, gl, scenes, wait, loveCalls, glCalls = Times.frame(count == EACH)
+  if measuring and sum and all and all < LONG then
+    local t = sum.parts or { n = 0 }
+    sum.parts, t.n = t, t.n + 1
+    local got = { all - lv - game - gl - scenes - wait, lv, game, gl, scenes, wait, loveCalls, glCalls }
+    for i, name in ipairs(PARTS) do
+      t[name] = (t[name] or 0) + got[i]
+    end
+  end
+  measuring = count == EACH
+end
+
+-- What is not to be measured: the numbers on the screen, the writing of the file
+local function hold(on)
+  if Times and measuring then Times.hold(on) end
+end
+
 -- Writes the rows. The picture in which that happens is not counted.
 local function save()
   if #rows == 0 then return end
@@ -44,6 +74,8 @@ end
 
 local function reset()
   P.pause()
+  if Times then Times.frame(false) end
+  measuring = false
   ring, last, shown, waste, before = {}, 0, nil, 0, nil
 end
 
@@ -68,6 +100,7 @@ function P.begin()
   if begun then P.add(t - begun, now.update, now.draw, Sound.spent, now.overlay) end
   begun, mark = t, t
   now.update, now.draw, now.overlay, Sound.spent = 0, 0, 0, 0
+  measure()
   local used = collectgarbage("count")
   if before and used > before then
     waste = waste + used - before
@@ -131,7 +164,17 @@ P.COLUMNS = table.concat({
   "time", "fps", "ms", "worst ms", "game ms", "sound ms", "drawing ms", "overlay ms", "waiting ms", "Lua MB", "new MB/s", "program MB",
   "free MB", "textures MB", "draw calls", "screen", "place", "worst: game",
   "sound", "drawing", "overlay", "waiting", "compiler",
+  -- only on the Vita, the mean of the pictures that were measured; "waits": for the graphics chip, the screen or the limit
+  "measured", "Lua ms", "LÖVE ms", "C++ ms", "vitaGL ms", "scenes ms", "waits ms", "LÖVE calls", "vitaGL calls",
 }, "\t")
+
+local function parts(t)
+  local out = { t and t.n or 0 }
+  for i, name in ipairs(PARTS) do
+    out[i + 1] = t and (i <= 6 and "%.2f" or "%.0f"):format(t[name] / t.n * (i <= 6 and 1000 or 1)) or ""
+  end
+  return table.concat(out, "\t")
+end
 
 local function note()
   local App, scene, s = require("src.app"), require("src.core.scenes").top(), love.graphics.getStats()
@@ -149,6 +192,7 @@ local function note()
     scene and require("src.report").sceneName(scene) or "", App.state and App.state.map or "", of(w[2]),
     of(w[4]), of(w[3]), of(w[5]), of(math.max(0, w[1] - w[2] - w[3] - w[5])),
     require("src.compiler").on() and "on" or "off",
+    parts(sum.parts),
   }, "\t")
   sum = nil
   if clock() - written >= WRITE then save() end
@@ -294,9 +338,7 @@ local function panel()
   end
 end
 
--- Over everything else, at the top left; in px of the view, but smaller where a view is too low for all lines
-function P.draw()
-  if Settings.perf == "off" then return end
+local function draw()
   if sum and sum.all >= ROW then note() end
   local t = clock()
   if not shown or t - since >= EVERY or shown.kind ~= Settings.perf then
@@ -320,6 +362,14 @@ function P.draw()
   lg.scale(View.scale)
   require("src.fonts").scaled(math.min(1, View.h / 300), panel)
   lg.pop()
+end
+
+-- Over everything else, at the top left; in px of the view, but smaller where a view is too low for all lines
+function P.draw()
+  if Settings.perf == "off" then return end
+  hold(true)
+  draw()
+  hold(false)
 end
 
 return P

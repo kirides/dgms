@@ -45,6 +45,10 @@ It replaces its own program, too, with a way back; [how](updates.md#the-c-of-the
 
 - LuaJIT compiles in the launcher; LÖVE otherwise turns that off on ARM (`love.patch`, `vita.cpp`). While a game is played it is off, unless
   the setting "Lua compiler during play" is on (`src/compiler.lua`). The last column of `perf.txt` says which it was.
+- While the performance overlay is on, `times.cpp` measures one picture in seven, and `perf.txt` gets the mean of them: Lua, LÖVE's own C++, the
+  C++ of the game, vitaGL's own work, beginning and ending scenes (the driver of the graphics chip, which may also wait there) and waiting
+  for the chip, the screen or the frame limit; also how often LÖVE and vitaGL are called. The overlay itself is left out, and so are pictures over
+  0.2 s. What measuring costs is subtracted.
 - The synthesizer runs in C++ on another core (`synth.cpp`, `mixer.cpp`), as on PCs. Changes in `src/synth.lua` have to be made there too;
   `lovec tools synth_compare` checks that both sound the same.
 - Unpacking, tiles, sprites, water, BC1 and what goes into the picture cache are done in C++ (`convert.cpp`, `pictures.cpp`, called through

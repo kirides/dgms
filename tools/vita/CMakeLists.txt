@@ -48,7 +48,11 @@ target_link_libraries(love
 
 # Room for what vita-elf-create adds between code and data; without it that crashes when the code ends just before the data.
 target_link_options(love PRIVATE "-Wl,--defsym=__sce_headroom=0x10000" -Wl,--wrap=sceKernelAllocMemBlockForVM -Wl,--wrap=sceKernelFreeMemBlock
-  -Wl,--wrap=sceKernelOpenVMDomain -Wl,--wrap=sceKernelCloseVMDomain -Wl,--wrap=inet_pton -Wl,--wrap=setjmp -Wl,--wrap=longjmp)
+  -Wl,--wrap=sceKernelOpenVMDomain -Wl,--wrap=sceKernelCloseVMDomain -Wl,--wrap=inet_pton -Wl,--wrap=setjmp -Wl,--wrap=longjmp
+  # for times.cpp
+  -Wl,--wrap=vglSwapBuffers -Wl,--wrap=sceGxmFinish -Wl,--wrap=sceGxmTransferFinish -Wl,--wrap=sceGxmNotificationWait
+  -Wl,--wrap=sceGxmDisplayQueueAddEntry -Wl,--wrap=sceGxmBeginScene -Wl,--wrap=sceGxmEndScene -Wl,--wrap=sceKernelWaitSema
+  -Wl,--wrap=sceKernelDelayThread -Wl,--wrap=sceKernelDelayThreadCB)
 # UNSAFE: LuaJIT asks for memory that a "safe" app does not get.
 include("${VITASDK}/share/vita.cmake" REQUIRED)
 vita_create_self(eboot.bin love UNSAFE)

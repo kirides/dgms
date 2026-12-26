@@ -13,6 +13,36 @@ index f67e8cf..9498382 100644
  #	define LOVE_ENABLE_LUA53
  #endif
  
+diff --git a/src/common/runtime.cpp b/src/common/runtime.cpp
+index 0915f7b..de2606c 100644
+--- a/src/common/runtime.cpp
++++ b/src/common/runtime.cpp
+@@ -401,6 +401,13 @@ int luax_assert_nilerror(lua_State *L, int idx)
+ 	return 0;
+ }
+ 
++#ifdef __vita__
++} // love
++void vita_pushTimed(lua_State *L, lua_CFunction f); // tools/vita/times.cpp
++namespace love
++{
++#endif
++
+ void luax_setfuncs(lua_State *L, const luaL_Reg *l)
+ {
+ 	if (l == nullptr)
+@@ -408,7 +415,11 @@ void luax_setfuncs(lua_State *L, const luaL_Reg *l)
+ 
+ 	for (; l->name != nullptr; l++)
+ 	{
++#ifdef __vita__
++		vita_pushTimed(L, l->func);
++#else
+ 		lua_pushcfunction(L, l->func);
++#endif
+ 		lua_setfield(L, -2, l->name);
+ 	}
+ }
 diff --git a/src/libraries/glslang/glslang/OSDependent/Unix/ossource.cpp b/src/libraries/glslang/glslang/OSDependent/Unix/ossource.cpp
 index 3f029f0..7955404 100644
 --- a/src/libraries/glslang/glslang/OSDependent/Unix/ossource.cpp
@@ -28,7 +58,7 @@ index 3f029f0..7955404 100644
  #include <assert.h>
  #include <errno.h>
 diff --git a/src/love.cpp b/src/love.cpp
-index 593759c..49c34a4 100644
+index 593759c..5f9b5b1 100644
 --- a/src/love.cpp
 +++ b/src/love.cpp
 @@ -149,6 +149,7 @@ static void set_app_arguments(int argc, char **argv, int &new_argc, char **&new_
@@ -39,35 +69,37 @@ index 593759c..49c34a4 100644
  
  	printf("PSVita Mode. Using custom command line args");
  
-@@ -166,6 +167,13 @@ static void set_app_arguments(int argc, char **argv, int &new_argc, char **&new_
+@@ -166,6 +167,14 @@ static void set_app_arguments(int argc, char **argv, int &new_argc, char **&new_
  
  #endif // __vita__
  
 +#ifdef __vita__
 +extern "C" int luaopen_vita_memory(lua_State *L); // tools/vita/vita.cpp
 +extern "C" int luaopen_vita_app(lua_State *L); // tools/vita/vita.cpp
-+extern "C" int luaopen_dgms_synth(lua_State *L); // tools/vita/mixer.cpp
-+extern "C" int luaopen_dgms_pictures(lua_State *L); // tools/vita/pictures.cpp
++extern "C" int luaopen_vita_times(lua_State *L); // tools/vita/times.cpp
++extern "C" int luaopen_vita_synth(lua_State *L); // of mixer.cpp, measured by times.cpp
++extern "C" int luaopen_vita_pictures(lua_State *L); // of pictures.cpp, measured by times.cpp
 +#endif
 +
  static int love_preload(lua_State *L, lua_CFunction f, const char *name)
  {
  	lua_getglobal(L, "package");
-@@ -204,6 +212,13 @@ static DoneAction runlove(int argc, char **argv, int &retval)
+@@ -204,6 +213,14 @@ static DoneAction runlove(int argc, char **argv, int &retval)
  	// get_app_arguments because that loads external library code. This is also
  	// loaded inside love's Lua threads. Note that it doesn't use the love table.
  	love_preload(L, luaopen_love_jitsetup, "love.jitsetup");
 +#ifdef __vita__
 +	love_preload(L, luaopen_vita_memory, "vita.memory");
 +	love_preload(L, luaopen_vita_app, "vita.app");
-+	love_preload(L, luaopen_dgms_synth, "dgms.synth");
-+	love_preload(L, luaopen_dgms_synth, "vita.synth"); // as older versions of the game call it
-+	love_preload(L, luaopen_dgms_pictures, "dgms.pictures");
++	love_preload(L, luaopen_vita_times, "vita.times");
++	love_preload(L, luaopen_vita_synth, "dgms.synth");
++	love_preload(L, luaopen_vita_synth, "vita.synth"); // as older versions of the game call it
++	love_preload(L, luaopen_vita_pictures, "dgms.pictures");
 +#endif
  	lua_getglobal(L, "require");
  	lua_pushstring(L, "love.jitsetup");
  	lua_call(L, 1, 0);
-@@ -306,8 +321,20 @@ static DoneAction runlove(int argc, char **argv, int &retval)
+@@ -306,8 +323,20 @@ static DoneAction runlove(int argc, char **argv, int &retval)
  	return done;
  }
  
@@ -89,27 +121,28 @@ index 593759c..49c34a4 100644
  	{
  		printf("Version mismatch detected!\nLOVE binary is version %s\n"
 diff --git a/src/modules/graphics/opengl/OpenGL.cpp b/src/modules/graphics/opengl/OpenGL.cpp
-index 6bf80f3..36ee0ec 100644
+index 6bf80f3..1f2d8c2 100644
 --- a/src/modules/graphics/opengl/OpenGL.cpp
 +++ b/src/modules/graphics/opengl/OpenGL.cpp
-@@ -48,6 +48,10 @@
+@@ -48,6 +48,11 @@
  #include <dlfcn.h>
  #endif
  
 +#ifdef __vita__
 +void *vita_getProcAddress(const char *name); // tools/vita/vita.cpp
++void *vita_timedGL(void *function); // tools/vita/times.cpp
 +#endif
 +
  namespace love
  {
  namespace graphics
-@@ -63,6 +67,11 @@ static void *LOVEGetProcAddress(const char *name)
+@@ -63,6 +68,11 @@ static void *LOVEGetProcAddress(const char *name)
  		return proc;
  #endif
  
 +#ifdef __vita__
 +	void *found = SDL_GL_GetProcAddress(name);
-+	return found ? found : vita_getProcAddress(name);
++	return vita_timedGL(found ? found : vita_getProcAddress(name));
 +#endif
 +
  	return SDL_GL_GetProcAddress(name);

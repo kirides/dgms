@@ -20,6 +20,7 @@ local Fonts = require("src.fonts")
 local Settings = require("src.settings")
 local Sound = require("src.sound")
 local Speed = require("src.speed")
+local Power = require("src.power")
 local Pace = require("src.pace")
 local Perf = require("src.perf")
 local Slow = require("src.slow")
@@ -201,7 +202,7 @@ end
 local prepare
 
 function love.update(dt)
-  if not auto then Pace.wait(Settings.fps) end
+  if not auto then Pace.wait(Power.limit(Settings.fps)) end
   Perf.begin()
   Slow.begin()
   Cache.tick()
@@ -210,6 +211,8 @@ function love.update(dt)
   Writer.update()
   Code.update()
   Engine.update(dt)
+  local first = Scenes.stack[1]
+  Power.update(dt, Input.held(), first ~= nil and first.events ~= nil and first.events.busy)
   dt = math.min(dt, 1 / 15) -- more than a picture takes at the lowest limit
   local function step()
     Scenes.update(dt)

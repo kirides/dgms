@@ -33,12 +33,57 @@ void *vita_getProcAddress(const char *name)
 
 // vitaGL cannot draw anything without Sony's shader compiler, and would end the app without a word.
 // Without this the console runs an app at 333 MHz (graphics 111), to save power. These are the usual highest values for homebrew.
+struct Clocks { int arm, bus, gpu, xbar; };
+static const Clocks FULL = {444, 222, 222, 166};
+static Clocks usual; // what the console chose
+
+static void setClocks(const Clocks &c)
+{
+	if (scePowerGetArmClockFrequency() != c.arm)
+		scePowerSetArmClockFrequency(c.arm);
+	if (scePowerGetBusClockFrequency() != c.bus)
+		scePowerSetBusClockFrequency(c.bus);
+	if (scePowerGetGpuClockFrequency() != c.gpu)
+		scePowerSetGpuClockFrequency(c.gpu);
+	if (scePowerGetGpuXbarClockFrequency() != c.xbar)
+		scePowerSetGpuXbarClockFrequency(c.xbar);
+}
+
 void vita_clocks()
 {
-	scePowerSetArmClockFrequency(444);
-	scePowerSetBusClockFrequency(222);
-	scePowerSetGpuClockFrequency(222);
-	scePowerSetGpuXbarClockFrequency(166);
+	usual = {scePowerGetArmClockFrequency(), scePowerGetBusClockFrequency(), scePowerGetGpuClockFrequency(), scePowerGetGpuXbarClockFrequency()};
+	setClocks(FULL);
+}
+
+// require("vita.power").clocks(full): the highest clocks, or those the console chose for this app
+static int clocks(lua_State *L)
+{
+	if (lua_toboolean(L, 1))
+		setClocks(FULL);
+	else if (usual.arm > 0 && usual.bus > 0 && usual.gpu > 0 && usual.xbar > 0)
+		setClocks(usual);
+	return 0;
+}
+
+// battery() -> percent, mAh left, whether it is charging, MHz of the processor and of the graphics chip
+static int battery(lua_State *L)
+{
+	lua_pushinteger(L, scePowerGetBatteryLifePercent());
+	lua_pushinteger(L, scePowerGetBatteryRemainCapacity());
+	lua_pushboolean(L, scePowerIsBatteryCharging());
+	lua_pushinteger(L, scePowerGetArmClockFrequency());
+	lua_pushinteger(L, scePowerGetGpuClockFrequency());
+	return 5;
+}
+
+extern "C" int luaopen_vita_power(lua_State *L)
+{
+	lua_newtable(L);
+	lua_pushcfunction(L, clocks);
+	lua_setfield(L, -2, "clocks");
+	lua_pushcfunction(L, battery);
+	lua_setfield(L, -2, "battery");
+	return 1;
 }
 
 bool vita_canDraw()

@@ -166,6 +166,7 @@ P.COLUMNS = table.concat({
   "sound", "drawing", "overlay", "waiting", "compiler",
   -- only on the Vita, the mean of the pictures that were measured; "waits": for the graphics chip, the screen or the limit
   "measured", "Lua ms", "LÖVE ms", "C++ ms", "vitaGL ms", "scenes ms", "waits ms", "LÖVE calls", "vitaGL calls",
+  "battery %", "battery mAh", "charging", "processor MHz", "graphics MHz", "saving", "speed",
 }, "\t")
 
 local function parts(t)
@@ -174,6 +175,13 @@ local function parts(t)
     out[i + 1] = t and (i <= 6 and "%.2f" or "%.0f"):format(t[name] / t.n * (i <= 6 and 1000 or 1)) or ""
   end
   return table.concat(out, "\t")
+end
+
+-- The battery tells its charge in steps, so only rows some minutes apart say how much was used
+local function battery()
+  local percent, left, charging, cpu, gpu = require("src.power").battery()
+  if not percent then return "\t\t\t\t\t\t" end
+  return table.concat({ percent, left, charging and "yes" or "no", cpu, gpu, Settings.saving and "on" or "off", require("src.speed").now }, "\t")
 end
 
 local function note()
@@ -192,7 +200,7 @@ local function note()
     scene and require("src.report").sceneName(scene) or "", App.state and App.state.map or "", of(w[2]),
     of(w[4]), of(w[3]), of(w[5]), of(math.max(0, w[1] - w[2] - w[3] - w[5])),
     require("src.compiler").on() and "on" or "off",
-    parts(sum.parts),
+    parts(sum.parts), battery(),
   }, "\t")
   sum = nil
   if clock() - written >= WRITE then save() end

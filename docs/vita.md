@@ -49,6 +49,9 @@ It replaces its own program, too, with a way back; [how](updates.md#the-c-of-the
   C++ of the game, vitaGL's own work, beginning and ending scenes (the driver of the graphics chip, which may also wait there) and waiting
   for the chip, the screen or the frame limit; also how often LÖVE and vitaGL are called. The overlay itself is left out, and so are pictures over
   0.2 s. What measuring costs is subtracted.
+- `src/power.lua` saves the battery while a game is played: the setting "Screen off when idle" (on) lets the console go dark and fall asleep after
+  a minute without input, and "Save power" (off) means 30 pictures per second at the clocks the console gives an app by itself. A late picture or fast
+  forward brings the highest clocks back for some seconds. `perf.txt` has the battery's charge and the clocks in its last columns.
 - The synthesizer runs in C++ on another core (`synth.cpp`, `mixer.cpp`), as on PCs. Changes in `src/synth.lua` have to be made there too;
   `lovec tools synth_compare` checks that both sound the same.
 - Unpacking, tiles, sprites, water, BC1 and what goes into the picture cache are done in C++ (`convert.cpp`, `pictures.cpp`, called through

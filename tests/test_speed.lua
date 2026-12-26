@@ -20,7 +20,13 @@ for i = 2, 10 do
   assert(S.now == i and ran(1) == i)
 end
 S.act("faster")
-assert(S.now == 10, "ten at most")
+assert(S.now == 15 and ran(1) == 15, "larger steps from ten on")
+S.act("faster")
+S.act("faster")
+assert(S.now == 20 and ran(1) == 20, "twenty at most")
+S.act("slower")
+S.act("slower")
+assert(S.now == 10)
 S.act("fast")
 assert(S.now == 1)
 S.act("fast")
@@ -28,7 +34,7 @@ assert(S.now == 10, "back to the chosen one")
 assert(ran(0.035) == 4, "a slow device does fewer steps")
 S.act("slower")
 assert(S.now == 9)
-for _ = 1, 12 do
+for _ = 1, 22 do
   S.act("slower")
 end
 assert(S.now == 1)

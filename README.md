@@ -18,7 +18,7 @@ This is a prototype. [What works](docs/status.md), [open questions](OPEN_QUESTIO
 - English and German
 - Imports `.sav` files of the original games and exports them again
 - Any number of save slots, with backups
-- Fast forward up to 10x, several UI themes, [mods](data/mods/README.md)
+- Fast forward up to 20x, several UI themes, [mods](data/mods/README.md)
 - Updates itself from GitHub, a web server or a folder
 
 ## Running it

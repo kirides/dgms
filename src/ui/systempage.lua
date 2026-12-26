@@ -41,7 +41,11 @@ if love ~= nil and love._os == "Vita" then -- it is always the whole screen ther
   end
 end
 
-function P.new() return setmetatable({ list = List.new(nil, true) }, P) end
+-- The two parts of the page; left and right change between them
+local TABS = { "system.tab.game", "system.tab.speed" }
+local STRIP = 22 -- px for their names
+
+function P.new() return setmetatable({ list = List.new(nil, true), tab = 1, tabRects = {} }, P) end
 
 local function labels(action)
   local out = {}
@@ -85,8 +89,42 @@ local function reportRows(self)
   return rows
 end
 
+-- The switches for speed: they count after a restart
+local function speedRows(self)
+  local rows = { { title = T("system.speed") } }
+  for _, item in ipairs(Settings.list) do
+    if item.restart then
+      local text = T(item.label .. ".text")
+      if Settings.waits(item) then text = text .. "\n\n" .. T("system.waits", Settings.label(item)) end
+      rows[#rows + 1] = {
+        label = T(item.label),
+        right = Settings.label(item) .. (Settings.waits(item) and " *" or ""),
+        about = { T(item.label), text },
+        act = function() Settings.cycle(item) end,
+      }
+    end
+  end
+  rows[#rows + 1] = {
+    label = T("system.restart"),
+    dim = not Settings.waits(),
+    about = { T("system.restart"), T("system.restart.text") },
+    act = function()
+      if self.leave then return love.event.quit("restart") end
+      self.leave, self.note = true, T("system.restart.lost")
+    end,
+  }
+  return rows
+end
+
+function P:show(tab)
+  self.tab, self.note, self.leave = tab, nil, nil
+  self.list = List.new(nil, true)
+  self:refresh()
+end
+
 function P:refresh()
   self.had = nil
+  if self.tab == 2 then return self.list:set(speedRows(self)) end
   local rows = {
     {
       label = T("system.save"),
@@ -109,7 +147,9 @@ function P:refresh()
     })
   end
   for _, item in ipairs(Settings.list) do
-    rows[#rows + 1] = { label = T(item.label), right = Settings.label(item), act = function() Settings.cycle(item) end }
+    if not item.restart then
+      rows[#rows + 1] = { label = T(item.label), right = Settings.label(item), act = function() Settings.cycle(item) end }
+    end
   end
   local game = App.content.game
   if #(game.fixes or {}) > 0 then rows[#rows + 1] = { title = T("system.fixes", game.title) } end
@@ -209,6 +249,10 @@ function P:rebind(action, label)
 end
 
 function P:pressed(a)
+  if a == "left" or a == "right" then
+    self:show(self.tab % #TABS + 1)
+    return true
+  end
   if a == "up" or a == "down" then
     self.list:move(a == "up" and -1 or 1)
     self.note, self.leave = nil, nil
@@ -227,10 +271,13 @@ function P:pressed(a)
 end
 
 function P:pointer(x, y)
+  for i, r in ipairs(self.tabRects) do
+    if Layout.holds(r, x, y) then return i ~= self.tab and self:show(i) end
+  end
   if self.list:click(x, y) ~= nil then self:pressed("primary") end
 end
 
-function P:hint() return T("menu.hint.system") .. "\n" .. Skin.keys("primary", "change") end
+function P:hint() return T("menu.hint.system") .. "\n" .. Skin.keys("primary", "change", "right", "part") end
 
 -- The name of the player
 local function nameplate(x, y, w)
@@ -246,6 +293,29 @@ local function nameplate(x, y, w)
   G.text(name, x + math.floor(w * 0.4), Layout.middle(y, 22, normal), nil, normal)
 end
 
+-- The names of the parts, over the whole width of the list
+function P:drawTabs(x, y, w)
+  local lg, font, wide = love.graphics, App.fonts.small, math.floor(w / #TABS)
+  for i, id in ipairs(TABS) do
+    local tx = x + (i - 1) * wide
+    if i == self.tab then
+      Skin.chosen(tx, y, wide - 3, STRIP - 5)
+    else
+      lg.setColor(Skin.colours.row or { 0, 0, 0, 0.3 })
+      lg.rectangle("fill", tx, y, wide - 3, STRIP - 5, 3, 3)
+    end
+    local text = T(id) .. (i == 2 and Settings.waits() and " *" or "")
+    G.text(
+      text,
+      tx + math.floor((wide - 3 - font:getWidth(text)) / 2),
+      Layout.middle(y, STRIP - 5, font),
+      i ~= self.tab and Skin.colours.dim or nil,
+      font
+    )
+    self.tabRects[i] = { tx, y - 4, wide, STRIP }
+  end
+end
+
 -- The list at the left; at the right what a fix does, or the tamer card and the keys of the chosen action
 function P:draw(x, y, w, h)
   local st, content, small = App.state, App.content, App.fonts.small
@@ -254,7 +324,8 @@ function P:draw(x, y, w, h)
     self.device, self.pad = Input.device, Input.pad
     self:refresh()
   end
-  self.list:draw(x, y, lw, h)
+  self:drawTabs(x, y, lw)
+  self.list:draw(x, y + STRIP, lw, h - STRIP)
   local row, dx = self.list:current(), x + lw + 16
   local dw, yy = x + w - dx, y + 2
   if row and (row.fix or row.about) then

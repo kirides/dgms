@@ -3,7 +3,7 @@ package.path = "./?.lua;" .. package.path
 local on, flushed, said = true, 0, {}
 local real = jit
 jit = { status = function() return on end, on = function() on = true end, off = function() on = false end, flush = function() flushed = flushed + 1 end }
-local Settings = { compiler = false }
+local Settings = { started = { compiler = false } }
 package.loaded["src.settings"] = Settings
 package.loaded["src.log"] = { info = function(_, text, ...) said[#said + 1] = text:format(...) end }
 
@@ -18,10 +18,10 @@ C.apply()
 assert(on and #said == 0, "the launcher keeps it")
 C.play(true)
 assert(not on and flushed == 1, "a game begins")
-Settings.compiler = true
+Settings.started.compiler = true
 C.apply()
 assert(on and flushed == 1)
-Settings.compiler = false
+Settings.started.compiler = false
 C.apply()
 assert(not on and flushed == 2)
 C.play(false)

@@ -11,6 +11,8 @@ local L = {
   LOOKS = 4, -- of one text in one font
 }
 local Late = require("src.core.late")
+-- With vitaGL nothing is seen that is drawn into a canvas with a scissor, so there they stay letters
+local there = not (love ~= nil and love._os == "Vita")
 local floor, ceil = math.floor, math.ceil
 local held = setmetatable({}, { __mode = "k" }) -- [font][text] = { look, ... }
 local new = {} -- looks to be painted
@@ -145,6 +147,7 @@ end
 
 -- top, bottom, edge: the colours; cut: where the upper one ends; sx, sy: px of the screen for one of the view
 function L.draw(text, x, y, font, top, bottom, edge, cut, sx, sy)
+  if not there then return false end
   local lg = love.graphics
   local X, Y = lg.transformPoint(x, y)
   X, Y = X + 0.5, Y + 0.5

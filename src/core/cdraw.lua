@@ -8,10 +8,11 @@ local engine = require("src.cpp").find("dgms.draw")
 engine = type(engine) == "table" and engine.version == 2 and engine or nil
 C.there = engine ~= nil
 
-function C.choose(settings)
-  local on = engine and not settings.grouped
-  C.text = on and settings.cppText and engine or nil
-  C.sprites = on and settings.cppSprites and engine or nil
+-- started: the settings as they were at the start (src/settings.lua)
+function C.choose(started)
+  local on = engine and not started.grouped
+  C.text = on and started.cppText and engine or nil
+  C.sprites = on and started.cppSprites and engine or nil
 end
 
 return C

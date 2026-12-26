@@ -9,7 +9,7 @@ function C.on() return jit ~= nil and jit.status() == true end
 
 -- After a change of the setting, or of C.playing
 function C.apply()
-  local want = not C.playing or require("src.settings").compiler
+  local want = not C.playing or require("src.settings").started.compiler
   if not there or C.on() == want then return end
   if want then
     jit.on()

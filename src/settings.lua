@@ -119,18 +119,38 @@ end
 if love ~= nil and love._os == "Vita" then
   S.list[#S.list + 1] = { key = "saving", label = "setting.saving", choices = SWITCH }
   S.list[#S.list + 1] = { key = "sleep", label = "setting.sleep", choices = SWITCH }
-  S.list[#S.list + 1] = { key = "compiler", label = "setting.compiler", choices = SWITCH }
 end
-S.list[#S.list + 1] = { key = "grouped", label = "setting.grouped", choices = SWITCH }
+-- Switches for speed: `restart`, the page "Speed" of the menu has them and they count from the next start on, so that
+-- whatever they choose stays the same while the game runs. S.started has the values that count now.
+local function speed(key) S.list[#S.list + 1] = { key = key, label = "setting." .. key, choices = SWITCH, restart = true } end
 if require("src.core.cdraw").there then
-  S.list[#S.list + 1] = { key = "cppText", label = "setting.cppText", choices = SWITCH }
-  S.list[#S.list + 1] = { key = "cppSprites", label = "setting.cppSprites", choices = SWITCH }
+  speed("cppText")
+  speed("cppSprites")
 end
+if love ~= nil and love._os == "Vita" then speed("compiler") end
+speed("grouped")
 S.list[#S.list + 1] = {
   key = "perf",
   label = "setting.perf",
   choices = { { "off", "choice.off" }, { "fps", "choice.perf.fps" }, { "all", "choice.perf.all" } },
 }
+
+S.started = {}
+local function start()
+  for _, item in ipairs(S.list) do
+    if item.restart then S.started[item.key] = S[item.key] end
+  end
+end
+start()
+
+-- Whether a switch waits for the next start; without an item: whether any does
+function S.waits(item)
+  if item then return item.restart == true and S[item.key] ~= S.started[item.key] end
+  for _, i in ipairs(S.list) do
+    if S.waits(i) then return true end
+  end
+  return false
+end
 
 -- Looks which languages there are; again when the launcher has taken one over from a ROM
 function S.languages() S.list[1].choices = Lang.list() end
@@ -228,6 +248,7 @@ function S.load()
       if data[item.key] == c[1] then S[item.key] = c[1] end
     end
   end
+  start()
   Fixes.off = {}
   for k, v in pairs(type(data.fixesOff) == "table" and data.fixesOff or {}) do
     if type(k) == "string" and v == true then Fixes.off[k] = true end

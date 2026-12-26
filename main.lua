@@ -157,7 +157,8 @@ function love.load(args)
   if os == "Android" or os == "iOS" then Input.onPhone() end
   Settings.load()
   View.sharp = Settings.font == "modern"
-  require("src.core.cdraw").choose(Settings)
+  require("src.core.cdraw").choose(Settings.started)
+  Batch.grouped = Settings.started.grouped
   Batch.install()
   require("src.core.measure").install(love.graphics.getFont())
   Slow.install()
@@ -264,7 +265,6 @@ function prepare()
   View.setSharp(Settings.font == "modern")
   View.setTouch(Input.touchMode)
   View.fit(Scenes.view())
-  Batch.grouped = Settings.grouped
   Fonts.refresh()
   Input.begin()
   List.begin()

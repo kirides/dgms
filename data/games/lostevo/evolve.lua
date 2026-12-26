@@ -4,6 +4,7 @@ return {
   maxMoves = 4,
   maxTraits = 4,
   maxAll = 999999,
+  keepExp = true,
   maxScan = 255,
   convertAt = 100,
   over = 155, -- so much more than that counts in full (0x020B0100)

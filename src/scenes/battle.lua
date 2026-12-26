@@ -159,10 +159,17 @@ function Battle:scan(m)
   local id = content.species[m.id].of or m.id -- an enemy with a record of its own is still one of its kind
   for _, l in ipairs({ self.party, state.reserve or {} }) do
     for _, p in ipairs(l) do
-      more = math.max(more, p.gear and p.gear.scan or 0)
+      local n = p.gear and p.gear.scan or 0
+      if self.law.reward then
+        more = more + (p.hp > 0 and n or 0)
+      else
+        more = math.max(more, n)
+      end
     end
   end
-  return Evolve.addScan(state, content, id, Evolve.scanGain(state, content, id, more))
+  local gain = Evolve.scanGain(state, content, id, more)
+  if gain == 0 then return nil end
+  return Evolve.addScan(state, content, id, gain)
 end
 
 -- The tune of the battle; it begins behind the white, as in the original. The field plays its own again when it is
@@ -314,6 +321,7 @@ local CANNOT = {
 function Battle:advance()
   if #alive(self.enemies) == 0 then return self:win() end
   if #alive(self.party) == 0 then return self:lose() end
+  if self.thrown then return self:comeIn() end
   local a = self.law.next(self.units, rng)
   self.acting, self.actor = a, Combat.body(a) -- which part of a large boss acts, and the one that is shown for it
   if self:look().turn then self:look().turn(self) end
@@ -321,8 +329,12 @@ function Battle:advance()
   self.law.guards(self.units)
   if why then
     self.last = nil
-    if why == "confused" and self.law.confused then -- it hits one of its own
-      local skill, target = self.law.confused(a, a.enemy and self.enemies or self.party, rng)
+    if why == "confused" and self.law.confused then -- it does something all the same
+      local own, foes = self.party, self.enemies
+      if a.enemy then
+        own, foes = foes, own
+      end
+      local skill, target = self.law.confused(a, own, foes, rng)
       if target then return self:use(a, skill, target) end
     end
     self.message = T(CANNOT[why], a.name)
@@ -439,7 +451,13 @@ end
 function Battle:hit(a, skill, target)
   local side = ((a.enemy or false) == (skill.own or false)) and self.enemies or self.party
   local fixes = Fixes.fight(App.content.game)
-  local down, crit = self:show(self.law.use(a, skill, Combat.reach(side, skill, target), rng, side, fixes))
+  side.reserve = self.law.throws and #self:waiting() > 0 or nil
+  local results = self.law.use(a, skill, Combat.reach(side, skill, target), rng, side, fixes, { self.party, self.enemies })
+  side.reserve = nil
+  for _, r in ipairs(results) do
+    if r.thrown then self.thrown = r.who end
+  end
+  local down, crit = self:show(results)
   if not self.cast then
     self.lunge, self.strike = { who = Combat.body(a), t = 0 }, { who = Combat.body(a), t = 0 }
   end
@@ -530,6 +548,24 @@ end
 -- lets in the fallen, too, ours does not.
 function Battle:waiting() return self.rules.noReserve and {} or alive(App.state.reserve or {}) end
 
+function Battle:swapIn(old, m)
+  St.swap(App.state, old, m)
+  Gauge.forget(old)
+  m.sp = m.sp or m.stats.sp
+  self.law.replace(App.content, self.units, old, m)
+  St.arrange(self.party)
+  self.last = nil
+  return T("battle.changed", old.name, m.name)
+end
+
+-- Somebody was thrown out of the fight, fallen or not: anybody of the reserve comes for it, without a choice (0x0225E4A8).
+function Battle:comeIn()
+  local old, list = self.thrown, self:waiting()
+  self.thrown = nil
+  if #list > 0 then self.message = self:swapIn(old, list[rng(#list)]) end
+  self.phase, self.waitT = "wait", self:look().pause or 0.75
+end
+
 function Battle:openReserve(message)
   self.leaves, self.swapped = nil, message ~= nil
   if #self.party == 1 and not message then return self:openRelief(self.party[1]) end
@@ -561,16 +597,11 @@ function Battle:pickChange(row)
     return
   end
   local old, m = self.leaves, row.mon
-  St.swap(App.state, old, m)
-  Gauge.forget(old)
-  m.sp = m.sp or m.stats.sp
-  self.law.replace(App.content, self.units, old, m)
-  St.arrange(self.party)
-  self.last = nil
+  local text = self:swapIn(old, m)
   if old == self.actor then
     self.actor, self.acting = m, m
   end
-  self:openReserve(T("battle.changed", old.name, m.name))
+  self:openReserve(text)
 end
 
 -- Back from the list: of the items to the commands, of a change one step, and after a change the turn is over.
@@ -590,12 +621,17 @@ end
 -- "Auto" (Lost Evolution): it does something by itself, for this one turn (seen in melonDS)
 function Battle:auto()
   local able, a = {}, self.actor
+  self.autoed = true
+  if self.law.auto then
+    local skill, target = self.law.auto(a, self.party, self.enemies)
+    if skill and target then return self:use(a, skill, target) end
+    return self:protect(a)
+  end
   for _, helps in ipairs({ false, true }) do -- attacks, or if it has none for its MP what helps
     for _, s in ipairs(#able == 0 and self:skillList() or {}) do
       if self:usable(s) and (s.own or false) == helps then able[#able + 1] = s end
     end
   end
-  self.autoed = true
   local proxy = setmetatable({ skills = able, weights = false }, { __index = a })
   local skill, target
   if #able > 0 then
@@ -748,7 +784,7 @@ function Battle:command(id)
     self.message = T("battle.norun")
     self:wait(0.6) -- trying costs the turn, as when it fails elsewhere (0x0224D8D4)
   elseif id == "run" then
-    if self.law.canRun(a, self.enemies, rng, self.party) then
+    if self.law.canRun(a, self.enemies, rng, self.party, not self.rules.noReserve and App.state.reserve) then
       self.message = T("battle.away")
       App.state.vars.fled = (App.state.vars.fled or 0) + 1
       self.phase, self.leaveT = "leave", 0
@@ -836,14 +872,14 @@ function Battle:grow(m, races, lines)
 end
 
 -- Money, food and things that the beaten ones carried, each with its own chance (0x0222D8F8). Answers the money.
-local MOST_THINGS = 3 -- of one battle, and one of each enemy: the second it can carry wins (0x0224D3A0)
-local function spoils(beaten, all, gain, lines)
+local MOST_THINGS = 3 -- (Lost Evolution: law.things) of one battle, and one of each enemy: the second it can carry wins (0x0224D3A0)
+local function spoils(beaten, all, gain, lines, law)
   local state, content = App.state, App.content
-  local money, more, luck = 0, bestGear(all, "money"), bestGear(all, "drop") / 1000
+  local money, more, luck = 0, law.reward and 0 or bestGear(all, "money"), bestGear(all, "drop") / 1000
   for _, e in ipairs(beaten) do
     local w = content.species[e.id].wild
     if w then
-      money = money + math.floor(w.money * (100 + more) / 100)
+      if not e.fled then money = money + math.floor(w.money * (100 + more) / 100) end
       local food = math.max(0, w.food)
       for _, part in pairs(e.parts or {}) do
         food = food + math.max(0, content.species[part.id].wild.food)
@@ -859,7 +895,7 @@ local function spoils(beaten, all, gain, lines)
         item, bits = Encounter.loot(content.loot[e.loot.list], e.loot.rare, rng)
         money = money + math.floor((bits or 0) * (100 + more) / 100)
       end
-      if item and content.items and #gain.items < MOST_THINGS and Items.add(state, content, item) > 0 then
+      if item and content.items and #gain.items < (law.things or MOST_THINGS) and Items.add(state, content, item) > 0 then
         gain.items[#gain.items + 1] = item
         lines[#lines + 1] = T("battle.got", content.itemName(item))
         lines.items = lines.items or {}
@@ -867,7 +903,7 @@ local function spoils(beaten, all, gain, lines)
       end
     end
   end
-  return money
+  return law.reward and law.reward(all, "money", money) or money
 end
 
 -- A sentence before all others; the pictures of the things move down with their lines
@@ -897,11 +933,16 @@ function Battle:win()
   end
 
   local lines, gain = {}, { items = {}, team = {}, food = 0 }
-  gain.exp, gain.total = earned(beaten, bestGear(all, "exp"))
+  gain.exp, gain.total = earned(beaten, self.law.reward and 0 or bestGear(all, "exp"))
+  if self.law.reward then
+    gain.total = self.law.reward(all, "exp", gain.total)
+    gain.exp = { [0] = gain.total }
+  end
   for i, m in ipairs(all) do
     gain.team[i] = self:grow(m, gain.exp, lines)
   end
-  gain.money = spoils(beaten, all, gain, lines)
+  -- What an enemy of Lost Evolution leaves is settled before the battle, so one that ran leaves it, too.
+  gain.money = spoils(self.law.things and self.enemies or beaten, all, gain, lines, self.law)
   Items.pay(App.state, gain.money)
   if gain.money > 0 then putFirst(lines, T("battle.money", gain.money)) end
 
@@ -913,9 +954,15 @@ function Battle:win()
   end
 end
 
+-- Nobody keeps what a skill did. Where friendship counts, those in the reserve were there as well.
+function Battle:over()
+  self.law.clear(self.party)
+  if self.law.friends and not self.rules.noReserve then self.law.clear(App.state.reserve or {}) end
+end
+
 function Battle:lose()
   self.message = T("battle.lost")
-  self.law.clear(self.party)
+  self:over()
   self.cleared = true
   St.rest(self.party)
   if not self.done then
@@ -977,7 +1024,7 @@ function Battle:update(dt)
   elseif self.phase == "leave" then
     self.leaveT = self.leaveT + dt
     if self.leaveT > 1.2 then
-      if not self.cleared then self.law.clear(self.party) end
+      if not self.cleared then self:over() end
       St.save(App.state, App.content)
       Scenes.pop()
       if self.done then return self.done(not self.lost) end

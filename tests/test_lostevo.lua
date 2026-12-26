@@ -576,12 +576,50 @@ do
   b.hp = 0
   L.next(units, slow)
   assert(L.next(units, slow) == c and L.next(units, slow) == a, "who fell is left out")
-  a.status = { id = require("src.combat").POISON, turns = 1 }
-  assert(L.endTurn(a) == 10 and a.hp == 90 and not a.status)
+  a.status, a.mods = { id = require("src.combat").POISON, turns = 2 }, { atk = { add = 5, turns = 1 } }
+  assert(L.endTurn(a) == 10 and a.hp == 90 and a.status.turns == 2, "what lasts gets older when a turn begins")
+  assert(not L.beginTurn(a, slow) and a.status.turns == 1 and not a.mods.atk)
+  assert(not L.beginTurn(a, slow) and not a.status and not L.endTurn(a))
+  a.ahead, a.again, a.status = 1, true, { id = require("src.combat").POISON, turns = 2 }
+  assert(not L.beginTurn(a, slow) and a.ahead == 0 and a.status.turns == 2, "one turn, however much it does in it")
   a.stunned = true
   assert(L.beginTurn(a, slow) == "stunned" and not L.beginTurn(a, slow))
   a.loyalty = 10
   assert(L.beginTurn(a, function() return 1 end) == "disobeys")
+end
+do -- what a victory gives: traits first, then what they wear; who fell counts for nothing
+  local L = require("src.lecombat")
+  local function wears(hp, own, worn) return { hp = hp, gear = { exp = own + worn, shares = { exp = { own } } } } end
+  assert(L.reward({ wears(5, 10, 0), wears(5, 0, 50), wears(0, 90, 90) }, "exp", 101) == 166)
+  assert(L.reward({ wears(5, 0, 20), wears(5, 0, 10), wears(5, 0, 30) }, "exp", 100) == 150, "only what is more")
+end
+do -- "Auto": the cheapest attack it has the MP for, a best friend the strongest; without any it guards
+  local L, C = require("src.lecombat"), require("src.combat")
+  local function skill(id, sp, power) return { id = id, sp = sp, targets = 4, effects = { { type = 1, value = power } } } end
+  local cheap, strong, dear = skill(1, 3, 10), skill(2, 9, 60), skill(3, 99, 90)
+  local a = { hp = 9, sp = 20, loyalty = 50, place = 3, stats = { hp = 9 }, skills = { strong, cheap, dear } }
+  local foe = { enemy = true, hp = 50, place = 2, stats = { hp = 50 } }
+  local s, target = L.auto(a, { a }, { foe })
+  assert(s == cheap and C.reach({ foe }, s, target)[1] == foe)
+  a.loyalty = 100
+  assert(L.auto(a, { a }, { foe }) == strong)
+  a.sp = 0
+  assert(not L.auto(a, { a }, { foe }))
+  -- a confused one takes its weakest attack, still against the other side
+  a.sp = 20
+  s, target = L.confused(a, { a }, { foe }, function() return 1 end)
+  assert(s == cheap and C.reach({ foe }, s, target)[1] == foe)
+end
+do -- what wild ones leave: weights out of 1000
+  local loot = require("src.encounter").loot
+  local list = { of = 1000, { weight = 300, item = 7 }, { weight = 100, item = 8 } }
+  local function draws(v)
+    return function(n)
+      assert(n == 1000)
+      return v
+    end
+  end
+  assert(loot(list, nil, draws(300)) == 7 and loot(list, nil, draws(301)) == 8 and not loot(list, nil, draws(401)))
 end
 do -- a wild battle: a single one or the most of the place, each by its weight, only those that can come now
   local Encounter, seen = require("src.encounter"), {}
@@ -625,9 +663,9 @@ do -- friendship after a battle, and what weakness is called
   local to = { stats = { atk = 1, def = 5, spd = 10 }, level = 5, hp = 9, resist = { [4] = 400, [5] = 600 } }
   local function one() return 1 end
   local s4, s5, s1 = { element = 4, crit = 0 }, { element = 5, crit = 0 }, { element = 1, crit = 0 }
-  local weak, _, m4 = L.damage(at, to, s4, 10, one)
-  local less, _, m5 = L.damage(at, to, s5, 10, one)
-  local usual, _, m1 = L.damage(at, to, s1, 10, one)
+  local weak, m4 = L.damage(at, to, s4, 10, one)
+  local less, m5 = L.damage(at, to, s5, 10, one)
+  local usual, m1 = L.damage(at, to, s1, 10, one)
   assert(m4 == "weak" and m5 == "resist" and m1 == nil and weak > usual and usual > less)
   -- a battle that begins changes nothing of that; who comes from the reserve waits for the next round
   local c, d =
@@ -693,6 +731,13 @@ do -- a hit ends a sleep; on several places it hurts at each, but the rest happe
   assert(foe.status.id == C.SLEEP, "the second place does not wake it")
   L.use(a, hit, C.reach({ foe }, hit, foe), one)
   assert(not foe.status, "it had that one, so it wakes and stays awake")
+  hit.effects = { { type = 0x0A, value = 1000 } }
+  local function knock(who)
+    a.hp = who
+    L.use(a, hit, C.reach({ foe }, hit, foe), one, { foe }, nil, { { a }, { foe } })
+    return foe.hp
+  end
+  assert(knock(0) > 0 and knock(1) == 0, "the last one standing is not knocked out at once")
 end
 do -- the cross of the menu: every way leads to a sign there is, every sign can be reached
   local menu, there, reached = require("data.games.lostevo.classic").menu, {}, { skill = true }

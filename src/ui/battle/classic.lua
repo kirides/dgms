@@ -42,10 +42,11 @@ local function touch() return wide() and Input.touchMode end
 local TOUCH = {
   strip = 40,
   buttons = 1.4,
-  list = 1.75,
-  thumb = { x = 38, y = 34, r = 26 },
+  list = 1.5, -- of skills
+  bag = 1.25,
+  thumb = { x = 38, y = 32, r = 26, shown = 20 },
   back = { x = 82, y = 21, r = 20, shown = 16 },
-  cross = { x = 52, y = 42, r = 46, shown = 37 },
+  cross = { x = 52, y = 42, r = 46, shown = 32 },
   corner = 100,
   foot = 84,
   beyond = 20,
@@ -117,7 +118,7 @@ local function layout() return M.layout(View.w, View.h, wide(), touch()) end
 function M.thumb()
   if touch() then
     local at = TOUCH.thumb
-    return View.w - at.x, View.h - at.y, at.r, true
+    return View.w - at.x, View.h - at.y, at.r, true, at.shown
   end
   local at = require("data.ui.battle").thumb
   return View.w - at.right, View.h - at.bottom, at.r, true
@@ -146,8 +147,10 @@ local function buttonZoom(at) return { at.low.x + at.low.w, at.low.y, touch() an
 local function cardZoom(at)
   return { at.low.x + math.floor(at.low.w / 2), at.low.y, touch() and math.min(TOUCH.buttons, at.low.w / 256) or 1 }
 end
-local function listZoom(at)
-  return { at.low.x + at.low.w, at.low.y + at.low.h, touch() and math.min(TOUCH.list, View.w / 256) or 1 }
+-- The list of skills or, over the whole width of the original, the one of items: it leaves the order of turns free
+local function listZoom(at, bag)
+  local k = bag and TOUCH.bag or TOUCH.list
+  return { at.low.x + at.low.w, at.low.y + at.low.h, touch() and math.min(k, at.low.w / (bag and 256 or 176)) or 1 }
 end
 
 local zoom
@@ -166,12 +169,6 @@ local function cut(x, y, w, h)
   View.scissor(z[1] + (x - z[1]) * z[3], z[2] + (y - z[2]) * z[3], w * z[3], h * z[3])
 end
 local function under(z, x, y) return z[1] + (x - z[1]) / z[3], z[2] + (y - z[2]) / z[3] end
--- What a list may cover: for a finger also the turns beside the field
-local function listField(at)
-  if touch() then return View.scissor(0, at.low.y, at.screen.w, at.low.h) end
-  View.scissor(at.low.x, at.low.y, at.low.w, at.low.h)
-end
-
 -- parts -----------------------------------------------------------------------
 
 local quads = setmetatable({}, { __mode = "k" })
@@ -1091,7 +1088,7 @@ end
 local function buttonAt(at, b)
   local x, y = at.low.x + at.low.w - 256 + b[2], at.low.y + b[3]
   if not touch() then return x, y, buttonZoom(at) end
-  if b == C.bagBack then return x, y + at.low.h - 192 - 7, listZoom(at) end -- the list is higher there
+  if b == C.bagBack then return x, y + at.low.h - 192 - 7, listZoom(at, true) end -- the list is higher there
   if b[3] >= 96 then y = at.low.y + 6 end
   return x, y, buttonZoom(at)
 end
@@ -1151,7 +1148,7 @@ local function drawList(self, at)
   local bag = self.phase == "bag"
   local right = at.low.x + at.low.w - (bag and 14 or 0)
   local window = bag and C.windows.items or C.windows.skills
-  listField(at)
+  View.scissor(at.low.x, at.low.y, at.low.w, at.low.h)
   part(window[1], x - window[2], y - 6)
   part(C.windows.side, at.low.x + at.low.w - 64, y - 6)
   for i = first, math.min(n, first + ROWS - 1) do
@@ -1164,7 +1161,7 @@ local function drawList(self, at)
     local icon = self.phase == "bag" and self.bag.rows[i].icon
     if icon then Icons.draw(icon, x + 24, yy, 16, dim and 0.8 or 1) end
     text(label, x + (icon and 40 or bag and 24 or 10), yy, dim and C.text.dim or nil)
-    listField(at)
+    View.scissor(at.low.x, at.low.y, at.low.w, at.low.h)
     if i == sel then part(C.cursor, x - (bag and 17 or 23), yy + 4) end
   end
   if first > 1 then part(C.up, x + (bag and 88 or 40), y - 11) end
@@ -1347,7 +1344,7 @@ function M.draw(self)
     if phase == "skills" and C.cards then
       zoomed(cardZoom(at), drawCards, self, at)
     elseif phase ~= "command" then
-      zoomed(listZoom(at), drawList, self, at)
+      zoomed(listZoom(at, phase == "bag"), drawList, self, at)
       View.scissor()
     end
     if phase ~= "command" and C.menu.cross then buttons(at, phase == "bag" and C.bagBack or C.back) end
@@ -1475,7 +1472,7 @@ function M.pointer(self, x, y)
   elseif phase == "skills" or phase == "bag" then
     if phase == "bag" and C.bagBack and touch() and on(C.bagBack) then return self:pressed("secondary") end
     local lx, ly, w, first, n, sel = M.list(self, at)
-    x, y = under(listZoom(at), x, y)
+    x, y = under(listZoom(at, phase == "bag"), x, y)
     if touch() then -- a tap beyond an end shows what comes there
       local to = inside(lx, ly - TOUCH.beyond, w, TOUCH.beyond - 1) and first - 1
         or inside(lx, ly + 51, w, TOUCH.beyond) and first + ROWS

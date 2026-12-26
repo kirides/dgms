@@ -726,7 +726,7 @@ end
 do
   local function pair(late)
     local x, y = mon("x", 50), mon("y", 50, true)
-    x.gear, y.gear = { turns = 2 }, {}
+    x.gear, y.gear = { turns = 2, immune = {}, statusResist = {} }, { immune = {}, statusResist = {} }
     if late then
       x.affinity, x.statusStays, y.statusStays = {}, true, true
     end
@@ -777,14 +777,14 @@ do
   assert(C.choose(w, { w, friend }, { x }, deadly, rngOf(1e9)) == deadly)
   w.healSkill = sk({ id = 9, kind = 2, own = true, targets = 14, effects = { { type = 0x10, value = 3 } } })
   friend.place = 5
-  local skill, target = C.choose(w, { w, friend }, { x }, deadly, function(m) return m end)
+  local skill, target = C.choose(w, { w, friend }, { x }, deadly, yes)
   assert(skill == w.healSkill and target.place == 4, "it moves inwards")
 
   -- those that are down count for the steps, and two never have the same clock in Dawn and Dusk
-  local slow, fast = mon("slow", 10), mon("fast", 100, true)
-  fast.hp = 0
+  local slow, fast = mon("slow", 10, true), mon("fast", 100)
+  slow.hp = 0
   C.steps({ slow, fast })
-  assert(slow.step == 10000)
+  assert(fast.step == 4081, "as five times as fast, not 2000")
   x, y = pair(true)
   assert(C.next({ x, y }) == x and x.clock == 8000 and y.clock == 4001)
 end

@@ -721,4 +721,71 @@ do
   b.hp = 1
   assert(not C.change(b, steps, battle, rng), "no step is left")
 end
+
+-- checked against the routines of the originals in an instrumented melonDS (OPEN_QUESTIONS.md)
+do
+  local function pair(late)
+    local x, y = mon("x", 50), mon("y", 50, true)
+    x.gear, y.gear = { turns = 2 }, {}
+    if late then
+      x.affinity, x.statusStays, y.statusStays = {}, true, true
+    end
+    return x, y
+  end
+  local x, y = pair()
+  C.use(x, sk({ kind = 1, own = true, turns = 2, effects = { { type = 5, value = 9 } } }), { x }, yes)
+  C.use(x, sk({ kind = 1, turns = 2, effects = { { type = 0x0E, value = 900 } } }), { y }, yes)
+  assert(x.mods.atk.turns == 2 and y.status.turns == 4, "the trait makes only a status last longer")
+
+  -- an attack that knocks out by chance: src/fixes.lua "ko"
+  local deadly = sk({ turns = 3, effects = { { type = 1, value = 3 }, { type = 0x0A, value = 70 } } })
+  x, y = pair()
+  C.use(x, deadly, { y }, yes, nil, { ko = false })
+  assert(y.hp > 0 and y.status.id == C.FAINT, "as in the original")
+  x, y = pair()
+  y.gear.immune = { ko = true }
+  C.use(x, deadly, { y }, rngOf(1), nil, {})
+  assert(y.hp > 0 and not y.status)
+
+  -- all resistances: src/fixes.lua "resist"
+  local all = sk({ kind = 1, own = true, turns = 2, effects = { { type = 0x0F, value = 50 } } })
+  local one = sk({ kind = 1, own = true, turns = 2, effects = { { type = 0x0F, element = 3, value = -20 } } })
+  for _, on in ipairs({ true, false }) do
+    x = pair(true)
+    C.use(x, all, { x }, yes, nil, { resist = on })
+    assert(Rules.resistChange(x, 1) == (on and 50 or 0) and Rules.resistChange(x, 3) == 50)
+    C.use(x, one, { x }, yes, nil, { resist = on })
+    assert(Rules.resistChange(x, 3) == -20 and Rules.resistChange(x, 4) == 50, "instead of its share")
+    C.use(x, all, { x }, yes, nil, { resist = on })
+    assert(Rules.resistChange(x, 3) == 50 and not x.mods.resist3)
+  end
+
+  -- further hits go on to the next one each time (Dawn and Dusk)
+  x = pair(true)
+  local side = {}
+  for i = 1, 3 do
+    side[i] = mon("s" .. i, 50, true, i)
+    side[i].hp = 1
+  end
+  local hits = sk({ hits = 3, effects = { { type = 1, value = 90 } } })
+  C.use(x, hits, C.reach(side, hits, side[1]), yes, side)
+  assert(side[1].hp + side[2].hp + side[3].hp == 0)
+
+  -- an attack in the place of the healing skill is never used
+  local w, friend = mon("w", 50, true, 1), mon("v", 50, true, 2)
+  friend.hp, w.healSkill = 1, sk({ id = 9, effects = { { type = 1, value = 3 } } })
+  assert(C.choose(w, { w, friend }, { x }, deadly, rngOf(1e9)) == deadly)
+  w.healSkill = sk({ id = 9, kind = 2, own = true, targets = 14, effects = { { type = 0x10, value = 3 } } })
+  friend.place = 5
+  local skill, target = C.choose(w, { w, friend }, { x }, deadly, function(m) return m end)
+  assert(skill == w.healSkill and target.place == 4, "it moves inwards")
+
+  -- those that are down count for the steps, and two never have the same clock in Dawn and Dusk
+  local slow, fast = mon("slow", 10), mon("fast", 100, true)
+  fast.hp = 0
+  C.steps({ slow, fast })
+  assert(slow.step == 10000)
+  x, y = pair(true)
+  assert(C.next({ x, y }) == x and x.clock == 8000 and y.clock == 4001)
+end
 print("combat tests passed")

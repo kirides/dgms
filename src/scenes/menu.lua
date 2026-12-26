@@ -18,6 +18,7 @@ local St = require("src.state")
 local Rules = require("data.rules")
 local Pages = require("src.ui.bag")
 local Quests = require("src.quests")
+local Reuse = require("src.reuse")
 
 local Menu = {}
 Menu.__index = Menu
@@ -105,9 +106,13 @@ end
 
 -- The way of the chosen Digimon through its forms, for the page "Digivolution".
 function Menu:route()
+  if self.tab ~= 1 or self.sub ~= #Digimon.PAGES then
+    self.way = nil
+    return nil
+  end
   local row = self:members()[self.sel]
   local m = self.held or row and row.m
-  if not m or self.tab ~= 1 or self.sub ~= #Digimon.PAGES then
+  if not m then
     self.way = nil
   elseif not self.way or self.way.m ~= m or self.way.species ~= m.id then
     self.way = Route.new(m)
@@ -115,7 +120,20 @@ function Menu:route()
   return self.way
 end
 
-function Menu:listLen() return #self:members() end
+local GROUPS = {
+  { list = "party", title = "menu.fighting", size = "front" },
+  { list = "reserve", title = "menu.reserve", size = "reserve" },
+}
+
+-- How many rows members() has
+function Menu:listLen()
+  local n = 0
+  for _, g in ipairs(GROUPS) do
+    local list = App.state[g.list] or {}
+    n = n + #list + (#list < Rules.partySize[g.size] and 1 or 0)
+  end
+  return n
+end
 
 function Menu:show(tab)
   self.tab, self.sel, self.held, self.asking, self.note = tab, 1, nil, nil, nil
@@ -192,20 +210,22 @@ end
 -- (src/ui/routepage.lua; there primary leads to it at once), or pick it up. Left and right then move it between the
 -- battle places, up and down choose another one or a free row, and primary trades with that. Primary on itself or
 -- secondary puts it down. The farm has its own screen.
-local GROUPS = {
-  { list = "party", title = "menu.fighting", size = "front" },
-  { list = "reserve", title = "menu.reserve", size = "reserve" },
-}
 
--- The rows of the list: { m = Digimon or nil for a free row, list = "party" or "reserve" }.
+-- The rows of the list: { m = Digimon or nil for a free row, list = "party" or "reserve" }. The same list
+-- each time, filled anew.
 function Menu:members()
-  local rows = {}
+  local rows = Reuse.clear(self.memberRows)
+  self.memberRows = rows
   for _, g in ipairs(GROUPS) do
-    local list = App.state[g.list] or {}
-    for _, m in ipairs(list) do
-      rows[#rows + 1] = { m = m, list = g.list }
+    local list = App.state[g.list]
+    for i = 1, list and #list or 0 do
+      local row = Reuse.add(rows)
+      row.m, row.list = list[i], g.list
     end
-    if #list < Rules.partySize[g.size] then rows[#rows + 1] = { list = g.list } end
+    if not list or #list < Rules.partySize[g.size] then
+      local row = Reuse.add(rows)
+      row.m, row.list = nil, g.list
+    end
   end
   return rows
 end
@@ -402,7 +422,7 @@ end
 -- room: the height there is for them
 function Menu:drawMembers(x, y, w, room)
   local small, last = App.fonts.small, nil
-  self.sel, self.rowRects = math.min(self.sel, self:listLen()), {}
+  self.sel, self.rowRects = math.min(self.sel, self:listLen()), Reuse.clear(self.rowRects)
   local rows = self:members()
   local high = Input.touchMode and math.min(28, math.floor((room - 42) / #rows)) or 18
   Skin.card("list", x, y, w, #rows * high + 42)
@@ -416,7 +436,7 @@ function Menu:drawMembers(x, y, w, room)
       end
       y = y + 15
     end
-    self.rowRects[#self.rowRects + 1] = { x, y, w, high - 1, i = i }
+    Reuse.box(self.rowRects, x, y, w, high - 1).i = i
     local held = self.held and row.m == self.held
     if i == self.sel and not held then
       Skin.chosen(x, y, w, high - 1)
@@ -460,7 +480,7 @@ function Menu:drawTeam(o, x, w)
   local small = App.fonts.small
   for i, m in ipairs(App.state.party) do
     local y = o.short and 36 + (i - 1) * 40 or 40 + (i - 1) * (42 + o.step)
-    self.teamRects[i] = { x, y, w, 40, m = m }
+    Reuse.box(self.teamRects, x, y, w, 40).m = m
     local own = Parts.draw("member", x, y, w)
     if not own then
       lg.setColor(C.strip)
@@ -486,7 +506,7 @@ function Menu:drawReserve(o, x, w)
   Skin.card("blue", x, y, w, 106 + 2 * o.step)
   for i, m in ipairs(App.state.reserve) do
     local ry = y + 4 + (i - 1) * 33
-    self.teamRects[#self.teamRects + 1] = { x, ry, w, 32, m = m }
+    Reuse.box(self.teamRects, x, ry, w, 32).m = m
     Skin.face(m.id, x + 20, ry + 16, 14, m.hp > 0)
     G.text(m.name, x + 39, ry + 3, nil, small:getWidth(m.name) <= w - 44 and small or App.fonts.tiny)
     G.text(T("lv", m.level), x + 39, ry + 16, { 0.85, 0.95, 1 }, small)
@@ -516,12 +536,12 @@ end
 
 -- The pages one can go to, four in a row
 function Menu:drawSigns(o)
-  self.signRects = {}
+  self.signRects = Reuse.clear(self.signRects)
   local w, top = math.floor((View.w - 20) / 4), o.short and 160 or 178 + math.floor(o.more * 0.42)
   local high = o.short and 47 or 54 + o.step
   for i, s in ipairs(SIGNS) do
     local x, y = 10 + (i - 1) % 4 * w, top + math.floor((i - 1) / 4) * high
-    self.signRects[i] = { x, y, w - 10, 44 }
+    Reuse.box(self.signRects, x, y, w - 10, 44)
     local icon = s:match("equip") and require("src.ui.icons").category("weapon")
     Skin.sign(T(s), x, y, w - 10, 44, i == self.at, self.t, s:match("%w+$"), icon)
   end
@@ -567,7 +587,7 @@ function Menu:drawMain()
   drawTop()
   Skin.cross()
 
-  self.teamRects = {}
+  self.teamRects = Reuse.clear(self.teamRects)
   local team = math.min(270, math.floor((W - 30) * 0.44))
   local waiting = math.floor((W - team - 44) * 0.46)
   local info = team + waiting + 38

@@ -17,6 +17,7 @@ local found, ffi = pcall(require, "ffi") -- not everywhere, in browsers for exam
 local Settings = require("src.settings")
 local Layers = require("src.ui.layers")
 local Native = require("src.native")
+local G = require("src.gfx")
 local U = require("data.ui.field").water
 local Layout = require("src.ui.layout")
 local W = {}
@@ -166,9 +167,9 @@ function W.prepare(map, rule)
 end
 
 -- When the player turns the reflections on or off in this place. load: gives the map once more, with its px
-function W.switch(map, load)
+function W.switch(map, load, of)
   if map.dry and Settings.reflections then
-    map.water, map.dry = W.prepare(load(), map.dry).water, nil
+    map.water, map.dry = W.prepare(load(of), map.dry).water, nil
   elseif map.water and not Settings.reflections then
     map.water, map.dry = nil, map.water.rule
   end
@@ -242,7 +243,13 @@ function W.high(water, x, y)
   return water.rule.high or water.rise(x, y)
 end
 
--- list = { { x, y = feet on the picture, draw = function(x, y) draws it with its feet there, without a shadow }, ... };
+local pair = {}
+local function sendPair(name, a, b)
+  pair[1], pair[2] = a, b
+  shader:send(name, pair)
+end
+
+-- list = { { x, y = feet on the picture, sprite, pose, ticks = as G.fieldSprite takes them }, ... };
 -- cx, cy: the point of the picture that lies at 0, 0 now
 function W.draw(map, list, cx, cy, t)
   local water, lg = map.water, love.graphics
@@ -273,10 +280,10 @@ function W.draw(map, list, cx, cy, t)
   local ox, oy = lg.transformPoint(-cx, -cy)
   local ex, ey = lg.transformPoint(1 - cx, 1 - cy)
   shader:send("mask", water.mask)
-  shader:send("size", { water.w, water.h })
-  shader:send("origin", { ox * d, oy * d })
-  shader:send("zoom", { (ex - ox) * d, (ey - oy) * d })
-  shader:send("wave", { t * U.speed % (2 * math.pi), U.wave }) -- small, for the short numbers of phones
+  sendPair("size", water.w, water.h)
+  sendPair("origin", ox * d, oy * d)
+  sendPair("zoom", (ex - ox) * d, (ey - oy) * d)
+  sendPair("wave", t * U.speed % (2 * math.pi), U.wave) -- small, for the short numbers of phones
   shader:send("tint", rule.tint or U.tint)
   shader:send("mix_", U.mix)
   shader:send("fade", U.fade)
@@ -287,15 +294,17 @@ function W.draw(map, list, cx, cy, t)
     if last and math.abs(o.x - last.x) + math.abs(o.y - last.y) < 32 then -- up a ladder it does not jump
       high = last.high + Layout.clamp((high or last.high) - last.high, -step, step)
     end
-    water.last[#list - i] = { high = high or 0, x = o.x, y = o.y }
+    last = last or {}
+    last.high, last.x, last.y = high or 0, o.x, o.y
+    water.last[#list - i] = last
     local y = math.floor(o.y + 2 * (high or 0) + 0.5)
     shader:send("foot", y)
-    shader:send("px", 1 / o.w)
+    shader:send("px", 1 / o.sprite.w)
     lg.setShader(shader)
     lg.push()
     lg.translate(o.x - cx, y - cy)
     lg.scale(1, -1)
-    o.draw(rule.alpha or U.alpha)
+    G.fieldSprite(o.sprite, o.pose, o.ticks, 0, 0, rule.alpha or U.alpha, nil, true)
     lg.pop()
     lg.setShader() -- sends the drawing off, before the next one has other values
   end

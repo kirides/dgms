@@ -86,6 +86,7 @@ local function reportRows(self)
 end
 
 function P:refresh()
+  self.had = nil
   local rows = {
     {
       label = T("system.save"),
@@ -303,9 +304,12 @@ function P:draw(x, y, w, h)
     if goal then line(T("system.next"), goal) end
   end
   if faces then
-    local gallery, _, had = Quests.gallery(st, content)
+    if not self.had then -- counted once each time the page is opened: there are hundreds of species
+      local gallery, _, had = Quests.gallery(st, content)
+      self.had = math.floor(100 * had / math.max(1, #gallery)) .. "%"
+    end
     line(T("system.gender"), T(girl and "system.girl" or "system.boy"))
-    line(T("system.collected"), math.floor(100 * had / math.max(1, #gallery)) .. "%")
+    line(T("system.collected"), self.had)
   end
   local t = math.floor(st.time or 0)
   line(T("system.time"), ("%d:%02d"):format(math.floor(t / 3600), math.floor(t / 60) % 60))

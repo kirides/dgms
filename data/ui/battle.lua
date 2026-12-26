@@ -103,21 +103,28 @@ return {
   -- to come and to go
   tamer = { at = { -34, 42 }, minX = 204, come = 0.25, go = 0.7 },
   -- where a skill or an item will reach while its target is chosen: places on the ground { half width, half height }
-  -- and everyone it hits. glow: how strong, around and on them, and how much it goes up and down; `around` in px
+  -- and everyone it hits. glow: how strong, around and on them, and how much it goes up and down; `around` in px.
+  -- Of a giant only the parts that are hit glow, `part` times as strong and with edges `soft` px wide
   aim = {
     color = { 0.16, 0.56, 1 },
     place = { 34, 10 },
     ground = 0.5,
     around = { 2, 4 },
-    edge = 0.24,
-    body = 0.24,
-    pulse = 0.35,
-    speed = 4,
+    edge = 0.37,
+    soft = 16,
+    part = 1.2,
+    body = 0.46,
+    pulse = 0.8,
+    speed = 6,
   },
   spriteSize = 96, -- enemies of up to half of it are shown twice as large, the others pixel by pixel
   besideWalkers = 48, -- the same for enemies without a walking sprite, when the others are shown with theirs
   enemyWidth = 140, -- room of an enemy beside others, for each place it takes; larger ones are made smaller
   lowest = 0.64, -- how far down the feet of the only enemy may be when it is tall
+  -- The only enemy of a story battle in its battle art: zoom times as large as others, as far as there is room between
+  -- top (px, below its bar) and lowest (its feet, like the one above: the taller, the nearer to the team). In whole px
+  -- of the screen if it is at least `least` times as large then
+  boss = { zoom = 1.5, top = 40, lowest = 0.8, least = 1.1 },
   fxZoom = 1.5, -- pictures of skills; a DS sprite is 64 pixels high
   -- How a battle begins (src/ui/battle/opening.lua), in seconds; taken from a recording of the original, which waits
   -- longer in white.

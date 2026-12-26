@@ -32,7 +32,7 @@ function H.party(right)
   local scale, across, w = H.cards(#App.state.party, Settings.uiScale, View.w - right - left, View.h - 60)
   love.graphics.push()
   love.graphics.translate(left, 8)
-  Fonts.scaled(scale, function() H.partyCards(across, w) end)
+  Fonts.scaled(scale, H.partyCards, across, w)
   love.graphics.pop()
 end
 
@@ -65,8 +65,10 @@ function H.minimap(name, map, back, px, py, size, alpha)
   end
   local mw, mh = w * s, h * s
   local x, y = View.w / scale - mw - 4 - 8 / scale, 8 / scale
-  mapRect = { (x - 4) * scale, y * scale, (mw + 8) * scale, (mh + 20) * scale }
-  Fonts.scaled(scale, function() H.map(name, map, back, x, y, mw, mh, s, px, py, alpha) end)
+  mapRect = mapRect or {}
+  mapRect[1], mapRect[2] = (x - 4) * scale, y * scale
+  mapRect[3], mapRect[4] = (mw + 8) * scale, (mh + 20) * scale
+  Fonts.scaled(scale, H.map, name, map, back, x, y, mw, mh, s, px, py, alpha)
 end
 
 function H.map(name, map, back, x, y, mw, mh, s, px, py, alpha)

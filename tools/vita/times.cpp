@@ -330,6 +330,8 @@ static int cost(lua_State *L)
 
 extern "C" int luaopen_vita_times(lua_State *L)
 {
+	ours = nullptr; // after a "restart" it is another Lua
+	vita_timing = 0;
 	static const luaL_Reg functions[] = {{"frame", frame}, {"hold", hold}, {"cost", cost}, {nullptr, nullptr}};
 	lua_newtable(L);
 	luaL_setfuncs(L, functions, 0);

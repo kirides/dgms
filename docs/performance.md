@@ -27,6 +27,25 @@ The last columns of `perf.txt` say what the slowest frame of a row was busy with
 - **Draw menu boxes directly** (on for the Vita): keeps no pictures of the large boxes.
 - **Graphics memory for past places**: how much is kept of the places left behind (`src/places.lua`).
 
+## Calls of LÖVE
+
+Every call of LÖVE costs time on a slow processor, and `print` the most. Words with an outline or a shadow (`Batch.outlined`, used by `P.print`, `S.fancy` and
+`G.text`) are therefore kept as one object each (`src/core/words.lua`) once they looked the same in two frames, up to 3 MB. Text that fades, slides or counts is
+still drawn letter by letter. The browser version has no such objects.
+
+Words that follow each other in the same font go to the graphics chip in one draw call, and LÖVE is told a colour, font or blend mode only when something is
+drawn with it (`src/core/late.lua`). Widths and line breaks of texts are remembered (`src/core/measure.lua`), so the lines of `getWrap` must not be changed.
+
+Labels in two colours with an outline (`Skin.fancy`) are painted once into a picture that all of them share (`src/core/labels.lua`), 0.5 to 2 MB of
+graphics memory, and are one rectangle each from then on. Labels and words that follow each other are collected and drawn labels first, except where one lies
+on the other. The colours differ from letters drawn one by one by up to 3 of 255.
+
+The demo hides some costs: measure with an imported game as well (`tests/garbage.py --library`), and with `dgms.so` beside `main.lua`
+(`tools/native/library.sh linux`), or the sound made in Lua counts thousands of calls.
+`python tests/garbage.py` shows calls, draw calls, memory and garbage of each screen, and which lines cause them.
+
+The pause log (`src/slow.lua`) only times what makes something, never what is called many times in each frame.
+
 When writing a scene, draw canvases that change every frame in `prepare` (`src/core/scenes.lua`), not in `draw`.
 
 ## C++ and SIMD

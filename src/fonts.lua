@@ -109,8 +109,8 @@ function F.pick(file, bold)
   return own.main and own.main.whole and own.main.name or F.FILE
 end
 
--- paint() draws at `scale` times the usual size, with letters as sharp as elsewhere.
-function F.scaled(scale, paint)
+-- paint(...) draws at `scale` times the usual size, with letters as sharp as elsewhere.
+function F.scaled(scale, paint, ...)
   local lg, usual = love.graphics, App.fonts
   if scale ~= 1 and View.sharp then
     larger[scale] = larger[scale] or F.make(View.density() * scale)
@@ -118,7 +118,7 @@ function F.scaled(scale, paint)
   end
   lg.push()
   lg.scale(scale)
-  paint()
+  paint(...)
   lg.pop()
   App.fonts = usual
 end

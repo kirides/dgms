@@ -1,6 +1,7 @@
 // Drawing that is much work in Lua, done with LÖVE's own classes: text (src/core/batch.lua) and the sprites of the field (src/gfx.lua). The Lua
 // code beside each call does the same on the other systems; whoever changes one has to change the other.
-//   require("dgms.draw").outlined(text, x, y, around, far, edge, alpha)   like B.outlined
+//   require("dgms.draw").outlined(text, x, y, around, far, edge, alpha, font, color, strong)   like B.outlined
+//   .label(text, x, y, font, top, bottom, edge, cut)                      like Skin.fancy: an outline, and two colours one above the other
 //   .print(text, x, y, turn, sx, sy, ox, oy)                              like love.graphics.print, on whole px of the screen
 //   .fallback(f)                                                          f draws what print() can't
 //   .strip(image, w, h, count, anims, below) -> s; .sprite(s, anim, ticks, x, y, alpha, picture, bare)    like G.fieldSprite
@@ -30,8 +31,9 @@ struct Points { std::vector<double> at; }; // around: x, y, x, y, ...
 struct Look
 {
 	const Points *around;
-	Color32 inner, edge;
-	double k, partX, partY;
+	Color32 inner, edge, upper;
+	double k, zoom, partX, partY;
+	int cut; // px of the screen below the beginning, where the upper colour ends; NOCUT: there is none
 	uint32 version; // of the letters in the font's picture
 	std::vector<Font::GlyphVertex> corners;
 	std::vector<Font::DrawCommand> commands;
@@ -44,6 +46,7 @@ struct Looks
 	std::unordered_map<std::string, std::vector<Look>> of;
 };
 
+const int NOCUT = -100000;
 const size_t KEPT = 300, LOOKS = 8, FONTS = 24; // looks per font, looks per text (it can move or fade), fonts
 std::unordered_map<Font *, Looks> cache;
 std::unordered_map<const void *, Points> rings; // by Lua table; those stay referenced, so no other table gets their address
@@ -97,7 +100,33 @@ void layer(Look &l, Font *font, const Font::ColoredCodepoints &letters, const Co
 	}
 }
 
-void make(Look &l, Font *font, const std::string &text, const Colorf &inner, const Colorf &edge)
+// The letters once more in another colour, but only what lies above the cut. That is between two px, so each px stays as it was
+void upper(Look &l, Font *font, const Font::ColoredCodepoints &letters, const Colorf &color)
+{
+	size_t first = l.corners.size();
+	layer(l, font, letters, color, 0, 0);
+	float cut = (float) (l.cut / l.zoom);
+	for (size_t i = first; i + 3 < l.corners.size(); i += 4)
+	{
+		Font::GlyphVertex *v = &l.corners[i];
+		float y0 = v[0].y, y1 = v[0].y;
+		double t0 = v[0].t, t1 = v[0].t;
+		for (int k = 1; k < 4; k++)
+		{
+			if (v[k].y < y0) y0 = v[k].y, t0 = v[k].t;
+			if (v[k].y > y1) y1 = v[k].y, t1 = v[k].t;
+		}
+		if (y1 <= cut || y1 <= y0)
+			continue;
+		float to = std::max(cut, y0);
+		uint16 t = (uint16) (t0 + (t1 - t0) * (to - y0) / (y1 - y0) + 0.5);
+		for (int k = 0; k < 4; k++)
+			if (v[k].y == y1)
+				v[k].y = to, v[k].t = t;
+	}
+}
+
+void make(Look &l, Font *font, const std::string &text, const Colorf &inner, const Colorf &edge, const Colorf &top)
 {
 	Font::ColoredCodepoints letters;
 	Font::getCodepointsFromString(text, letters.cps);
@@ -111,6 +140,8 @@ void make(Look &l, Font *font, const std::string &text, const Colorf &inner, con
 		for (size_t i = 0; i + 1 < at.size(); i += 2)
 			layer(l, font, letters, edge, (float) (floor(l.partX + at[i] * l.k + 0.5) / l.k), (float) (floor(l.partY + at[i + 1] * l.k + 0.5) / l.k));
 		layer(l, font, letters, inner, 0, 0);
+		if (l.cut != NOCUT)
+			upper(l, font, letters, top);
 		if (l.version == font->getTextureCacheID())
 			break;
 	}
@@ -119,7 +150,8 @@ void make(Look &l, Font *font, const std::string &text, const Colorf &inner, con
 bool same(const Color32 &a, const Color32 &b) { return !memcmp(&a, &b, sizeof(a)); }
 
 // Only where the picture is neither turned nor stretched; false: it is
-bool text(Graphics *gfx, const char *s, size_t size, double x, double y, const Points *around, const Colorf &edge)
+bool text(Graphics *gfx, const char *s, size_t size, double x, double y, const Points *around, const Colorf &edge, double cut = NAN,
+	const Colorf &top = Colorf())
 {
 	Font *font = gfx->getFont();
 	const float *m = gfx->getTransform().getElements();
@@ -131,7 +163,8 @@ bool text(Graphics *gfx, const char *s, size_t size, double x, double y, const P
 	double X = floor(px + 0.5), Y = floor(py + 0.5);
 	double partX = around->at.empty() ? 0 : px - X, partY = around->at.empty() ? 0 : py - Y;
 	Colorf inner = gfx->getColor();
-	Color32 a = toColor32(inner), b = toColor32(edge);
+	Color32 a = toColor32(inner), b = toColor32(edge), c = toColor32(top);
+	int rows = cut == cut ? (int) (floor((float) (scale * cut + m[13]) + 0.5) - Y) : NOCUT;
 
 	static std::string key;
 	key.assign(s, size);
@@ -139,7 +172,8 @@ bool text(Graphics *gfx, const char *s, size_t size, double x, double y, const P
 	std::vector<Look> *looks = &all.of[key];
 	Look *l = nullptr;
 	for (Look &o : *looks)
-		if (o.around == around && o.k == k && same(o.inner, a) && same(o.edge, b) && fabs(o.partX - partX) < 1e-3 && fabs(o.partY - partY) < 1e-3)
+		if (o.around == around && o.k == k && same(o.inner, a) && same(o.edge, b) && same(o.upper, c) && o.cut == rows && o.zoom == scale &&
+			 fabs(o.partX - partX) < 1e-3 && fabs(o.partY - partY) < 1e-3)
 			l = &o;
 	if (!l)
 	{
@@ -154,13 +188,13 @@ bool text(Graphics *gfx, const char *s, size_t size, double x, double y, const P
 			all.count -= looks->size();
 			looks->clear();
 		}
-		looks->push_back(Look {around, a, b, k, partX, partY, 0});
+		looks->push_back(Look {around, a, b, c, k, scale, partX, partY, rows, 0});
 		all.count++;
 		l = &looks->back();
-		make(*l, font, key, inner, edge);
+		make(*l, font, key, inner, edge, top);
 	}
 	else if (l->version != font->getTextureCacheID())
-		make(*l, font, key, inner, edge);
+		make(*l, font, key, inner, edge, top);
 
 	for (const Font::DrawCommand &c : l->commands)
 	{
@@ -222,7 +256,21 @@ int print(lua_State *L)
 	return 0;
 }
 
-int outlined(lua_State *L)
+Colorf color(lua_State *L, int i, double strong)
+{
+	double c[4];
+	luaL_checktype(L, i, LUA_TTABLE);
+	for (int k = 0; k < 4; k++)
+	{
+		lua_rawgeti(L, i, k + 1);
+		c[k] = luaL_optnumber(L, -1, 1);
+		lua_pop(L, 1);
+	}
+	return clamped(c[0], c[1], c[2], c[3] * strong);
+}
+
+// The text at place 1, as a string
+const char *words(lua_State *L, size_t *size)
 {
 	if (!lua_isstring(L, 1))
 	{
@@ -231,26 +279,25 @@ int outlined(lua_State *L)
 		lua_call(L, 1, 1);
 		lua_replace(L, 1);
 	}
+	return luaL_checklstring(L, 1, size);
+}
+
+int outlined(lua_State *L)
+{
 	size_t size;
-	const char *s = luaL_checklstring(L, 1, &size);
-	double x = luaL_checknumber(L, 2), y = luaL_checknumber(L, 3), alpha = luaL_optnumber(L, 7, 1);
+	const char *s = words(L, &size);
+	double x = luaL_checknumber(L, 2), y = luaL_checknumber(L, 3);
 	luaL_checktype(L, 4, LUA_TTABLE);
-	luaL_checktype(L, 6, LUA_TTABLE);
 	const Points *around = ring(L, 4);
-	double c[4];
-	for (int i = 0; i < 4; i++)
-	{
-		lua_rawgeti(L, 6, i + 1);
-		c[i] = luaL_optnumber(L, -1, 1);
-		lua_pop(L, 1);
-	}
-	Colorf edge = clamped(c[0], c[1], c[2], c[3] * alpha);
+	Colorf edge = color(L, 6, luaL_optnumber(L, 7, 1)), inner = color(L, 9, luaL_optnumber(L, 10, 1));
+	Font *font = luax_checktype<Font>(L, 8);
 	luax_catchexcept(L, [&]() {
 		Graphics *gfx = lg();
+		gfx->setFont(font);
+		gfx->setColor(inner);
 		if (text(gfx, s, size, x, y, around, edge))
 			return;
 		std::vector<Font::ColoredString> one = {{std::string(s, size), Colorf(1, 1, 1, 1)}};
-		Colorf inner = gfx->getColor();
 		gfx->setColor(edge);
 		for (size_t i = 0; i + 1 < around->at.size(); i += 2)
 			once(gfx, one, x + around->at[i], y + around->at[i + 1]);
@@ -258,6 +305,27 @@ int outlined(lua_State *L)
 		once(gfx, one, x, y);
 	});
 	return 0;
+}
+
+// -> false: it is turned or stretched, so src/ui/skin.lua draws it in parts
+int label(lua_State *L)
+{
+	static const Points AROUND = {{-1, -1, -1, 0, -1, 1, 0, -1, 0, 1, 1, -1, 1, 0, 1, 1}};
+	size_t size;
+	const char *s = words(L, &size);
+	double x = luaL_checknumber(L, 2), y = luaL_checknumber(L, 3), cut = luaL_checknumber(L, 8);
+	Font *font = luax_checktype<Font>(L, 4);
+	Colorf top = color(L, 5, 1), bottom = color(L, 6, 1), edge = color(L, 7, 1);
+	bool done = false;
+	luax_catchexcept(L, [&]() {
+		Graphics *gfx = lg();
+		gfx->setFont(font);
+		gfx->setColor(bottom);
+		done = text(gfx, s, size, x, y, &AROUND, edge, cut, top);
+		gfx->setColor(top);
+	});
+	lua_pushboolean(L, done);
+	return 1;
 }
 
 int fallback(lua_State *L)
@@ -402,15 +470,32 @@ int sprite(lua_State *L)
 
 } // namespace
 
+// The game starts anew inside the program ("restart"), with a new Lua and new pictures: nothing of the old ones may stay
+static int over(lua_State *)
+{
+	cache.clear();
+	rings.clear();
+	other = LUA_NOREF;
+	return 0;
+}
+
 extern "C" int luaopen_dgms_draw(lua_State *L)
 {
+	lua_newuserdata(L, 1); // younger than LÖVE's modules, so it goes before them
+	lua_newtable(L);
+	lua_pushcfunction(L, over);
+	lua_setfield(L, -2, "__gc");
+	lua_setmetatable(L, -2);
+	luaL_ref(L, LUA_REGISTRYINDEX);
 	luaL_newmetatable(L, STRIP);
 	lua_pushcfunction(L, stripGone);
 	lua_setfield(L, -2, "__gc");
 	lua_pop(L, 1);
 	static const luaL_Reg functions[] = {
-		{"outlined", outlined}, {"print", print}, {"fallback", fallback}, {"strip", strip}, {"sprite", sprite}, {nullptr, nullptr}};
+		{"outlined", outlined}, {"label", label}, {"print", print}, {"fallback", fallback}, {"strip", strip}, {"sprite", sprite}, {nullptr, nullptr}};
 	lua_newtable(L);
 	luaL_setfuncs(L, functions, 0);
+	lua_pushinteger(L, 2); // src/core/cdraw.lua asks for it
+	lua_setfield(L, -2, "version");
 	return 1;
 }

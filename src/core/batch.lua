@@ -9,11 +9,13 @@
 -- It takes the place of the functions of love.graphics, so no screen has to know. What it can't put off (a shader, a
 -- SpriteBatch, a stencil) is drawn at once, after all that was noted before it.
 if jit then jit.off(true, true) end -- many short loops of changing length: compiling them costs more than it saves
+local Words = require("src.core.words")
+local Labels = require("src.core.labels")
+local Late = require("src.core.late")
+local Cdraw = require("src.core.cdraw")
 local B = { grouped = true, noted = 0, hidden = 0 }
 local lg = love and love.graphics
 local real = {} -- the functions of LÖVE
-local mine = {} -- those that take their place while pieces are noted
-local Draw = require("src.cpp").find("dgms.draw") -- text in C++, where the engine has it: tools/vita/draw.cpp
 local ceil, floor, min, max, abs = math.ceil, math.floor, math.min, math.max, math.abs
 
 local active = false -- between begin and finish
@@ -56,8 +58,25 @@ local function place()
   return s
 end
 
+-- How large LÖVE draws, for letters that are drawn at once: px of the screen for one of the view, false when it is
+-- turned. LÖVE is only asked after a change: `asked`
+local asked, across, down = false, false, false
+local FAR = 1024 -- px between two points that are asked for: LÖVE answers with about seven digits
+local function zoom()
+  if asked then return across, down end
+  local e, f = real.transformPoint(0, 0)
+  local ax, ay = real.transformPoint(FAR, 0)
+  local cx, cy = real.transformPoint(0, FAR)
+  asked, across, down = true, false, false
+  if ay == f and cx == e and ax > e and cy > f then
+    across, down = (ax - e) / FAR, (cy - f) / FAR
+  end
+  return across, down
+end
+
 local moved
 local function transform(s)
+  asked = false
   real.origin()
   if s.b == 0 and s.c == 0 then
     real.translate(s.e, s.f)
@@ -306,6 +325,7 @@ end
 
 local part -- a quad
 local function pieces(op)
+  asked = false
   real.origin()
   for _, p in ipairs(op.parts) do
     if op.tex == SHAPE then
@@ -704,76 +724,38 @@ local function outlined(op)
   real.print(text, begins(s, x, y))
 end
 
--- Letters that are drawn at once: an outline is the same text up to eight times more, and each of them costs as much as
--- the text itself. LÖVE can keep all of them as one Text, with their colours, which is then drawn in one go. That is made
--- for what has been seen often enough: a number that goes up, or a text that fades, is a new one in each frame.
-local OFTEN, KEPT = 3, 300 -- times it was drawn plainly; looks of texts per font
-local LOOKS = 8 -- per text: it can stand in several places in several colours
-local cast = setmetatable({}, { __mode = "k" }) -- by font: { n = number of looks, of = { [text] = its looks } }
-
-local function newText(font) return (lg.newTextBatch or lg.newText)(font) end -- LÖVE 12, LÖVE 11
-
--- Freed at once: a Text holds the corners of all its letters
-local function free(looks)
-  for i = 1, #looks do
-    if looks[i].text then looks[i].text:release() end
+-- What src/core/words.lua knows of a text, and the px of the screen where it begins; nil: it is drawn letter by letter
+local function word(text, x, y, around, font, r, g, b, a, edge, alpha)
+  if not Words.there or text == "" then return nil end
+  local sx, sy = zoom()
+  if not sx then return nil end
+  local X, Y = real.transformPoint(x, y)
+  X, Y = X + 0.5, Y + 0.5
+  local px, py, nx, ny = floor(X), floor(Y), 1, 1
+  for i = 1, #around, 2 do -- each of the letters begins on a whole px
+    nx = Words.pack(nx, floor(X + sx * around[i]) - px)
+    ny = Words.pack(ny, floor(Y + sy * around[i + 1]) - py)
+    if not nx or not ny then return nil end
   end
+  return Words.get(font, text, sx, sy, nx, ny, r, g, b, a, edge[1], edge[2], edge[3], alpha), px, py
 end
 
--- partX, partY: where between two px of the screen the text lies, on which depends to which px its outline goes
-local function castOf(font, text, r, g, b, edge, alpha, around, k, partX, partY)
-  local all = cast[font]
-  if not all then
-    all = { n = 0, of = {} }
-    cast[font] = all
-  end
-  local looks = all.of[text]
-  for i = 1, looks and #looks or 0 do
-    local l = looks[i]
-    if
-      l.around == around
-      and l.k == k
-      and l.r == r
-      and l.g == g
-      and l.b == b
-      and l.r2 == edge[1]
-      and l.g2 == edge[2]
-      and l.b2 == edge[3]
-      and l.alpha == alpha
-      and abs(l.partX - partX) < 1e-3
-      and abs(l.partY - partY) < 1e-3
-    then
-      l.seen = l.seen + 1
-      return l
+-- Letters with an outline or a shadow, as one piece: first in the colour `edge` ({ r, g, b, a }, times alpha) at each
+-- of around = { dx, dy, dx, dy, ... } (at most eight places), then in the colour `c`, times `strong`. far: the
+-- largest of these numbers. The font and the colour c stay set.
+function B.outlined(text, x, y, around, far, edge, alpha, font, c, strong)
+  alpha = (edge[4] or 1) * (alpha or 1)
+  local r, g, b, a = c[1], c[2], c[3], (c[4] or 1) * (strong or 1)
+  lg.setFont(font)
+  if not noting then
+    if type(text) ~= "table" then
+      text = tostring(text)
+      local look, px, py = word(text, x, y, around, font, r, g, b, a, edge, alpha)
+      if look then
+        Late.word(look, px, py)
+        return lg.setColor(r, g, b, a)
+      end
     end
-  end
-  if all.n >= KEPT then
-    for _, old in pairs(all.of) do
-      free(old)
-    end
-    all.n, all.of, looks = 0, {}, nil
-  elseif looks and #looks >= LOOKS then -- one that moves
-    free(looks)
-    all.n, looks = all.n - #looks, nil
-  end
-  if not looks then
-    looks = {}
-    all.of[text] = looks
-  end
-  local l = { r = r, g = g, b = b, r2 = edge[1], g2 = edge[2], b2 = edge[3], alpha = alpha, around = around, k = k }
-  l.partX, l.partY, l.seen, all.n = partX, partY, 1, all.n + 1
-  looks[#looks + 1] = l
-  return l
-end
-
--- B.outlined where nothing is noted. Every one of the texts begins on a whole px of the screen, as in print()
-local function atonce(text, x, y, around, edge, alpha)
-  local r, g, b, a = lg.getColor()
-  local px, py = real.transformPoint(x, y)
-  local qx, qy = real.transformPoint(x + 1, y + 1)
-  local ux, uy = real.transformPoint(x + 1, y)
-  local k = qx - px
-  if k <= 0 or abs(ux - qx) > 1e-4 or abs(uy - py) > 1e-4 or abs(qy - py - k) > 1e-4 then -- turned or stretched
     lg.setColor(edge[1], edge[2], edge[3], alpha)
     for i = 1, #around, 2 do
       lg.print(text, x + around[i], y + around[i + 1])
@@ -781,49 +763,25 @@ local function atonce(text, x, y, around, edge, alpha)
     lg.setColor(r, g, b, a)
     return lg.print(text, x, y)
   end
-  k = floor(k * 1024 + 0.5) / 1024 -- the difference of two large numbers is not exact
-  local X, Y = floor(px + 0.5), floor(py + 0.5)
-  local left, top = x + (X - px) / k, y + (Y - py) / k
-  local partX, partY = px - X, py - Y
-  local l = a == 1 and castOf(lg.getFont(), text, r, g, b, edge, alpha, around, k, partX, partY)
-  if l and l.seen > OFTEN then
-    if not l.text then
-      local t, c = newText(lg.getFont()), { edge[1], edge[2], edge[3], alpha }
-      for i = 1, #around, 2 do
-        t:add({ c, text }, floor(partX + around[i] * k + 0.5) / k, floor(partY + around[i + 1] * k + 0.5) / k)
-      end
-      t:add({ { r, g, b, 1 }, text }, 0, 0)
-      l.text = t
-    end
-    real.setColor(1, 1, 1, 1)
-    real.draw(l.text, left, top)
-    return real.setColor(r, g, b, a)
-  end
-  real.setColor(edge[1], edge[2], edge[3], alpha)
-  for i = 1, #around, 2 do
-    real.print(
-      text,
-      x + (floor(px + around[i] * k + 0.5) - px) / k,
-      y + (floor(py + around[i + 1] * k + 0.5) - py) / k
-    )
-  end
-  real.setColor(r, g, b, a)
-  real.print(text, left, top)
-end
-
--- Letters with an outline or a shadow, as one piece: first in the colour `edge` ({ r, g, b, a }, times alpha) at each of
--- around = { dx, dy, dx, dy, ... }, then in the colour that is set. far: the largest of these numbers
-function B.outlined(text, x, y, around, far, edge, alpha)
-  alpha = (edge[4] or 1) * (alpha or 1)
+  lg.setColor(r, g, b, a)
   text = tostring(text)
-  if not noting then return atonce(text, x, y, around, edge, alpha) end
-  local font = now.font
   local op = piece(outlined, font)
   op.font, op.around, op.edge = font, around, edge
   op.p1, op.p2, op.p3, op.p4 = text, x, y, alpha
   local w, h = measure(font, text)
   if text:find("\n", 1, true) then h = h * (1 + select(2, text:gsub("\n", ""))) * max(1, font:getLineHeight()) end
   note(op, x - far, y - far, w + 2 * far, h + 2 * far, 2)
+end
+
+-- A label in two colours from src/core/labels.lua, cut: where the upper one ends. false: draw it letter by letter. The
+-- font stays set.
+function B.label(text, x, y, font, top, bottom, edge, cut)
+  if noting then return false end
+  local sx, sy = zoom()
+  if not sx or not Labels.draw(text, x, y, font, top, bottom, edge, cut, sx, sy) then return false end
+  lg.setFont(font)
+  lg.setColor(top)
+  return true
 end
 
 -- A mesh that nobody needs any more once it is drawn; x0 to y1: where its points are
@@ -868,6 +826,16 @@ local function setter(name, keeps)
   end
 end
 
+-- The same for those that change the transformation
+local function mover(name, keeps)
+  setter(name, keeps)
+  local set = setters[name]
+  setters[name] = function(...)
+    asked = false
+    return set(...)
+  end
+end
+
 setter("setColor", function(r, g, b, a)
   if type(r) == "table" then
     r, g, b, a = r[1], r[2], r[3], r[4]
@@ -884,22 +852,22 @@ end)
 setter("setScissor", function(x, y, w, h)
   now.sx, now.sy, now.sw, now.sh = x, y, w, h
 end)
-setter("translate", function(x, y)
+mover("translate", function(x, y)
   now.e, now.f = now.a * x + now.c * y + now.e, now.b * x + now.d * y + now.f
   spot = nil
 end)
-setter("scale", function(x, y)
+mover("scale", function(x, y)
   y = y or x
   now.a, now.b, now.c, now.d = now.a * x, now.b * x, now.c * y, now.d * y
   spot = nil
 end)
-setter("rotate", function(turn)
+mover("rotate", function(turn)
   local c, s = math.cos(turn), math.sin(turn)
   now.a, now.b, now.c, now.d =
     now.a * c + now.c * s, now.b * c + now.d * s, now.c * c - now.a * s, now.d * c - now.b * s
   spot = nil
 end)
-setter("origin", function()
+mover("origin", function()
   now.a, now.b, now.c, now.d, now.e, now.f = 1, 0, 0, 1, 0, 0
   spot = nil
 end)
@@ -930,6 +898,7 @@ local function filter(smaller, larger)
 end
 
 function setters.reset()
+  asked = false
   if not active then return real.reset() end
   fresh()
   now.canvas = nil
@@ -960,6 +929,7 @@ function setters.push(kind)
 end
 
 function setters.pop()
+  asked = false
   if not active then return real.pop() end
   local s = stack[depth]
   if not s or depth < 1 then error("love.graphics.pop without push", 2) end
@@ -1013,26 +983,20 @@ local ATONCE = {
 -- Nobody uses these, and their state is not kept here
 local UNKNOWN = { "applyTransform", "replaceTransform", "shear", "intersectScissor" }
 
--- Without grouping most calls go to LÖVE itself; only text still has to begin on whole px
-local installed
-local outlinedHere = B.outlined
-local function choose()
-  if installed == B.grouped then return end
-  installed = B.grouped
-  for name, f in pairs(mine) do
-    lg[name] = installed and f or real[name]
-  end
-  lg.print, lg.printf, B.outlined = print, printf, outlinedHere
-  if Draw and not installed then
-    Draw.fallback(print)
-    lg.print, B.outlined = Draw.print, Draw.outlined
-  end
-end
-
 -- Takes the place of the functions of LÖVE, once
 function B.install()
   if real.draw then return end
   lg = love.graphics
+  if Cdraw.text then -- nothing is noted then, and all else goes to LÖVE itself
+    Cdraw.text.fallback(print)
+    real.print, real.printf, real.draw = lg.print, lg.printf, lg.draw
+    real.transformPoint, real.inverseTransformPoint = lg.transformPoint, lg.inverseTransformPoint
+    lg.print, lg.printf = Cdraw.text.print, printf
+    B.outlined, B.label = Cdraw.text.outlined, Cdraw.text.label
+    return
+  end
+  Late.install()
+  Words.install(lg)
   for name, f in pairs(lg) do
     real[name] = f
   end
@@ -1047,40 +1011,39 @@ function B.install()
     print = print,
     printf = printf,
   }) do
-    mine[name] = f
+    lg[name] = f
   end
   for name, f in pairs(setters) do
-    mine[name] = f
+    lg[name] = f
   end
   for name, f in pairs(getters) do
-    mine[name] = function(...)
+    lg[name] = function(...)
       if active then return f(...) end
       return real[name](...)
     end
   end
   for _, name in ipairs(ATONCE) do
     if real[name] then
-      mine[name] = function(...)
+      lg[name] = function(...)
         if noting then settle() end
         return real[name](...)
       end
     end
   end
   for _, name in ipairs(UNKNOWN) do
-    mine[name] = function(...)
+    lg[name] = function(...)
       if active then error("love.graphics." .. name .. " is not known to src/core/batch.lua", 2) end
+      asked = false
       return real[name](...)
     end
   end
-  choose()
 end
 
 -- What is drawn from now on to the canvas that is set is noted
 function B.begin()
+  Words.tick()
   B.noted, B.hidden = 0, 0
-  if not real.draw then return end
-  choose()
-  if not B.grouped then return end
+  if not real.draw or not B.grouped or Cdraw.text then return end
   target, depth = real.getCanvas(), 0
   fresh() -- the rest is as the picture before left it, line widths for example
   now.canvas, now.font = target, real.getFont()
@@ -1100,6 +1063,8 @@ end
 
 -- After an error: nothing of the unfinished picture is wanted
 function B.drop()
+  Late.drop()
+  asked = false
   active, noting = false, false
   clear()
 end

@@ -21,6 +21,7 @@ local SCREENS = 3 -- and not more px than so many windows have
 local kept = Cache.images(MOST, function() return SCREENS * 4 * lg.getPixelWidth() * lg.getPixelHeight() end)
 local scale, clear -- what they were made for: px, and the setting "Transparent UI"
 local solids = setmetatable({}, { __mode = "k" }) -- of pictures: the box that is opaque, from the middle of the picture
+local sizes = setmetatable({}, { __mode = "k" }) -- of pictures, in px
 local painting -- the picture that is being made: { w, h, box }
 local jobs = {} -- grounds that are being made smaller, by name
 local function forget()
@@ -29,15 +30,19 @@ local function forget()
 end
 P.forget = forget -- for new colours
 
--- The picture `name`, w x h px of the view, painted by paint() around its middle the first time
-function P.picture(name, w, h, paint)
+-- The picture `name`, w x h px of the view, painted by paint(...) around its middle the first time. What stands on the
+-- screen all the time should hand over a function of the file and its values, not make a new function in each picture.
+function P.picture(name, w, h, paint, ...)
   local k = View.density()
   if scale ~= k or clear ~= Settings.transparent then
     forget()
     scale, clear = k, Settings.transparent
   end
-  local have = kept:get(name)
-  if have then return have end
+  return kept:get(name) or P.made(name, w, h, k, paint, ...)
+end
+
+-- Paints it. src/slow.lua counts the time of this, not of those that are there already
+function P.made(name, w, h, k, paint, ...)
   local pw, ph = math.ceil(w * k), math.ceil(h * k)
   local canvas, old = lg.newCanvas(pw, ph, { dpiscale = 1 }), lg.getCanvas()
   lg.push("all")
@@ -50,8 +55,9 @@ function P.picture(name, w, h, paint)
   lg.setLineJoin("miter")
   local outer = painting
   painting = { pw, ph }
-  paint()
+  paint(...)
   solids[canvas], painting = painting.box, outer
+  sizes[canvas] = { pw, ph }
   lg.setCanvas(old)
   lg.pop()
   canvas:setFilter("linear", "linear")
@@ -77,13 +83,13 @@ local function shrunk(name, data, w, h)
   local file = love.filesystem.newFileData(Bc1.dds(data, w, h), "ground.dds")
   local image = lg.newImage(love.image.newCompressedData(file))
   image:setFilter("linear", "linear")
-  solids[image] = solids[kept:get(name)]
+  solids[image], sizes[image] = solids[kept:get(name)], { w, h }
   jobs[name] = nil
   return kept:put(name, image)
 end
 
-function P.ground(name, w, h, paint)
-  local image = P.picture(name, w, h, paint)
+function P.ground(name, w, h, paint, ...)
+  local image = P.picture(name, w, h, paint, ...)
   if image:getFormat() == "DXT1" or not shrinks(image) then return image end
   local pw, ph = image:getDimensions()
   local job = jobs[name]
@@ -121,17 +127,14 @@ local function opaque(x, y, w, h)
   end
 end
 
-local halves = setmetatable({}, { __mode = "k" }) -- of pictures: half their width and height
-
 -- Shows it with its middle at x, y
 function P.put(image, x, y, turn, alpha, size)
-  local k, a = (size or 1) / scale, alpha or 1
-  local half = halves[image]
-  if not half then
-    half = { image:getWidth() / 2, image:getHeight() / 2 }
-    halves[image] = half
+  local k, a, px = (size or 1) / scale, alpha or 1, sizes[image]
+  if not px then
+    px = { image:getDimensions() }
+    sizes[image] = px
   end
-  local w, h = half[1], half[2]
+  local w, h = px[1] / 2, px[2] / 2
   lg.setColor(a, a, a, a) -- the pictures hold colours that are multiplied already
   lg.setBlendMode("alpha", "premultiplied")
   if not turn and k == 1 / scale then
@@ -147,26 +150,26 @@ end
 
 -- The same without a picture that stays in memory
 local LARGE = 12000 -- px of the view: large boxes hold much memory and are simple, small ones the other way round
-local function straight(x, y, w, h, paint)
+local function straight(x, y, w, h, paint, ...)
   local k, r, g, b, a = View.density(), lg.getColor()
   lg.push("all")
   local dx, dy = math.ceil(w * k) / 2 / k, math.ceil(h * k) / 2 / k -- on the px of the screen, as P.put does
   lg.translate(P.whole(x - dx) + dx, P.whole(y - dy) + dy)
   lg.setLineStyle("smooth")
   lg.setLineJoin("miter")
-  paint()
+  paint(...)
   lg.pop()
   lg.setColor(r, g, b, a)
 end
 
--- Both in one: paint(w, h) draws a box of w x h px around the middle, `room` px stay free around it for its light; x,
--- y: its upper left corner
-function P.box(name, x, y, w, h, room, alpha, paint)
+-- Both in one: paint(w, h, ...) draws a box of w x h px around the middle, `room` px stay free around it for its light;
+-- x, y: its upper left corner
+function P.box(name, x, y, w, h, room, alpha, paint, ...)
   w, h = math.floor(w * 2 + 0.5) / 2, math.floor(h * 2 + 0.5) / 2
   if Settings.direct and (alpha or 1) == 1 and (w + 2 * room) * (h + 2 * room) >= LARGE then
-    return straight(x + w / 2, y + h / 2, w + 2 * room, h + 2 * room, function() paint(w, h) end)
+    return straight(x + w / 2, y + h / 2, w + 2 * room, h + 2 * room, paint, w, h, ...)
   end
-  local image = P.picture(name .. ":" .. w .. ":" .. h, w + 2 * room, h + 2 * room, function() paint(w, h) end)
+  local image = P.picture(name .. ":" .. w .. ":" .. h, w + 2 * room, h + 2 * room, paint, w, h, ...)
   P.put(image, x + w / 2, y + h / 2, nil, alpha)
 end
 
@@ -269,14 +272,20 @@ function P.halo(points, rings, step, c, a, base)
 end
 
 -- A convex shape, coloured from one side to the other: top to bottom, or left to right
+local corners = {} -- lists of n points for a mesh, by n, used again: it copies them
 function P.shaded(points, from, to, sideways)
-  local at, low, high, v = sideways and 0 or 1, 1e9, -1e9, {}
+  local at, low, high, n = sideways and 0 or 1, 1e9, -1e9, #points / 2
+  local v = corners[n] or {}
+  corners[n] = v
   for i = 1, #points, 2 do
     low, high = math.min(low, points[i + at]), math.max(high, points[i + at])
   end
-  for i = 1, #points, 2 do
-    local c = P.mix(from, to, (points[i + at] - low) / math.max(0.01, high - low))
-    v[#v + 1] = { points[i], points[i + 1], 0, 0, c[1], c[2], c[3], c[4] }
+  local fa, ta = from[4] or 1, to[4] or 1
+  for i = 1, n do
+    local p, k = v[i] or { 0, 0, 0, 0 }, (points[2 * i - 1 + at] - low) / math.max(0.01, high - low)
+    v[i], p[1], p[2] = p, points[2 * i - 1], points[2 * i]
+    p[5], p[6], p[7] = from[1] + (to[1] - from[1]) * k, from[2] + (to[2] - from[2]) * k, from[3] + (to[3] - from[3]) * k
+    p[8] = fa + (ta - fa) * k
   end
   lg.setColor(1, 1, 1)
   mesh(v, "fan")
@@ -291,7 +300,12 @@ function P.shaded(points, from, to, sideways)
 end
 
 -- The same for a box from x, y on
-function P.band(x, y, w, h, from, to, sideways) P.shaded({ x, y, x + w, y, x + w, y + h, x, y + h }, from, to, sideways) end
+local band = {}
+function P.band(x, y, w, h, from, to, sideways)
+  band[1], band[2], band[3], band[4] = x, y, x + w, y
+  band[5], band[6], band[7], band[8] = x + w, y + h, x, y + h
+  P.shaded(band, from, to, sideways)
+end
 
 -- A bar with a light upper edge on a ground 1 px larger. part: how much of it is full, 0 to 1; shine: { strength, share
 -- of h }
@@ -403,11 +417,11 @@ end
 function P.print(text, x, y, font, c, edge, alpha, far)
   alpha, far = alpha or 1, far or 1.2
   x, y = P.whole(x), P.whole(y)
-  lg.setFont(font)
-  P.set(c, alpha)
   if edge then
-    Batch.outlined(text, x, y, ring(far), far, edge, alpha * alpha)
+    Batch.outlined(text, x, y, ring(far), far, edge, alpha * alpha, font, c, alpha)
   else
+    lg.setFont(font)
+    P.set(c, alpha)
     lg.print(text, x, y)
   end
 end

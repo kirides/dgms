@@ -4,6 +4,7 @@
 -- they have pixels, too. touch: on a phone the view is less high, down to `small` as long as it stays `roomy` wide, so
 -- that everything is larger there.
 local Batch = require("src.core.batch")
+local Labels = require("src.core.labels")
 local V = {
   sharp = true,
   h = 360,
@@ -45,8 +46,11 @@ end
 
 -- Px of the screen per px of the view, and px of the canvas per px of the view. Windows may scale by 125 % and the
 -- like, then the window counts in larger units than the screen has px; the canvases count in px of the screen.
-local dpi -- that scale while a picture is drawn: V.density is needed hundreds of times in one
-function V.density() return V.scale * (dpi or love.graphics.getDPIScale()) end
+local dpi -- asked once for each picture: a window can move to another screen
+function V.density()
+  dpi = dpi or love.graphics.getDPIScale()
+  return V.scale * dpi
+end
 function V.zoom() return V.density() end
 
 -- Size of one px of a map or another picture of the original in px of the view: as large as possible in whole px of the
@@ -88,6 +92,8 @@ local function canvas(W, H)
 end
 
 function V.resize()
+  dpi = nil
+  Labels.clear()
   local W, H = love.graphics.getDimensions()
   if V.wantW then
     V.scale, V.w, V.h = V.whole(W, H, V.wantW, V.wantH)
@@ -120,10 +126,10 @@ end
 -- A picture: V.begin(), then everything is drawn, V.leave(), and V.finish() when the window is to be drawn. Between
 -- begin and leave no other canvas should be drawn in each picture, but before: see Scenes.prepare.
 function V.begin()
+  dpi = nil
   V.later = {}
   love.graphics.setCanvas(V.canvas)
   love.graphics.clear(0.05, 0.06, 0.09, 1)
-  dpi = love.graphics.getDPIScale()
   Batch.begin()
   love.graphics.origin()
   -- The window is drawn upside down, so what ends in the middle of a px would take or leave that px the other way round
@@ -133,9 +139,15 @@ end
 
 function V.leave()
   Batch.finish()
-  dpi = nil
   love.graphics.origin()
   love.graphics.setCanvas()
+end
+
+local function whole(v, d) return math.floor(v * d + 0.5) / d end
+local function show(s) -- what V.screen noted
+  local d = love.graphics.getDPIScale()
+  love.graphics.setColor(1, 1, 1, s.alpha)
+  love.graphics.draw(s.image, whole(V.ox + s.x * V.scale, d), whole(V.oy + s.y * V.scale, d), 0, s.size, s.size)
 end
 
 function V.finish()
@@ -145,9 +157,9 @@ function V.finish()
     local k = 1 / love.graphics.getDPIScale()
     love.graphics.draw(V.canvas, V.ox, V.oy, 0, k, k)
   end
-  for i, paint in ipairs(V.later) do
+  for i, s in ipairs(V.later) do
     V.later[i] = nil
-    paint()
+    show(s)
   end
   love.graphics.setColor(1, 1, 1, 1)
 end
@@ -185,12 +197,7 @@ function V.enlarge(canvas, k)
 end
 
 function V.screen(image, x, y, k, alpha, m)
-  V.later[#V.later + 1] = function()
-    local d = love.graphics.getDPIScale()
-    local function whole(v) return math.floor(v * d + 0.5) / d end
-    love.graphics.setColor(1, 1, 1, alpha or 1)
-    love.graphics.draw(image, whole(V.ox + x * V.scale), whole(V.oy + y * V.scale), 0, k * V.scale / m, k * V.scale / m)
-  end
+  V.later[#V.later + 1] = { image = image, x = x, y = y, size = k * V.scale / m, alpha = alpha or 1 }
 end
 
 -- love.graphics.setScissor in px of the view; without arguments it ends.

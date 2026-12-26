@@ -25,6 +25,7 @@ local St = require("src.state")
 local Settings = require("src.settings")
 local Layout = require("src.ui.layout")
 local M = {}
+local NONE = {} -- the parts of all that have none
 local lg = love.graphics
 
 -- A piece of the screen as the theme draws it, see src/ui/battle/pieces.lua
@@ -112,7 +113,7 @@ function M.pointer(self, x, y)
       local h, d = whole.pos and M.height(whole), nil
       if
         h
-        and math.abs(x - whole.pos[1]) < math.max(44, (whole.box or 0) / 2)
+        and math.abs(x - whole.pos[1]) < math.max(44, (whole.box or 0) * (whole.zoom or 1) / 2)
         and y > whole.pos[2] - h - 12
         and y < whole.pos[2] + 12
       then
@@ -151,10 +152,13 @@ end
 -- Where place i of the party is on the screen.
 function M.place(_, i) return online(L.partyLine, i) end
 
--- The walking sprite of m, or nil: then its battle sprite is used. Enemies have it if the player likes; one that takes
--- several places is a giant made of parts and keeps its battle sprite.
+-- Whether an enemy may show its walking sprite: if the player likes. One that takes several places is a giant made of
+-- parts and keeps its battle sprite, and so does the only enemy of a story battle unless the player wants it small too.
+local function small(m) return Settings.smallEnemies and not next(m.parts or NONE) and not (m.boss and Settings.bossArt) end
+
+-- The walking sprite of m, or nil: then its battle sprite is used.
 local function walker(m)
-  if m.enemy and not (Settings.smallEnemies and not next(m.parts or {})) then return nil end
+  if m.enemy and not small(m) then return nil end
   local id = App.content.species[m.id].walker
   return id and App.content.fieldSprite and App.content.fieldSprite(id)
 end
@@ -169,11 +173,22 @@ function M.box(w, h, usual, roomW, roomH)
   return s * math.max(w, h)
 end
 
+-- How many times as large as its box a single boss of w x h pixels is drawn, k: the size of one of its pixels there.
+-- As large as the data says, in whole px of the screen; for want of room smaller, but never smaller than without this.
+function M.bossZoom(w, h, k, roomW, roomH)
+  local B, d = L.boss, View.density()
+  local most = math.min(roomW / w, roomH / h)
+  local want = math.min(k * B.zoom, most)
+  local even = math.floor(want * d + 0.01) / d
+  return math.max(1, (even >= k * B.least and even or want) / k)
+end
+
 -- Height in px of m on the screen, about.
 function M.height(m)
   local sp = walker(m)
   local f = sp and Sprites.at(sp, direction(m), 0)
-  return f and Sprites.height(sp, f) * L.walkerZoom or G.digimonHeight(App.content, m.id, m.box or L.spriteSize)
+  return f and Sprites.height(sp, f) * L.walkerZoom
+    or G.digimonHeight(App.content, m.id, m.box or L.spriteSize) * (m.zoom or 1)
 end
 
 -- Where the message stands
@@ -260,24 +275,35 @@ function M.layoutUnits(self)
     m.pos = { x + self.ahead[1] * n, y + self.ahead[2] * n }
   end
   local alone = #self.enemies == 1
+  self.aside = 0
   for _, m in ipairs(self.enemies) do
     local sum, n = m.place, 1 -- a large one stands in the middle of its places
-    for place in pairs(m.parts or {}) do
+    for place in pairs(m.parts or NONE) do
       sum, n = sum + place, n + 1
     end
     local x, y = online(L.enemyLine, sum / n)
     local img = G.image(App.content, m.id)
-    m.box = nil
+    m.box, m.zoom = nil, nil
     if img and not walker(m) then
       local w, h, top = img:getWidth(), img:getHeight(), alone and 44 or 18
       if alone then y = math.max(y, math.min(top + h, View.h * L.lowest)) end -- nearer if it is tall
       m.box = M.box(
         w,
         h,
-        Settings.smallEnemies and not next(m.parts or {}) and L.besideWalkers or L.spriteSize,
+        small(m) and L.besideWalkers or L.spriteSize,
         alone and 2 * (View.w - L.enemyLine.right + 40 - x) or L.enemyWidth * n,
         y - top
       )
+      if m.boss then
+        local cards, stacked = piece("cards")(#self.party) -- where they stand at the right it stays above them
+        local down = math.min(View.h * L.boss.lowest, stacked and cards[1][2] - 6 or View.h)
+        local k = m.box / math.max(w, h)
+        m.zoom = M.bossZoom(w, h, k, 2 * (View.w - L.enemyLine.right + 40 - x), down - L.boss.top)
+        y = math.max(y, math.min(L.boss.top + h * k * m.zoom, down))
+        -- it grows away from the team, up to the turn order
+        self.aside = Layout.clamp(View.w - L.enemyLine.right + 40 - w * k * m.zoom / 2 - x, 0, w * k * (m.zoom - 1) / 2)
+        x = x + self.aside
+      end
     end
     m.pos = { x, y }
     if alone then self.nearer = y - select(2, online(L.enemyLine, sum / n)) end
@@ -290,9 +316,9 @@ end
 function M.stand(self, m)
   if m.over and not m.enemy then return M.place(self, Layout.clamp(m.place, 1, 5)) end
   if m.over then m = { enemy = true, place = Layout.clamp(m.place, 1, 5), main = m } end
-  if not (m.enemy and (m.main or next(m.parts or {}))) then return m.pos[1], m.pos[2] end
+  if not (m.enemy and (m.main or next(m.parts or NONE))) then return m.pos[1], m.pos[2] end
   local x, y = online(L.enemyLine, m.place)
-  return x, y + (self.nearer or 0)
+  return x + (self.aside or 0), y + (self.nearer or 0)
 end
 
 -- What the chosen skill or item will reach: the places it covers and { [m] = true }, nil while no target is chosen
@@ -308,6 +334,29 @@ function M.aimed(self)
   return Combat.covers(what, target), who
 end
 
+-- The parts of a giant m that lie on these places, as { { from, to, soft = }, ... } in px beside its middle before
+-- m.zoom; nil: all of it, or it has no parts. The border of two parts is in the middle between them, as for a touch.
+function M.hitParts(self, m, places)
+  if not (places and m.enemy and next(m.parts or NONE)) then return nil end
+  local out, last, all, k = {}, nil, true, m.zoom or 1
+  local before -- where the part to the left stands
+  for place = 1, 5 do
+    if place == m.place or m.parts[place] then
+      local x, hit = online(L.enemyLine, place), places[place] or false
+      x = (x + (self.aside or 0) - m.pos[1]) / k -- it is drawn k times as large
+      if hit and not last then
+        last = { before and (before + x) / 2 or -math.huge, math.huge, soft = L.aim.soft / k }
+        out[#out + 1] = last
+      elseif not hit then
+        if last then last[2] = (before + x) / 2 end
+        last, all = nil, false
+      end
+      before = x
+    end
+  end
+  return not all and out or nil
+end
+
 local function pulse(self) return 1 - L.aim.pulse * (0.5 - 0.5 * math.sin(self.t * L.aim.speed)) end
 
 -- The places on the ground, the empty ones too
@@ -316,7 +365,9 @@ function M.drawAim(self, places)
   for i = 1, 5 do
     if places[i] then
       local x, y = online(on and L.enemyLine or L.partyLine, i)
-      if on then y = y + self.nearer end
+      if on then
+        x, y = x + self.aside, y + self.nearer
+      end
       for k = 3, 1, -1 do -- softer towards the edge
         lg.setColor(c[1], c[2], c[3], A.ground * pulse(self) / 1.5)
         lg.ellipse("fill", x, y, A.place[1] * (0.55 + 0.15 * k), A.place[2] * (0.55 + 0.15 * k))
@@ -362,6 +413,61 @@ function M.drawBackdrop(self)
   end
 end
 
+local HERE = { 0, 0 }
+local function sprites(sp, pose, ticks, a, at)
+  for i = 1, #at, 2 do
+    G.fieldSprite(sp, pose, ticks, at[i] / L.walkerZoom, at[i + 1] / L.walkerZoom, a, nil, true)
+  end
+end
+
+-- The walking sprite sp of m at x, y, a: how strong; color: only its shape, filled with that, once for each of at =
+-- { dx, dy, dx, dy, ... }, so far beside x, y
+local function walking(sp, pose, t, x, y, color, a, at)
+  lg.push()
+  lg.translate(x, y)
+  lg.scale(L.walkerZoom)
+  if color then
+    G.filled(color, sprites, sp, pose, t * 60, a, at or HERE)
+  else
+    G.fieldSprite(sp, pose, t * 60, 0, 0, a)
+  end
+  lg.pop()
+end
+
+-- draw(content, id, x, y, ...) for the battle sprite of m, a single boss larger than the box says
+local function figure(m, x, y, draw, ...)
+  if (m.zoom or 1) == 1 then return draw(App.content, m.id, x, y, ...) end
+  lg.push()
+  lg.translate(x, y)
+  lg.scale(m.zoom)
+  draw(App.content, m.id, 0, 0, ...)
+  lg.pop()
+end
+
+-- m in one colour, a: how strong; at: as above; parts: only these of a giant, see M.hitParts
+local function shape(self, m, sp, pose, size, acts, x, y, color, a, at, parts)
+  if sp then return walking(sp, pose, self.t, math.floor(x), math.floor(y), color, a, at) end
+  if not parts then return figure(m, x, y, G.shape, size, color, not m.enemy, acts, a, at) end
+  for _, p in ipairs(parts) do
+    figure(m, x, y, G.shape, size, color, not m.enemy, acts, a, at, p)
+  end
+end
+
+-- Where the shapes of the light around a target lie: eight in each distance
+local light
+local function lightAt(far)
+  if light and light.far == far then return light end
+  light = { far = far }
+  for _, r in ipairs(far) do
+    for i = 0, 7 do
+      light[#light + 1] = r * math.cos(i * math.pi / 4)
+      light[#light + 1] = r * math.sin(i * math.pi / 4)
+    end
+  end
+  return light
+end
+
+local WHITE = { 1, 1, 1 }
 function M.drawMon(self, m)
   local x, y = m.pos[1], m.pos[2]
   local white = 0
@@ -380,9 +486,9 @@ function M.drawMon(self, m)
     if f.who == m and f.hit and f.t < 0.3 then x = x + math.sin(self.t * 60) * 3 end
   end
   local sp, alpha = walker(m), m.hp > 0 and 1 or 0.2
-  if not (sp and sp.below or next(m.parts or {})) then
+  if not (sp and sp.below or next(m.parts or NONE)) then
     lg.setColor(0, 0, 0, 0.4)
-    lg.ellipse("fill", x, y, 26, 7)
+    lg.ellipse("fill", x, y, 26 * (m.zoom or 1), 7 * (m.zoom or 1))
   end
   if self.actor == m and (self.phase == "command" or self.phase == "target") then
     lg.setColor(0.4, 1, 0.7, 0.5 + 0.3 * math.sin(self.t * 6))
@@ -390,37 +496,17 @@ function M.drawMon(self, m)
   end
   local pose, size = direction(m) + (m.walks and 8 or 0), m.box or L.spriteSize
   local acts = not sp and self:pose(m) or nil
-  local function figure(dx, dy, color, a) -- m, or its shape in one colour
-    if not sp then
-      if color then
-        G.shape(App.content, m.id, x + dx, y + dy, size, { color[1], color[2], color[3], a }, not m.enemy, acts)
-      else
-        G.digimon(App.content, m.id, x, y, size, not m.enemy, a, acts)
-      end
-      return
-    end
-    lg.push()
-    lg.translate(math.floor(x) + dx, math.floor(y) + dy)
-    lg.scale(L.walkerZoom)
-    local function draw() G.fieldSprite(sp, pose, self.t * 60, 0, 0, a, nil, color and true) end
-    if color then
-      G.filled(color, draw)
-    else
-      draw()
-    end
-    lg.pop()
-  end
   local A, glow = L.aim, self.hits and self.hits[m] and pulse(self)
-  if glow then
-    for _, far in ipairs(A.around) do
-      for i = 0, 7 do
-        figure(far * math.cos(i * math.pi / 4), far * math.sin(i * math.pi / 4), A.color, A.edge * glow)
-      end
-    end
+  local parts = glow and M.hitParts(self, m, self.aims)
+  if parts then glow = glow * A.part end
+  if glow then shape(self, m, sp, pose, size, acts, x, y, A.color, A.edge * glow, lightAt(A.around), parts) end
+  if sp then
+    walking(sp, pose, self.t, math.floor(x), math.floor(y), nil, alpha)
+  else
+    figure(m, x, y, G.digimon, size, not m.enemy, alpha, acts)
   end
-  figure(0, 0, nil, alpha)
-  if glow then figure(0, 0, A.color, A.body * glow) end
-  if white > 0 then figure(0, 0, { 1, 1, 1 }, white) end
+  if glow then shape(self, m, sp, pose, size, acts, x, y, A.color, A.body * glow, nil, parts) end
+  if white > 0 then shape(self, m, sp, pose, size, acts, x, y, WHITE, white) end
   if m.status and m.hp > 0 then
     lg.setFont(App.fonts.tiny)
     lg.setColor(0.85, 0.65, 1)
@@ -551,8 +637,9 @@ function M.drawTarget(self)
   local under = self.message and mx - App.fonts.small:getWidth(word) / 2 - 5 < x + L.message.width
   local part -- of a large one: the middle of what is seen of it at this place
   if body.enemy and next(body.parts or {}) then
-    local dx, up = G.partOf(App.content, body.id, body.box or L.spriteSize, mx - body.pos[1])
-    part = { body.pos[1] + dx, body.pos[2] - up }
+    local k = body.zoom or 1
+    local dx, up = G.partOf(App.content, body.id, body.box or L.spriteSize, (mx - body.pos[1]) / k)
+    part = { body.pos[1] + dx * k, body.pos[2] - up * k }
   end
   local cards, stacked = piece("cards")(#self.party) -- the word keeps clear of the cards where they stand at the right
   local side = m.enemy and self.enemies or self.party
@@ -564,6 +651,12 @@ function M.drawTarget(self)
   })
 end
 
+-- Who is drawn first: the enemies, since a large boss can reach down to the team, then by how far down they stand
+function M.behind(a, b)
+  if (a.enemy or false) ~= (b.enemy or false) then return a.enemy or false end
+  return a.pos[2] < b.pos[2]
+end
+
 function M.draw(self)
   require("src.ui.skin").dress() -- the colours of the game that runs
   M.layoutUnits(self)
@@ -573,18 +666,26 @@ function M.draw(self)
     lg.rectangle("fill", 0, 0, View.w, View.h)
   end
   -- draw back to front by y
-  local all = {}
+  local all = self.standing or {}
+  self.standing = all
+  for i = #all, 1, -1 do
+    all[i] = nil
+  end
   for _, m in ipairs(self.units) do
     if not m.main then all[#all + 1] = m end
   end
   if (self.tamer or 0) > 0 then
     local x, y = online(L.partyLine, 3)
-    all[#all + 1] = { tamer = true, pos = { math.max(L.tamer.minX, x + L.tamer.at[1]), y + L.tamer.at[2] } }
+    self.tamerUnit = self.tamerUnit or { tamer = true, pos = {} }
+    local pos = self.tamerUnit.pos
+    pos[1], pos[2] = math.max(L.tamer.minX, x + L.tamer.at[1]), y + L.tamer.at[2]
+    all[#all + 1] = self.tamerUnit
   end
-  table.sort(all, function(a, b) return a.pos[2] < b.pos[2] end)
+  table.sort(all, M.behind)
   if self.phase == "move" then M.drawPlaces(self) end
   local aimed
   aimed, self.hits = M.aimed(self)
+  self.aims = aimed
   if aimed then M.drawAim(self, aimed) end
   for _, m in ipairs(all) do
     if self.opening and m.enemy then -- the opening draws them

@@ -349,6 +349,19 @@ function V.slide(done)
   return math.max(0, done - (U.stay - b.come)) * b.speed
 end
 
+-- Every second line of the picture, as one thing to draw
+local stripes
+local function lined()
+  local corners = {}
+  for y = 0, U.h - 1, 2 do
+    -- stylua: ignore
+    for _, c in ipairs({ { 0, y }, { U.w, y }, { 0, y + 1 }, { U.w, y }, { U.w, y + 1 }, { 0, y + 1 } }) do
+      corners[#corners + 1] = c
+    end
+  end
+  return lg.newMesh(corners, "triangles", "static")
+end
+
 -- What lies over the farm: lighter lines like on the picture of a camera, the frame, a sign, the name of the farm
 local function over(self, balloon)
   if self.light > 0 then
@@ -356,9 +369,8 @@ local function over(self, balloon)
     local by = s and s.light or U.live.light
     lg.setBlendMode("add")
     lg.setColor(by[1], by[2], by[3], self.light)
-    for y = 0, U.h - 1, 2 do
-      lg.rectangle("fill", 0, y, U.w, 1)
-    end
+    stripes = stripes or lined()
+    lg.draw(stripes)
     lg.setBlendMode("alpha")
   end
   local content = App.content
@@ -393,12 +405,25 @@ local function clock(parts)
   return Layout.clamp(math.floor((App.state.dayTime or 0) / App.content.game.farm.day * parts), 0, parts)
 end
 
+local function axis(p, view, size)
+  if view >= size then return math.floor((size - view) / 2) end
+  return Layout.clamp(math.floor(p - view / 2 + 0.5), 0, size - view)
+end
+
+-- What the one who did something feels
+local function bubble(self, s, x, y)
+  if not (self.done and self.deed and s.m == self.deed.m) then return end
+  local bubbles, n = App.content.emotes, BUBBLE[self.deed.outcome or 3]
+  local list = bubbles and bubbles.anims[n]
+  if list then
+    G.fieldSprite(bubbles, n, math.min(self.done, list.length - 1), x + 9, y - 24)
+  else
+    line(({ "!", "...", "~" })[n + 1], x - 3, y - 44, GOLD)
+  end
+end
+
 local function inside(self)
   lg.clear(0.1, 0.16, 0.14, 1)
-  local function axis(p, view, size)
-    if view >= size then return math.floor((size - view) / 2) end
-    return Layout.clamp(math.floor(p - view / 2 + 0.5), 0, size - view)
-  end
   local cx, cy = axis(self.cam[1], U.w, self.map.w), axis(self.cam[2], U.h, self.map.h)
   self.clock = clock
   if self.stage then
@@ -415,16 +440,8 @@ local function inside(self)
     if self.done and not t then result({ unpack(self.deed.lines, 2) }, nil, self.done) end
     return
   end
-  Picture.draw(self.map, self.spots, cx, cy, self.ticks, nil, function(s, x, y)
-    if not (self.done and self.deed and s.m == self.deed.m) then return end
-    local bubbles, n = App.content.emotes, BUBBLE[self.deed.outcome or 3]
-    local list = bubbles and bubbles.anims[n]
-    if list then
-      G.fieldSprite(bubbles, n, math.min(self.done, list.length - 1), x + 9, y - 24)
-    else
-      line(({ "!", "...", "~" })[n + 1], x - 3, y - 44, GOLD)
-    end
-  end)
+  self.bubble = self.bubble or function(s, x, y) return bubble(self, s, x, y) end
+  Picture.draw(self.map, self.spots, cx, cy, self.ticks, nil, self.bubble)
   over(self)
   if self.done and self.deed then result({ unpack(self.deed.lines, 2) }, self.deed.lines[1], self.done) end
 end

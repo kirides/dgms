@@ -25,6 +25,7 @@ local Farm = require("src.farm")
 local Evolve = require("src.evolve")
 local Sound = require("src.sound")
 local Layout = require("src.ui.layout")
+local Reuse = require("src.reuse")
 local Rest = require("src.rest")
 local Places = require("src.places")
 local Disk = require("src.diskcache")
@@ -91,6 +92,8 @@ function Field:scene(map, events)
     groups = {},
     objects = {},
     slots = {},
+    cast = Reuse.list(),
+    mirrored = Reuse.list(),
     events = events,
   }, Field)
 end
@@ -100,6 +103,7 @@ function Field:load(index, x, y, trigger)
   Log.info("place", "%s, trigger %s", tostring(index), tostring(trigger))
   local map = Places.load(App.content, index)
   self.map, self.index, self.warm = map, index, false
+  self.cast, self.mirrored = Reuse.list(), Reuse.list() -- who is drawn, and who in the water
   local maps = App.content.maps
   self.triggers = {}
   for k, t in pairs(map.info.triggers) do
@@ -655,16 +659,17 @@ function Field:makeRoom(o, h, need)
   if head + h * zoom / 2 > high / 2 then self.raise = math.max(0, math.ceil((need - head) / zoom)) end
 end
 
+local function axis(p, view, size)
+  if size <= view then return (size - view) / 2 end
+  return Layout.clamp(p - view / 2, 0, size - view)
+end
+local function snap(v, fine) return math.floor(v * fine + 0.5) / fine end
+
 -- Top left corner of the view in map pixels, and px of the view for one of the map; small maps are centred. goal: where
 -- it will be once it has made room for a balloon
 function Field:camera(goal)
   local w, h, zoom, fine = self:frame()
   local vw, vh = w / zoom, h / zoom
-  local function axis(p, view, size)
-    if size <= view then return (size - view) / 2 end
-    return Layout.clamp(p - view / 2, 0, size - view)
-  end
-  local function snap(v) return math.floor(v * fine + 0.5) / fine end
   local c = self.look or self.p
   local x = axis(c.x, vw, self.map.w)
   if self.beside then -- the player must not be behind that window
@@ -672,7 +677,7 @@ function Field:camera(goal)
   end
   local y, raise = axis(c.y - U.lift, vh, self.map.h), goal and self.raise or self.raised
   if raise > 0 then y = math.max(math.min(y, 0), y - raise) end -- not beyond the upper edge of the map
-  return snap(x), snap(y), zoom
+  return snap(x, fine), snap(y, fine), zoom
 end
 
 -- An arrow at the outer corner of every exit one can walk through, for maps without arrows of their own.
@@ -702,31 +707,33 @@ function Field:drawExits(cx, cy)
   end
 end
 
+local function loadAgain(field)
+  local maps = App.content.maps
+  local again = maps.load(field.index)
+  if field.map.things then maps.things = field.map.things end -- those of the map one walks on
+  return again
+end
+
+-- o seen in the water
+local function mirror(list, o, s, pose, ticks)
+  if s and not o.hidden and not o.ghost then
+    local r = Reuse.add(list)
+    r.x, r.y, r.sprite, r.pose, r.ticks = o.x, o.y, s, pose, ticks
+  end
+end
+
 -- The player and the team in the water
 function Field:reflect(cx, cy, hero, walking)
-  Water.switch(self.map, function()
-    local maps = App.content.maps
-    local again = maps.load(self.index)
-    if self.map.things then maps.things = self.map.things end -- those of the map one walks on
-    return again
-  end)
+  Water.switch(self.map, loadAgain, self)
   if not self.map.water then return end
-  local list, sp = {}, fieldSprite(hero)
-  local function add(o, s, pose)
-    if s and not o.hidden and not o.ghost then
-      list[#list + 1] = {
-        x = o.x,
-        y = o.y,
-        w = s.w,
-        draw = function(alpha) G.fieldSprite(s, pose, self.t * TICKS, 0, 0, alpha, nil, true) end,
-      }
-    end
-  end
+  if not Settings.reflections then return end
+  local list = Reuse.clear(self.mirrored)
+  local ticks = self.t * TICKS
   for i = 3, 1, -1 do
     local o = self.slots[i]
-    if o and o.behind then add(o, o.sprite, o.dir + (o.walking and o.dir < 8 and 8 or 0)) end
+    if o and o.behind then mirror(list, o, o.sprite, o.dir + (o.walking and o.dir < 8 and 8 or 0), ticks) end
   end
-  add(self.p, sp, self.dir + (walking and self.dir < 8 and 8 or 0))
+  mirror(list, self.p, fieldSprite(hero), self.dir + (walking and self.dir < 8 and 8 or 0), ticks)
   Water.draw(self.map, list, cx, cy, self.t)
 end
 
@@ -820,19 +827,31 @@ function Field:level(o)
   return o.layer == 1 and self.map.spriteOver and "between" or nil
 end
 
+local function deeper(a, b)
+  if a.depth ~= b.depth then return a.depth < b.depth end
+  return a.nr < b.nr
+end
+
 -- Those at such a level, from back to front
 function Field:drawLevel(level, cx, cy)
-  local list = {}
+  local list = Reuse.clear(self.cast)
   for i, o in ipairs(self.objects) do
-    if not o.hidden and self:level(o) == level then list[#list + 1] = { o = o, nr = i } end
+    if not o.hidden and self:level(o) == level then
+      local e = Reuse.add(list)
+      e.o, e.depth, e.nr = o, o.depth, i
+    end
   end
-  table.sort(list, function(a, b)
-    if a.o.depth ~= b.o.depth then return a.o.depth < b.o.depth end
-    return a.nr < b.nr
-  end)
+  table.sort(list, deeper)
   for _, e in ipairs(list) do
     self:drawObject(e.o, cx, cy)
   end
+end
+
+-- On one spot, as behind a door: the player in front, then the first Digimon
+local function inFront(a, b)
+  if a.depth ~= b.depth then return a.depth < b.depth end
+  if a.y ~= b.y then return a.y < b.y end
+  return a.nr > b.nr
 end
 
 -- Everyone on the map, from back to front, and what belongs to them
@@ -845,32 +864,35 @@ function Field:drawCharacters(cx, cy, zoom)
   self:drawExits(cx, cy)
   local walking = self.walking or self.p.walking
   self:reflect(cx, cy, St.hero(App.state, App.content), walking)
-  local function player() self:drawPlayer(self.p.x - cx, self.p.y - cy, walking) end
-  local all = { { y = self.p.y, depth = self.p.depth or 0, nr = 1, draw = player } }
+  local all = Reuse.clear(self.cast)
+  local me = Reuse.add(all)
+  me.y, me.depth, me.nr, me.o = self.p.y, self.p.depth or 0, 1, nil
   for _, o in ipairs(self.objects) do
     if not o.hidden and not self:level(o) then
-      local function object() self:drawObject(o, cx, cy) end
-      if self.events.shades and self:beyond(o) then
-        function object()
-          Layers.dim(self.events:shaded("back"))
-          self:drawObject(o, cx, cy)
-          Layers.dim(self.events:shaded("people"))
-        end
-      end
-      all[#all + 1] = { y = o.y, depth = o.depth, nr = #all + 1, draw = object }
+      local c = Reuse.add(all)
+      c.y, c.depth, c.nr, c.o = o.y, o.depth, #all, o
     end
   end
-  -- on one spot, as behind a door: the player in front, then the first Digimon
-  table.sort(all, function(a, b)
-    if a.depth ~= b.depth then return a.depth < b.depth end
-    if a.y ~= b.y then return a.y < b.y end
-    return a.nr > b.nr
-  end)
+  table.sort(all, inFront)
   for _, c in ipairs(all) do
-    c.draw()
+    local apart = c.o and self.events.shades and self:beyond(c.o)
+    if apart then Layers.dim(self.events:shaded("back")) end
+    if c.o then
+      self:drawObject(c.o, cx, cy)
+    else
+      self:drawPlayer(self.p.x - cx, self.p.y - cy, walking)
+    end
+    if apart then Layers.dim(self.events:shaded("people")) end
   end
   self:drawBubbles(cx, cy)
   self:drawEffects(cx, cy, zoom)
+end
+
+-- dim: how dark the map around them is
+local function characters(self, cx, cy, zoom, dim)
+  if self.events.shades then Layers.dim(self.events:shaded("people")) end
+  self:drawCharacters(cx, cy, zoom)
+  if self.events.shades then Layers.dim(dim) end
 end
 
 -- The layers of the map, the characters among them
@@ -881,21 +903,16 @@ function Field:drawMap()
   lg.scale(zoom)
   Layers.turn(self.map, self.t * TICKS)
   local drawn, dim = false, self.events.shades and self.events:shaded("back") or 0
-  local function characters()
-    if self.events.shades then Layers.dim(self.events:shaded("people")) end
-    self:drawCharacters(cx, cy, zoom)
-    if self.events.shades then Layers.dim(dim) end
-  end
   if dim > 0 then Layers.dim(dim) end
   for i, l in ipairs(self.map.layers) do
     if i == 2 then self:drawLevel("between", cx, cy) end
     if not drawn and not Layers.below(self.map, l) then
-      characters()
+      characters(self, cx, cy, zoom, dim)
       drawn = true
     end
     Layers.draw(l, -cx, -cy)
   end
-  if not drawn then characters() end
+  if not drawn then characters(self, cx, cy, zoom, dim) end
   if dim > 0 then Layers.dim() end
   self:drawLevel("over", cx, cy) -- signs and the like, in front of every layer
   lg.pop()

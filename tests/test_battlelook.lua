@@ -1,6 +1,12 @@
 -- Where everybody stands in the modern battle screen and how large: luajit tests/test_battlelook.lua
 package.path = "./?.lua;" .. package.path
-love = love or { graphics = {}, keyboard = {}, system = { getOS = function() return "Windows" end }, timer = {} }
+love = love
+  or {
+    graphics = { getDPIScale = function() return 1 end },
+    keyboard = {},
+    system = { getOS = function() return "Windows" end },
+    timer = {},
+  }
 local M, L, View = require("src.ui.battle.modern"), require("data.ui.battle"), require("src.core.view")
 local App, G, Cast = require("src.app"), require("src.gfx"), require("src.ui.cast")
 
@@ -72,6 +78,22 @@ for _, on in ipairs({ true, false }) do
   if on then assert(M.height(a) == 4 * L.walkerZoom, "the visible height") end
 end
 
+-- the only enemy of a story battle keeps its battle sprite then, if the player likes; without the others small, always
+for _, c in ipairs({ { true, true, true }, { true, false, false }, { false, false, true } }) do
+  Settings.smallEnemies, Settings.bossArt = c[1], c[2]
+  local boss = { id = 1, place = 3, enemy = true, boss = true }
+  M.layoutUnits({ party = {}, enemies = { boss } })
+  assert((boss.box ~= nil) == c[3], "a single boss")
+  assert(not boss.box or boss.box == M.box(60, 80, L.spriteSize, 999, 999) and boss.zoom == L.boss.zoom, "larger")
+end
+-- as large as there is room, in whole px of the screen where that still makes a difference, and never smaller
+View.scale = 2
+assert(M.bossZoom(100, 100, 1, 300, 300) == 1.5 and M.bossZoom(100, 154, 1, 300, 248) == 1.5)
+assert(M.bossZoom(100, 180, 1, 300, 248) == 248 / 180, "whole px would be no larger than before")
+assert(M.bossZoom(100, 100, 1, 90, 300) == 1)
+View.scale = 1
+Settings.smallEnemies, Settings.bossArt = true, true
+
 -- what a skill will reach is shown with the empty places, and only while a target is chosen
 do
   local a, b = { id = 1, place = 1, hp = 5, enemy = true }, { id = 1, place = 3, hp = 5, enemy = true }
@@ -127,4 +149,40 @@ do
   s.phase = "command"
   assert(M.aimed(s) == nil)
 end
+
+-- a single giant grows, stays on the screen, and its parts are aimed at where they are seen
+for _, w in ipairs({ 480, 640, 840 }) do
+  View.w = w
+  local giant = { id = 2, place = 3, enemy = true, boss = true, parts = { [2] = { enemy = true, place = 2 } } }
+  giant.parts[2].main = giant
+  local b = { party = {}, enemies = { giant } }
+  M.layoutUnits(b)
+  local scale = giant.box / 286 * giant.zoom
+  assert(giant.zoom >= 1 and giant.pos[1] + 143 * scale <= w - 43 and giant.pos[2] <= 360 * L.boss.lowest)
+  local px, py = M.stand(b, giant.parts[2])
+  assert(math.abs(px - giant.pos[1]) < 143 * scale and py <= giant.pos[2])
+  -- only the parts that are hit glow, up to the middle between two of them
+  giant.parts[4] = { enemy = true, place = 4, main = giant }
+  M.layoutUnits(b)
+  local far = (M.stand(b, giant.parts[4]) - giant.pos[1]) / giant.zoom / 2
+  local function parts(...)
+    local places = {}
+    for _, p in ipairs({ ... }) do
+      places[p] = true
+    end
+    return M.hitParts(b, giant, places)
+  end
+  local function near(x, y) return x == y or math.abs(x - y) < 1e-6 end
+  local mid, left, both = parts(3), parts(1, 2), parts(2, 4)
+  assert(#mid == 1 and near(mid[1][1], -far) and near(mid[1][2], far), "the middle one")
+  assert(#left == 1 and left[1][1] == -math.huge and near(left[1][2], -far), "the left one")
+  assert(#both == 2 and near(both[1][2], -far) and near(both[2][1], far) and both[2][2] == math.huge, "both sides")
+  assert(parts(2, 3, 4) == nil and M.hitParts(b, { enemy = true, place = 3 }, { [3] = true }) == nil, "all of it")
+end
+
+-- the team stands in front of a boss, however far down that one reaches
+local boss, tamer, one = { enemy = true, pos = { 0, 288 } }, { tamer = true, pos = { 0, 290 } }, { pos = { 0, 200 } }
+local order = { tamer, one, boss }
+table.sort(order, M.behind)
+assert(order[1] == boss and order[2] == one and order[3] == tamer, "the boss is behind")
 print("battle look tests passed")

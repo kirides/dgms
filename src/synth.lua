@@ -174,54 +174,57 @@ function S:note(t, key, velocity, length)
   return v
 end
 
+-- What the command reads that is carried out now: its code, its track, and the argument a prefix gave. A song has
+-- hundreds of commands a second, so they are read by functions of the file and not by new ones each time.
+local code, reader, given
+local function u8()
+  local v = code:u8(reader.pc)
+  reader.pc = reader.pc + 1
+  return v or 0xFF
+end
+local function u16() return u8() + 256 * u8() end
+local function varlen()
+  local n = 0
+  repeat
+    local b = u8()
+    n = n * 128 + band(b, 127)
+  until b < 128
+  return n
+end
+local function lead()
+  if given then return reader.first end
+  return u8()
+end
+local function byte()
+  if given then return band(given, 0xFF) end
+  return u8()
+end
+local function word()
+  if given then return given end
+  return s16(u16())
+end
+local function length() return given or varlen() end
+
 -- One command. Prefixes give the last argument another way: 0xA0 at random, 0xA1 from a variable.
 function S:command(t)
-  local r = self.code
-  local function u8()
-    local v = r:u8(t.pc)
-    t.pc = t.pc + 1
-    return v or 0xFF
-  end
-  local function u16() return u8() + 256 * u8() end
-  local function varlen()
-    local n = 0
-    repeat
-      local b = u8()
-      n = n * 128 + band(b, 127)
-    until b < 128
-    return n
-  end
-  local c, given, skip = u8(), nil, false
+  code, reader, given = self.code, t, nil
+  local c, skip = u8(), false
   if c == 0xA2 then
     skip = not self.yes
     c = u8()
   end
   if c == 0xA0 or c == 0xA1 then
-    local how = c
+    local how, first = c, nil
     c = u8()
-    local first = {}
-    if c < 0x80 or (c >= 0xB0 and c <= 0xBD) then first[1] = u8() end
+    if c < 0x80 or (c >= 0xB0 and c <= 0xBD) then first = u8() end
     if how == 0xA0 then
       local a, b = s16(u16()), s16(u16())
       given = math.random(min(a, b), max(a, b))
     else
       given = self.vars[u8()] or 0
     end
-    t.first = first[1]
+    t.first = first
   end
-  local function lead()
-    if given then return t.first end
-    return u8()
-  end
-  local function byte()
-    if given then return band(given, 0xFF) end
-    return u8()
-  end
-  local function word()
-    if given then return given end
-    return s16(u16())
-  end
-  local function length() return given or varlen() end
 
   if c < 0x80 then
     local velocity, n = lead(), length()
@@ -390,7 +393,7 @@ function S:tick()
     playing = playing or not t.ended
     i = i + 1
   end
-  self.over = not playing
+  self.over, code, reader = not playing, nil, nil -- the bytes of a game that is left must not stay
 end
 
 -- Envelope, vibrato and pitch of a voice, 192 times a second. false: it is silent now.

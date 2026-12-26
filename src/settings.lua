@@ -11,6 +11,7 @@ local S = {
   pictures = true,
   battle = "modern",
   smallEnemies = true,
+  bossArt = true, -- the only enemy of a story battle keeps its battle sprite all the same
   reflections = true,
   partyCards = false,
   farm = false,
@@ -40,6 +41,7 @@ elseif love ~= nil and love._os == "Vita" then
   S.fullscreen, S.reflections = true, false -- what we add to the picture costs memory, and there is little
 end
 local FILE = "settings.lua"
+S.cppText, S.cppSprites = true, true -- drawing in C++, see src/core/cdraw.lua
 if love ~= nil and love._os == "Vita" then
   S.places, S.direct = 8, true
 elseif require("src.web").on or love ~= nil and (love._os == "Android" or love._os == "iOS") then
@@ -86,6 +88,7 @@ S.list = {
     choices = { { "modern", "choice.modern" }, { "classic", "choice.classic" }, { "horizontal", "choice.wide" } },
   },
   { key = "smallEnemies", label = "setting.smallEnemies", choices = SWITCH },
+  { key = "bossArt", label = "setting.bossArt", choices = SWITCH },
   { key = "reflections", label = "setting.reflections", choices = SWITCH },
   { key = "farm", label = "setting.farm", choices = SWITCH },
   { key = "farmEvents", label = "setting.farmEvents", choices = SWITCH },
@@ -119,6 +122,10 @@ if love ~= nil and love._os == "Vita" then
   S.list[#S.list + 1] = { key = "compiler", label = "setting.compiler", choices = SWITCH }
 end
 S.list[#S.list + 1] = { key = "grouped", label = "setting.grouped", choices = SWITCH }
+if require("src.core.cdraw").there then
+  S.list[#S.list + 1] = { key = "cppText", label = "setting.cppText", choices = SWITCH }
+  S.list[#S.list + 1] = { key = "cppSprites", label = "setting.cppSprites", choices = SWITCH }
+end
 S.list[#S.list + 1] = {
   key = "perf",
   label = "setting.perf",

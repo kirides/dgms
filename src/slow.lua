@@ -28,8 +28,6 @@ function S.watch(t, key, name, when)
   end
 end
 
--- Only what is seldom called: watching something reads the clock twice, which is noticeable for what is drawn hundreds of
--- times in each picture. New pictures of Digimon, figures and boxes show up as newImage and newCanvas.
 function S.install()
   local lg = love.graphics
   for _, key in ipairs({ "newCanvas", "setCanvas", "newImage", "newFont", "newShader", "newMesh" }) do
@@ -40,8 +38,14 @@ function S.install()
     S.watch(love.filesystem, key, "file " .. key)
   end
   S.watch(_G, "collectgarbage", "cleaning up", function(what) return what == nil or what == "collect" end)
+  -- Only what makes a picture, not what draws it: these are called some hundred times for each picture of the game, and
+  -- asking for the time twice would cost a slow device more than many of them take
+  S.watch(require("src.ui.paint"), "made", "painted pictures")
   S.watch(require("src.ui.paint"), "ground", "grounds")
-  S.watch(require("src.gfx"), "picture", "backdrops")
+  S.watch(require("src.gfx"), "made", "Digimon")
+  S.watch(require("src.gfx"), "compact", "images")
+  S.watch(require("src.rom.fieldsprites"), "piece", "figures")
+  S.watch(require("src.rom.fieldsprites"), "box", "figures")
   S.watch(require("src.saves"), "write", "saving")
 end
 
@@ -53,7 +57,9 @@ function S.game(content)
   S.watch(content, "battlefield", "backgrounds")
 end
 
-function S.skip() begun, mark = nil, nil end
+function S.skip()
+  begun, mark = nil, nil
+end
 
 local function report(all)
   local list, known = {}, 0

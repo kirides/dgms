@@ -18,6 +18,9 @@ Whoever controls the channel decides what runs on the device. Use `https` and on
 Run the workflow "Release" from the Actions tab (`.github/workflows/release.yml`). It packs `main`, creates the release and writes `index.json` to the branch
 `update-info`, which is what the apps read. Releases published by hand are added as well, deleted ones are removed, and pre-releases are ignored.
 
+The page of the release shows the line typed as "What is new", the table of downloads, the pull requests merged since the last release and a link to all changes.
+Their titles appear as they are, so write them for players. The text can be edited afterwards on the Releases page; that starts no workflow and changes nothing for the apps.
+
 Each release holds the Windows zip, the VPK, `digital-world.love`, and what installed apps fetch: the zip of the game and the program of the Vita app. The APK is missing, because it needs the signing key.
 `.github/workflows/engines.yml` builds the engines for Windows and the Vita, once when something they are made of changes on `main`. They are kept between releases
 (GitHub drops them after a week without use); when they have to be built again, a release takes some minutes longer. Anyone can build a release again and compare,

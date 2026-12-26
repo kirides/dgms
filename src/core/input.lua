@@ -154,27 +154,30 @@ end
 
 function I.isDown(action) return down[action] == true end
 
--- Keys and d-pads give full strength; sticks keep their analog value, read directly for a round deadzone.
-function I.move()
-  local function digital(action)
-    for s in pairs(sources[action] or {}) do
-      if not s:find("^axis") then return 1 end
-    end
-    return 0
+local NONE = {}
+local function digital(action)
+  for s in pairs(sources[action] or NONE) do
+    if not s:find("^axis") then return 1 end
   end
-  local x, y = digital("right") - digital("left"), digital("down") - digital("up")
-  local function analog(action)
-    local best = 0
-    for _, b in ipairs(I.bindings[action] or {}) do
-      local axis, sign = b:match("^axis:(%a+)([+-])$")
-      if axis then
-        for id, v in pairs(axes) do
-          if id:match(":(%a+)$") == axis then best = math.max(best, sign == "+" and v or -v) end
-        end
+  return 0
+end
+
+local function analog(action)
+  local best = 0
+  for _, b in ipairs(I.bindings[action] or NONE) do
+    local axis, sign = b:match("^axis:(%a+)([+-])$")
+    if axis then
+      for id, v in pairs(axes) do
+        if id:match(":(%a+)$") == axis then best = math.max(best, sign == "+" and v or -v) end
       end
     end
-    return best
   end
+  return best
+end
+
+-- Keys and d-pads give full strength; sticks keep their analog value, read directly for a round deadzone.
+function I.move()
+  local x, y = digital("right") - digital("left"), digital("down") - digital("up")
   if x == 0 and y == 0 then
     x, y = analog("right") - analog("left"), analog("down") - analog("up")
     if I.knob then

@@ -6,6 +6,23 @@ local Native = require("src.native")
 local hasFFI, ffi = pcall(require, "ffi")
 local G = { cache = Cache.new(120) } -- { image, top, columns } of a species, and { image, dx, dy } of its poses
 
+-- Size and filter of the images of Digimon, so that LÖVE is not asked in each picture
+local sizes, smooth = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
+local function sizeOf(img)
+  local s = sizes[img]
+  if not s then
+    s = { img:getDimensions() }
+    sizes[img] = s
+  end
+  return s[1], s[2]
+end
+-- Made smaller, whole rows would be missing without it
+local function smoothed(img, on)
+  if smooth[img] == on then return end
+  smooth[img] = on
+  img:setFilter(on and "linear" or "nearest", "nearest")
+end
+
 -- What paste() does from rgba8 to rgb5a1, many times as fast
 local shorten
 if hasFFI then
@@ -41,7 +58,8 @@ function G.compact(data)
   return love.graphics.newImage(small)
 end
 
-local function made(sp)
+-- Also counted by src/slow.lua, like G.compact
+function G.made(sp)
   local data = sp.rgba and love.image.newImageData(sp.w, sp.h, "rgba8", sp.rgba) or love.image.newImageData(sp.w, sp.h)
   local top, columns = sp.h, {}
   local quick = Native.there and sp.rgba and not sp.px
@@ -75,7 +93,7 @@ function G.image(content, id)
   local had = G.cache:get(key)
   if had == nil then
     local sp = content.sprite and content.sprite(id)
-    had = G.cache:put(key, sp and { made(sp) } or false)
+    had = G.cache:put(key, sp and { G.made(sp) } or false)
   end
   if not had then return nil end
   return had[1], had[2], had[3]
@@ -100,7 +118,7 @@ function G.pose(content, id, pose)
   local p = G.cache:get(key)
   if p == nil then
     local ok, picture = pcall(sp.picture, n)
-    p = G.cache:put(key, ok and picture and { (made(picture)), picture.x - sp.x, picture.y - sp.y } or false)
+    p = G.cache:put(key, ok and picture and { (G.made(picture)), picture.x - sp.x, picture.y - sp.y } or false)
   end
   if not p then return base, 0, 0 end
   return p[1], p[2], p[3]
@@ -162,38 +180,93 @@ function G.digimon(content, id, x, y, fit, flip, alpha, pose)
     love.graphics.circle("fill", x, y - fit / 2, fit / 2)
     return
   end
-  local w, h = img:getDimensions()
+  local w, h = sizeOf(img)
   local s = scaleFor(w, h, fit)
   local dx, dy
   img, dx, dy = G.pose(content, id, pose)
-  img:setFilter(s < 1 and "linear" or "nearest", "nearest") -- made smaller, whole rows would be missing
+  smoothed(img, s < 1)
   love.graphics.draw(img, x, y, 0, flip and -s or s, s, w / 2 - dx, h - dy)
 end
 
--- What draw() draws, filled with one colour { r, g, b }; how strong is up to draw().
-function G.filled(color, draw)
+-- What draw(...) draws, filled with one colour { r, g, b }; how strong is up to draw.
+local filling = {}
+function G.filled(color, draw, ...)
   G.solid = G.solid
     or love.graphics.newShader(
       "extern vec3 fill; vec4 effect(vec4 c, Image t, vec2 uv, vec2 p) { return vec4(fill, Texel(t, uv).a * c.a); }"
     )
-  G.solid:send("fill", { color[1], color[2], color[3] })
+  filling[1], filling[2], filling[3] = color[1], color[2], color[3]
+  G.solid:send("fill", filling)
   love.graphics.setShader(G.solid)
-  draw()
+  draw(...)
   love.graphics.setShader()
 end
 
--- The outline of species id filled with one colour, placed like G.digimon.
-function G.shape(content, id, x, y, fit, color, flip, pose)
+-- The same, but only from `from` to `to` of the width of the picture (0 to 1), with edges `soft` wide.
+local band = {}
+local function filledBand(color, from, to, soft, draw, ...)
+  G.solidBand = G.solidBand
+    or love.graphics.newShader([[
+    extern vec3 fill; extern vec3 band;
+    vec4 effect(vec4 c, Image t, vec2 uv, vec2 p) {
+      float a = clamp((uv.x - band.x) / band.z + 0.5, 0.0, 1.0) * clamp((band.y - uv.x) / band.z + 0.5, 0.0, 1.0);
+      return vec4(fill, Texel(t, uv).a * c.a * a);
+    }]])
+  filling[1], filling[2], filling[3] = color[1], color[2], color[3]
+  -- far outside is as good as endless, and small numbers suit the short ones of phones
+  band[1], band[2], band[3] = math.max(-2, from), math.min(3, to), soft
+  G.solidBand:send("fill", filling)
+  G.solidBand:send("band", band)
+  love.graphics.setShader(G.solidBand)
+  draw(...)
+  love.graphics.setShader()
+end
+
+local HERE = { 0, 0 }
+local function plain(img, alpha, at, x, y, ...)
+  love.graphics.setColor(1, 1, 1, alpha)
+  for i = 1, #at, 2 do
+    love.graphics.draw(img, x + at[i], y + at[i + 1], ...)
+  end
+end
+
+-- The outline of species id filled with one colour, placed like G.digimon. alpha: instead of that of the colour; at:
+-- draws it once for each of { dx, dy, dx, dy, ... }, so far beside x, y; part: only what lies between { from, to } px
+-- beside x, with edges part.soft px wide
+function G.shape(content, id, x, y, fit, color, flip, pose, alpha, at, part)
   local img = G.image(content, id)
   if not img then return end
-  local w, h = img:getDimensions()
+  local w, h = sizeOf(img)
   local s = scaleFor(w, h, fit)
   local dx, dy
   img, dx, dy = G.pose(content, id, pose)
-  G.filled(color, function()
-    love.graphics.setColor(1, 1, 1, color[4] or 1)
-    love.graphics.draw(img, x, y, 0, flip and -s or s, s, w / 2 - dx, h - dy)
-  end)
+  if part then
+    local wide = sizeOf(img)
+    local from, to = part[1], part[2]
+    if flip then
+      from, to = -to, -from
+    end
+    from, to = (from / s + w / 2 - dx) / wide, (to / s + w / 2 - dx) / wide
+    local a, sx = alpha or color[4] or 1, flip and -s or s
+    return filledBand(
+      color,
+      from,
+      to,
+      part.soft / s / wide,
+      plain,
+      img,
+      a,
+      at or HERE,
+      x,
+      y,
+      0,
+      sx,
+      s,
+      w / 2 - dx,
+      h - dy
+    )
+  end
+  G.filled(color, plain, img, alpha or color[4] or 1, at or HERE, x, y, 0, flip and -s or s, s, w / 2 - dx, h - dy)
 end
 
 -- Species id with its feet at (x, y), every pixel s times as large; pale (0 to 1): how far it is a white shape; one
@@ -207,7 +280,7 @@ function G.figure(content, id, x, y, s, pale, roof)
     love.graphics.setColor(1, 1, 1, a)
     love.graphics.draw(img, x, y, 0, s, s, w / 2, h)
   end
-  img:setFilter(s < 1 and "linear" or "nearest", "nearest")
+  smoothed(img, s < 1)
   draw(1)
   if (pale or 0) > 0 then G.filled({ 1, 1, 1 }, function() draw(pale) end) end
 end
@@ -232,9 +305,7 @@ end
 
 local SHADOW, WHITE, BELOW = { 0, 0, 0, 0.6 }, { 1, 1, 1 }, { 1, 1 }
 function G.text(s, x, y, color, font)
-  if font then love.graphics.setFont(font) end
-  love.graphics.setColor(color or WHITE)
-  Batch.outlined(s, x, y, BELOW, 1, SHADOW)
+  Batch.outlined(s, x, y, BELOW, 1, SHADOW, 1, font or love.graphics.getFont(), color or WHITE)
 end
 
 local function Sprites() return require("src.rom.fieldsprites") end
@@ -323,7 +394,7 @@ local function whole(sp)
 end
 
 -- The same in C++ where the engine can, see tools/vita/draw.cpp. false: in pieces, or too tall for one picture
-local Draw = require("src.cpp").find("dgms.draw")
+local Cdraw, Late = require("src.core.cdraw"), require("src.core.late")
 local strips = setmetatable({}, { __mode = "k" })
 local function strip(sp)
   local s = strips[sp]
@@ -332,7 +403,7 @@ local function strip(sp)
     if sp.pieces or sp.h * sp.count > TALL or below == false then
       s = false
     else
-      s = Draw.strip((images[sp] or whole(sp)).image, sp.w, sp.h, sp.count, sp.anims, below)
+      s = Cdraw.sprites.strip((images[sp] or whole(sp)).image, sp.w, sp.h, sp.count, sp.anims, below)
     end
     strips[sp] = s
   end
@@ -342,9 +413,12 @@ end
 -- Draw a decoded field sprite (src/rom/fieldsprites.lua) with its feet at (x, y), `ticks` sixtieths of a second into an
 -- animation. image: this one instead of what the animation shows; bare: no shadow
 function G.fieldSprite(sp, anim, ticks, x, y, alpha, image, bare)
-  if Draw and not Batch.grouped then
+  if Cdraw.sprites then
     local s = strip(sp)
-    if s then return Draw.sprite(s, anim, ticks, x, y, alpha, image, bare) end
+    if s then
+      Late.outside()
+      return Cdraw.sprites.sprite(s, anim, ticks, x, y, alpha, image, bare)
+    end
   end
   local f = Sprites().at(sp, anim, ticks)
   if not f then return end

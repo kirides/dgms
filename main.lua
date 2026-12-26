@@ -30,6 +30,7 @@ local Rest = require("src.rest")
 local Log = require("src.log")
 local Cache = require("src.cache")
 local Memory = require("src.memory")
+local Labels = require("src.core.labels")
 local Report = require("src.report")
 local List = require("src.ui.list")
 local Skin = require("src.ui.skin")
@@ -156,7 +157,9 @@ function love.load(args)
   if os == "Android" or os == "iOS" then Input.onPhone() end
   Settings.load()
   View.sharp = Settings.font == "modern"
+  require("src.core.cdraw").choose(Settings)
   Batch.install()
+  require("src.core.measure").install(love.graphics.getFont())
   Slow.install()
   View.resize()
   Fonts.refresh()
@@ -201,6 +204,12 @@ end
 
 local prepare
 
+local passed = 0 -- s of the game since the last picture
+local function step()
+  Scenes.update(passed)
+  if App.state then App.state.time = (App.state.time or 0) + passed end -- play time in seconds
+end
+
 function love.update(dt)
   if not auto then Pace.wait(Power.limit(Settings.fps)) end
   Perf.begin()
@@ -214,10 +223,7 @@ function love.update(dt)
   local first = Scenes.stack[1]
   Power.update(dt, Input.held(), first ~= nil and first.events ~= nil and first.events.busy)
   dt = math.min(dt, 1 / 15) -- more than a picture takes at the lowest limit
-  local function step()
-    Scenes.update(dt)
-    if App.state then App.state.time = (App.state.time or 0) + dt end -- play time in seconds
-  end
+  passed = dt
   for _ = 1, App.opts.fast or 1 do -- --fast also speeds up the script of a test
     if auto then runAuto(dt) end
     Input.update(dt)
@@ -264,6 +270,7 @@ function prepare()
   List.begin()
   Skin.close = nil
   Scenes.prepare()
+  Labels.prepare()
   if not View.direct then picture() end
 end
 

@@ -89,7 +89,7 @@ function M.pointer(self, x, y)
     if b then
       self.choice = Input.device ~= "touch" and b.dir and b.id or nil
       return self:command(b.id)
-    end -- for a finger the middle stays A
+    end
   elseif self.phase == "skills" then
     local px, py, w, row = M.skillBox(self)
     local i = math.floor((y - py - 4) / row) + 1
@@ -149,8 +149,25 @@ local function online(line, i)
   return left + (right - left) * k, View.h * (a[2] + (b[2] - a[2]) * k)
 end
 
--- Where place i of the party is on the screen.
-function M.place(_, i) return online(L.partyLine, i) end
+-- Where place i of the party is on the screen. On a touch screen the cards can stand beside the button A, further to the
+-- left than usual; then the team stands closer together.
+local near = {} -- the line then, kept as long as nothing it depends on changes
+local function teamLine(self)
+  local line, n, look = L.partyLine, #self.party, piece("cards")
+  if Input.device ~= "touch" then return line end
+  if near.w ~= View.w or near.h ~= View.h or near.n ~= n or near.look ~= look then
+    near.w, near.h, near.n, near.look = View.w, View.h, n, look
+    local cards, stacked = look(n)
+    near.line = line
+    if stacked then
+      local least = math.max(View.w * line.from[1], line.minX or 0) + L.touch.team
+      local right = View.w - math.max(least, cards[#cards][1] - 24)
+      near.line = { from = line.from, to = line.to, minX = line.minX, right = math.max(line.right or 0, right) }
+    end
+  end
+  return near.line
+end
+function M.place(self, i) return online(teamLine(self), i) end
 
 -- Whether an enemy may show its walking sprite: if the player likes. One that takes several places is a giant made of
 -- parts and keeps its battle sprite, and so does the only enemy of a story battle unless the player wants it small too.
@@ -265,7 +282,7 @@ end
 
 function M.layoutUnits(self)
   -- the way from the middle of the party to the middle of the enemies
-  local ax, ay = online(L.partyLine, 3)
+  local ax, ay = M.place(self, 3)
   local bx, by = online(L.enemyLine, 3)
   local far = math.sqrt((bx - ax) ^ 2 + (by - ay) ^ 2)
   self.ahead = { (bx - ax) / far, (by - ay) / far }
@@ -364,7 +381,7 @@ function M.drawAim(self, places)
   local A, c, on = L.aim, L.aim.color, self.targets[self.cursor].enemy
   for i = 1, 5 do
     if places[i] then
-      local x, y = online(on and L.enemyLine or L.partyLine, i)
+      local x, y = online(on and L.enemyLine or teamLine(self), i)
       if on then
         x, y = x + self.aside, y + self.nearer
       end
@@ -535,14 +552,22 @@ function M.drawEnemyHp(self)
   end
 end
 
--- The button A for a finger: the middle of the wheel, larger where the plates around it do nothing
-function M.thumb(self)
+-- The button A for a finger, always in one place
+function M.thumb()
+  local a = L.touch.a
+  return View.w - a.x, View.h - a.y, a.r, true
+end
+
+-- The cross of directions and the button B; among the commands the wheel is the cross
+function M.pads(self)
+  if self.phase == "command" then return end
   local x, y = anchor(L.wheel)
-  -- there the wheel itself shows it
-  return x, y, self.phase == "command" and L.thumb.command or L.thumb.r, self.phase ~= "command"
+  local c, b = L.touch.cross, L.touch.b
+  return { x = x, y = y, r = c.r, shown = c.shown }, { x = View.w - b.x, y = View.h - b.y, r = b.r, shown = b.shown }
 end
 
 function M.drawWheel(self)
+  if Input.device == "touch" and CHOOSING[self.phase] and self.phase ~= "command" then return end -- the cross is there
   local cx, cy = anchor(L.wheel)
   piece("wheel").draw(cx, cy, around(), self.choice, self.phase == "command", self.t)
   for _, b in ipairs(self.phase == "command" and more() or {}) do
@@ -570,6 +595,9 @@ local function listAt(self)
       x = math.min(x, r[1] - 6 - S.width)
     end
   end
+  local wheel, up = anchor(L.wheel)
+  -- for a finger it stands over the cross where there is no room beside it
+  if Input.device == "touch" and x < wheel + L.touch.cross.shown then y = up - L.touch.cross.shown - 6 end
   return x, y
 end
 
@@ -616,7 +644,11 @@ function M.drawRail(self)
   local R = L.turnRail
   local count = View.w < 560 and R.count - 1 or R.count
   -- on a phone the cards at the right need the room
-  if View.h < 340 and select(2, piece("cards")(#self.party)) then count = R.count - 2 end
+  if View.h < 340 and select(2, piece("cards")(#self.party)) then
+    count = R.count - 2
+  elseif Input.device == "touch" then -- the button A is below
+    count = math.min(count, R.count - 1)
+  end
   local order = self:turnOrder(count)
   if self.actor and self.actor.hp > 0 and (CHOOSING[self.phase] or self.phase == "enemy") then
     table.insert(order, 1, self.actor)
@@ -675,7 +707,7 @@ function M.draw(self)
     if not m.main then all[#all + 1] = m end
   end
   if (self.tamer or 0) > 0 then
-    local x, y = online(L.partyLine, 3)
+    local x, y = M.place(self, 3)
     self.tamerUnit = self.tamerUnit or { tamer = true, pos = {} }
     local pos = self.tamerUnit.pos
     pos[1], pos[2] = math.max(L.tamer.minX, x + L.tamer.at[1]), y + L.tamer.at[2]

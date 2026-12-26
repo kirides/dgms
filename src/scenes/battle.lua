@@ -258,7 +258,7 @@ function Battle:drawThumb()
   end
   local cross, back = nil, nil
   if CHOICE[self.phase] and self:look().pads then
-    cross, back = self:look().pads()
+    cross, back = self:look().pads(self)
   end
   if not cross then return end
   Input.spots = { { x = cross.x, y = cross.y, r = cross.r, cross = true } }

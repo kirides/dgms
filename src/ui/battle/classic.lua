@@ -3,8 +3,8 @@
 -- of the five places. "classic" puts the two above each other as on a DS, "horizontal" makes one wide screen of them:
 -- the order on the left, the battlefield as wide as its picture, INFORMATION below. All sizes are pixels of the DS; the
 -- view is scaled by whole numbers (V.fit in src/core/view.lua). For a finger the wide one is laid out anew, half as large
--- again: the battlefield as high as the lower screen, the team in a strip below it, and what one taps larger still. See src/ui/battle/modern.lua for what a look has to
--- offer.
+-- again: the battlefield as high as the lower screen, the team in a strip below it, and what one taps larger still. See
+-- src/ui/battle/modern.lua for what a look has to offer.
 local Lang = require("src.lang")
 local W = Lang.text
 local View = require("src.core.view")

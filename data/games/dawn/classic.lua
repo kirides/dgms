@@ -33,7 +33,6 @@ return function(S)
     noCard = B.noCard,
     support = S.signs.support,
     race = S.signs.race,
-    face = S.face,
     digits = { damage = B.damage, heal = B.heal },
     words = S.signs,
     elements = S.signs.elements,

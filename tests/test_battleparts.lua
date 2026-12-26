@@ -80,7 +80,7 @@ assert(
     and dusk.orderCard.party == 45
     and dusk.digits.heal == 35
 )
-assert(dusk.face == dawn.face and dusk.race == dawn.race and dusk.noCard == dawn.noCard)
+assert(dusk.race == dawn.race and dusk.noCard == dawn.noCard)
 
 -- whole scales: the stacked screens at 1080p and 720p, a view smaller than asked for is scaled down
 love = { graphics = {} }

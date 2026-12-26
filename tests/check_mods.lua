@@ -125,7 +125,7 @@ for _, id in ipairs(content.more) do
   local sp = content.species[id]
   assert(content.sprite(id), "no picture of " .. sp.name)
   assert(content.fieldSprite(sp.walker), "no figure of " .. sp.name)
-  assert(content.menuSprite(content.game.classic.face + sp.sprite), "no face of " .. sp.name)
+  assert(content.menuSprite(sp.face), "no face of " .. sp.name)
   assert(sp.dex and #sp.dex > 5 and #sp.base.skills >= 1, sp.name)
   for _, list in ipairs({ sp.base.skills, sp.wild.skills }) do
     for _, s in ipairs(list) do

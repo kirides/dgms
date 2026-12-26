@@ -95,7 +95,6 @@ return {
   recolour = {
     [S.results.more] = { [0xF7F7] = { 189, 115, 247 }, [0xFF9C] = { 255, 140, 239 }, [0xE621] = { 255, 214, 0 } },
   },
-  face = S.face,
   tamers = S.tamers, -- the portraits of the player: boy, girl
   words = S.signs,
   elements = S.signs.elements,

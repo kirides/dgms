@@ -313,9 +313,10 @@ end
 
 -- The head; of a fallen one 11 of 31 darker in every colour (measured in melonDS, World DS and Dawn)
 local function face(m, x, y)
-  local down = m.hp <= 0
+  local n, down = App.content.species[m.id].face, m.hp <= 0
+  if not n then return end
   if down then G.darker(11 / 31) end
-  part(C.face + (App.content.species[m.id].sprite or 0), x, y)
+  part(n, x, y)
   if down then G.darker() end
 end
 

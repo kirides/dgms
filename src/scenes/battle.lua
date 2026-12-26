@@ -248,13 +248,13 @@ end
 function Battle:drawThumb()
   if Input.device ~= "touch" then return end
   local at = Layout.thumb
-  local x, y, r, shown = View.w - at.right, View.h - at.bottom, at.r, true
+  local x, y, r, shown, size = View.w - at.right, View.h - at.bottom, at.r, true, nil
   if self:look().thumb then
-    x, y, r, shown = self:look().thumb(self)
+    x, y, r, shown, size = self:look().thumb(self)
   end
   Input.spot = { x = x, y = y, r = r, action = "primary" }
   if shown and CHOICE[self.phase] then
-    Input.drawButton({ x = x, y = y, r = at.shown, label = "A", tint = { 0.45, 1, 0.6 }, action = "primary" })
+    Input.drawButton({ x = x, y = y, r = size or at.shown, label = "A", tint = { 0.45, 1, 0.6 }, action = "primary" })
   end
   local cross, back = nil, nil
   if CHOICE[self.phase] and self:look().pads then

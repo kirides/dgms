@@ -444,14 +444,24 @@ local function explained(self)
   return C.describe and self.phase == "bag" and self.changes and self.message or what and describe(what, kind)
 end
 
--- The same on `w` px: the name and the HP
-local function slim(m, x, y, w)
-  View.scissor(x, y, math.min(w, 52), 60)
-  name(m.name, x, y + 16, "left", w)
+-- The same without the level on `w` px, where there is less room than 114: with 98 the MP are closer to the HP, with
+-- less there are only the name and the HP
+local function slim(m, x, y, w, t)
+  local all = w >= 98
+  name(m.name, x, y + 16, "left", all and 64 or w)
+  View.scissor(x, y + 34, 50, 22) -- of the sprite with all the signs
   part(C.bars, x, y + 9)
+  if all then
+    View.scissor(x + 50, y + 34, 48, 22)
+    part(C.bars, x - 6, y + 9)
+  end
+  View.scissor()
   hp(m, x + 16, y + 35, 32)
   number(m.hp .. "/ " .. m.stats.hp, x, y + 40, "right", 48)
-  View.scissor()
+  if not all then return end
+  sign(m, x + 66, y + 16, t)
+  mp(m, x + 66, y + 35, 32)
+  if (m.sp or 0) >= 0 then number((m.sp or 0) .. "/ " .. m.stats.sp, x + 50, y + 40, "right", 48) end
 end
 
 -- In a window over the upper screen
@@ -501,17 +511,17 @@ function M.drawInfo(self, at)
   end
   for i, m in ipairs(self.party) do
     local x, y = x0, y0 + 32 * (i - 1) - 1
-    local narrow = I.strip and math.floor(I.w / 3) < 101
+    local narrow = I.strip and math.floor(I.w / 3) < 114
     if I.strip then
       local w = math.floor(I.w / 3)
-      x, y = x0 + math.floor((w - 104) / 2) - 16 + (i - 1) * w, y0 - 9
+      x, y = x0 + math.floor((w - 114) / 2) - 16 + (i - 1) * w, y0 - 9
     elseif I.columns > 1 then
       local w = math.floor(at.low.w / 3)
       x, y = x0 + math.floor((w - 120) / 2) - 16 + (i - 1) * w, y0 + 16
     end
     if narrow then
       local w = math.floor(I.w / 3)
-      slim(m, x0 + (i - 1) * w + 3, y0 - 9, w - 6)
+      slim(m, x0 + (i - 1) * w + 2, y0 - 9, w - 3, self.t)
     else
       plate(m, x, y, self.t)
     end

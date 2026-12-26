@@ -2,7 +2,7 @@
 package.path = "./?.lua;" .. package.path
 local now = 0
 love = { timer = { getTime = function() return now end } }
-package.loaded["src.settings"] = { perf = "off" }
+package.loaded["src.settings"] = { perf = "off", started = {} }
 package.loaded["src.sound"] = { spent = 0 }
 local Settings, Sound = require("src.settings"), require("src.sound")
 local P = require("src.perf")

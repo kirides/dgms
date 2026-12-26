@@ -149,7 +149,7 @@ for path in list:lines() do
     local n = 0
     for word in args:gmatch('"([%w_]+)"') do
       n = n + 1
-      if not en["key." .. word] and not ({ primary = 1, secondary = 1 })[word] then
+      if not en["key." .. word] and not ({ primary = 1, secondary = 1, right = 1 })[word] then
         complain(path, "no such word: key." .. word)
       end
     end

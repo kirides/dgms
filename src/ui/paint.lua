@@ -455,4 +455,14 @@ local LARGE = {
 }
 function P.upper(text) return (text:upper():gsub("[\195][\128-\191]", LARGE)) end
 
+-- Once at the start: what C++ draws in the place of the functions above, see src/core/cdraw.lua
+function P.install()
+  local Cdraw = require("src.core.cdraw")
+  if Cdraw.text then P.print = Cdraw.text.line end
+  if not Cdraw.boxes then return end
+  for _, name in ipairs({ "set", "fill", "bar", "put", "outline", "halo", "shaded", "band", "disc", "sector" }) do
+    P[name] = Cdraw.box(name)
+  end
+end
+
 return P

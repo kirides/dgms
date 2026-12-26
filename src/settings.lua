@@ -41,7 +41,7 @@ elseif love ~= nil and love._os == "Vita" then
   S.fullscreen, S.reflections = true, false -- what we add to the picture costs memory, and there is little
 end
 local FILE = "settings.lua"
-S.cppText, S.cppSprites = true, true -- drawing in C++, see src/core/cdraw.lua
+S.cppText, S.cppSprites, S.cppBoxes = true, true, true -- drawing in C++, see src/core/cdraw.lua
 if love ~= nil and love._os == "Vita" then
   S.places, S.direct = 8, true
 elseif require("src.web").on or love ~= nil and (love._os == "Android" or love._os == "iOS") then
@@ -126,6 +126,7 @@ local function speed(key) S.list[#S.list + 1] = { key = key, label = "setting." 
 if require("src.core.cdraw").there then
   speed("cppText")
   speed("cppSprites")
+  speed("cppBoxes")
 end
 if love ~= nil and love._os == "Vita" then speed("compiler") end
 speed("grouped")

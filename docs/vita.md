@@ -44,7 +44,7 @@ It replaces its own program, too, with a way back; [how](updates.md#the-c-of-the
 ## Notes for developers
 
 - LuaJIT compiles in the launcher; LÖVE otherwise turns that off on ARM (`love.patch`, `vita.cpp`). While a game is played it is off, unless
-  the setting "Lua compiler during play" is on (`src/compiler.lua`). The last column of `perf.txt` says which it was.
+  the setting "Lua compiler during play" is on (`src/compiler.lua`). The column "compiler" of `perf.txt` says which it was.
 - While the performance overlay is on, `times.cpp` measures one picture in seven, and `perf.txt` gets the mean of them: Lua, LÖVE's own C++, the
   C++ of the game, vitaGL's own work, beginning and ending scenes (the driver of the graphics chip, which may also wait there) and waiting
   for the chip, the screen or the frame limit; also how often LÖVE and vitaGL are called. The overlay itself is left out, and so are pictures over
@@ -52,9 +52,12 @@ It replaces its own program, too, with a way back; [how](updates.md#the-c-of-the
 - `src/power.lua` saves the battery while a game is played: the setting "Screen off when idle" (on) lets the console go dark and fall asleep after
   a minute without input, and "Save power" (off) means 30 pictures per second at the clocks the console gives an app by itself. A late picture or fast
   forward brings the highest clocks back for some seconds. `perf.txt` has the battery's charge and the clocks in its last columns.
-- Text with and without an outline, and the sprites of the field, are drawn by `draw.cpp` with LÖVE's own classes, while "Combine draw calls" is
-  off. It needs those classes, so it only exists in this engine: elsewhere, and in older engines, `src/core/batch.lua` and `src/gfx.lua` draw the
-  same in Lua. Whoever changes one has to change the other.
+- Text, the sprites of the field, and the boxes and panels of menus and battles are drawn by `draw.cpp` with LÖVE's own classes. It needs those
+  classes, so it only exists in this engine: elsewhere, and in older engines, the Lua code beside each use draws the same (`src/core/cdraw.lua`
+  names the files). Whoever changes one has to change the other.
+- The page "Speed" of the system menu has a switch for each of these, for the Lua compiler and for "Combine draw calls", which turns all drawing in
+  C++ off. They count from the next start on: `Settings.started`. `perf.txt` says in its last columns which were on.
+- What is drawn into a canvas with a scissor is not seen with vitaGL in Vita3K, so `src/core/labels.lua` leaves its labels to letters there.
 - The synthesizer runs in C++ on another core (`synth.cpp`, `mixer.cpp`), as on PCs. Changes in `src/synth.lua` have to be made there too;
   `lovec tools synth_compare` checks that both sound the same.
 - Unpacking, tiles, sprites, water, BC1 and what goes into the picture cache are done in C++ (`convert.cpp`, `pictures.cpp`, called through

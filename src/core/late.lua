@@ -226,7 +226,7 @@ end
 function L.outside()
   if not real.draw then return end
   if waits then ready() end
-  red = nil
+  red, blend = nil, nil
 end
 
 -- After an error: what waits is not wanted any more

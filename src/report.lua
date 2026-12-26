@@ -49,6 +49,8 @@ function R.about()
         local out = {}
         if require("src.native").there then out[1] = "pictures" end
         if require("src.mixer").there then out[#out + 1] = "sound" end
+        local draws = require("src.core.cdraw").names()
+        if draws ~= "" then out[#out + 1] = "drawing (" .. draws .. ")" end
         return #out > 0 and table.concat(out, ", ") or "nothing"
       end,
     },

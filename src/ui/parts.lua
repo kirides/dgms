@@ -2,6 +2,7 @@
 -- false where the game has no such part, so that the caller draws its own.
 local App = require("src.app")
 local Cache = require("src.cache")
+local Cdraw = require("src.core.cdraw")
 local View = require("src.core.view")
 local G = require("src.gfx")
 local Theme = require("src.ui.theme")
@@ -24,6 +25,7 @@ function P.get(name)
   return f(name)
 end
 
+local own -- what draws a picture in C++, see src/core/cdraw.lua; false: nothing
 local function whole(v)
   local k = View.zoom()
   return math.floor(v * k + 0.5) / k
@@ -64,11 +66,18 @@ end
 function P.draw(name, x, y, w, h, alpha)
   local p = P.get(name)
   if not p then return false end
-  love.graphics.setColor(1, 1, 1, alpha or 1)
+  if own == nil then own = Cdraw.boxes and Cdraw.box("part") or false end
+  if not own then love.graphics.setColor(1, 1, 1, alpha or 1) end
   if w then
     local o = p.out
     w, h = math.max(1, math.floor(w + 2 * o + 0.5)), math.max(1, math.floor((h or p.h - 2 * o) + 2 * o + 0.5))
-    love.graphics.draw(picture(name, p, w, h), whole(x - o), whole(y - o))
+    if own then
+      own(picture(name, p, w, h), x - o, y - o, alpha)
+    else
+      love.graphics.draw(picture(name, p, w, h), whole(x - o), whole(y - o))
+    end
+  elseif own then
+    own(G.picture(p), x, y, alpha)
   else
     love.graphics.draw(G.picture(p), whole(x), whole(y))
   end

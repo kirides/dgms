@@ -438,7 +438,8 @@ end
 
 function Battle:hit(a, skill, target)
   local side = ((a.enemy or false) == (skill.own or false)) and self.enemies or self.party
-  local down, crit = self:show(self.law.use(a, skill, Combat.reach(side, skill, target), rng, side))
+  local fixes = Fixes.fight(App.content.game)
+  local down, crit = self:show(self.law.use(a, skill, Combat.reach(side, skill, target), rng, side, fixes))
   if not self.cast then
     self.lunge, self.strike = { who = Combat.body(a), t = 0 }, { who = Combat.body(a), t = 0 }
   end

@@ -300,6 +300,24 @@ Different on purpose, or assumed:
   (0x0202E7AC, 0x02030D44): level of the species in `dat/dm`, no gear, the name stays. Nothing is
   shown between the nicknames and the story (a new game of Dawn played in melonDS: it fades straight to the first place). Rank limits are those of Digimon World DS.
 - **Number of wild ones in Dawn and Dusk** depends on the quest that is on (overlay 0, 0x0220798C). Without one it is always a single one.
+- **Checked against the originals by a program.** melonDS was built as a library (kept apart from this repository because of its licence) and
+  runs next to this engine in one process. For the rules it calls the original's own routine on invented fighters with the same random numbers; for
+  the pictures it goes to each place and into a fight against each kind of Digimon and compares the screen px by px (5 bits for each colour).
+  - *Rules, World DS, Dawn and Dusk:* damage, healing, status, changed stats, EXP, level-ups and the order of turns come out the same. What wild
+    Digimon do was compared by how often they do it. Not compared: the effects of items, digivolving, the farm, and Lost Evolution as a whole.
+  - *Put right by it:* Skill Adept and Skill Master make only a status last longer; the chances of changed stats, a status in place of another and
+    resistances in Dawn and Dusk; those that are down count for the order of turns; whom wild ones help and heal; a skill
+    that a wild one knows twice (Patamon in Dawn and Dusk) was used too often; and water and lights over a
+    map were mixed the wrong way round (12/16 of the water and 6/16 of the ground instead of the other way), so that they looked duller.
+  - *Left out on purpose:* the fourth hit of Multi Gatling (skill 502, Dawn and Dusk) reads the number of the skill as a place once its target has
+    fallen; ours goes on to the next one. A wild one in World DS with a skill for its own side that reaches more than there are places reads old
+    memory; ours stays within the places.
+    Dawn and Dusk do the like with skills that raise resistances when no place reaches two of its side; ours takes anyone. In all three the colours that move in the place one leaves go on once more in the new place and leave a
+    few of its colours mixed up; ours do not. World DS lifts the darkest colours of figures from 0 to 1 of 31.
+  - *Now a choice in the menu* (mistakes of the original, on = put right): attacks that knock out by chance (they left the enemy with its HP), and
+    skills that raise all resistances (Dawn and Dusk left out four of the eight).
+  - *Seen:* one screen of 170 places of World DS and of 245 each of Dawn and Dusk; the standing pictures of all figures of wild Digimon. The
+    pictures of attacks and of being hit come from the same files and were not looked at one by one.
 - **Compared with the running originals** (melonDS, the same save in both; December 2026). The same in both unless noted:
   - *Dawn:* a loaded Digimon's level, HP, MP, stats, traits and techniques; two digivolutions; Digimon from scan data (three species at 200 %); buying and selling;
     walking, sliding along walls, twelve doors, where people stand; the first scene; the travel map and where one arrives; a day on an island (food, growth

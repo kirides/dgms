@@ -32,7 +32,7 @@ local map = Maps.read(function(n) return files[n] end, 5, "ab")
 assert(#map.layers == 2, "only the layers the program draws")
 local a, b = map.layers[1], map.layers[2]
 assert(Maps.rgba(b):byte(1) == 255 and Maps.rgba(b):byte(3) == 0, "every layer has the colours of the first")
-assert(not a.blend and b.blend[1] == 0.75 and b.blend[2] == 0.375, "the second one lets the first one through")
+assert(not a.blend and b.blend[1] == 0.375 and b.blend[2] == 0.75, "the second one lets the first one through")
 assert(a.scrollY == nil, "all layers follow the camera")
 assert(a.index:byte(1) == 1 and a.index:byte(9) == 2, "the numbers of the colours")
 assert(a.moves, "colour 2 moves")

@@ -524,7 +524,7 @@ function M.drawMon(self, m)
   end
   if glow then shape(self, m, sp, pose, size, acts, x, y, A.color, A.body * glow, nil, parts) end
   if white > 0 then shape(self, m, sp, pose, size, acts, x, y, WHITE, white) end
-  if m.status and m.hp > 0 then
+  if m.status and Rules.statusNames[m.status.id] and m.hp > 0 then
     lg.setFont(App.fonts.tiny)
     lg.setColor(0.85, 0.65, 1)
     lg.printf(T(Rules.statusNames[m.status.id]), x - 40, y + 4, 80, "center")

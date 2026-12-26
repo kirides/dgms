@@ -15,7 +15,13 @@ local actors = Sprites.field.actors
 local e = dawn.evolve
 return copy(dawn, {
   id = "dusk",
-  fixes = { { id = "wild", species = { 86, 100 } }, { id = "gates", species = { 149, 493 } }, dawn.fixes[3] },
+  fixes = {
+    { id = "wild", species = { 86, 100 } },
+    { id = "gates", species = { 149, 493 } },
+    dawn.fixes[3],
+    dawn.fixes[4],
+    dawn.fixes[5],
+  },
   title = "Digimon World Dusk",
   tint = { 0.47, 0.50, 0.55 },
   codes = { "A6RE" },

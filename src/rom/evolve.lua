@@ -67,6 +67,7 @@ function M.trait(kind, value, elements)
   elseif kind == 0x2B then
     t.reduce.all = value
   elseif kind == 0x31 then
+    t.immune.ko = true -- the only one against an attack that knocks out by chance
     for _, s in pairs(IMMUNE) do
       t.immune[s] = true
     end

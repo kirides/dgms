@@ -11,6 +11,8 @@ return {
     { id = "wild", species = { 87, 407 } },
     { id = "gates", species = { 144, 494 } },
     { id = "gear", item = 191 },
+    { id = "ko", skills = { 235, 374 } },
+    { id = "resist", skills = { 134, 137 } },
   },
   offline = require("data.games.dawn.offline"),
   title = "Digimon World Dawn",

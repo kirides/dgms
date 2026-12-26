@@ -50,16 +50,14 @@ Settings.fix(dawn, "gear", true)
 assert(Items.bonus(content, m).resist[7] == 30 and not Items.bonus(content, m).resist[3], "as its text says")
 assert(Items.resist({ game = ds }, { resist = robe.resist }) == robe.resist, "World DS has them right")
 local named = setmetatable({}, { __index = function(_, id) return { name = "Kind" .. id } end })
+local function like(ids, text) return ids and text:find("Kind" .. ids[1] .. " or Kind" .. ids[2]) end
 for _, g in ipairs({ ds, dawn, dusk }) do
   for _, f in ipairs(g.fixes) do
-    local text = Fixes.describe({ game = g, items = content.items, species = named }, f)
+    local text = Fixes.describe({ game = g, items = content.items, species = named, skills = named }, f)
     assert(
       #Fixes.title(f) > 5
         and not text:find("[{?]")
-        and (
-          f.species and text:find("Kind" .. f.species[1] .. " or Kind" .. f.species[2])
-          or text:find("Water %+30") and text:find("to Fire")
-        ),
+        and (like(f.species or f.skills, text) or text:find("Water %+30") and text:find("to Fire")),
       text
     )
   end

@@ -134,6 +134,7 @@ local function skillRecord(rec)
     targets = mask % 32,
     own = math.floor(mask / 64) % 2 == 1,
     all = mask >= 128,
+    itself = mask >= 128 and r:s16(0x10) == 1 or nil, -- a wild one uses it for itself (0x0224F82C)
     turns = r:u8(0x14),
     acc = r:u8(0x15),
     crit = r:u8(0x16),

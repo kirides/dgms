@@ -252,7 +252,7 @@ return {
     ring = { sprite = 42, x = 184, y = 152 },
     stands = { x = 184, y = 144 },
     label = { x = 16, y = 40 },
-    rows = { 170, 171, 173, x = 16, y = 72, w = 104 },
+    rows = { about = 170, scan = 171, plate = 172, stats = 173, x = 16, y = 72, w = 104 },
     frame = { sprite = 36, x = 16, y = 72 },
     -- steps in which it gets light, before that until the tune of the DigiLab and in the dark, from a button to its sound
     -- and to the other text on the upper screen
@@ -261,6 +261,23 @@ return {
     returns = 11,
     sounds = 4,
     turns = 5,
+    -- its first DigiPlate; steps from a button to the dark, in which it gets dark, in the dark before it and after it
+    plate = {
+      box = { sheet = 59, part = { 0, 17, 30, 20 }, x = 8, y = 32 },
+      head = { text = 51, x = 80, y = 40, w = 96 },
+      name = { x = 32, y = 64, w = 112 },
+      signs = { x = 16, y = 80 },
+      rate = { text = 76, x = 16, y = 96, ones = 136, sign = 144 },
+      tree = { text = 70, x = 16, y = 112, words = 120 },
+      about = { x = 16, y = 128 },
+      dark = 2,
+      fade = 4,
+      opens = 12,
+      shuts = 14,
+    },
+    -- the better the DigiPlates are repaired, the more one is told: how far the text goes, in sixths, by percent; from
+    -- how many percent on the habitat, how often it was met and how often it was beaten is known
+    told = { { 100, 6 }, { 90, 5 }, { 80, 4 }, { 70, 3 }, { 50, 2 }, { 0, 1 }, habitat = 70, met = 80, won = 90 },
     scan = {
       { text = 174, x = 24, y = 128 },
       { text = 175, x = 128, y = 64 },

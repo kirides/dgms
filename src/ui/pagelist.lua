@@ -91,7 +91,7 @@ end
 function L.stylus(K)
   K.pointer, K.dragged = Pen.pointer, Pen.dragged
   function K:down(x, y)
-    self.list.grip = nil
+    self.list.grip, self.list.touched = nil, nil
     self:touch(x, y)
   end
   function K:held(x, y) self.list:held(x, y) end
@@ -110,26 +110,28 @@ function L:roll(top)
   return true
 end
 
-local function on(o, touch, x, y) return math.abs(x - o.x) <= touch.w and math.abs(y - o.y) <= touch.h end
+local function on(o, touch, x, y) return x >= o.x and x < o.x + touch.size and y >= o.y and y < o.y + touch.size end
 
 function L:rowAt(x, y)
   local rows = self.look.rows
   local i = math.floor((y - rows.first) / rows.h) + 1
   if i < 1 or i > rows.count or x < rows.x or x >= rows.x + rows.w then return end
-  return self.rows[i + self.top] and i + self.top
+  return self.rows[i + self.top] and i + self.top, i
 end
 
 function L:down(x, y)
   local look = self.look
-  if x >= look.touch.slider.x then
-    self.grip = "slider"
+  local s = look.touch.slider
+  self.since = 0
+  self.touched = select(2, self:rowAt(x, y)) -- also under an arrow
+  if x >= s.x then
+    if y < s.from or y > s.to then return end
+    self.grip, self.touched = "slider", nil
     self:slide(y)
   elseif self.top > 0 and on(look.up, look.touch, x, y) then
-    self.grip, self.way, self.since = "arrow", -1, 0
+    self.grip, self.way, self.second = "arrow", -1, look.touch.second.up
   elseif self.top < self:most() and on(look.down, look.touch, x, y) then
-    self.grip, self.way, self.since = "arrow", 1, 0
-  else
-    self.grip, self.touched = "row", self:rowAt(x, y)
+    self.grip, self.way, self.second = "arrow", 1, look.touch.second.down
   end
 end
 
@@ -139,22 +141,20 @@ function L:slide(y)
 end
 
 function L:held(_, y)
-  local touch = self.look.touch
   if self.grip == "slider" then return self:slide(y) end
+  local n = self.since or 0
+  self.since = n + 1
   if self.grip ~= "arrow" then return end
-  if
-    (self.since == 0 or self.since == touch.first or self.since >= touch.second) and self:roll(self.top + self.way)
-  then
-    self.page:sound("move")
-  end
-  self.since = self.since + 1
+  local goes = n == 0 or n == self.look.touch.first or n >= self.second
+  if goes and self:roll(self.top + self.way) then self.page:sound("move") end
 end
 
 -- Returns true when the row that is chosen was tapped
 function L:up(x, y)
-  local grip, i = self.grip, self:rowAt(x, y)
-  self.grip = nil
-  if grip ~= "row" or not i or i ~= self.touched then return end
+  local i, place = self:rowAt(x, y)
+  local tapped = i and place == self.touched and (self.since or 0) <= self.look.touch.tap
+  self.grip, self.touched = nil, nil
+  if not tapped then return end
   if i == self.at then return true end
   self.page:sound("move")
   self:go(i)

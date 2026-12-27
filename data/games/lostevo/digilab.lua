@@ -54,9 +54,16 @@ return {
     knob = { sprite = 2880, x = 235, from = 41, to = 150 },
     up = { sprite = 2883, anim = 0, x = 72, y = 56 },
     down = { sprite = 2883, anim = 1, x = 72, y = 156 },
-    -- the stylus: how far around the arrows it moves the list, the steps in which it goes on while it is held there; the
-    -- slider: from where, y of its upper end, how long the way is
-    touch = { w = 12, h = 6, first = 16, second = 22, slider = { x = 232, y = 44, h = 108 } },
+    -- the stylus: how large the arrows are, the steps in which the list goes on while it is held there, for how many steps
+    -- at most it touches a row that it chooses; the slider: from where on, y of its upper end, how long the way is,
+    -- between which lines a touch takes it
+    touch = {
+      size = 16,
+      first = 16,
+      second = { up = 20, down = 21 },
+      tap = 20,
+      slider = { x = 232, y = 43, h = 108.75, from = 41, to = 158 },
+    },
     view = { sprite = 37, x = 256, y = 168, w = 104 },
     empty = { text = 54, x = 72, y = 96 },
     -- the plate on the upper screen
@@ -238,7 +245,6 @@ return {
       ends = 7,
     },
     says = { text = 66 },
-    arrow = { sprite = 16, x = 232, y = 88 },
     holds = 11, -- steps in the dark before the second list
   },
   -- A species as the DigiDex shows it (from its tree): what is known of it, its scan data. Texts of `view`
@@ -248,7 +254,7 @@ return {
     lower = { sheet = 51, part = { 32, 35, 17, 14 }, x = 0, y = 32 },
     name = { x = 24, y = 40 },
     race = { x = 24, y = 72, words = 44 }, -- the sign, where the word beside it begins
-    family = { x = 128, y = 72, words = 148 },
+    family = { x = 128, y = 72, words = 148 }, -- see `bare` of `signs`
     kinds = 56, -- their words
     walks = { x = 224, y = 48 },
     about = { x = 16, y = 80 },
@@ -342,7 +348,7 @@ return {
       name = { x = 16, y = 48 },
       bars = { anim = 3, x = 14, y = 40, fill = { 30, 86, y = 66 }, numbers = { 25, 81, y = 72 } },
       labels = { 27, 20, 16, 17, 18, x = 16, y = 88, right = 104 },
-      kinds = { 28, 29, 30, x = 144, y = 56, h = 40, words = 160, sign = 88 },
+      kinds = { 28, 29, 30, x = 144, y = 56, h = 40, words = 162, sign = 88 },
       walks = { x = 128, y = 56 },
       rows = { 19, 21, 22, 25, 26, 23, 24, x = 16, y = 24, values = 80 },
       elements = { x = 88, y = 88 },
@@ -438,6 +444,7 @@ return {
   -- the colours of the full part from the top on
   signs = {
     badges = 55,
+    bare = { [30] = 2, [31] = 2, [32] = 2 }, -- families whose word begins that many px further to the left
     stage = 24, -- the movement of the first stage
     level = 45,
     bars = 57,

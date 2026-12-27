@@ -85,7 +85,7 @@ function Run:row(i, m, gone, white, how)
   if gone < 1 then
     Signs.name(m.name, o.name.x, y + o.name.y, 64)
     Signs.signs(m.id, o.signs.x, y + o.signs.y)
-    Signs.level(m.level, o.level.x, y + o.level.y)
+    Signs.level(m.level, o.level.x, y + o.level.y, true)
     local function walks() Two.sprite(App.content.species[m.id].walker, 5, self.t, o.walks.x, y + o.walks.y) end
     walks()
     if white > 0 then Two.pale(walks, white, how) end
@@ -121,7 +121,7 @@ function Run:lower()
   if far == 1 then put(o.ready) end
   self:bar(far)
   if white > 0 then Two.pale(function() self:bar(far) end, white, how) end
-  if self.says then self:refuse(both(o.says.text, self.main, self.sub), o.arrow) end
+  if self.says then self:refuse(both(o.says.text, self.main, self.sub), self.look.refusal.arrow) end
 end
 
 -- The questions, over the list -----------------------------------------------------------------------------------------
@@ -229,6 +229,9 @@ function D.new()
     return DigimonList.new(function(sub, second)
       return Ask.new(second, main, sub, function()
         second.over, first.anew = true, true
+        for k in pairs(kept) do -- the next one begins at the top again
+          kept[k] = nil
+        end
       end)
     end, {
       title = o.title,

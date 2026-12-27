@@ -117,6 +117,11 @@ local function parts(sp, cell)
     local x = band(a1, 0x1ff)
     if x >= 256 then x = x - 512 end
     local wh = SHAPES[rshift(a0, 14) .. "," .. rshift(a1, 14)] or { 8, 8 }
+    -- a part that may be turned in a box of twice its size (bits 8 and 9): this is the corner of the box, the part is in
+    -- the middle of it
+    if band(a0, 0x300) == 0x300 then
+      x, y = x + wh[1] / 2, y + wh[2] / 2
+    end
     oams[#oams + 1] = {
       x = x,
       y = y,

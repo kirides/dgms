@@ -151,13 +151,13 @@ local upper, lower = {}, {}
 
 function upper.menu(self, o)
   local sp = App.content.species[self.id]
+  Signs.stand(self.id, self.t, o.stands.x, o.stands.y) -- a wide one is behind the box
   put(o.box)
   Signs.name(sp.name, o.name.x, o.name.y, 64)
   self:bars(o.bars)
   Signs.signs(self.id, o.signs.x, o.signs.y, true)
   Signs.level(sp.base.level, o.level.x, o.level.y)
   self:values(o.labels)
-  Signs.stand(self.id, self.t, o.stands.x, o.stands.y)
 end
 
 function lower.menu(self, o)
@@ -190,9 +190,9 @@ function upper.strength(self, o)
     local y = k.y + k.h * (i - 1)
     word(text, k.x, y, inks.plain)
     Two.sprite(signs.badges, kinds[i][1], 0, k.x, k.sign + k.h * (i - 1))
-    Two.text(0, kinds[i][2] or "", { x = k.words, y = y + 16, w = 80, ink = inks.plain })
+    local x = k.words - (i == #k and Signs.bare(sp.base.type) or 0)
+    Two.text(0, kinds[i][2] or "", { x = x, y = y + 16, w = 80, ink = inks.plain })
   end
-  Two.sprite(sp.walker, 5, self.t, o.walks.x, o.walks.y)
 end
 
 function lower.strength(self, o)
@@ -326,6 +326,8 @@ function S:upper()
   Two.waves(self.t)
   upper[page](self, self.look.stats[page])
   Two.sprite(self.look.stats.title, 0, self.t, 0, 0)
+  local walks = self.look.stats[page].walks
+  if walks then Two.sprite(App.content.species[self.id].walker, 5, self.t, walks.x, walks.y) end
 end
 
 function S:lower()

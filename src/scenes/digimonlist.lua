@@ -62,10 +62,7 @@ end
 
 function L:resume()
   Page.enter(self)
-  if self.over then
-    self:keep()
-    return Scenes.pop()
-  end
+  if self.over then return Scenes.pop() end
   Sound.music(App.content.game.lab.tune)
   self:refresh(self.anew)
   self:light(nil, self.anew and ANEW or RETURNS)

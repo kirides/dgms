@@ -367,9 +367,12 @@ local function single(sp, im, n, f, x, y, alpha)
   -- Where the middle of a px of the window falls on the border of two px of the picture, rounding would decide for each
   -- piece on its own, with gaps between them: 1/64 px of the window beside it there is nothing to round.
   local x0, y0 = love.graphics.transformPoint(0, 0)
-  local x1, y1 = love.graphics.transformPoint(1, 1)
-  if x1 ~= x0 and y1 ~= y0 then
-    x, y = x + 1 / 64 / (x1 - x0), y + 1 / 64 / (y1 - y0)
+  local ax, ay = love.graphics.transformPoint(1, 0)
+  local bx, by = love.graphics.transformPoint(0, 1)
+  ax, ay, bx, by = ax - x0, ay - y0, bx - x0, by - y0
+  local size = ax * by - ay * bx -- the picture may be turned
+  if math.abs(size) > 1e-6 then
+    x, y = x + (by - bx) / 64 / size, y + (ax - ay) / 64 / size
   end
   for w, h, top, left, up, across, down in Sprites().parts(sp, n) do
     local key = w .. "," .. h .. "," .. top

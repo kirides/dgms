@@ -170,7 +170,11 @@ function S:upper()
     Two.sprite(badges, sp.race, 0, race.x, race.y)
     Two.sprite(badges, o.families[sp.base.type], 0, family.x, family.y)
     Two.text(0, game.races[sp.race] or "", { x = race.words, y = o.kinds, w = 80, ink = inks.plain })
-    Two.text(0, game.families[sp.base.type] or "", { x = family.words, y = o.kinds, w = 80, ink = inks.plain })
+    Two.text(
+      0,
+      game.families[sp.base.type] or "",
+      { x = family.words - Signs.bare(sp.base.type), y = o.kinds, w = 80, ink = inks.plain }
+    )
     Two.text(0, self:about(), { x = o.about.x, y = o.about.y, w = 224, ink = inks.plain })
   end
   Two.sprite(sp.walker, 0, self.t, o.walks.x, o.walks.y)
@@ -180,14 +184,14 @@ end
 function S:lower()
   local o, inks = self.look.gallery, Page.inks
   Two.sheet(self.look.ground)
+  Two.sprite(o.ring.sprite, 0, self.t, o.ring.x, o.ring.y)
+  Signs.stand(self.id, self.t, o.stands.x, o.stands.y) -- a wide one is behind the box
   Two.sheet(o.lower.sheet, o.lower.x, o.lower.y, o.lower.part)
   Signs.name(App.content.species[self.id].name, o.label.x, o.label.y, 96)
   for i, row in ipairs(self.rows) do
     word(o.rows[row], o.rows.x, o.rows.y + 16 * (i - 1), self:grey(row) and inks.grey or inks.plain)
   end
   Two.sprite(o.frame.sprite, 0, self.t, o.frame.x, o.frame.y + 16 * (self.at - 1))
-  Two.sprite(o.ring.sprite, 0, self.t, o.ring.x, o.ring.y)
-  Signs.stand(self.id, self.t, o.stands.x, o.stands.y)
   self:put(self.look.look.back)
 end
 

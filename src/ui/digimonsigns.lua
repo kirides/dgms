@@ -20,6 +20,9 @@ function D.signs(id, x, y, alone)
   if not alone then Two.sprite(s.level, 0, 0, x + 16, y) end
 end
 
+-- How far to the left the word for a family begins: most have a narrow space before them in the game, a few do not
+function D.bare(family) return look().bare[family] or 0 end
+
 -- One wide sign instead of all of them, for one that is busy
 function D.busy(sign, x, y) Two.sprite(look().badges, sign, 0, x, y) end
 

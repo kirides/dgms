@@ -50,6 +50,11 @@ ones both games have (number there = number here), `balance.lua` how strength, s
 `tests/check_mods.lua` checks it with real ROMs (`DWDS_ROM`, `DAWN_ROM`; `MODS_LIST=1` lists all lines),
 `tests/test_mods.lua` the mod layer without one.
 
+## growth
+
+"Natural Growth" for all games: in random encounters one of the enemies can have digivolved. The tamer rank says how often
+and up to which stage (`mod.lua`), the seed of the playthrough into which form. `tests/test_growth.lua` checks it.
+
 ## rematch
 
 "Boss Rematch" for World DS, Dawn and Dusk. With each day on the farm a beaten boss comes back to its old place, up to three at

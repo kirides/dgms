@@ -8,6 +8,7 @@ return {
   playerName = "Shuu",
   speciesCount = 376,
   shadow = 194, -- sprite of the shadows on maps, movements 1 to 3 are its sizes (0x020A7AC4)
+  flatSprites = { [2508] = 56 }, -- "Repairing Failed...": the console takes it from SPR_NCBR, SPR_NCGR has other words
   firstSpecies = 54, -- the numbers before are DigiEggs
   -- Addresses in the running game; the tables are at the end of the main program
   arm9 = {

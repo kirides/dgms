@@ -211,3 +211,23 @@ do
   assert(not g.tool and g.ticks < g.all)
 end
 print("restore ok")
+
+-- a sprite whose pictures lie there line by line instead of in tiles
+do
+  local nitro = require("src.rom.nitro")
+  local function u16(v) return string.char(v % 256, math.floor(v / 256) % 256) end
+  local function u32(v) return u16(v % 65536) .. u16(math.floor(v / 65536)) end
+  local function file(tag, body)
+    return "XXXX" .. u32(0) .. u32(0) .. u16(16) .. u16(1) .. tag .. u32(#body + 8) .. body
+  end
+  local lines = {}
+  for y = 0, 7 do -- one part of 16 x 8 px with 16 colours: 8 bytes in a line
+    lines[#lines + 1] = ("A"):rep(4) .. ("B"):rep(4)
+  end
+  local px = table.concat(lines)
+  local cg = file("RAHC", u16(1) .. u16(2) .. u32(3) .. u32(0) .. u32(1) .. u32(#px) .. u32(24) .. px)
+  local cells = u16(1) .. u16(0) .. u32(24) .. u32(0) .. u32(0) .. u32(0) .. u32(0) .. u16(1) .. u16(0) .. u32(0)
+  local ce = file("KBEC", cells .. u16(0x4000) .. u16(0) .. u16(0))
+  local out = nitro.intoTiles(cg, ce)
+  assert(#out == #cg and out:sub(-64) == ("A"):rep(32) .. ("B"):rep(32), "one tile after the other")
+end

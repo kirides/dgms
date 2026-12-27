@@ -150,6 +150,37 @@ local function parts(sp, cell)
   return oams, W, H, x0, y0
 end
 
+-- An NCGR whose pictures lie there line by line instead of in tiles, as those have that the 3D part of the console
+-- draws: the same file in tiles. ce: the cells of the sprite.
+function M.intoTiles(cg, ce)
+  local rh = M.sections(cg).RAHC
+  local sp, done = { bpp4 = rh:u32(4) == 3, pal = {}, cells = M.sections(ce).KBEC, first = 0 }, {}
+  local out, from = {}, #cg - rh:u32(16) -- the tiles are at the end of the file
+  local line = sp.bpp4 and 4 or 8 -- bytes of a row of a tile
+  for i = 1, rh:u32(16) do
+    out[i] = cg:sub(from + i, from + i)
+  end
+  for cell = 0, sp.cells:u16(0) - 1 do
+    sp.moved = firstTile(sp.cells, cell)
+    for _, o in ipairs(parts(sp, cell) or {}) do
+      if not done[o.start] then
+        done[o.start] = true
+        local across, to = o.w / 8, o.start
+        for tile = 0, across * o.h / 8 - 1 do
+          for y = 0, 7 do
+            local at = from + o.start + (floor(tile / across) * 8 + y) * across * line + tile % across * line
+            for b = 1, line do
+              if to + b <= #out and at + b <= #cg then out[to + b] = cg:sub(at + b, at + b) end
+            end
+            to = to + line
+          end
+        end
+      end
+    end
+  end
+  return cg:sub(1, from) .. table.concat(out)
+end
+
 -- For Native.call("objects"): those parts one after the other, dx, dy px further
 local function flat(out, oams, dx, dy)
   for _, o in ipairs(oams) do

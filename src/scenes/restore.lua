@@ -544,7 +544,7 @@ function S:lost(at)
     { at + SPEAKS, "say", 66 },
     { sign - 66, "big", "failed", 64 },
     { sign, "sound", "failed" },
-    { sign, "sign", "failed" },
+    { sign + 3, "sign", "failed" },
     { sign + FADES, "fade", 1, 60 },
     { sign + FADES + 60, "leave", "broken" },
   }) do
@@ -569,10 +569,10 @@ end
 function S:success()
   local list = {
     { 0, "sound", "success" },
-    { 5, "big", "success", 32 },
+    { 6, "big", "success", 32 },
     { 38, "sign", "success" },
-    { 205, "turn", "success", 1 },
-    { 210, "lift" },
+    { 207, "turn", "success", 1 },
+    { 211, "lift" },
     { 268, "unsign", "success" },
     { 270, "say", 102 },
     { 271, "shine" },
@@ -774,10 +774,10 @@ function S:lopmon()
     { at[6] + 3, "unsign", "working" },
     { at[7] - 32, "big", "complete", 32 },
     { at[7], "sound", "success" },
-    { at[7], "sign", "complete" },
-    { at[7] + 169, "turn", "complete", 1 },
-    { at[7] + 219, "lift" },
-    { at[7] + 232, "unsign", "complete" },
+    { at[7] + 3, "sign", "complete" },
+    { at[7] + 216, "turn", "complete", 1 },
+    { at[7] + 220, "lift" },
+    { at[7] + 262, "unsign", "complete" },
     { at[8], "say", 109 },
     { at[8] + 125, "set", "pale", 0 },
   }
@@ -1020,7 +1020,8 @@ function S:drawReport()
   end
 end
 
-local BURST = { from = 2, x = 188, y = 156, anim = 8 } -- so many steps after the last point four stars fly up
+-- So many steps after the last point four stars fly up, and rays burst out around the points
+local STARS, RAYS = { from = 2, x = 192, y = 160, anim = 8 }, { from = 3, x = MIDDLE, y = 125, anim = 0 }
 function S:drawRating()
   local r, sprites = self.rating, self.look.sprites
   if not r then return end
@@ -1035,19 +1036,19 @@ function S:drawRating()
   digits(sprites.points, r.points, places, 140)
   if r.over then
     local t = r.t - r.over
-    local flies = t - BURST.from
-    if flies >= 0 and flies < Two.length(sprites.stars, BURST.anim) then
-      Two.sprite(sprites.stars, BURST.anim, flies, BURST.x, BURST.y)
+    for i, o in ipairs({ STARS, RAYS }) do
+      local sprite, since = i == 1 and sprites.stars or sprites.burst, t - o.from
+      if since > 0 and since < Two.length(sprite, o.anim) then Two.sprite(sprite, o.anim, since, o.x, o.y) end
     end
-    if t < 75 then Two.sprite(sprites.burst, 0, t, MIDDLE, 125) end
   end
 end
 
+local SEEN = 27 / 32 -- of its way; further away it is not shown
 function S:drawLarge()
   local l = self.large
   if not l then return end
   local share = math.min(1, l.t / l.n)
-  if l.goes and share == 1 then return end
+  if l.goes and share > SEEN or not l.goes and 1 - share > SEEN then return end
   self.larges = self.larges or {}
   self.larges[l.image] = self.larges[l.image] or self.data.large(l.image)
   local image = G.picture(self.larges[l.image])

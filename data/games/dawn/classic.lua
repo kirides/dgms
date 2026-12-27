@@ -20,6 +20,48 @@ return function(S)
     back = { B.back, 192, 32 },
     moveBack = { B.back, 192, 56 },
     buttonHeight = 16,
+    -- how the pages come and go, see src/ui/battle/classic.lua; menu: the title and the buttons, leaves: it goes
+    pace = {
+      came = { mark = 2, words = 4 }, -- steps until the red mark and the words of the support are there
+      landed = { words = 3, mark = 4 },
+      ["command>skills"] = { over = 5, ready = 16, all = 18, menu = true, card = true, box = 12, words = 16, labels = 18 },
+      ["skills>command"] = { over = 8, ready = 8, all = 8, menu = true, card = true, box = { 1 }, hush = 1 },
+      ["command>bag"] = { over = 37, ready = 47, all = 47, menu = true, card = { 0 }, box = 44, words = 47, labels = 47 },
+      ["bag>command"] = { over = 12, ready = 34, all = 34, menu = true, card = 34, box = { 5 }, hush = 1 },
+      ["command>move"] = {
+        over = 49, ready = 64, all = 64, leaves = true, menu = { 36, 22, 20, 18, 16, 14 }, card = { 34 },
+        own = 60, foe = 60, back = 61, peek = 52,
+      },
+      ["move>command"] = {
+        over = 22, ready = 44, all = 44, own = { 13 }, foe = { 13 }, back = { 13 },
+        menu = { 37, 35, 37, 39, 41, 43 }, card = 44,
+      },
+      ["command>target"] = {
+        over = 45, ready = 62, all = 62, leaves = true, menu = { 24, 14, 16, 18, 20, 22 }, card = { 34 },
+        own = 59, ok = 60, back = 62,
+      },
+      ["target>command"] = {
+        over = 22, ready = 44, all = 44, own = { 14 }, ok = { 13 }, back = { 15 },
+        menu = { 37, 35, 37, 39, 41, 43 }, card = 44,
+      },
+      ["skills>target"] = {
+        over = 3, ready = 27, all = 28, leaves = true, menu = { 19, 8, 10, 12, 14, 16 }, card = { 0 }, box = { 0 }, hush = 0,
+        own = 24, ok = 25, back = 27,
+      },
+      ["bag>target"] = {
+        over = 3, ready = 27, all = 28, leaves = true, menu = { 19, 8, 10, 12, 14, 16 }, box = { 0 }, hush = 0,
+        own = 24, ok = 25, back = 27,
+      },
+      ["target>skills"] = {
+        over = 22, ready = 45, all = 47, own = { 14 }, ok = { 13 }, back = { 15 },
+        menu = { 35, 33, 35, 37, 39, 41 }, card = 43, box = 34, hush = 0, words = 45, labels = 47,
+      },
+      ["target>bag"] = {
+        over = 22, ready = 45, all = 45, own = { 14 }, ok = { 13 }, back = { 15 },
+        menu = { 35, 33, 35, 37, 39, 41 }, box = 34, hush = 0, words = 45, labels = 45,
+      },
+      ["target>act"] = { over = 13, ready = 21, all = 21, own = true, ok = { 13 }, back = { 15 } },
+    },
     windows = { skills = { B.skills, 0 }, items = { B.items, 0 }, side = B.side, note = { B.note, 2, 4, 93, 23 } },
     up = B.up,
     down = B.down, -- number, how far left; note: also the visible part

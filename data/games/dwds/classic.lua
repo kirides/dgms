@@ -20,6 +20,40 @@ return {
   back = { B.back, 192, 16 },
   moveBack = { B.back, 192, 40 },
   buttonHeight = 24,
+  -- how the pages come and go, see src/ui/battle/classic.lua; menu: the title and the buttons, leaves: it goes
+  pace = {
+    came = { mark = 2, words = 8 }, -- steps until the red mark and the words of the support are there
+    landed = { words = 7, mark = 8 },
+    ["command>skills"] = { over = 10, ready = 22, all = 34, menu = true, card = true, box = 17, words = 22, labels = 34 },
+    ["skills>command"] = { over = 12, ready = 12, all = 12, menu = true, card = true, box = { 5 }, hush = 1 },
+    ["command>bag"] = { over = 37, ready = 47, all = 47, menu = true, card = { 0 }, box = 44, words = 47, labels = 47 },
+    ["bag>command"] = { over = 12, ready = 34, all = 34, menu = true, card = 34, box = { 5 }, hush = 1 },
+    ["command>move"] = {
+      over = 49, ready = 68, all = 68, leaves = true, menu = { 22, 20, 16, 14, 12 }, card = { 34 },
+      own = 66, foe = 66, back = 67, peek = 52,
+    },
+    ["move>command"] = {
+      over = 22, ready = 71, all = 71, own = { 13 }, foe = { 13 }, back = { 13 },
+      menu = { 64, 62, 64, 66, 68 }, card = 71,
+    },
+    ["skills>target"] = {
+      over = 3, ready = 42, all = 42, leaves = true, menu = { 0, 2, 4, 6, 8 }, card = { 0 }, box = { 0 }, hush = 0,
+      own = 27, ok = 40, back = 42,
+    },
+    ["bag>target"] = {
+      over = 3, ready = 30, all = 30, leaves = true, menu = { 0, 2, 4, 6, 8 }, box = { 0 }, hush = 0,
+      own = 27, ok = 28, back = 30,
+    },
+    ["target>skills"] = {
+      over = 22, ready = 78, all = 90, own = { 14 }, ok = { 13 }, back = { 15 },
+      menu = { 67, 65, 67, 69, 71 }, card = 75, box = 66, hush = 0, words = 78, labels = 90,
+    },
+    ["target>bag"] = {
+      over = 22, ready = 82, all = 82, own = { 14 }, ok = { 13 }, back = { 15 },
+      menu = { 78, 76, 78, 80, 82 }, box = 75, hush = 0, words = 80, labels = 80,
+    },
+    ["target>act"] = { over = 13, ready = 21, all = 21, own = true, ok = { 13 }, back = { 15 } },
+  },
   windows = { skills = { B.skills, 4 }, items = { B.items, 0 }, side = B.side, note = { B.note, 2, 6, 125, 21 } },
   bagUp = 67, -- the first line of the things, from the foot of the screen
   -- numbers of INFORMATION and of the stock stand in columns of 8 px, and "stock" is written small (melonDS)

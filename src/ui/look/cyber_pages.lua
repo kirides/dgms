@@ -8,6 +8,7 @@ local App = require("src.app")
 local G = require("src.gfx")
 local Paint = require("src.ui.paint")
 local Layout = require("src.ui.layout")
+local BossMark = require("src.ui.bossmark")
 local Gate = require("data.ui.gate")
 local U = require("data.themes.cyber")
 local Reuse = require("src.reuse")
@@ -472,6 +473,7 @@ function gate.draw(self, late)
         lg.rectangle("fill", nx, at - 6.5, tiny:getWidth(word) + 8, 13, 2, 2)
         G.text(word, nx + 4, at - tiny:getHeight() / 2, nil, tiny)
       end
+      if a.boss and not on then BossMark.draw(x - 58, at - 6.5, 40, 13) end
     end
   end
   local disc = picture("cs.disc", 2 * A.disc + 12, 2 * A.disc + 12, function()
@@ -506,6 +508,10 @@ function gate.draw(self, late)
   self:picture(self.areas[self.cursor], -Gate.picture[1], -Gate.picture[2])
   lg.pop()
   View.scissor()
+  if self.areas[self.cursor].boss then
+    local b = Gate.boss.at
+    BossMark.draw(ix + b[1] * z, iy + b[2] * z, b[3] * z, b[4] * z)
+  end
   M.footer(T("gate.choose"))
   lg.pop()
 end

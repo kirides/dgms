@@ -49,3 +49,19 @@ The Digimon, digivolutions and skills of Dawn and Dusk that World DS does not ha
 ones both games have (number there = number here), `balance.lua` how strength, skills and conditions are converted.
 `tests/check_mods.lua` checks it with real ROMs (`DWDS_ROM`, `DAWN_ROM`; `MODS_LIST=1` lists all lines),
 `tests/test_mods.lua` the mod layer without one.
+
+## rematch
+
+"Boss Rematch" for World DS, Dawn and Dusk. With each day on the farm a beaten boss comes back to its old place, up to three at
+a time, each in another area whose gate is open; the travel gate shows a banner there (`area.boss`, `src/ui/bossmark.lua`).
+
+- `dwds.lua`, `dawn.lua`, `dusk.lua`: the bosses, their places and the flags of the victories, written by `tools/bosses.lua`
+  out of a ROM. Only those that stand on a map have a place; the last battles of the stories are left out.
+- Never where the story goes on: `src/ghost.lua` runs the script of the place on a copy of the game that nobody sees. A
+  scene, a battle, a quest in the area or the boss itself being there means another boss gets the turn. This is looked at
+  again when the gate opens and when the player comes to the place.
+- Each rematch adds 15 % to all stats on top of the last one. After every second victory the boss goes one step further in
+  its digivolutions, if it has any. The seed decides which way.
+- The save keeps it in `state.rematch`; without the mod it stays there untouched.
+
+`tests/test_rematch.lua` checks it without a ROM.

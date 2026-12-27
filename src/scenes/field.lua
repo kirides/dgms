@@ -27,6 +27,7 @@ local Sound = require("src.sound")
 local Layout = require("src.ui.layout")
 local Reuse = require("src.reuse")
 local Rest = require("src.rest")
+local Mods = require("src.mods")
 local Places = require("src.places")
 local Disk = require("src.diskcache")
 local RomFile = require("src.rom.romfile")
@@ -293,9 +294,9 @@ function Field:facing()
     local o = self.slots[s]
     if o and not o.hidden then
       local dx, dy = o.x - self.p.x, o.y - self.p.y
-      if math.abs(dx) <= 2 * o.w + U.reach.x and math.abs(dy) <= o.h + U.reach.y and dx * v[1] + dy * v[2] > 0 then
-        return s
-      end
+      local more = o.reach or 0 -- of those a mod has put there
+      local near = math.abs(dx) <= 2 * o.w + U.reach.x + more and math.abs(dy) <= o.h + U.reach.y + more
+      if near and dx * v[1] + dy * v[2] > 0 then return s end
     end
   end
 end
@@ -494,6 +495,7 @@ function Field:day()
   if not App.content.farm then return end
   local r = Farm.day(App.state, App.content, love.math.random)
   App.farmReport, r.unread = r, true
+  Mods.tell(App.content, "day", App.state, App.content)
   local levels, wide = 0, r.hungry and T("field.hungry") or T("field.day")
   for _, d in ipairs(r.digimon) do
     levels = levels + d.levels
@@ -1074,6 +1076,7 @@ function Field:pressed(a, isRepeat)
     local exits = self.map.info.exits
     local k = Walk.trigger(self.triggers, self.p.x, self.p.y)
     local someone = self:facing()
+    if someone and self.slots[someone].talk then return self.slots[someone].talk() end -- put there by a mod
     if someone and self.events:fire(self.events.talk + someone) then return end
     if k and self.triggers[k].button and self.events:fire(k) then return end
     if k and exits[k] and self.triggers[k].button then self:arrive(exits[k].map, exits[k].trigger) end

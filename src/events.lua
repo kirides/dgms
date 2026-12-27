@@ -12,6 +12,7 @@ local Saves = require("src.saves")
 local Mods = require("src.mods")
 local Gate = require("src.ui.gate")
 local WorldMap = require("src.ui.worldmap")
+local PartMap = require("src.ui.partmap")
 local PortMap = require("src.ui.portmap")
 local Balloon = require("src.ui.balloon")
 local St = require("src.state")
@@ -76,7 +77,14 @@ function E:go(answer)
     self.dialog = Dialog.say(q.text, q.name, self:speaker(q))
   elseif q.areas and #q.areas > 0 then
     Mods.tell(App.content, "areas", App.state, App.content, q.areas)
-    local page = PortMap.fits(q.areas) and PortMap or WorldMap.fits(q.areas) and WorldMap or Gate
+    local page = Gate
+    for _, p in ipairs({ PartMap, PortMap, WorldMap }) do
+      if p.fits(q.areas) then
+        page = p
+        break
+      end
+    end
+    q.areas.back = self.field.back
     self.dialog = page.new(q.areas)
   elseif q.type == "choice" then
     self.dialog = Dialog.choice(q.options, q.question and Dialog.say(q.question) or self.dialog)
@@ -457,6 +465,7 @@ end
 
 function E:tick()
   if self.dialog then self.dialog:tick() end
+  if self.dialog and self.dialog.over then self:go(self.dialog.over) end -- a page that answers late
   if self.upper then self.upper:tick() end
   local upper = self.upper
   if upper and upper.still then -- only a picture, like the sky: gone after a while when nothing moves in it

@@ -104,7 +104,7 @@ do
   assert(vm.locals[3] == 2, "the number of the port, not of the row")
   assert(flags[330] and not flags[332], "one has been there")
   assert(
-    r.type == "choice" and #r.options == 3 and r.options[2] == "port 2" and not r.areas,
+    r.type == "choice" and #r.options == 3 and r.options[2] == "port 2" and r.areas[2].part == 2,
     "the base and one continent"
   )
   vm:resume(2) -- back

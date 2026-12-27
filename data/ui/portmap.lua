@@ -5,6 +5,10 @@ return {
   glide = 14, -- sixtieths of a second the pointer flies
   camera = 0.14, -- how fast the map follows
   reach = 16, -- a finger this near a port means it
-  part = { w = 72, h = 56, gap = 16 }, -- the pictures of the parts of the world
-  colours = { name = { 1, 0.85, 0.1 }, words = { 1, 1, 1 }, remark = { 0.25, 0.33, 0.25 } },
+  colours = {
+    name = { 1, 0.85, 0.1 },
+    words = { 1, 1, 1 },
+    remark = { 0.25, 0.33, 0.25 },
+    question = { 0.25, 0.25, 0.25 },
+  },
 }

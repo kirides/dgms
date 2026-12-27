@@ -45,7 +45,6 @@ Different on purpose, or assumed:
   and out of reach, going back has conditions as well. Read from the code (0x0210C354, 0x020F4DD0), agrees with pictures from melonDS.
 - **Plates** count as set into their tree as soon as one owns them; in the DigiLab one can look at the trees (see Settled). The small game that
   repairs a dirty Bug Plate is a use of the tool in the bag.
-- **DigiPort:** the choice of the part of the world is a plain list; the original has three pictures for it (sprites 156 to 159).
 - **English texts** of Ether and Medicine name other amounts than the ROM's numbers. The numbers count.
 
 ## Not found in the ROM yet
@@ -117,6 +116,7 @@ Different on purpose, or assumed:
   that come after an empty one, ours only with the fix "islands" off. A training takes one of 5 strength and gives 2 friendship unless it fails; the DigiMeal, once a day
   (0x02249524), gives 1, 3 or 5 strength; friendship grows by 5 a day (0x02112AA4). The terrain boards ask the dearer list of prices (0x020CBB74).
 - **DigiPorts of Lost Evolution** (settled, round 18): the two maps of the world with their 26 places, seen in melonDS (`data/games/lostevo/ports.lua`).
+  Since round 20 the page before it, "Where will you go?" with a picture for each part of the world (0x020B7744, `src/ui/partmap.lua`), also seen there.
 - **Scene of a digivolution in Lost Evolution** (settled, round 18). The film behind it is an archive, `NCG_MOVIE/MV0002.bin`. Both scenes that play it
   (a change of form 0x020F6430, a DigiEgg that hatches 0x020ED670) take this one, `MV0001.bin` is never shown. Steps and words come from the code, the times
   were measured in melonDS on a digivolution. Hatching was only read, not seen. In ours the words stand on bands over the film, and one can skip to the burst.

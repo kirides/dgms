@@ -21,6 +21,7 @@ return {
   codes = { "ADNE" }, -- accepted NDS game codes (header 0x0C)
   arm9 = {
     nameTable = 34731232, -- 0x0211F4E0: u32 offsets to species names
+    shortNames = 0x0211A688, -- the same with eight letters at most, on the cards of a battle
     spriteTable = 34675712, -- 16-byte entries, u16 = battle sprite index (dat/BTCHR/<n>.c/.p/.l)
     gainTable = 0x021357E0, -- stat gains per level: 7 stat types x 6 x {range, min}
     expTable = 0x02135B40, -- 3 growth curves x 99 u32

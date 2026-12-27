@@ -54,7 +54,8 @@ return {
   -- The DigiDex: the first places have the picture of their area on the page with the scan data, all others this one
   -- (0x022A0A40)
   dex = { areas = 21, none = 401, places = 76 },
-  texts = { items = 10, dex = 24, maps = 34, skills = 131 }, -- files of dat/MSG.PAK; 100 species each from this one on
+  -- files of dat/MSG.PAK; 100 species each from this one on. The skills begin at text 91 of theirs, compared in melonDS
+  texts = { items = 10, dex = 24, maps = 34, skills = 130, skillFirst = 91 },
   charset = require("data.games.dawn.charset"),
   save = require("data.games.dawn.save"),
   -- Dusk sets this flag at the start and takes only saves with it, Dawn only those without (0x0203F480)

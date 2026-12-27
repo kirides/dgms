@@ -52,6 +52,8 @@ return {
     mp = 142,
     effect = 143,
     element = 145,
+    narrow = 144, -- "Effect" beside the list of skills
+    large = { range = 395, mp = 396, effect = 397 }, -- those of the upper screen
     stock = 146,
     race = 148,
     elements = { 166, 167, 161, 168, 163, 165, 164, 162 }, -- the table of the program (0x02100F14)
@@ -67,6 +69,8 @@ return {
     titles = 151,
     races = { 155, 156, 152, 157, 159, 154, 153, 158 },
     arrow = 359,
+    labels = 499, -- "Attack" to "Aptitude"
+    stages = { 147, 18 }, -- the sign of the stage beside that of the race, and the one of the lowest
     more = 358,
   },
   menu = {

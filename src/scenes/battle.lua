@@ -165,6 +165,7 @@ function Battle.new(wild, done, tune, background)
   )
   self.t, self.fx = 0, {}
   self.choice = nil
+  self.did = {} -- [one of the team] = its last command
   Gauge.clear()
   return self
 end
@@ -328,7 +329,7 @@ function Battle:skillList()
   return App.content.demo and #list == 0 and { basicSkill(self.actor) } or list
 end
 
-function Battle:turnOrder(n) return self.law.preview(self.units, n) end
+function Battle:turnOrder(n, once) return self.law.preview(self.units, n, once) end
 
 local CANNOT = {
   asleep = "battle.asleep",
@@ -342,6 +343,9 @@ function Battle:advance()
   if #alive(self.enemies) == 0 then return self:win() end
   if #alive(self.party) == 0 then return self:lose() end
   if self.thrown then return self:comeIn() end
+  local chose = self.chose
+  if chose and chose.who == self.actor then self.did[chose.who] = chose.id end
+  self.chose = nil
   local a = self.law.next(self.units, rng)
   self.acting, self.actor = a, Combat.body(a) -- which part of a large boss acts, and the one that is shown for it
   if self:look().turn then self:look().turn(self) end
@@ -364,7 +368,7 @@ function Battle:advance()
   if a.enemy then
     self.phase, self.actT = "enemy", 0
   else
-    self.phase, self.choice = "command", self.autoed and self:look().rests or nil
+    self.phase, self.choice = "command", self.did[a] and self:look().rests or nil
     self.message = T("battle.what", a.name)
   end
 end
@@ -660,7 +664,6 @@ end
 -- "Auto" (Lost Evolution): it does something by itself, for this one turn (seen in melonDS)
 function Battle:auto()
   local able, a = {}, self.actor
-  self.autoed = true
   if self.law.auto then
     local skill, target = self.law.auto(a, self.party, self.enemies)
     if skill and target then return self:use(a, skill, target) end
@@ -838,6 +841,7 @@ function Battle:command(id)
     Sound.answer("no")
     return
   end
+  self.chose = { who = a, id = id }
   if id == "skill" and #self:skillList() > 0 then
     self.phase, self.cursor, self.message = "skills", self:firstSkill(), T("battle.whichskill")
   elseif id == "guard" and App.content.game.protect then
@@ -882,9 +886,11 @@ local function bestGear(all, key)
 end
 
 -- How a Digimon is before or after it grows
+-- For the page of a new level: its own values, without what it wears (seen in World DS and Dawn; how Lost Evolution has
+-- it was not looked at)
 local function snapshot(m)
   local s = {}
-  for k, v in pairs(m.stats) do
+  for k, v in pairs(App.content.game.law and m.stats or require("src.state").baseStats(App.content, m)) do
     s[k] = v
   end
   return { level = m.level, hp = m.hp, sp = m.sp, stats = s, aptitude = m.aptitude, loyalty = m.loyalty }
@@ -1076,7 +1082,8 @@ function Battle:update(dt)
     if self.cast:update(dt) then self.castDone() end
   elseif self.phase == "enemy" then
     self.actT = self.actT + dt
-    if self.actT > (self:look().ready or 0.45) then self:enemyTurn(self.acting) end
+    local look = self:look()
+    if self.actT > (look.ready or 0.45) + (look.held and look.held(self) or 0) then self:enemyTurn(self.acting) end
   elseif self.phase == "wait" then
     self.waitT = self.waitT - dt
     if self.waitT <= 0 then self:advance() end

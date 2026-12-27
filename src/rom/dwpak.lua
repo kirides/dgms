@@ -334,7 +334,8 @@ local function addTexts(rom, content)
   -- What the game says about a skill, lines apart by "\n".
   function content.skillText(id)
     if content.skills[id] and id > 0 then
-      return rom.message(game.texts.skills + math.floor((id - 1) / 100), (id - 1) % 100, blank)
+      local n = game.texts.skillFirst + id - 1
+      return rom.message(game.texts.skills + math.floor(n / 100), n % 100, blank)
     end
   end
   -- The same of an item to use, nil for other things

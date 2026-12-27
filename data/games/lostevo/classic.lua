@@ -33,14 +33,19 @@ return {
     },
     {
       id = "middle",
-      command = "auto",
-      word = "battle.auto",
-      sprite = B.auto,
-      frame = 2,
       128,
       96,
-      label = { B.labelRight, 2, 17, -38, 26, -27 },
+      frame = 2,
       after = true,
+      labels = { -- by the command that stands there
+        skill = { B.labelRight, 2, 17, -38, 26, -27 },
+        auto = { B.labelRight, 2, 17, -38, 26, -27 },
+        guard = { B.labelRight, 3, 17, -38, 26, -27 },
+        run = { B.labelRight, 3, 17, -38, 26, -27 },
+        move = { B.labelUp, 3, -56, -57, 26, -27 },
+        change = { B.labelUp, 3, -56, -57, 26, -27 },
+        item = { B.labelUp, 2, -56, -57, 26, -27 },
+      },
     },
     cross = {
       skill = { left = "move", right = "item", down = "guard", up = "auto" },
@@ -82,10 +87,14 @@ return {
   actorCard = B.ownActor,
   foeCard = B.foeActor,
   actorFrame = B.actorFrame,
-  actor = { down = 8, frame = 8, now = 3, most = -4 }, -- how far from the places of the older games
+  actor = { down = 8, frame = 8, now = 1, most = -3, up = 1, level = 1 }, -- how far from the places of the older games
+  plate = 4, -- HP and MP of INFORMATION, too
+  named = 2, -- and the names on cards
+  one = 6, -- a level of one digit is so far from the place of two
   lanes = { ground = { 0, 0, 0 }, from = 0.24, to = 0.71 }, -- what is added to the ground one aims at
   placeCard = { party = B.ownPlace, enemy = B.foePlaces },
   noCard = B.noCard,
+  chain = { word = B.chain, start = B.start, times = B.times }, -- who acts several times in a row
   support = S.signs.support,
   race = S.signs.race,
   raceSigns = S.badges.races,

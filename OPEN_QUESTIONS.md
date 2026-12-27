@@ -62,13 +62,16 @@ Different on purpose, or assumed:
 - **How hard fights are (DS).** A team of Lv 51 to 59 that digivolved at the first chance loses some wild fights from place 88 on. With 8
   levels more in each form it lost none of 48 there and kept 99 % of its HP, so the numbers look right and the way of raising decides.
   *Not checked:* one of these fights in the original; the save at hand is from an earlier part of the story.
-- **The DS screen during the opening of World DS** (script 0 from 0x4116). There the view stands about 30 px further left than ours, with the player at
-  x = 157 of 256 (melonDS); which command does that is not found. Ours moves the view anyway, so that the window does not hide the player.
-- **A second scene behind the start of Dawn and Dusk** (script 0 from 0x20E0): picture 0x34 with five people who walk about. A new game does not reach
-  it: script 0 begins at 0x20D0 and jumps straight to the first place. *Assumed:* it belongs to the title or to another menu.
 
 ## Settled
 
+- **The view of the places** (round 20). It does not keep the player in the middle but runs ahead of him, a pixel a step as long as he walks: up to 30 to the
+  sides and 15 up, never down; it stays there when he stops and begins anew in each place and after a battle. The same in all four games (World DS 0x021FCB90,
+  Dawn 0x02201BA0, Dusk 0x02201DC0, Lost Evolution 0x020A6344). When a script sends the view to somebody (World DS 0x49 with a speed), what is left of the
+  way shrinks by the same amount each step (0x020C2440); 0x4B ends the following, and the view stays where it is. With that the opening of World DS ends at
+  the same spot as in melonDS (210, 153), which was open for a long time.
+- **The second scene behind the start of Dawn and Dusk** (script 0 from 0x20E0; round 20) is the tournament on the upper screen while Pulsa scolds the
+  player: the script of the first place shows it (command 0x8A at 0x371F2). Seen in a new game of Dawn in melonDS; ours plays it, too.
 - **Music and sounds, measured (round 20).** Instead of listening, everything the original writes into the registers of the 16 sound channels
   was recorded in melonDS and compared with ours at each step of the driver (192 a second): key, loudness, side, length and which channel.
   All 35 tunes of World DS, 46 of Dawn, 61 of Lost Evolution and 8 samples of Dusk (25 s each) are the same, and so are 610 of 613 effects.
@@ -130,13 +133,12 @@ Different on purpose, or assumed:
 - **Small view of the battlefield.** The original has a picture of its own for each Digimon, shadow included, among the menu sprites
   (its number stands in the table of species: +6 of 16 bytes in World DS, +10 in Dawn and Dusk, the fifth word of a look in Lost Evolution).
   Places in World DS, from the left edge of the upper screen: 139, 155, 175, 195, 211, down 167, the second and the fourth 175. The view is now the
-  same to the pixel as in melonDS (World DS with five enemies, Dawn with one). Lost Evolution: the first (141) and fourth place (193) were read from a
-  recording, both at 167; *assumed:* the others lie evenly between. INFORMATION and its lines stood a pixel off and are right now.
+  same to the pixel as in melonDS (World DS with five enemies, Dawn with one). Lost Evolution: 141, 159, 175, 193 and 211, all at 167 (table 0x0225F270). INFORMATION and its lines stood a pixel off and are right now.
 - **Patterns behind INFORMATION and NEXT DIGIMON** wander. Measured in melonDS (World DS, Dawn): 15 px a second up and 60 to the left; Lost Evolution, in the
-  recording: 30 and 60. Dusk is taken to be like Dawn.
+  recording: 30 and 60. Dusk is like Dawn (measured).
 - **Leviamon (World DS)** has two shadows in the original as well (melonDS, a battle started with the game's own script commands).
 - **Words of a status.** The pictures spell them out ("POISON", "CONFUSION", "PARALYSIS", "SLEEP", "ATTACK UP!!"), so the ones we show are right. The dark card of
-  a beaten enemy is seen in World DS and assumed for Dawn and Dusk.
+  a beaten enemy is seen in World DS and Dawn.
 - **Without wireless** (decided 2026-12-23): all three games can be completed alone. What the offline mods of the Digital World Patcher do is here a fix per change, each on by
   default and with a switch of its own (decided 2026-12-24): "wild" (all three games), "routes" (World DS), "gates" (Dawn and Dusk), see `src/offline.lua` and
   `data/games/<id>/offline.lua`; off = as in the ROM. `tests/check_offline.lua` works out from a ROM what can be had, with
@@ -396,7 +398,8 @@ Different on purpose, or assumed:
 - **Large bosses.** Every part is a fighter of its own (DS 0x0224A6AC; the tables of parts are the same in Dawn and Dusk): own turns, speed, skills,
   defence and resistances. A skill that covers several parts hits each of them, and all of it goes to the one with the HP, who also has the status; changed stats count for all parts, on
   the turns of the main one. Parts give no EXP, but food. So bosses act two to four times as often as before.
-  The player aims at each part, as in the original; a skill for one place shows its picture there. *Assumed:* the choice begins at the part with the HP.
+  The player aims at each part, as in the original; a skill for one place shows its picture there. The choice begins at the part with the HP: the others
+  carry -1 HP and do not count (melonDS, Grimmon in Dawn).
 - **Chance to hit.** The program puts the level of the attacker on both sides of the formula (DS 0x0224E040, Dawn 0x02248DDC), so the level of the
   target does not matter. The measurements of damage did not show it, as misses were too rare.
 - **What wild Digimon do** (0x02250E28, 0x02250718, 0x0224F82C): skills by their weights without asking for MP, those of fixed places only while somebody
@@ -462,8 +465,9 @@ Different on purpose, or assumed:
   an enemy that chooses a heal among its usual skills writes no action down, and the action of the turn before is carried out once more, also by one of
   the player's Digimon (0x02250E28, Dawn 0x0224C390; seen with a changed copy of the ROM). 11 kinds have such a heal, among them GrdiAngemon and
   Seraphimon at the end of place 127. *Ours in the fix:* it heals the one with the smallest share of its HP, and chooses something else while
-  nobody needs it. In Dawn and Dusk only two records without a name have such a heal, and no fight uses them. *Assumed:* without the fix nothing is
-  repeated after an item, a guard or a lost turn.
+  nobody needs it. In Dawn and Dusk only two records without a name have such a heal, and no fight uses them. Without the fix
+  whatever was done last is repeated (round 20, melonDS): a skill, an item (another one is used up), a flight that failed and may succeed now,
+  the words of a lost turn. After an item the original stands still for ever; ours goes on.
 - **A battle menu that refuses** (Dawn and Dusk): opcode 0x158 locks commands, a bit for each in the order Fight, Move, Item, Defend, Flee. Only
   the fight against a Kokuwamon in the story uses it, for Move, Defend and Flee. Seen in melonDS: they look as always, but choosing them does nothing.
   Without MP nothing
@@ -484,7 +488,9 @@ Different on purpose, or assumed:
 - **Stripes on the ground:** the files `b_hani00` are the same byte for byte in all three games.
 - **Aiming on the classic and modern battle screen** follows Dawn: what a skill covers moves as a whole, stops at the edge and begins where the most
   living enemies stand (0x022339E0, 0x02234658); the parts of a large boss do not count for that. While one aims, up and down move the classic view
-  2 px a frame (0x02234C98), since the head of a tall enemy is cut off at first in the original too. Assumed to be the same in World DS.
+  2 px a frame (0x02234C98), since the head of a tall enemy is cut off at first in the original too. The same in World DS (0x0223B64C, melonDS), where the view takes
+  10 frames to what is aimed at instead of 5. The rule was run for all sets of enemies and all skills: no difference in any game. In Lost Evolution the view
+  wanders a whole pixel a frame and slows down where it is going (melonDS).
 - **Attack and Guard** (decided 2026-12-23). Digimon World DS has neither, so ours has neither: Skill, Move, Item, Run. Skill lists only learned skills and
   those of the gear, in Dawn and Dusk too, where Guard stays because the originals have it. Whoever has no MP left for a skill can move, use things
   or try to flee. Trying to flee from a battle of the story fails and costs the turn, as in the original.
@@ -504,8 +510,9 @@ Different on purpose, or assumed:
   critical hits were too rare to compare. *New from it:* a Digimon helps those directly beside it (species byte 0x28, Dawn and Dusk 0x2C).
 - **Rewards.** 0x64 in `dat/en` is money ("bit"), 0x66 is food in kg (result screen).
 - **Layers of the places.** Read from the program: one table of colours for all layers, see-through layers (water in the Macro Sea,
-  lights, circuits), colours that move, and every layer follows the camera. *Assumed:* the colours move on 60 times a second. The colour
-  behind a place is set only while flag 1001 is off (0x02090D38); we always set it.
+  lights, circuits), colours that move, and every layer follows the camera. The colours move on 60 times a second (measured in
+  World DS, Dawn, Dusk and Lost Evolution: the period of each is the one in the file). The colour behind a place is set only while flag 1001 is off (0x02090D38);
+  no script sets that flag, so ours always sets the colour.
 - **Degenerating in DS** (settled): the menu asks for story flag 0x84 (0x02293378), not for the item. The scene after the fight with
   Machinedramon, who became SkullGreymon, in the Chrome Mine sets the flag (script 0x20F86); back in Central Phil then hands over the Return Chip
   (item 430, script 0xC8DE). The engine does the same.

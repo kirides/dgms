@@ -357,6 +357,7 @@ function Battle:advance()
       if target then return self:use(a, skill, target) end
     end
     self.message = T(CANNOT[why], a.name)
+    self.last = { words = self.message }
     return self:wait(0.7)
   end
   if a.enemy then
@@ -502,10 +503,23 @@ function Battle:enemyTurn(a)
   end
   local skill, target = self.law.choose(a, self.enemies, self.party, basicSkill(a), rng, Fixes.on(game, "heal"))
   if skill then return self:use(a, skill, target) end
-  local who
-  who, skill, target = self.law.again(self.last, self.units)
+  return self:repeated(a)
+end
+
+-- The one whose turn it is did not choose anything: what was done last happens once more, whatever it was (seen in
+-- melonDS, World DS): a skill, an item, of which another one is used up, the words of a lost turn, and a flight that
+-- failed, which may succeed now. *Ours:* after an item the original stands still for ever.
+function Battle:repeated(a)
+  local last = self.last or {}
+  if last.item and (App.state.items[last.item.id] or 0) > 0 then
+    self.item = last.item
+    if self:useItem(last.target, last.who) then return end
+  elseif last.fled then
+    return self:flee(last.who)
+  end
+  local who, skill, target = self.law.again(last, self.units)
   if who then return self:use(who, skill, target) end
-  self.message = a.name .. " ..."
+  self.message = last.words or a.name .. " ..."
   self:wait(0.7)
 end
 
@@ -710,8 +724,8 @@ function Battle:pickItem()
   self.phase, self.message = "target", it.name
 end
 
-function Battle:useItem(target)
-  self.last = nil
+-- who: uses it, nil: the one whose turn it is. Returns whether it was used.
+function Battle:useItem(target, who)
   local reach, was = Combat.reach(self.party, self.item, target), {}
   for i, m in ipairs(reach) do
     was[i] = { m.hp, m.sp }
@@ -719,17 +733,22 @@ function Battle:useItem(target)
   local results = Items.use(App.state, App.content, self.item.id, reach, true)
   if not results then
     self.message = T("battle.useless")
-    return
+    return false
   end
+  who = who or self.actor
+  self.last = { item = self.item, target = target, who = who }
   if results[1].exp then self.more = (self.more or 0) + results[1].exp end -- for the end of the battle (0x0225FB18)
-  self:say(T("battle.uses", self.actor.name, self.item.name), "")
+  self:say(T("battle.uses", who.name, self.item.name), "")
   local function done()
     self.cast = nil
     self:show(results)
     self:wait((self:look().pause or 0.75) + self.late)
   end
   self.cast = Cast.new({ id = self.item.picture }, true)
-  if not self.cast then return done() end
+  if not self.cast then
+    done()
+    return true
+  end
   for i, m in ipairs(reach) do -- what it gave is seen after its picture, a fallen one stays down until then
     was[i], m.hp, m.sp = { m.hp, m.sp }, was[i][1], was[i][2]
   end
@@ -740,6 +759,20 @@ function Battle:useItem(target)
     done()
   end
   self.castOn, self.castPlace, self.castDone, self.phase = reach, nil, given, "cast"
+  return true
+end
+
+-- a: who tries it, see Battle:repeated
+function Battle:flee(a)
+  self.last = { fled = true, who = a }
+  if self.law.canRun(a, self.enemies, rng, self.party, not self.rules.noReserve and App.state.reserve) then
+    self.message = T("battle.away")
+    App.state.vars.fled = (App.state.vars.fled or 0) + 1
+    self.phase, self.leaveT = "leave", 0
+  else
+    self.message = T("battle.stuck")
+    self:wait(0.6)
+  end
 end
 
 -- Ends the turn: poison, then a pause before the next one.
@@ -805,16 +838,10 @@ function Battle:command(id)
     self.phase, self.cursor, self.message = "move", a.place, T("battle.where")
   elseif id == "run" and self.fixed then
     self.message = T("battle.norun")
+    self.last = { words = self.message }
     self:wait(0.6) -- trying costs the turn, as when it fails elsewhere (0x0224D8D4)
   elseif id == "run" then
-    if self.law.canRun(a, self.enemies, rng, self.party, not self.rules.noReserve and App.state.reserve) then
-      self.message = T("battle.away")
-      App.state.vars.fled = (App.state.vars.fled or 0) + 1
-      self.phase, self.leaveT = "leave", 0
-    else
-      self.message = T("battle.stuck")
-      self:wait(0.6)
-    end
+    self:flee(a)
   elseif id == "item" and self.rules.noItems then
     self.message = T("battle.noitems")
   elseif id == "item" then

@@ -74,4 +74,21 @@ s:useItem(b)
 assert(s.phase == "cast" and b.hp == 0 and b.sp == 5, "still down while the picture plays")
 s.castDone()
 assert(b.hp == 60 and b.sp == 9 and #s.fx == 1)
+
+-- Who chose nothing repeats what was done last: an item of which some are left, a flight, the words of a lost turn
+App.state.items = { 2 }
+s.law = { again = function(last) return last.skill and a, last.skill, last.target end }
+b.hp, s.phase, s.item = 0, nil, nil
+s:repeated(b)
+assert(s.phase == "cast" and s.item.id == 1 and s.last.who == a, "another of the same item")
+App.state.items, s.phase = {}, nil
+s:repeated(b)
+assert(s.phase == nil and s.message == "B ...", "none is left")
+s.flee = function(_, who) s.runs = who end
+s.last = { fled = true, who = a }
+s:repeated(b)
+assert(s.runs == a)
+s.last = { words = "asleep" }
+s:repeated(b)
+assert(s.message == "asleep")
 print("shown results tests passed")

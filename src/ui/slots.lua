@@ -8,6 +8,7 @@ local App = require("src.app")
 local Disk = require("src.diskcache")
 local Library = require("src.library")
 local Saves = require("src.saves")
+local Seed = require("src.seed")
 local Games = require("src.games")
 local Mods = require("src.mods")
 local Settings = require("src.settings")
@@ -137,7 +138,7 @@ function S:showMod(mod, sel)
     rows[#rows + 1] = { label = T("launch.importrom"), act = function() t:askRom() end }
   elseif self.content and self.content.modError then
     text = text .. T("mods.failed", self.content.modError)
-  else
+  elseif mod.from then
     text = text .. T("mods.off")
   end
   t:ask(Mods.title(mod), text, rows)
@@ -336,7 +337,12 @@ function S:card(i, x, y, w)
   color(C.text, 0.85)
   lg.print(small:getWrap(save.place or "", free) <= free and save.place or "", x + 34, y + 24)
   color(C.mute)
-  lg.print(save.saved and os.date("%Y-%m-%d %H:%M", save.saved) or "", x + 34, y + 38)
+  local when, hex = save.saved and os.date("%Y-%m-%d %H:%M", save.saved) or "", Seed.text(save.seed)
+  local seed = T("slots.seed", hex)
+  if small:getWidth(when .. "  " .. seed) > free then seed = hex end
+  if small:getWidth(when .. "  " .. seed) > free then when = when:sub(1, 10) end -- without the time of day
+  lg.print(when, x + 34, y + 38)
+  lg.print(seed, x + 34 + free - small:getWidth(seed), y + 38)
 end
 
 -- Between the y of the launcher's head and `bottom`

@@ -204,6 +204,7 @@ slots.deleted = Deleted. It is still among the backups.
 slots.notdeleted = Could not delete it.
 slots.new = +  New game, import or restore
 slots.games = < Games
+slots.seed = Seed {1}
 slots.hint = Up, down: choose a save.  Right: more actions.
 saves.foreign = This is not a save of this engine.
 saves.damaged = The save is damaged.
@@ -992,6 +993,7 @@ theme.stranger = Time Stranger
 gate.choose = Please select a dungeon.
 gate.back = Back
 gate.new = NEW!!
+gate.boss = BOSS
 gate.where = Choose your destination
 gate.species = Species living there
 gate.map = World Map
@@ -1050,6 +1052,16 @@ mod.dawndusk.lines = Use Dusk/Dawn evolution lines
 mod.dawndusk.lines.text = Off: all digivolutions of World DS stay, those of Dawn and Dusk are added.\n\nOn: Digimon that both games have digivolve as in Dawn and Dusk instead. Forms that have no line of their own there keep the one of World DS.
 mod.dawndusk.wild = New Digimon live in the wild
 mod.dawndusk.wild.text = Some of the new ones have no earlier form, like Moonmon, Sunmon or Kokuwamon.\n\nOn: they appear in the wild now and then, 3 to 4 battles in 100.\nOff: only what your Digimon can digivolve into can be had.
+mod.rematch = Boss Rematch
+mod.rematch.text = Bosses you have beaten can be fought again. Each day on your farm brings one of them back to its old place, up to three at a time. The travel gate shows a banner over the areas where one waits. With every rematch it is 15 % stronger, and after two of them it digivolves if it still can.
+rematch.hello.1 = We meet again! I have been waiting for this. Shall we settle it once more?
+rematch.hello.2 = You! I have not forgotten how our last fight ended. I want a rematch!
+rematch.hello.3 = I have trained day and night since you beat me. Do you dare to face me again?
+rematch.again = Back for more? I am stronger than last time. Come on, one more round!
+rematch.grown = Remember me? I was {1} back then. Now I am {2}, and this time I win!
+rematch.beaten = Beaten again... Next time I will be even stronger. Just you wait!
+rematch.yes = Let's fight!
+rematch.no = Not now
 mod.condition.speed = Speed >= {1}
 
 # the performance overlay (src/perf.lua)

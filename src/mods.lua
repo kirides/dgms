@@ -23,7 +23,9 @@ M.values = {} -- ["<mod>"] or ["<mod>.<option>"] = true or false where the playe
 function M.list(game)
   local out = {}
   for _, mod in ipairs(M.all) do
-    if mod.game == game.id then out[#out + 1] = mod end
+    for _, id in ipairs(type(mod.game) == "table" and mod.game or { mod.game }) do
+      if id == game.id then out[#out + 1] = mod end
+    end
   end
   return out
 end
@@ -50,8 +52,9 @@ end
 function M.has(id) return require("src.library").state(game(id)) == "ready" end
 function M.open(id) return require("src.library").guest(game(id)) end
 
--- The first of the games that the mod can take its things from, or nil and all of them
+-- The first of the games that the mod can take its things from, or nil and all of them. true: it needs none
 function M.source(mod)
+  if not mod.from then return true end
   local names = {}
   for i, id in ipairs(mod.from) do
     if M.has(id) then return id end
@@ -190,9 +193,35 @@ local function tools(content, mod, set)
     return true
   end
 
+  -- Have f called at a point of the game, with what M.tell gets there; after those of the mods before:
+  --   enemies(state, content, wild, enemies, rng)   a battle begins. `enemies` are fighters (St.newWild), and others may
+  --     be put into the list: src/grown.lua makes them. wild: the group or story battle; wild.fixed = of the story,
+  --     wild.mod = what a mod gave to Events:battle
+  --   day(state, content)   a day has passed on the farms
+  --   place(state, content, field)   the player can walk about in a place: after arriving, and after each talk or scene
+  --   areas(state, content, areas)   the travel gate opens; areas[i] = { k, name, ... }, `boss` shows a banner
+  function add.hook(name, f)
+    local hooks, list = {}, {}
+    for k, v in pairs(content.hooks or {}) do
+      hooks[k] = v
+    end
+    for i, g in ipairs(hooks[name] or {}) do
+      list[i] = g
+    end
+    list[#list + 1], hooks[name] = f, list
+    set(content, "hooks", hooks)
+  end
+
   -- One more formation in the wild, as the lists `wild` in data/games/dwds/offline.lua
   function add.wild(list) require("src.offline").addFormations(content.modded, content, list) end
   return add
+end
+
+-- Calls what the mods that are on have for this point of the game
+function M.tell(content, name, ...)
+  for _, f in ipairs(content.hooks and content.hooks[name] or {}) do
+    f(...)
+  end
 end
 
 function M.undo(content)
@@ -226,7 +255,7 @@ function M.apply(content)
       end
     end
   end
-  if #done > 0 then join(content, set) end
+  if #done > 0 and #content.guests > 0 then join(content, set) end
   content.more = {}
   for id in pairs(content.species) do
     if id >= M.FIRST then content.more[#content.more + 1] = id end

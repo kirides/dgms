@@ -21,6 +21,19 @@ return {
   back = { w = 32, h = 33 },
   slide = { from = 160, step = 16 }, -- it comes from below, so many px each sixtieth of a second
   sharp = { name = { 0.02, 0.13, 0.27 }, words = { 1, 1, 1 }, slant = -0.2 },
+  -- the banner of a boss (src/ui/bossmark.lua): its place on the picture; slant, rim and height of the letters are
+  -- shares of its height
+  boss = {
+    at = { -7, 38, 110, 21 },
+    cut = 0.35,
+    edge = 0.08,
+    letters = 1.05,
+    back = { 0.78, 0.05, 0.1, 0.94 },
+    shine = { 1, 0.45, 0.35, 0.3 },
+    rim = { 1, 0.85, 0.35 },
+    words = { 1, 1, 1 },
+    shadow = { 0.25, 0, 0.05 },
+  },
   -- drawn by us where the game has no pictures
   plain = {
     banner = { 0.13, 0.71, 1 },

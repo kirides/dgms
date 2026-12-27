@@ -15,6 +15,7 @@ local Items = require("src.items")
 local Evolve = require("src.evolve")
 local Farm = require("src.farm")
 local Settings = require("src.settings")
+local Mods = require("src.mods")
 local Fixes = require("src.fixes")
 local List = require("src.ui.list")
 local Sound = require("src.sound")
@@ -51,6 +52,21 @@ local function alive(list)
     if m.hp > 0 then out[#out + 1] = m end
   end
   return out
+end
+
+-- Mods may put others into the list of the enemies; those keep the place and what they carry (add.hook in src/mods.lua)
+function Battle:adjust(wild)
+  local before = {}
+  for i, m in ipairs(self.enemies) do
+    before[i] = m
+  end
+  Mods.tell(App.content, "enemies", App.state, App.content, wild, self.enemies, rng)
+  for i, m in ipairs(self.enemies) do
+    local old = before[i]
+    if m ~= old then
+      m.enemy, m.place, m.loot, m.parts = true, old.place, old.loot, old.parts
+    end
+  end
 end
 
 -- Both sides stand in five places, left to right. The party is arranged in the menu (St.arrange).
@@ -109,6 +125,9 @@ function Battle.new(wild, done, tune, background)
   end
   for _, m in ipairs(self.enemies) do
     m.parts = large[m.id]
+  end
+  self:adjust(wild)
+  for _, m in ipairs(self.enemies) do
     m.boss = wild.fixed and #self.enemies == 1 -- alone in a battle of the story, see src/ui/battle/modern.lua
     Quests.meet(App.state, App.content, m.id)
     for place, part in pairs(m.parts or {}) do
@@ -454,7 +473,8 @@ function Battle:hit(a, skill, target)
   local side = ((a.enemy or false) == (skill.own or false)) and self.enemies or self.party
   local fixes = Fixes.fight(App.content.game)
   side.reserve = self.law.throws and #self:waiting() > 0 or nil
-  local results = self.law.use(a, skill, Combat.reach(side, skill, target), rng, side, fixes, { self.party, self.enemies })
+  local results =
+    self.law.use(a, skill, Combat.reach(side, skill, target), rng, side, fixes, { self.party, self.enemies })
   side.reserve = nil
   for _, r in ipairs(results) do
     if r.thrown then self.thrown = r.who end
@@ -835,7 +855,7 @@ end
 local function earned(beaten, more)
   local races, total = {}, 0
   for _, e in ipairs(beaten) do
-    local wild = App.content.species[e.id].wild
+    local wild = e.wild or App.content.species[e.id].wild
     for r, n in pairs(wild and wild.exp or { [0] = Rules.expReward(e) }) do
       n = math.floor(n * (100 + more) / 100)
       races[r], total = (races[r] or 0) + n, total + n
@@ -880,7 +900,7 @@ local function spoils(beaten, all, gain, lines, law)
   local state, content = App.state, App.content
   local money, more, luck = 0, law.reward and 0 or bestGear(all, "money"), bestGear(all, "drop") / 1000
   for _, e in ipairs(beaten) do
-    local w = content.species[e.id].wild
+    local w = e.wild or content.species[e.id].wild
     if w then
       if not e.fled then money = money + math.floor(w.money * (100 + more) / 100) end
       local food = math.max(0, w.food)
@@ -898,7 +918,12 @@ local function spoils(beaten, all, gain, lines, law)
         item, bits = Encounter.loot(content.loot[e.loot.list], e.loot.rare, rng)
         money = money + math.floor((bits or 0) * (100 + more) / 100)
       end
-      if item and content.items and #gain.items < (law.things or MOST_THINGS) and Items.add(state, content, item) > 0 then
+      if
+        item
+        and content.items
+        and #gain.items < (law.things or MOST_THINGS)
+        and Items.add(state, content, item) > 0
+      then
         gain.items[#gain.items + 1] = item
         lines[#lines + 1] = T("battle.got", content.itemName(item))
         lines.items = lines.items or {}

@@ -291,7 +291,7 @@ function St.join(s, content, id, level, m)
   return m, where
 end
 
--- Things worn go back into the bag when a Digimon of World DS moves to a farm.
+-- Things worn go back into the bag when a Digimon moves to a farm (not in Lost Evolution).
 local function undress(content, m)
   if m.equip and next(m.equip) and content and content.game and content.game.bareFarm then
     m.equip = nil

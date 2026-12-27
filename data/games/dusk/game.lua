@@ -100,6 +100,7 @@ return copy(dawn, {
   talk = require("data.games.dawn.talk"), -- speech balloons
   classic = require("data.games.dusk.classic"),
   skillFx = true,
+  bareFarm = true,
   eggs = copy(dawn.eggs, { table = 0x02101440 }),
   lab = copy(dawn.lab, { dna = { 0x0228D040, 1119 }, armor = { 0x0228CD80, 16 } }),
   evolve = copy(e, {

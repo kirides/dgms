@@ -210,6 +210,7 @@ return {
   -- parts of the original battle screens
   classic = require("data.games.dawn.classic")(Sprites),
   skillFx = true, -- dat/wz and dat/bgeff, see src/rom/skillfx.lua
+  bareFarm = true, -- on an island nobody wears anything (0x020CD630)
   eggs = require("data.games.dawn.eggs"),
   lab = { overlay = 8, tune = 28, change = 31, dna = { 0x0228CE60, 1119 }, armor = { 0x0228CBA0, 16 } },
   befriendedCondition = 22,

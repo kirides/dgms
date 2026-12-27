@@ -295,8 +295,9 @@ Different on purpose, or assumed:
 - **The Egg Shell** of Dawn and Dusk has no use, it is only for sale. Chocolate and Sundae lower stress (+0x72, confirmed by the digivolving conditions and the tutorial).
 - **Following Digimon** walk 10 steps (20 pixels) behind each other, measured in melonDS. A loaded game puts them where the save says.
 - **Films.** The five films, the same in all three games, are the backgrounds of a Digimon that changes its form, one per stage of the new form; there are no story
-  films. Which one, how fast and when everything turns white is read from the code (DS 0x02047384, 0x020474E4). *Assumed:* in DS tune 32 belongs to going
-  back and joining, an egg that hatches shows the film of its stage. Compared with Dawn in melonDS (Coronamon to Firamon, picture by picture): film alone, old form,
+  films. Which one, how fast and when everything turns white is read from the code (DS 0x02047384, 0x020474E4). In DS tune 32 belongs to going
+  back (overlay 6, state 0x4B3 of 0x02295574), and ours plays it for joining as well, which the original only has between two consoles; an egg of Dawn and Dusk that
+  hatches shows the film of its stage with tune 31 (0x02078664). Compared with Dawn in melonDS (Coronamon to Firamon, picture by picture): film alone, old form,
   words, white, new form, stage and name come at the same times. *Ours:* a press skips to the white, all is on one screen with the changed stats, new traits are
   named, and very tall Digimon stand lower, so that the head is seen.
 - **Tamer rank** rises only by story script 0x10B, five times, all in map script 7. In saves from before this was kept, it is
@@ -414,7 +415,8 @@ Different on purpose, or assumed:
   the feet, and not with the back to them. Checked in all places of DS and Dawn: whoever cannot be reached like that, behind a counter for example, has rectangles in front.
 - **Who earns EXP.** All six, those who fight and those who wait, earn the full EXP while they stand.
 - **Things on reserve and farm.** The menus reach those who fight and those who wait (0x0204C818). Who moves to a farm of World DS takes everything off (overlay 5,
-  0x022942F8); the engine does the same. *Not looked up:* the islands of Dawn and Dusk.
+  0x022942F8); the engine does the same. The same on the islands of Dawn and Dusk (0x020CD630 calls 0x0205F204 for each of the
+  three things); ours let them keep it until round 20.
 - **Names.** In the original a Digimon keeps the name it has when it changes form, even if that is the name of its old species (the late save has a Garurumon
   called Tsunomon). *Changed on purpose:* ours shows the new species unless it has a nickname.
 - **Renamon and PawnChessmon in the late save** are stronger because of their farm: a Scale of level 3 gives 10 HP a day up to 400, a Sandbag attack. The

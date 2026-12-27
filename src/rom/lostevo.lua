@@ -512,7 +512,10 @@ local function addSprites(rom, content)
     local cells = pak("SPR_NCER").read(n)
     -- 13 of the English version say something else about how far apart tiles are; the console asks only the tiles
     if cells and #cells > 36 then cells = cells:sub(1, 32) .. "\2\0\0\0" .. cells:sub(37) end
-    return pak("SPR_NCGR").read(n), pak("SPR_NCLR").read(colours), cells, pak("SPR_NANR").read(n)
+    local row, first, count, by = tostring(colours):match("^(%d+),(%d+),(%d+),(%d+)$")
+    local pal = pak("SPR_NCLR").read(tonumber(row or colours))
+    if row then pal = nitro.turned(pal, tonumber(first), tonumber(count), tonumber(by)) end
+    return pak("SPR_NCGR").read(n), pal, cells, pak("SPR_NANR").read(n)
   end, rom.keep)
   content.fieldSprite = Shared.kept(function(n)
     local sp = content.menuSprite(n)
@@ -528,7 +531,8 @@ local function addSprites(rom, content)
     return nitro.fighter(
       nil,
       function() return pak("SPR_NCGR").read(n), pak("SPR_NCLR").read(n), pak("SPR_NCER").read(n) end,
-      function(i, make) return rom.keep("fighter-" .. n .. "-" .. i, make) end
+      function(i, make) return rom.keep("fighter-" .. n .. "-" .. i, make) end,
+      pak("SPR_NANR").read(n)
     )
   end)
   local effects
@@ -576,8 +580,8 @@ local function speaker(rom, content)
         return m and { sprite = species[m.id].walker, name = m.name, species = m.id }
       end
       local own
-      for _, first in ipairs(hero.characters) do -- the player: the boy comes behind, then the girl
-        if n >= first and n <= first + 2 then own = first + (state.flags[hero.girlFlag] and 2 or 1) end
+      for _, first in ipairs(hero.characters) do -- the player: the boy comes behind, then the girl (0x020A66CC)
+        if n == first then own = first + (state.flags[hero.girlFlag] and 2 or 1) end
       end
       local p = rom.person(own or n)
       if p and n < content.count then p.species = n end

@@ -50,6 +50,14 @@ function M.palette(pl)
   return pal
 end
 
+-- An NCLR in which `count` colours from `first` on (0 = the first of all) stand `by` further round
+function M.turned(pl, first, count, by)
+  local at = pl:find("TTLP", 1, true) + 8 + M.sections(pl).TTLP:u32(12) + 2 * first
+  local part = pl:sub(at, at + 2 * count - 1)
+  local cut = 2 * (count - by % count)
+  return pl:sub(1, at - 1) .. part:sub(cut + 1) .. part:sub(1, cut) .. pl:sub(at + 2 * count)
+end
+
 -- The colours of a palette as the four bytes of a px, from 1 on like the palette
 local function bytes(pal)
   local out = {}
@@ -203,6 +211,7 @@ end
 function M.sprite(cg, pl, ce, cell, first)
   local sp = open(cg, pl, ce)
   sp.first = first or 0
+  sp.moved = firstTile(sp.cells, cell or 0)
   local n = sp.cells:u16(0)
   if n == 0 then return nil end
   cell = math.min(cell or 0, n - 1)
@@ -244,9 +253,27 @@ end
 -- are made at once and kept as "all": one file on the disk instead of several, and what they are made of is unpacked
 -- once. Without make keep looks for one that an older version has kept. Adds
 -- poses = { stand, attack, hurt = { { n, ticks }, ... } } and picture(n), like M.sprite.
-function M.fighter(head, files, keep)
+-- moves: the animations of its cells instead of a head file, the first three are the same three rows (Lost Evolution).
+function M.fighter(head, files, keep, moves)
   local h = head and #head >= 8 and Bytes.new(head) or nil
   local size, poses, numbers = h and 64 * h:s16(0) or 0, {}, { 0 }
+  if moves then
+    local a, seen = M.sections(moves).KNBA, { [0] = true }
+    local seqs, frames, data = a:u32(4), a:u32(8), a:u32(12)
+    for i, name in ipairs({ "stand", "attack", "hurt" }) do
+      if i > a:u16(0) then break end
+      local q, row = seqs + 16 * (i - 1), { ticks = 0, even = true }
+      for f = 0, a:u16(q) - 1 do
+        local p = frames + a:u32(q + 12) + 8 * f
+        local n, ticks = a:u16(data + a:u32(p)), a:u16(p + 4)
+        row[#row + 1], row.ticks = { n, ticks }, row.ticks + ticks
+        if not seen[n] then
+          seen[n], numbers[#numbers + 1] = true, n
+        end
+      end
+      if row.ticks > 0 then poses[name] = row end
+    end
+  end
   if h then
     local p, seen = 12, { [0] = true }
     for _, name in ipairs({ "stand", "attack", "hurt" }) do
@@ -289,7 +316,10 @@ function M.fighter(head, files, keep)
   if not sp then return nil end
   sp.y = sp.y - 96
   if h then
-    sp.shadow, sp.middle, sp.poses = h:s16(2), { h:s16(4), h:s16(6) }, poses
+    sp.shadow, sp.middle = h:s16(2), { h:s16(4), h:s16(6) }
+  end
+  if h or moves then
+    sp.poses = poses
     for n, other in pairs(all) do
       if n ~= 0 and other then other.y = other.y - 96 end
     end

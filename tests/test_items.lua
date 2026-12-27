@@ -203,4 +203,40 @@ do
     back.party[1].equip.armor == 60 and back.party[1].equip.weapon == nil and back.party[1].stats.def == m.stats.def
   )
 end
+-- In the menu it reaches neighbours among the fighters and among the three of the reserve and stays inside of them
+do
+  local a, b, c, d = { place = 1 }, { place = 2 }, { place = 3 }, { place = 5 }
+  local x, y, z, away = {}, {}, {}, {}
+  local st = { party = { a, b, c, d }, reserve = { x, y, z }, farm = { away } }
+  local function same(targets, m, ...)
+    local got, want = Items.reach(st, { targets = targets }, m), { ... }
+    assert(#got == #want, #got)
+    for i, w in ipairs(want) do
+      assert(got[i] == w)
+    end
+  end
+  same(4, a, a)
+  same(4, z, z)
+  same(14, a, a, b, c) -- moved inwards
+  same(14, d, c, d)
+  same(6, a, a, b) -- itself and the one to the right
+  same(6, d, d)
+  same(14, x, x, y, z)
+  same(6, y, y, z)
+  same(6, z, y, z)
+  same(31, b, a, b, c, d)
+  same(31, z, x, y, z)
+  same(14, away, away)
+end
+
+-- More EXP: only in a battle, once for the item
+do
+  local content = { items = { [21] = { category = "use", effect = "exp", value = 500, targets = 31 } } }
+  local st = { items = { [21] = 2 }, party = {} }
+  local p, q = { hp = 0 }, { hp = 5 }
+  assert(Items.use(st, content, 21, { p, q }) == nil and st.items[21] == 2)
+  local r = Items.use(st, content, 21, { p, q, q }, true)
+  assert(#r == 1 and r[1].exp == 500 and r[1].who == q and st.items[21] == 1)
+end
+
 print("item tests passed")

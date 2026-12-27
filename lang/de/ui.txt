@@ -790,6 +790,7 @@ battle.up = {1} steigt
 battle.down = {1} sinkt
 battle.percent = {1}%
 battle.mp = +{1} MP
+battle.exp = +{1} EXP
 battle.revived = Wiederbelebt
 battle.cured = Geheilt
 battle.miss = Daneben

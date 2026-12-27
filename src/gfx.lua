@@ -106,12 +106,17 @@ function G.pose(content, id, pose)
   local sp = base and pose and content.sprite(id)
   if not (sp and sp.poses and sp.poses.stand) then return base, 0, 0 end
   local row, t, n = sp.poses[pose[1]], pose[2], 0
-  if not row or pose[1] ~= "stand" and t >= row.ticks then row = sp.poses.stand end
-  t = t % row.ticks
+  -- the ticks count from 0 to the last of them, so the first picture is seen one longer (0x021FDA1C in Dawn)
+  local more = row and row.even and 0 or 1
+  if not row or pose[1] ~= "stand" and t >= row.ticks + more then
+    row = sp.poses.stand
+    more = row.even and 0 or 1
+  end
+  t = t % (row.ticks + more)
   for _, f in ipairs(row) do
     n = f[1]
-    if t < f[2] then break end
-    t = t - f[2]
+    if t < f[2] + more then break end
+    t, more = t - f[2] - more, 0
   end
   if n == 0 then return base, 0, 0 end
   local key = tostring(content) .. ":" .. tostring(id) .. ":" .. n

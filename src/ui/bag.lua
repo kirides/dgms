@@ -8,7 +8,6 @@ local App = require("src.app")
 local St = require("src.state")
 local Scenes = require("src.core.scenes")
 local Items = require("src.items")
-local Combat = require("src.combat")
 local List = require("src.ui.list")
 local Icons = require("src.ui.icons")
 local Text = require("src.ui.itemtext")
@@ -70,11 +69,7 @@ end
 function Bag:canGate() return self.field ~= nil and self.field:canGate() end
 local function isGate(row) return row and App.content.items[row.id].effect == "gate" end
 
--- Those the item reaches when it is aimed at m: neighbours only among the fighters, who stand in places.
-local function reached(it, m)
-  if not m.place then return { m } end
-  return Combat.reach(App.state.party, it, m)
-end
+local function reached(it, m) return Items.reach(App.state, it, m) end
 
 function Bag:use()
   local row, m = self.list:current(), everyone()[self.who]

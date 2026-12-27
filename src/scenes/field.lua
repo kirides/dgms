@@ -118,7 +118,8 @@ function Field:load(index, x, y, trigger)
   for _, o in ipairs(maps.objects and maps.objects(index, not maps.script and App.state.flags or nil) or {}) do
     self:put(o.slot, o)
   end
-  self.target, self.sheets = nil, nil
+  self.target, self.sheets, self.slides, self.mixes, self.patches, self.pair = nil, nil, nil, nil, nil, nil
+  self.cycles = nil
   self.counter, self.ticks, self.late = 0, 0, 0
   self.inside = Walk.trigger(self.triggers, x, y) -- the rectangle we arrive in must be left before it fires
   self:remember()
@@ -895,6 +896,20 @@ local function characters(self, cx, cy, zoom, dim)
   if self.events.shades then Layers.dim(dim) end
 end
 
+-- Layer l of a picture of the size of a screen, the one with the number `slot`, where a script has put it: it begins
+-- again after its edge, as on the console, where layer 1 has 256 x 512 px and the others 512 x 256
+function Field:drawSlid(l, slot, x, y, zoom, part)
+  local s = self.slides and self.slides[slot]
+  if not s then return Layers.draw(l, x, y, zoom, 1, part) end
+  local w, h = slot == 1 and 256 or 512, slot == 1 and 512 or 256
+  for i = -1, 1 do
+    for k = -1, 1 do
+      local px, py = math.floor(s.x + 0.5) + i * w, math.floor(s.y + 0.5) + k * h
+      if px > -l.w and py > -l.h and px < 256 and py < 192 then Layers.draw(l, x + px * zoom, y + py * zoom, zoom) end
+    end
+  end
+end
+
 -- The layers of the map, the characters among them
 function Field:drawMap()
   local lg = love.graphics
@@ -910,9 +925,14 @@ function Field:drawMap()
       characters(self, cx, cy, zoom, dim)
       drawn = true
     end
-    Layers.draw(l, -cx, -cy)
+    self:drawSlid(l, l.slot, -cx, -cy, 1)
   end
+  if self.pane and self.sheets then self:drawSheets(self.pane.w, self.pane.h, 3, 2) end
   if not drawn then characters(self, cx, cy, zoom, dim) end
+  for i, p in pairs(self.patches or {}) do
+    p.layer.blend = self.mixes and self.mixes[i]
+    Layers.draw(p.layer, p.x - cx, p.y - cy, 1, 1, p.part)
+  end
   if dim > 0 then Layers.dim() end
   self:drawLevel("over", cx, cy) -- signs and the like, in front of every layer
   lg.pop()
@@ -958,14 +978,23 @@ function Field:drawDisplay()
   Input.drawPad()
 end
 
--- Pictures over the map that a scene shows, in the middle of the view, layer 0 in front
-function Field:drawSheets(W, H)
+-- Pictures over the map that a scene shows, in the middle of the view, layer 0 in front; from, to: which of them
+function Field:drawSheets(W, H, from, to)
   local zoom = math.min(W / 256, H / 192)
-  for i = 3, 0, -1 do
+  for i = from, to, -1 do
     local l = self.sheets[i]
     if l then
       local part = love.graphics.newQuad(0, 0, 256, 192, l.w, l.h)
-      Layers.draw(l, (W - 256 * zoom) / 2, (H - 192 * zoom) / 2, zoom, 1, part)
+      l.blend = self.mixes and self.mixes[i]
+      if self.cycles then
+        local moving = {}
+        for _, c in pairs(self.cycles) do
+          moving[#moving + 1] = c
+        end
+        l.map.cycles, l.moves = moving, l.strip ~= nil
+        Layers.turn(l.map, self.t * TICKS)
+      end
+      self:drawSlid(l, i, (W - 256 * zoom) / 2, (H - 192 * zoom) / 2, zoom, part)
     end
   end
 end
@@ -977,7 +1006,34 @@ function Field:prepare()
   if not self.warm then self.warm = Dialog.warm() end -- one picture at a time
 end
 
+-- Both screens as large as they fit, the lower one as the console shows it (the credits of Lost Evolution)
+local SCREEN = { w = 256, h = 192 }
+function Field:drawPair()
+  local lg = love.graphics
+  local at, k = Layout.screens(View.w, View.h, View.density())
+  self.canvas = self.canvas or lg.newCanvas(SCREEN.w, SCREEN.h, { dpiscale = 1 })
+  self.canvas:setFilter("nearest", "nearest")
+  local old = lg.getCanvas()
+  lg.push("all")
+  lg.reset()
+  lg.setCanvas(self.canvas)
+  lg.clear(0, 0, 0, 1)
+  self.pane = SCREEN
+  self:draw()
+  self.pane = nil
+  lg.setCanvas(old)
+  lg.pop()
+  lg.setColor(0, 0, 0)
+  lg.rectangle("fill", 0, 0, View.w, View.h)
+  lg.setColor(1, 1, 1)
+  lg.draw(self.canvas, at[2][1], at[2][2], 0, k)
+  self.events.window.pair = { at[1][1], at[1][2], k }
+  self:drawDisplay()
+  self.events.window.pair = nil
+end
+
 function Field:draw()
+  if self.pair and not self.pane and not self.backdrop then return self:drawPair() end
   local lg = love.graphics
   local W, H = self:frame()
   if self.back then
@@ -986,7 +1042,7 @@ function Field:draw()
     lg.rectangle("fill", 0, 0, W, H)
   end
   self:drawMap()
-  if self.sheets and next(self.sheets) then self:drawSheets(W, H) end
+  if self.sheets and next(self.sheets) then self:drawSheets(W, H, self.pane and 1 or 3, 0) end
   if self.events.dark > 0 then
     local c = self.events.shade or BLACK
     lg.setColor(c[1], c[2], c[3], self.events.dark)

@@ -139,6 +139,7 @@ end
 
 -- EXP of a day for a Digimon of race r (0x020CE3C0)
 function I.exp(state, content, i, r)
+  if r > 7 then return {} end -- those without a race learn nothing by living there
   local out, rate = {}, I.rate(state, content, i, r)
   for k = 0, 7 do
     out[k] = land(content, state.farms[i]).exp[k]
@@ -210,26 +211,29 @@ end
 
 -- One of them does something (0x022878A8). Returns { m, good = kind, outcome, changes }, or nil when nobody does.
 function I.turn(state, content, i, rng)
-  local c, all = cfg(content), F.digimon(state, i)
-  local ev, calm = c.events, {}
+  local c, all = cfg(content), {}
+  local ev = c.events
+  for _, m in ipairs(F.digimon(state, i)) do
+    if not m.egg then all[#all + 1] = m end
+  end
   local function deed(m, kind)
     local e = content.farm.goods[kind].levels[1].effect
     local outcome = I.outcome(e.weights, rng)
     return { m = m, farm = i, good = kind, outcome = outcome, changes = I.apply(state, content, m, e, outcome) }
   end
   for _, l in ipairs({ { c.angry, ev.goods.angry }, { c.unhappy, ev.goods.unhappy } }) do
+    local cross = {}
     for _, m in ipairs(all) do
-      if (m.loyalty or Rules.loyalty) < l[1] and not m.moody then
-        m.moody = true
-        return deed(m, l[2])
-      end
+      if (m.loyalty or Rules.loyalty) < l[1] and not m.moody then cross[#cross + 1] = m end
+    end
+    if #cross > 0 then -- any of them (0x02287734), once a day
+      local m = cross[rng(#cross)]
+      m.moody = true
+      return deed(m, l[2])
     end
   end
-  for _, m in ipairs(all) do
-    if (m.loyalty or Rules.loyalty) >= c.unhappy then calm[#calm + 1] = m end
-  end
-  if #calm == 0 then return nil end
-  local m, roll, rank = calm[rng(#calm)], rng(100) - 1, state.rank or 0
+  if #all == 0 then return nil end -- the unhappy ones go on like the others afterwards (0x022877F8)
+  local m, roll, rank = all[rng(#all)], rng(100) - 1, state.rank or 0
   if roll < ev.find then
     local at, n = ev.finds[clamp(rank + 1, 1, #ev.finds)], rng(100) - 1
     return deed(m, ev.goods.find + (n < at[1] and 0 or n < at[2] and 1 or 2))
@@ -284,13 +288,13 @@ function I.day(state, content)
   end
   for _, l in ipairs({ state.party, state.reserve, state.farm }) do
     for _, m in ipairs(l) do
-      local exp = m.farm and l == state.farm and F.exp(state, content, m.farm, race(content, m)) or {}
-      for r, n in pairs(m.gained or {}) do
+      local exp = m.farm and l == state.farm and not m.egg and F.exp(state, content, m.farm, race(content, m)) or {}
+      for r, n in pairs(not m.egg and m.gained or {}) do
         exp[r] = (exp[r] or 0) + n
       end
       local row = { m = m, farm = m.farm, was = F.snap(m), levels = 0, exp = exp, changes = {} }
       if next(exp) then row.levels = require("src.evolve").addExp(content, m, exp) end
-      if m.talked or m.trained then
+      if m.talked or m.trained or m.egg then
         m.alone = nil
       else
         m.alone = (m.alone or 0) + 1

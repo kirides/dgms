@@ -10,6 +10,7 @@ local Scenes = require("src.core.scenes")
 local App = require("src.app")
 local Sound = require("src.sound")
 local G = require("src.gfx")
+local Layout = require("src.ui.layout")
 local RomText = require("src.ui.romtext")
 local St = require("src.state")
 local Num = require("src.num")
@@ -243,20 +244,12 @@ end
 -- Where the screens stand: { name, x, y } each, px of the view for one of theirs
 function C:places()
   local d = View.density()
-  local function zoom(cols, rows)
-    return math.max(1, math.floor(math.min(View.w / (W * cols), View.h / (H * rows)) * d + 0.001)) / d
-  end
   if not self.row then
-    local k = zoom(1, 1)
+    local k = math.max(1, math.floor(math.min(View.w / W, View.h / H) * d + 0.001)) / d
     return { { "pages", (View.w - W * k) / 2, (View.h - H * k) / 2 } }, k
   end
-  local wide, high = zoom(2, 1), zoom(1, 2)
-  if high > wide then
-    local x, y = (View.w - W * high) / 2, (View.h - 2 * H * high) / 2
-    return { { "title", x, y }, { "parade", x, y + H * high } }, high
-  end
-  local x, y = (View.w - 2 * W * wide) / 2, (View.h - H * wide) / 2
-  return { { "title", x, y }, { "parade", x + W * wide, y } }, wide
+  local at, k = Layout.screens(View.w, View.h, d)
+  return { { "title", at[1][1], at[1][2] }, { "parade", at[2][1], at[2][2] } }, k
 end
 
 function C:pointer(x, y)

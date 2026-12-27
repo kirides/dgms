@@ -280,12 +280,7 @@ function S:lower()
   local form, l = self:chosen(), o.label
   local x, y = math.floor(self.labelX + 0.5), math.floor(self.labelY + 0.5)
   Two.sprite(l.sprite, 0, self.t, x, y)
-  Signs.name(
-    form.unknown and Page.text("lab", 35) or App.content.species[form.id].name,
-    x + l.text[self.column],
-    y,
-    80
-  )
+  Signs.name(form.unknown and Page.text("lab", 35) or App.content.species[form.id].name, x + l.text[self.column], y, 80)
   local q = self.question
   if q and not q.open then return end
   if q then

@@ -194,7 +194,9 @@ function F:farmRows(rows)
   end
   add({
     label = T("farm.rename"),
-    act = function() self:rename(T("farm.newname"), Rules.names.farm, Farm.name(st, content, self.i), rename, self:farm().kept) end,
+    act = function()
+      self:rename(T("farm.newname"), Rules.names.farm, Farm.name(st, content, self.i), rename, self:farm().kept)
+    end,
   })
   if App.farmReport then
     local function refresh() self:refresh() end

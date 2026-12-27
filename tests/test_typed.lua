@@ -7,7 +7,12 @@ local App, St, Typed = require("src.app"), require("src.state"), require("src.ty
 local Naming = require("src.scenes.naming")
 local Scenes = require("src.core.scenes")
 local B = Typed.broad
-local species = { [0] = { name = "Agumon" }, { name = "Koromon" }, { name = "Lilimon" }, { name = "MegaKabuterimon (Red)", short = "MKabuterimonR" } }
+local species = {
+  [0] = { name = "Agumon" },
+  { name = "Koromon" },
+  { name = "Lilimon" },
+  { name = "MegaKabuterimon (Red)", short = "MKabuterimonR" },
+}
 local content = {
   species = species,
   game = {

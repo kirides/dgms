@@ -22,7 +22,9 @@ local function refused(main)
 end
 
 -- A text with both names
-local function both(text, main, sub) return App.content.restoration.text("lab", text, Typed.mon(App.content, main), Typed.mon(App.content, sub)) end
+local function both(text, main, sub)
+  return App.content.restoration.text("lab", text, Typed.mon(App.content, main), Typed.mon(App.content, sub))
+end
 
 -- The bar that gets full ----------------------------------------------------------------------------------------------
 local Run = Page.kind()

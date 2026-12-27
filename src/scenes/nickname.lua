@@ -53,7 +53,9 @@ function S:answer()
     return
   end
   local m, kept = self.m, self.keys.kept
-  if self.name ~= self.keys.def.text or m.nick and kept ~= self.keys.def.kept then St.rename(App.content, m, self.name, kept) end
+  if self.name ~= self.keys.def.text or m.nick and kept ~= self.keys.def.kept then
+    St.rename(App.content, m, self.name, kept)
+  end
   self:after(ENDS, function() self.bare = true end)
   self:darken(ENDS, function()
     Input.typing = false

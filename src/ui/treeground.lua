@@ -135,14 +135,16 @@ function V:draw(upper, o)
   image:setFilter("nearest", "nearest")
   local w, h = image:getDimensions()
   lg.setColor(1, 1, 1)
-  for gy = -(half(y) % h), Two.H - 1, h do
+  local other = y + (upper and Two.H or -Two.H) -- the original mixes them up: the ground of each screen lies as if it were the other
+  for gy = -(half(other) % h), Two.H - 1, h do
     for gx = -(half(x) % w), Two.W - 1, w do
       lg.draw(image, gx, gy)
     end
   end
   lg.push()
   lg.translate(-x, -y)
-  Tree.draw(App.state, App.content, self.tree, self.t, o)
+  -- the original counts the tiles of the frames one px too far wherever the view begins before the ground (0x020A9970)
+  Tree.draw(App.state, App.content, self.tree, self.t, o, x < 0 and 1 or 0, y < 0 and 1 or 0)
   lg.pop()
 end
 

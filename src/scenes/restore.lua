@@ -26,7 +26,7 @@ local SLOW, QUICK, SPEEDUP = 42, 150, 0.45 -- px a second of the cross, at first
 local HURRY = 10 -- seconds: from there on each one is heard
 local STEPS = { 2 / 3, 1 / 3 } -- shares of the time: above them clock and viruses are blue, then yellow, then red
 local OPENS = 60 -- steps until the eye of a virus is open
-local HEARTS = { { 0.6, 0 }, { 0.3, 1 }, { 0, 3 } } -- above this share of its strength the heart has this movement
+local HEARTS = { { 0.6, 0 }, { 0.3, 1 }, { 0.1, 2 }, { 0, 4 } } -- above this share of its strength the heart has this movement
 local BROKEN = 5
 local TALK = 120 -- steps that a sentence stays while one plays
 local SENTENCE = 53 -- the first one of the list of looks has the next number
@@ -92,7 +92,6 @@ function S.new(id, auto, done)
     side = "right",
     x = Picture.W / 2,
     y = Picture.H / 2,
-    beats = {},
   }, S)
   self.law = require(content.game.special)
   self.game = Rules.new(data.plates[id], data, tools, { times = data.times, random = love.math.random })
@@ -143,22 +142,19 @@ function S:set(key, value) self[key] = value end
 -- Terriermon says sentence i, for so many steps or until something else is said
 function S:say(i, steps)
   self.talk = { i = i, left = steps, text = self.data.text("says", i, self:owner()) }
+  self.trembles, self.words = nil, 0
   self:sound("says")
 end
 function S:hush() self.talk = nil end
--- The same while one plays: what matters less does not interrupt
+-- The same while one plays: what does not matter more does not interrupt, nor stay longer when said again (0x0225C4D8)
 function S:remark(i)
   local function rank(n)
     for k, v in ipairs(self.look.order) do
       if v == n then return k end
     end
-    return 0
+    return #self.look.order + 1
   end
-  if self.talk and rank(self.talk.i) < rank(i) then return end
-  if self.talk and self.talk.i == i then
-    self.talk.left = TALK
-    return
-  end
+  if self.talk and (self.talk.i == i or rank(self.talk.i) <= rank(i)) then return end
   self:say(i, TALK)
 end
 
@@ -188,6 +184,8 @@ function S:open()
 end
 function S:close()
   self:sound("doors")
+  self.shut = true -- the heart is not heard behind them
+  self:beat()
   self.moving = { t = -1, list = self.look.moves.closing, last = "closed", i = 0 }
 end
 function S:moveDoors()
@@ -199,7 +197,10 @@ function S:moveDoors()
     d.i = d.i + 1
     self.door = d.list[d.i][2]
   end
-  if d.i == #d.list then self.moving = nil end
+  if d.i == #d.list then
+    self.moving = nil
+    if d.last == "open" then self.shut = nil end
+  end
 end
 
 -- The panel with the tools goes out and comes in again on the other side; `side` alone: it comes in
@@ -361,73 +362,180 @@ function S:stylus(dt)
   return self.x, self.y, Input.isDown("primary")
 end
 
--- Small pieces that fly off: sprite, how many movements it has
-function S:splinters(sprite, x, y, n)
-  for _ = 1, n do
-    self.bits[#self.bits + 1] = {
+-- What flies off: n = how many, 0 to that; least; sprite in game.restoration.look.sprites, "bits" by the kind of the
+-- plate, "putty" by the putty in use; from = px beside the place of the cell; wide: so far around that it begins; high:
+-- how high it bounces, times: how often at most (0x02254F7C and 0x02254FF0)
+local FLIES = {
+  crystal = { n = 1, least = 0, sprite = "bits", from = { 5, 4 }, wide = 8, high = 6, times = 4 },
+  burnt = { n = 2, least = 1, sprite = "bits", from = { -5, -5 }, wide = 11, high = 6, times = 4, looks = 2 },
+  scorched = { n = 2, least = 1, sprite = "dust", from = { -5, -5 }, wide = 11, high = 6, times = 4, looks = 2 },
+  plate = { n = 2, least = 1, sprite = "dust", from = { 5, 4 }, wide = 8, high = 6, times = 4 },
+  putty = { n = 1, least = 0, sprite = "putty", from = { 5, 4 }, wide = 8, high = 1, times = 4 },
+  dust = { n = 1, least = 0, sprite = "dust", from = { 5, 4 }, wide = 8, high = 1, times = 4 },
+  foam = { n = 3, least = 1, sprite = "foam", from = { 5, 4 }, wide = 8, high = 6, times = 1 },
+}
+local BITS, FLIGHT = 48, 16 -- at most so many at once, then the oldest goes; steps from one bounce to the next
+function S:splinters(what, x, y)
+  local o, random, look = FLIES[what], love.math.random, self.look
+  local sprite = look.sprites[o.sprite]
+  if o.sprite == "bits" then sprite = look.bits[self.game.plate.class] or look.bits[0] end
+  if o.sprite == "putty" then sprite = look.putty[self.game.tools[3].picture] end
+  local px, py = Rules.place(x, y)
+  for _ = 1, random(o.least, o.n) do
+    local dx, dy = 2 * random(-o.wide, o.wide - 1), random(-o.wide, o.wide - 1)
+    self.bit = (self.bit or 0) % BITS + 1
+    self.bits[self.bit] = {
       sprite = sprite,
-      x = x,
-      y = y,
-      vx = love.math.random() * 2 - 1,
-      vy = -1 - love.math.random(),
-      anim = love.math.random(0, 3),
+      anim = random(0, (o.looks or 4) - 1),
+      x = px + o.from[1] + dx,
+      y = py + o.from[2] + dy,
+      dx = dx,
+      dy = dy,
+      high = o.high,
+      left = random(1, o.times),
+      hidden = random(0, 7),
+      i = 0,
       t = 0,
-      left = love.math.random(15, 30),
     }
   end
 end
 
+-- One step of its way: in an arc from bounce to bounce, each lower than the one before (0x0225537C)
+local function fly(b)
+  b.t = b.t + 1
+  if b.hidden then
+    b.hidden = b.hidden - 1
+    if b.hidden < 1 then b.hidden = nil end
+    return true
+  end
+  b.i = b.i + 1
+  if b.i >= FLIGHT then
+    b.x, b.y, b.i, b.left = b.x + 2 * b.dx, b.y + 2 * b.dy, 0, b.left - 1
+  end
+  return b.left > 0
+end
+local function flown(b)
+  local s = b.i / FLIGHT
+  local up = 2 * s * (1 - s) * b.left * b.high * math.abs(b.dy)
+  return math.floor(b.x + 2 * b.dx * s), math.floor(b.y + 2 * b.dy * s - up)
+end
+
+-- Sounds that go on as long as one works: one of them at a time, and it does not begin anew (0x02255660)
+function S:goesOn(list, n)
+  if Sound.heard(n) then return end
+  for _, k in ipairs(list) do
+    if k ~= n then Sound.stop(k) end
+  end
+  Sound.effect(n)
+  self.noise = list
+end
+function S:silence()
+  for _, k in ipairs(self.noise or {}) do
+    Sound.stop(k)
+  end
+  self.noise = nil
+end
+
+-- The heart is heard when it gets weaker, and the last tenth all the time (0x0225C68C), but
+-- not behind closed doors
+local WEAK = { 60, 30, 10, 0 } -- percent of its strength
+function S:beat()
+  local percent, level = math.floor(100 * self.game.hp / self.game.most), 0
+  for i, least in ipairs(WEAK) do
+    if percent <= least then level = i end
+  end
+  local e = self.look.effects.heart
+  if level > (self.weak or 0) and level < 3 then Sound.effect(e[level]) end
+  if level == 3 and not self.shut then
+    if not Sound.heard(e[3]) then Sound.effect(e[3]) end
+  elseif self.beats then
+    Sound.stop(e[3])
+  end
+  self.beats = level == 3 and not self.shut
+  self.weak = level
+end
+
+-- A plate that is hurt shakes from side to side, less and less (0x02254E04, 0x022554F8), and so do the words
+local QUAKE, EACH, TREMBLES = 8, 3, 20
+function S:tremble()
+  local q = self.quake
+  if q then
+    q.wait = q.wait - 1
+    if q.wait < 1 then
+      q.wide, q.wait = q.wide - 1, EACH
+    end
+    q.x = q.wide > 0 and love.math.random(0, q.wide - 1) - math.floor(q.wide / 2) or 0
+    if q.wide < 1 then self.quake = nil end
+  end
+  if self.trembles then
+    self.trembles = self.trembles - 1
+    self.words = self.trembles > 0 and 2 - love.math.random(0, 7) or 0
+    if self.trembles < 1 then self.trembles = nil end
+  end
+end
+
 -- What was heard in one step of the rules: effects, pictures of the blows, and what Terriermon has to say
-function S:react(x, y)
+local HOLES = { 70, 71 }
+function S:react(x, y, held)
   local g, heard, look = self.game, self.game.heard, self.look
-  for name in pairs(heard) do
-    local e = look.effects[name]
-    -- a blow that meets something does not sound like one into the air
-    local plain = e and (heard[name .. ".crystals"] or heard[name .. ".plate"] or heard[name .. ".hurt"])
-    if e and not plain then
-      local beat = self.beats[e] or { at = -1000, n = 0 }
-      self.beats[e] = beat
-      if not e.every or self.frame - beat.at >= e.every then
-        Sound.effect(e[beat.n % (e[2] and 2 or 1) + 1])
-        beat.at, beat.n = self.frame, beat.n + 1
-        if name == "file" then self.filed = beat.n % 2 end
-      end
+  local e = look.effects
+  if not held then self:silence() end
+  local tool = (heard.hammer and "hammer") or (heard.pick and "pick") or "laser"
+  local what
+  for _, k in ipairs({ "plate", "crystals", "nothing" }) do
+    if not what and heard[tool .. "." .. k] then what = k end
+  end
+  if heard.hurt then
+    Sound.effect(e.hurt)
+  elseif what and tool == "laser" then
+    self:goesOn(e.laser, e.laser[what == "nothing" and 1 or what == "crystals" and 2 or 3])
+  elseif what then
+    Sound.effect(e[tool][what])
+  end
+  if heard.crystal then Sound.effect(e.crystal) end
+  if heard.putty then
+    Sound.effect(e.putty)
+  elseif heard.smooth then
+    Sound.effect(e.smooth)
+  elseif heard.file then
+    Sound.effect(e.file)
+  elseif heard.beside and g.kind == 4 then
+    Sound.effect(e.beside)
+  end
+  for _, k in ipairs({ "wipe", "wipe.deep" }) do
+    if heard[k] or heard[k .. ".nothing"] then self:goesOn(e[k], e[k][heard[k] and 1 or 2]) end
+  end
+  for _, d in ipairs(g.debris or {}) do
+    self:splinters(unpack(d))
+  end
+  g.debris = nil
+  -- each tool has one picture, which begins anew with each blow; those of pick and putty lie in their cell, and go as
+  -- soon as the stylus does
+  if not held and (g.kind == 1 or g.kind == 3) then self.strokes = {} end
+  if x and (heard.hammer or heard.pick or g.kind == 3 and g.use.on == "first") then
+    local cx, cy = Rules.cell(x, y)
+    if cx and g.kind ~= 2 then
+      x, y = Rules.place(cx, cy)
+      x, y = x + (g.kind == 1 and 5 or 4), y + 4
     end
+    self.strokes = { { kind = g.kind, x = x, y = y, t = 0 } }
   end
-  if g.bits then
-    for _, i in ipairs(g.bits) do
-      local cx, cy = Rules.place(i % Rules.W, math.floor(i / Rules.W))
-      self:splinters(look.sprites.chips, cx + 5, cy + 4, 2)
-    end
-    g.bits = nil
+  if what == "crystals" and not heard.hurt then return self:hush() end
+  local says = {}
+  if heard.hammer or heard.pick then says[1] = 57 end
+  if heard["laser.nothing"] then says[1] = 69 end
+  if heard.beside then says[1] = 58 + g.kind end
+  if what == "plate" then
+    -- the original asks twice for the laser, and 70 goes before 71
+    local i = HOLES[love.math.random(2)]
+    if tool == "laser" then i = math.min(i, HOLES[love.math.random(2)]) end
+    says[#says + 1] = i
   end
-  if not x then return end
-  if heard.hammer or heard.pick then
-    self.strokes[#self.strokes + 1] = { kind = g.kind, x = x, y = y, t = 0 }
-  elseif heard.putty then
-    self.strokes[#self.strokes + 1] = { kind = 3, x = x, y = y, t = 0 }
+  if heard.hurt then
+    self.quake, self.trembles = { wide = QUAKE, wait = 0, x = 0 }, TREMBLES
+    says[#says + 1] = 72
   end
-  local kind = heard.hammer and "hammer" or heard.pick and "pick" or "laser"
-  if heard[kind .. ".plate"] or heard.hurt then
-    self:splinters(look.bits[g.plate.class] or look.bits[0], x, y, 3)
-  elseif heard.file and self.frame % 6 == 0 then
-    self:splinters(look.bits[g.plate.class] or look.bits[0], x, y, 1)
-  elseif g.kind == 5 and g.held and self.frame % 8 == 0 then
-    self:splinters(look.sprites.foam, x, y, 1)
-  end
-  if heard.hole then
-    self:remark(72)
-  elseif heard.hurt or heard[kind .. ".plate"] then
-    self:remark(love.math.random(70, 71))
-  elseif heard["laser.nothing"] then
-    self:remark(69)
-  elseif (heard.hammer or heard.pick) and not heard[kind .. ".crystals"] then
-    self:remark(57)
-  elseif heard.beside then
-    self:remark(g.kind == 3 and 61 or 62)
-  elseif heard["wipe.nothing"] or heard["wipe.deep.nothing"] then
-    self:remark(63)
-  end
+  if says[1] then self:remark(says[#says]) end -- the later ones matter more
 end
 
 function S:play(x, y, held)
@@ -438,8 +546,7 @@ function S:play(x, y, held)
     x = x + (self.odd and 1.5 or -1.5)
   end
   g:step(x, y, held)
-  self:react(x, y)
-  if g.heard.hurt then self:sound("heart") end
+  self:react(x, y, held)
   local landed = self:covered(OPENS - 1)
   if landed ~= (self.landed or 0) then Sound.effect(self.look.effects.virus[1]) end
   self.landed = landed
@@ -472,6 +579,7 @@ end
 
 -- The crystals are gone: other tools, and the doors open once more
 function S:cleared()
+  self:silence()
   self:plan({
     { 0, "sound", "done" },
     { 122, "sound", "finish" },
@@ -493,12 +601,13 @@ function S:clean()
 end
 
 function S:finish(how)
+  self:silence()
   local g = self.game
   self.percent = how == "broken" and 0 or g:percent()
   self.time = how == "broken" and 0 or g:rest(self.data.times)
   self.missed = g:missed()
   if how ~= "done" then self.panel = nil end
-  if how == "broken" then return self:lost(9) end
+  if how == "broken" then return self:lost(6) end
   if how == "late" then
     self:plan({
       { 0, "sound", "late" },
@@ -533,7 +642,7 @@ function S:finish(how)
 end
 
 -- Nothing is left of it. at: when the doors close
-local BLOWS, SPEAKS, SIGNS, FADES = 22, 150, 225, 249 -- steps after that; the last one after the sign
+local BLOWS, SPEAKS, SIGNS, FADES = 22, 150, 221, 249 -- steps after that; the last one after the sign
 function S:lost(at)
   local list = { { at, "close" } }
   for i = 1, #EXPLOSIONS do
@@ -684,6 +793,8 @@ end
 function S:rated(key, value) self.rating[key] = value end
 
 function S:leave(outcome)
+  self.shut = true
+  self:beat()
   Scenes.pop()
   if Sound.playing() ~= self.before then Sound.music(self.before) end
   self.done(outcome, self.percent)
@@ -885,14 +996,16 @@ function S:animate()
   for _, s in pairs(self.signs) do
     s.t = s.t + 1
   end
-  for _, list in ipairs({ self.bits, self.strokes, self.blasts or {} }) do
+  self:tremble()
+  self:beat()
+  for i, b in pairs(self.bits) do
+    if not fly(b) then self.bits[i] = nil end
+  end
+  for _, list in ipairs({ self.strokes, self.blasts or {} }) do
     for k = #list, 1, -1 do
       local b = list[k]
       b.t = b.t + 1
-      if b.vx then
-        b.x, b.y, b.vy = b.x + b.vx, b.y + b.vy, b.vy + 0.12
-      end
-      if b.t > (b.left or 28) then table.remove(list, k) end
+      if b.t > 28 then table.remove(list, k) end
     end
   end
   for _, key in ipairs({ "rows", "away", "shining", "working", "pale", "greens", "band" }) do
@@ -943,11 +1056,14 @@ function S:drawStroke()
     if s.t < Two.length(held[s.kind], 0) then Two.sprite(held[s.kind], 0, s.t, s.x + shift, s.y + FIELD_Y, true) end
   end
   local at, kind = self.drawing, g.kind
-  if at and at[1] and (kind == 0 or kind == 4 or kind == 5) then
-    Two.sprite(held[kind], kind == 4 and self.filed or 0, self.frame, at[1] + shift, at[2] + FIELD_Y)
+  if at and at[1] and (kind == 0 or kind == 4 and (g.use.fast or g.use.first) or kind == 5) then
+    Two.sprite(held[kind], 0, self.frame, at[1] + shift, at[2] + FIELD_Y)
   end
-  for _, b in ipairs(self.bits) do
-    Two.sprite(b.sprite, b.sprite == look.sprites.foam and b.anim % 3 or b.anim, b.t, b.x + shift, b.y + FIELD_Y)
+  for _, b in pairs(self.bits) do
+    if not b.hidden then
+      local bx, by = flown(b)
+      Two.sprite(b.sprite, b.sprite == look.sprites.foam and b.anim % 3 or b.anim, b.t, bx + shift, by + FIELD_Y)
+    end
   end
 end
 
@@ -1061,7 +1177,7 @@ end
 function S:drawLower()
   local sheets = self.look.sheets
   Two.sheet(sheets.ground)
-  self.picture:draw(self:shift(), FIELD_Y, self.glow)
+  self.picture:draw(self:shift() + (self.quake and self.quake.x or 0), FIELD_Y, self.glow)
   self:drawTools()
   self:drawStroke()
   self:drawCross()
@@ -1115,6 +1231,7 @@ function S:drawHeart()
   if self.exploded or g.result == "broken" then anim = BROKEN end
   Two.sprite(sprites.heart, 0, 0, 72, 57)
   Two.sprite(sprites.hearts, anim, self.frame, 80, 64)
+  if anim == HEARTS[4][2] then Two.sprite(sprites.lightning, 0, self.frame, 72, 57) end
   self:drawShine(anim)
 end
 
@@ -1221,6 +1338,7 @@ function S:drawUpper()
   Two.sprite(who, pose, 0, 0, 120)
   -- the original's words run out of the screen where they are too long; other languages have longer ones
   COMMENT.w = Lang.code ~= "en" and COMMENT.across or nil
+  COMMENT.x = 80 + (self.words or 0)
   Two.text(COMMENT.font, talk.text, COMMENT)
 end
 

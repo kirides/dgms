@@ -148,6 +148,34 @@ do
   assert(g:step(1, 0) and g.column == 1, "after that the first button goes to the nearest place only")
   assert(g:lift(128 + 96, 96 + 80) and g.column == 2 and g.row == 1, "a tap chooses what lies there")
   assert(not g:lift(128, 96))
+  -- the frames lie a px further where the view begins before the ground, and each screen has the ground of the other
+  local G, was, lg, draw = require("src.gfx"), require("src.gfx").picture, love and love.graphics, Tree.draw
+  local first, off
+  local image = { setFilter = function() end, getDimensions = function() return 256, 64 end }
+  love = love or {}
+  love.graphics = setmetatable({
+    draw = function(_, _, y) first = first or y end,
+  }, {
+    __index = function()
+      return function() end
+    end,
+  })
+  G.picture = function() return image end
+  Tree.draw = function(_, _, _, _, _, x, y) off = x .. "/" .. y end
+  content.treepage.ground = function() end
+  local function seen(x, y, upper)
+    first, g.x, g.y = nil, x, y
+    g:draw(upper)
+    return off, first
+  end
+  local lower, ground = seen(256, 248)
+  assert(lower == "0/0" and ground == -((248 - 96 - 192) / 2 % 64), "the lower screen")
+  lower, ground = seen(256, 248, true)
+  assert(lower == "0/1" and ground == -((248 - 96) / 2 % 64), "the upper one")
+  assert(seen(100, 64) == "1/1" and seen(128, 96) == "0/0")
+  G.picture, love.graphics, Tree.draw = was, lg, draw
+  local Page = require("src.ui.page")
+  assert(Page.broad("J1 z") == "\239\188\170\239\188\145 \239\189\154" and Page.broad("\195\1641") == "\195\1641")
 end
 
 -- a picture of 256 colours whose file has two palettes takes the one its cell asks for

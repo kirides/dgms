@@ -120,6 +120,39 @@ do
   assert(g.hp < 50 and g.holes.more > 0, "a blow on the bare plate makes holes")
 end
 
+-- a blow does not go through an old hole beside which it makes a new one, but around it
+do
+  local function left(hole)
+    local g = new(1)
+    local l = g.crystals[1]
+    if hole then
+      hold(g, 8, 8, 80)
+      rest(g, 10)
+      assert(l.clear[at(8, 8)] and l.rim[at(8, 8)], "it lies beside others")
+    end
+    g:choose(2)
+    hold(g, 8, 5, 1)
+    rest(g, 60)
+    assert(l.clear[at(8, 7)] and l.value[at(7, 9)] == 40, "the new hole")
+    return l.value[at(8, 9)]
+  end
+  assert(left(false) == 40 and left(true) == 60)
+end
+
+-- while the plate still shakes from the last hole, a blow on it is not heard
+do
+  local g = new(1)
+  g:choose(2)
+  local px, py = middle(14, 11)
+  g.stun = 30
+  g:step(px, py, true)
+  assert(g.heard.hammer and not g.heard["hammer.plate"] and not g.heard["hammer.nothing"], "only the hammer itself")
+  g = new(1)
+  g:choose(2)
+  g:step(px, py, true)
+  assert(g.heard.hammer and g.heard["hammer.plate"])
+end
+
 -- the laser burns one cell
 do
   local g = new(1)

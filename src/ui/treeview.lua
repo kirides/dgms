@@ -143,7 +143,8 @@ end
 -- Draws tree t with its ground at 0, 0 in px of the original; ticks: for the pictures that move. From behind: frames,
 -- plates, lines. o, while a plate is put into it: also = the plate that sits there, lit: does it shine yet, fresh = {
 -- lines = { [line] = true }, places = { [place] = true }, part(n, rect) } what just begins to, in pictures of its own.
-function M.draw(state, content, t, ticks, o)
+-- offX, offY: so many px beside their places stand the frames.
+function M.draw(state, content, t, ticks, o, offX, offY)
   local page, lg = content.treepage, love.graphics
   o = o or {}
   local fresh = o.fresh
@@ -157,11 +158,14 @@ function M.draw(state, content, t, ticks, o)
   end
   local lines, bright = M.lines(state, content, t, o.lit and o.also)
   lg.setColor(1, 1, 1)
+  lg.push()
+  lg.translate(offX or 0, offY or 0)
   for _, p in ipairs(t.places) do
     local row = page.rows[p.y]
     local rect = row[p.kind == SPECIES and 1 or 2]
     piece("frames", rect, row.at[p.x][1], row.at[p.x][2], bright[p], fresh and fresh.places[p])
   end
+  lg.pop()
   for _, p in ipairs(t.places) do
     local n = M.picture(content, p)
     local sp = n and n > 0 and content.menuSprite(n, colours)

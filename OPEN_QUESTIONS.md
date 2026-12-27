@@ -3,6 +3,9 @@
 Points that analysis has not settled, each with what the engine assumes until the owner decides or checks.
 Add new ones at the top of their section. Move settled ones to the end with the answer.
 
+Count after round 25: 4 entries are for the owner, as before. Settled by measuring in melonDS were the open points of the DigiLab: Bug Plates,
+Warp plates, plates of Digimon from scan data and degenerating with equipment on.
+
 Count after round 24: 4 entries are for the owner. Settled by measuring in melonDS were music and effects, the view while walking and in battle, the
 second scene of Dawn and Dusk, the DigiDex, the world map and the saves for the originals. Left is what is
 marked "Changed on purpose" or "Ours" below.
@@ -46,15 +49,22 @@ Different on purpose, or assumed:
   names count as equal in the lists there, as the comparison at 0x020CB308 does it with English letters, so "Sort by Name" changes nothing.
 - **Setting DigiPlates** (`src/scenes/plateset.lua`, `src/ui/treeground.lua`, `src/scenes/treelist.lua`), read from the code (0x02106F00 to
   0x0210C284) and measured in melonDS (2026-12-27). Only a plate that is set counts for digivolving, techniques and scripts (`state.vars.set`). A
-  Digimon from scan data brings its plates along, with one percent and set (0x020AD7C8, read only). Ours: in a save from before this, all plates it
-  owns are set; with keys or a controller "yes" takes the plate and lets it go, and the view goes from place to place under it. Laid over the
-  original's and corrected (2026-12-27); a Warp plate was not.
+  Digimon from scan data needs its plates set before and brings none along; one that digivolves or goes back brings them with one percent and
+  set (0x020AD7C8). Ours: in a save from before this, all plates it owns are set; with keys or a controller "yes" takes the plate and lets it go,
+  and the view goes from place to place under it. Laid over the original's and corrected, also with a Warp plate: nothing differs before,
+  while and after it is set but the moment the colours of the ground change. Mistakes of the original kept: each screen has the background of
+  the other, and frames lie 1 px lower or further right where the view begins before the ground (0x0210B2D0, 0x020A9970).
+  Not compared: letters of typed names (J, L, Y and digits are wider there) outside the keyboard and its question.
 - **Repairing Bug Plates** (`src/restore.lua`, `src/scenes/restore.lua`, `src/scenes/platelist.lua`). Rules, tools, plates, times and pictures are
   read from the code (overlay 0, 0x02256xxx to 0x02260xxx) and from BPDATA, BPLAYER and P2D_DATA; the order of the pages, positions, movements and
-  effects were measured in melonDS (2026-12-27). In one of four long runs one cell of crystal had 136 left instead of 137, the cause is not
-  known. Each page was laid over the original's and corrected (2026-12-27). Assumed: when Terriermon says a few of its rarer sentences
-  (56, 59, 60, 65, 99). "Auto Repairing" tells more missed cracks than there are, as the original does (0x0225B168). Ours: with a controller a cross moves over the plate and trembles by itself with file and cleaner; both screens stand beside each
-  other, or one above the other in a tall window. Its sounds were not compared by ear.
+  effects were measured in melonDS (2026-12-27). With the same strokes 227 sounds of the six tools come within a sixtieth of a second of the
+  original's, and 384 random actions with laser, pick and hammer in 16 runs leave the same in every cell of the crystals and the plate. (One
+  cell with 136 instead of 137 had been a blow that went through an old hole; it goes around it, 0x02257C10.) Terriermon's sentences 56,
+  59, 60, 65 and 99 are said by no place that was found in the program. "Auto Repairing" tells more missed cracks than there are, as the
+  original does (0x0225B168). Ours: with a controller a cross moves over the plate and trembles by itself with file and cleaner; both screens
+  stand beside each other, or one above the other in a tall window.
+- **Degenerating with equipment on** (settled, 2026-12-27): the values are those without it, a second question warns, it is taken off and stays
+  among the things one has. The same in ours.
 - **English texts** of Ether and Medicine name other amounts than the ROM's numbers. The numbers count.
 
 ## Not found in the ROM yet

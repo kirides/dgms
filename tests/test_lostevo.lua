@@ -934,4 +934,14 @@ do
   )
 end
 
+-- the few px where no layer of a map shows anything get the colour behind, one that neither the picture nor a cycle uses
+do
+  local Lemaps = require("src.rom.lemaps")
+  local function layer(index) return { w = 2, h = 2, index = index, palette = {} } end
+  local a, b = layer("\0\255\0\1"), layer("\0\0\2\0")
+  Lemaps.plug({ a, b }, { 1, 0, 0 }, { [254] = true })
+  assert(a.index == "\253\255\0\1" and b.index == "\0\0\2\0")
+  assert(a.palette[253] == "\255\0\0\255" and Lemaps.open({ a, b }) == 0)
+end
+
 print("Lost Evolution tests passed")

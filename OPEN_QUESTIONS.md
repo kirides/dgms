@@ -3,7 +3,7 @@
 Points that analysis has not settled, each with what the engine assumes until the owner decides or checks.
 Add new ones at the top of their section. Move settled ones to the end with the answer.
 
-Count after round 23: 4 entries are for the owner. Settled by measuring in melonDS were music and effects, the view while walking and in battle, the
+Count after round 24: 4 entries are for the owner. Settled by measuring in melonDS were music and effects, the view while walking and in battle, the
 second scene of Dawn and Dusk, the DigiDex, the world map and the saves for the originals. Left is what is
 marked "Changed on purpose" or "Ours" below.
 
@@ -132,7 +132,7 @@ Different on purpose, or assumed:
   Since round 20 the page before it, "Where will you go?" with a picture for each part of the world (0x020B7744, `src/ui/partmap.lua`), also seen there.
 - **Scene of a digivolution in Lost Evolution** (settled, round 18). The film behind it is an archive, `NCG_MOVIE/MV0002.bin`. Both scenes that play it
   (a change of form 0x020F6430, a DigiEgg that hatches 0x020ED670) take this one, `MV0001.bin` is never shown. Steps and words come from the code, the times
-  were measured in melonDS on a digivolution. Hatching was only read, not seen. In ours the words stand on bands over the film, and one can skip to the burst.
+  were measured in melonDS on a digivolution. Hatching was only read: one who plays alone never gets a DigiEgg there. In ours the words stand on bands over the film, and one can skip to the burst.
 - **Lost Evolution next to melonDS** (round 17, played from the start of free play; other places by turning an exit there):
   - *Steps between wild battles* are no steps: a counter of 50,000 goes down in each moving frame by a number between the two of the group, rolled
     again every 100 frames (0x020AA4CC). About 5 seconds of walking at Heritage Cape. Ours had battles far too often.
@@ -197,7 +197,7 @@ Different on purpose, or assumed:
   opcode (`src/rom/skillfx.lua`). Compared with the first game running in melonDS: "Straight Punch" looks the same on the enemies' side; all others: see "second round". Read from the code too: the sounds of "miss", "critical",
   of values that rise or fall and of a Digimon that falls. The dark behind the pictures comes at once (12) or by one of 16
   levels a tick (13; 0x021FFAF8, the same in World DS). *Ours:* the pictures are drawn 1.5 times as large (`fxZoom`). One tick is 1/60 s: in a battle
-  of Dawn in melonDS the counters of the main loop go up by 60 a second, none by 30; World DS was not measured. *Changed on purpose:* a picture that comes once per place goes to one target each, since our Digimon do
+  of Dawn in melonDS the counters of the main loop go up by 60 a second, none by 30, and the same in World DS. *Changed on purpose:* a picture that comes once per place goes to one target each, since our Digimon do
   not stand on five fixed places; the party has no boxes at the lower edge to put them on. Opcodes 21 to 26 scroll the layer of the pictures, a tick for each step; only
   Omni Blade, Positron Laser, Mega Tornado, Electro Blaster and Trinity Arm use them, none in Dawn and Dusk. They can be turned off in the settings, and a press skips one.
 - **Pictures behind battles.** Read from the ROM (`src/rom/battlemap.lua`) with the tiles that change and the things in front of the enemies,
@@ -353,7 +353,7 @@ Different on purpose, or assumed:
     - *Left as they are:* the traits for finding items (35 to 37) do nothing, as in the original;
       its page of a victory hides the names of evolution plates one does not know, ours shows them.
     - *Seen:* one screen of 248 places: 246 are the same in every px; two of Thriller Ruins (2361, 2370) have a hole of one px, light green in the
-      original and black in ours. The standing figures of 304 wild Digimon; Kimeramon differs in 4 black px. Everybody and everything on the maps
+      original; ours shows it as well since round 24 (12 pictures have such holes). The standing figures of 304 wild Digimon; Kimeramon differs in 4 black px, see "Attacks and hits". Everybody and everything on the maps
       in these screens. The six places of scenes (1040 to 1045) are the same in every px.
   - *Seen:* one screen of 170 places of World DS and of 245 each of Dawn and Dusk; the standing pictures of all figures of wild Digimon. The
     second round has their pictures of attacks and of being hit.
@@ -381,7 +381,8 @@ Different on purpose, or assumed:
     of Dawn, every sequence of Lost Evolution; there the console sometimes falls behind, so that a large last picture is cleared before all of it was seen).
   - *Attacks and hits.* The pictures of all figures: the same in World DS, Dawn and Dusk. The figures of Lost Evolution stood still in ours; now they
     move, attack and are hit as there (`M.fighter`, animations 0 to 2 of SPR_NANR). Six of them (Kimeramon, GKuwagamon, Cherubimon, AVolcamon, Examon,
-    Merukimon) have pictures that differ in 1 to 38 px.
+    Merukimon) have pictures that differ in 1 to 38 px: these use colours their files do not have. The console shows there what stands behind them in its memory,
+    colours of other sprites, which depend on who else is in the fight (seen in melonDS); ours leaves them black.
   - *Credits and scenes of Lost Evolution.* Put right: both screens, the names, who walks past, the colours of the fireworks; pictures and shining
     letters that were missing.
 - **Compared with the running originals** (melonDS, the same save in both; December 2026). The same in both unless noted:
@@ -533,8 +534,10 @@ Different on purpose, or assumed:
   and the two rows leave and arrive, 8 px a step. The button one pressed blinks twice. For moving, the cursor begins at the first empty place, goes only to empty
   ones, and is at the first one again after each move; a touch on somebody does nothing. The card flies 48 px up and down in 16 steps each and 4 px a step across.
   Half of the ground shows through the empty places there, but nothing of the plants in front; the chosen one is red instead of blue and does not
-  pulse. "Back" from aiming leads to the skills or things again, in Lost Evolution as well. *Not measured:* the list of things in Dawn (ours takes the
-  times of World DS) and Dusk (those of Dawn). *Ours:* World DS stands still for some steps while it loads the cards for a thing; that is left out.
+  pulse. "Back" from aiming leads to the skills or things again, in Lost Evolution as well. The list of things has times of its own in Dawn; Dusk
+  moves like Dawn, at most one step apart (round 24). When one aims at an enemy, the red on the ground is at its brightest until it gets dark for the first
+  time (step 46 in World DS), then goes down and up in 15 steps each, and stands still once one confirms or goes back; the bars come in step 17, the sign "HP"
+  beside them in step 34 (World DS) and 19 (Dawn), and go at once. *Ours:* World DS stands still for some steps while it loads the cards for a thing; that is left out.
 - **Enemies move in battle.** The head file has three rows of pictures: standing, attacking, being hit, one tick is 1/60 s (0x021FDA1C). Both looks show them.
 - **Stripes on the ground:** the files `b_hani00` are the same byte for byte in all three games.
 - **Aiming on the classic and modern battle screen** follows Dawn: what a skill covers moves as a whole, stops at the edge and begins where the most

@@ -1,4 +1,7 @@
-# Mods
+# Built-in mods
+
+This page is about the mods that come with the engine. Mods of others, which players import, are written against a stable
+interface instead: [docs/modding.md](../../docs/modding.md).
 
 A mod adds to a game without changing it: neither the ROM nor the tables in `data/games/`. It changes the tables of the
 loaded game, every change is written down, and when the settings change all of it is taken back and applied anew.
@@ -44,8 +47,10 @@ the game in `data/scale.lua`.
 ## Saves
 
 A Digimon whose mod is off (or whose game is not imported) waits in the save and comes back when the mod is on again; so do
-forms that another Digimon had earlier. A save with such Digimon can't be exported as .sav for the original game.
-An item of a mod that is off stays in the bag unseen until the mod is on again. A .sav leaves items of mods out.
+forms that another Digimon had earlier. An item of a mod that is off stays in the bag unseen until the mod is on again.
+A .sav for the original game leaves out everything that mods brought, and the player is told what.
+`owns = { species = { first, last }, skills, items }` in `mod.lua` names the numbers of a mod, so that the game can say which
+mod something missing is from. The player chooses the order in which mods are applied; `init.lua` has the one at first.
 
 ## dawndusk
 

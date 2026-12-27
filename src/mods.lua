@@ -1,18 +1,228 @@
--- Mods: additions to a game that change nothing for good. Each is a folder data/mods/<id>/ with a mod.lua; how to write
--- one: data/mods/README.md. A mod only changes the tables of the loaded game, every change is written down and taken
--- back before the settings are applied anew, and what one mod has added the next one finds and adds to.
+-- Mods: additions to a game that change nothing for good. Those of the engine are folders data/mods/<id>/ with a mod.lua;
+-- how to write one: data/mods/README.md. Those of others lie in mods/<id>/ of the save folder and get at the game only
+-- through src/modding/api.lua: docs/modding.md. A mod only changes the tables of the loaded game, every change is written
+-- down and taken back before the settings are applied anew, and what one mod has added the next one finds and adds to.
 --   Numbers: a Digimon or skill that a mod adds gets one from FIRST on. It belongs to the Digimon, not to the mod, so
 --   that saves stay good and two mods that bring the same one share it.
 --   Pictures and sounds come from another imported game, a guest. Their numbers there plus the bank of the guest are
 --   the numbers here: content.fieldSprite(BANK + 5) is picture 5 of the first guest.
 local Log = require("src.log")
 local Lang = require("src.lang")
+local Manifest = require("src.modding.manifest")
+local Numbers = require("src.modding.numbers")
+local Packs = require("src.modding.packs")
+local Points = require("src.modding.points")
 local T = Lang.text
 local M = { FIRST = 10000, all = {} }
 local BANK = 100000
+local OWN = {} -- those of the engine, in the order they have at first
 
 for i, path in ipairs(require("data.mods.init")) do
-  M.all[i] = require(path)
+  OWN[i] = require(path)
+  M.all[i] = OWN[i]
+end
+
+-- Order and checks ------------------------------------------------------------------------------------------------------
+
+-- The order the player wants, a list of ids; those that are not in it come last. src/settings.lua keeps it
+M.order = {}
+
+-- Puts M.all into the order that is wanted. A later mod can add to what an earlier one brought, and has the last word.
+function M.arrange()
+  local at, now = {}, {}
+  for i, id in ipairs(M.order) do
+    at[id] = at[id] or i
+  end
+  for i, mod in ipairs(M.all) do
+    now[mod] = (at[mod.id] or #M.order + 1) * 10000 + i
+  end
+  table.sort(M.all, function(a, b) return now[a] < now[b] end)
+end
+
+-- Looks which mods there are on this device; again after one was installed or deleted
+function M.scan()
+  M.all = {}
+  local taken = {}
+  for i, mod in ipairs(OWN) do
+    M.all[i], taken[mod.id] = mod, true
+  end
+  for _, mod in ipairs(Packs.list()) do
+    if taken[mod.id] then mod.broken = T("mods.taken", mod.id) end
+    M.all[#M.all + 1] = mod
+  end
+  M.arrange()
+end
+
+function M.own(id)
+  for _, mod in ipairs(OWN) do
+    if mod.id == id then return true end
+  end
+  return false
+end
+
+function M.find(id)
+  for _, mod in ipairs(M.all) do
+    if mod.id == id then return mod end
+  end
+end
+
+local function place(id)
+  for i, mod in ipairs(M.all) do
+    if mod.id == id then return i end
+  end
+end
+
+-- One place earlier (-1) or later (1) among the mods of a game. Returns whether it moved.
+function M.move(mod, by, game)
+  local list = M.list(game)
+  for i, other in ipairs(list) do
+    if other == mod and list[i + by] then
+      local a, b = place(mod.id), place(list[i + by].id)
+      table.insert(M.all, b, table.remove(M.all, a))
+      M.order = {}
+      for k, m in ipairs(M.all) do
+        M.order[k] = m.id
+      end
+      return true
+    end
+  end
+  return false
+end
+
+-- Puts every mod behind those it needs or wants before it, and leaves the rest as it is. Returns whether that changed
+-- anything; mods that ask for each other in a circle stay where they are.
+function M.sort()
+  local first = {} -- [mod] = those that come before it
+  for _, mod in ipairs(M.all) do
+    first[mod] = first[mod] or {}
+    for _, l in ipairs({ mod.requires or {}, mod.after or {} }) do
+      for _, o in ipairs(l) do
+        local other = M.find(o.id)
+        if other then first[mod][other] = true end
+      end
+    end
+    for _, o in ipairs(mod.before or {}) do
+      local other = M.find(o.id)
+      if other then
+        first[other] = first[other] or {}
+        first[other][mod] = true
+      end
+    end
+  end
+  local out, done, visits = {}, {}, {}
+  local function put(mod)
+    if done[mod] or visits[mod] then return end
+    visits[mod] = true
+    for _, other in ipairs(M.all) do
+      if first[mod][other] then put(other) end
+    end
+    done[mod], out[#out + 1] = true, mod
+  end
+  for _, mod in ipairs(M.all) do
+    put(mod)
+  end
+  local changed = false
+  for i, mod in ipairs(out) do
+    changed = changed or M.all[i] ~= mod
+  end
+  M.all, M.order = out, {}
+  for i, mod in ipairs(out) do
+    M.order[i] = mod.id
+  end
+  return changed
+end
+
+-- What speaks against a mod as things are, before it is tried: { { text, bad = true when it cannot run }, ... }
+function M.issues(mod, game)
+  local out = {}
+  local function say(bad, ...) out[#out + 1] = { text = T(...), bad = bad } end
+  if mod.broken then return { { text = mod.broken, bad = true } } end
+  if mod.tooNew then say(true, "mods.toonew") end
+  local at = place(mod.id) or 0
+  local function here(other)
+    for _, m in ipairs(M.list(game)) do
+      if m == other then return true end
+    end
+    return false
+  end
+  local function name(o) return M.find(o.id) and M.title(M.find(o.id)) or o.id end
+  for _, o in ipairs(mod.requires or {}) do
+    local other = M.find(o.id)
+    if not other or not here(other) then
+      say(true, "mods.wantsmod", name(o))
+    elseif not M.on(other) then
+      say(true, "mods.wantson", name(o))
+    elseif o.version and other.external and Manifest.older(other.version, o.version) then
+      say(true, "mods.wantsversion", name(o), o.version, other.version or "?")
+    elseif place(o.id) > at then
+      say(true, "mods.wantsfirst", name(o))
+    end
+  end
+  for _, o in ipairs(mod.after or {}) do
+    local other = M.find(o.id)
+    if other and M.on(other) and place(o.id) > at then say(false, "mods.shouldlater", name(o)) end
+  end
+  for _, o in ipairs(mod.before or {}) do
+    local other = M.find(o.id)
+    if other and M.on(other) and place(o.id) < at then say(false, "mods.shouldearlier", name(o)) end
+  end
+  for _, other in ipairs(M.list(game)) do
+    local against = false
+    for _, o in ipairs(mod.conflicts or {}) do
+      against = against or o.id == other.id
+    end
+    for _, o in ipairs(other.conflicts or {}) do
+      against = against or o.id == mod.id
+    end
+    if against and other ~= mod and M.on(other) then say(true, "mods.conflict", M.title(other)) end
+  end
+  for _, text in ipairs(mod.problems or {}) do
+    out[#out + 1] = { text = text }
+  end
+  return out
+end
+
+-- All that is to be said about a mod, after it was tried with this content, too: { { text, bad }, ... }
+function M.report(mod, content, game)
+  local out = M.issues(mod, game)
+  local bad = false
+  for _, o in ipairs(out) do
+    bad = bad or o.bad
+  end
+  if content and M.on(mod) then
+    local why = content.modErrors and content.modErrors[mod.id]
+    if why and not bad then table.insert(out, 1, { text = T("mods.failed", why), bad = true }) end
+    for _, text in ipairs(content.modNotes and content.modNotes[mod.id] or {}) do
+      out[#out + 1] = { text = text }
+    end
+  end
+  return out
+end
+
+-- Which mod number n of a kind ("species", "skills", "items", "traits") comes from, whether the mod is here or not; nil:
+-- the game itself, or nobody knows
+function M.owner(kind, n)
+  if type(n) ~= "number" or n < M.FIRST then return nil end
+  if Numbers.isOurs(n) then return Numbers.name(n) and Numbers.mod(Numbers.name(n)) end
+  for _, mod in ipairs(OWN) do
+    local range = mod.owns and mod.owns[kind]
+    if range and n >= range[1] and n <= range[2] then return mod.id end
+  end
+end
+
+-- Why something of a mod may be missing: "gone" (there is no such mod), "other" (it is not for this game), "off",
+-- "source" (the game it takes from is not here), "failed", or "changed" (it is on, but no longer brings it)
+function M.state(id, content)
+  local mod = M.find(id)
+  if not mod or mod.broken then return "gone" end
+  local here = false
+  for _, m in ipairs(M.list(content.game)) do
+    here = here or m == mod
+  end
+  if not here then return "other" end
+  if not M.on(mod) then return "off" end
+  if not M.source(mod, content.game.id) then return "source" end
+  return content.modErrors and content.modErrors[id] and "failed" or "changed"
 end
 
 -- ["<mod>"] or ["<mod>.<option>"] = true, false or a choice, where the player chose it; src/settings.lua keeps it
@@ -56,11 +266,26 @@ function M.next(mod, option)
 end
 function M.choice(mod, option)
   local now = M.option(mod, option)
-  if option.choices then return T(("mod.%s.%s.%s"):format(mod.id, option.id, now)) end
+  if option.choices then
+    if option.names then return Manifest.words(option.names[now]) end
+    return T(("mod.%s.%s.%s"):format(mod.id, option.id, now))
+  end
   return T(now and "choice.on" or "choice.off")
 end
 
-function M.title(mod) return T("mod." .. mod.id) end
+function M.title(mod) return mod.external and Manifest.words(mod.title) or T("mod." .. mod.id) end
+function M.about(mod)
+  if not mod.external then return T("mod." .. mod.id .. ".text") end
+  return Manifest.words(mod.text) or ""
+end
+function M.optionTitle(mod, option)
+  return option.title and Manifest.words(option.title) or T("mod." .. mod.id .. "." .. option.id)
+end
+
+function M.optionAbout(mod, option)
+  if mod.external then return option.text and Manifest.words(option.text) or "" end
+  return T("mod." .. mod.id .. "." .. option.id .. ".text")
+end
 
 local function game(id)
   for _, path in ipairs(require("data.games.init")) do
@@ -73,10 +298,15 @@ end
 function M.has(id) return require("src.library").state(game(id)) == "ready" end
 function M.open(id) return require("src.library").guest(game(id)) end
 
--- The first of the games that the mod can take its things from, or nil and all of them. true: it needs none
-function M.source(mod)
-  if not mod.from then return true end
+-- The first of the games that the mod can take its things from, or nil and all of them. true: it needs none. running:
+-- id of the game that is played
+function M.source(mod, running)
   local names = {}
+  for _, id in ipairs(mod.uses or {}) do -- those of others: every one, but for the game that runs
+    if id ~= running and not M.has(id) then names[#names + 1] = game(id).title end
+  end
+  if #names > 0 then return nil, names end
+  if not mod.from then return true end
   for i, id in ipairs(mod.from) do
     if M.has(id) then return id end
     names[i] = game(id).title
@@ -181,8 +411,8 @@ local function tools(content, mod, set)
   end
 
   -- The content of the game the mod takes from, and the bank for its numbers. Do not change it.
-  function add.guest()
-    local id = M.source(mod)
+  function add.guest(id)
+    id = id or M.source(mod)
     for _, g in ipairs(content.guests) do
       if g.id == id then return g.content, g.bank end
     end
@@ -245,6 +475,27 @@ local function tools(content, mod, set)
     set(content, "hooks", hooks)
   end
 
+  -- Something the player and the author should know, which stops nothing
+  function add.note(text)
+    local list = content.modNotes[mod.id] or {}
+    if #list < 30 then list[#list + 1] = text end
+    content.modNotes[mod.id] = list
+    Log.warn("mod", "%s: %s", mod.id, text)
+  end
+
+  -- Have a function of the rules called through f, see src/modding/points.lua. One of a later mod is called first.
+  function add.override(name, f)
+    local all, list = {}, {}
+    for k, v in pairs(content.overrides or {}) do
+      all[k] = v
+    end
+    for i, o in ipairs(all[name] or {}) do
+      list[i] = o
+    end
+    list[#list + 1], all[name] = { mod = mod.id, call = f, note = add.note }, list
+    set(content, "overrides", all)
+  end
+
   -- One more formation in the wild, as the lists `wild` in data/games/dwds/offline.lua
   function add.wild(list) require("src.offline").addFormations(content.modded, content, list) end
   return add
@@ -266,33 +517,51 @@ function M.undo(content)
     local u = done[i]
     u[1][u[2]] = u[3]
   end
-  content.modded, content.more, content.modError = nil, nil, nil
+  content.modded, content.more, content.modError, content.modErrors, content.modNotes = nil, nil, nil, nil, nil
+  Points.drop(content)
 end
 
--- Applies the mods that are on, in the order of data/mods/init.lua. One that can't be used changes nothing.
+-- Why a mod of others is not even tried, or nil
+local function refused(mod, content)
+  for _, o in ipairs(mod.external and M.issues(mod, content.game) or {}) do
+    if o.bad then return o.text end
+  end
+end
+
+-- Applies the mods that are on, one after the other (M.arrange). One that can't be used changes nothing.
+-- content.modErrors[id] says why, content.modNotes[id] what else there is to say; content.modError is the last error.
 function M.apply(content)
   local done = {}
   content.modded, content.guests, content.made = done, content.guests or {}, content.made or {}
+  content.modErrors, content.modNotes = {}, {}
   local function set(t, key, value)
-    done[#done + 1] = { t, key, t[key] }
+    done[#done + 1] = { t, key, rawget(t, key) } -- not what stands behind it, such as the words of a language
     t[key] = value
   end
   for _, mod in ipairs(M.list(content.game)) do
-    if M.on(mod) and M.source(mod) then
-      local before = #done
-      local ok, why = pcall(function() require(mod.run)(tools(content, mod, set)) end)
+    if M.on(mod) and M.source(mod, content.game.id) then
+      local before, no = #done, refused(mod, content)
+      local ok, why = pcall(function()
+        if no then error(no, 0) end
+        require(mod.external and "src.modding.api" or mod.run)(tools(content, mod, set))
+      end)
       if not ok then
         while #done > before do
           local u = table.remove(done)
           u[1][u[2]] = u[3]
         end
         content.modError = tostring(why)
+        content.modErrors[mod.id] = content.modError
         Log.warn("mod", "%s: %s", mod.id, tostring(why))
       end
     end
   end
   if #done > 0 and #content.guests > 0 then join(content, set) end
-  content.more = {}
+  if content.modArt then require("src.modding.art").join(content, set) end
+  local stories = content.stories
+  if stories and #stories.people > 0 then require("src.modding.stories").hooks(content, set) end
+  Points.use(content)
+  content.modTouched, content.more = nil, {}
   for id in pairs(content.species) do
     if id >= M.FIRST then content.more[#content.more + 1] = id end
   end
@@ -333,8 +602,27 @@ function M.used(data, content)
 end
 
 -- Makes a save fit the content: a Digimon that does not exist without its mod waits in data.away until the mod is on
--- again, and then comes back to the reserve or the farm. The same for forms it had earlier (m.lost). Raises an error
--- when nobody would be left.
+-- again, and then comes back to the reserve or the farm. The same for forms it had earlier (m.lost). When nobody would be
+-- left, somebody else comes for them, so that the game can go on.
+local function standIn(away, content)
+  local level, id = 1, nil
+  for _, m in ipairs(away) do
+    if m.level > level then level = m.level end
+    for step = 6, 0, -1 do -- the nearest form of one of them that exists
+      local form = type(m.forms) == "table" and m.forms[step]
+      if not id and form and content.species[form] and content.species[form].base then id = form end
+    end
+  end
+  for _, name in ipairs(content.game.starters or {}) do
+    for i = 0, content.count - 1 do
+      if not id and content.species[i] and content.species[i].name == name then id = i end
+    end
+  end
+  local m = require("src.state").newMon(content, id or 0, level)
+  if m.aptitude then m.aptitude = math.max(m.aptitude, level) end
+  return m
+end
+
 function M.fit(data, content)
   local known = content.species
   local away, back = {}, {}
@@ -370,7 +658,11 @@ function M.fit(data, content)
       data.party[1] = m
     end
   end
-  if #data.party == 0 and #away > 0 then error(T("mods.nobody"), 0) end
+  local ours = false -- nobody left because of a mod, not because the save is damaged
+  for _, m in ipairs(away) do
+    ours = ours or m.id >= M.FIRST
+  end
+  if #data.party == 0 and ours then data.party[1] = standIn(away, content) end
   data.away = #away > 0 and away or nil
   for _, l in ipairs(LISTS) do
     for _, m in ipairs(data[l]) do

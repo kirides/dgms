@@ -11,6 +11,7 @@
 -- (0x0224A6AC and the places of the damage below). rng(n) returns 1..n.
 local Rules = require("data.rules")
 local Num = require("src.num")
+local Ails = require("src.ails")
 local C = {}
 
 C.POISON, C.CONFUSION, C.FAINT, C.PARALYSIS, C.SLEEP, C.STAGGER = 0, 1, 2, 3, 4, 5
@@ -271,6 +272,7 @@ function C.clear(units)
   for _, m in ipairs(units) do
     m.clock, m.step, m.status, m.mods, m.guarding, m.protects, m.support, m.lends =
       nil, nil, nil, nil, nil, nil, nil, nil
+    m.ails, m.plan = nil, nil -- only mods have such: src/ails.lua, src/plans.lua
   end
 end
 
@@ -622,6 +624,7 @@ function C.use(a, skill, targets, rng, side, fixes)
           write()
         else
           dmg = disk(a, skill, dmg)
+          if a.ails or who.ails then dmg = Ails.damage(a, m, dmg) end
           -- What it drains is limited by the HP there are. A part of a boss counts as one with -1 HP: that costs the
           -- attacker 1 (0x0224E27C)
           local drained = hp and math.min(m.main and -1 or who.hp, math.floor(dmg * hp.value / 100)) or 0

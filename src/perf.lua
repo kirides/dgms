@@ -202,7 +202,9 @@ local function read(mean, most, passed)
 
   local App, scene = require("src.app"), require("src.core.scenes").top()
   local name = scene and require("src.report").sceneName(scene) or "-"
-  add("perf.scene", App.state and App.state.map and T("perf.at", name, App.state.map) or name)
+  local p = scene and scene.field and scene.field.p or scene and scene.p -- where the player stands, for authors of mods
+  local spot = type(p) == "table" and p.x and p.y and (", x %d, y %d"):format(p.x, p.y) or ""
+  add("perf.scene", (App.state and App.state.map and T("perf.at", name, App.state.map) or name) .. spot)
   local w, h = love.graphics.getPixelDimensions()
   add("perf.window", ("%d x %d"):format(w, h))
   return lines

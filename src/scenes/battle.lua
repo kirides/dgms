@@ -11,6 +11,8 @@ local Rules = require("data.rules")
 local Encounter = require("src.encounter")
 local Quests = require("src.quests")
 local Combat = require("src.combat")
+local Ails = require("src.ails")
+local Plans = require("src.plans")
 local Items = require("src.items")
 local Evolve = require("src.evolve")
 local Farm = require("src.farm")
@@ -368,9 +370,13 @@ function Battle:advance()
   local a = self.law.next(self.units, rng)
   self.acting, self.actor = a, Combat.body(a) -- which part of a large boss acts, and the one that is shown for it
   if self:look().turn then self:look().turn(self) end
+  local goesOn = a.again -- Lost Evolution: another thing in the same turn
   local why = self.law.beginTurn(a, rng, not a.enemy and Evolve.tooStrong(App.state, App.content, a))
   self.law.guards(self.units)
+  local ail = not a.main and not goesOn and a.ails and Ails.begin(a, rng)
+  if ail and not why or Combat.body(a).hp <= 0 then return self:kept(a, ail) end
   if why then
+    Plans.stop(a)
     self.last = nil
     if why == "confused" and self.law.confused then -- it does something all the same
       local own, foes = self.party, self.enemies
@@ -384,12 +390,45 @@ function Battle:advance()
     self.last = { words = self.message }
     return self:wait(0.7)
   end
-  if a.enemy then
+  if a.enemy or a.plan then
     self.phase, self.actT = "enemy", 0
   else
     self.phase, self.choice = "command", self.did[a] and self:look().rests or nil
     self.message = T("battle.what", a.name)
   end
+end
+
+-- Something that a mod brought takes the turn (src/ails.lua)
+function Battle:kept(a, one)
+  Plans.stop(a)
+  self:fallen()
+  local words = one and (one.def.says or T("battle.kept", "{1}", one.def.name)) or "{1} ..."
+  self:say((words:gsub("{1}", function() return a.name end)))
+  self.last = { words = self.message }
+  self:wait(0.7)
+end
+
+-- The next turn of a skill that takes several
+function Battle:goOn(a)
+  local plan = a.plan
+  local what, skill = Plans.step(a)
+  if what == "strike" then
+    local target = plan.target
+    local side = (a.enemy or false) == (skill.own or false) and self.enemies or self.party
+    local gone = not target or target.hp and Combat.body(target).hp <= 0
+    if not gone and not target.hp then gone = Combat.reach(side, skill, target)[1] == target end
+    if gone and not Combat.effect(skill, 0x12) then target = alive(side)[1] end
+    if not target then return self:wait(0.3) end
+    plan.target = target
+    return self:use(a, skill, target)
+  end
+  if what == "charge" and not plan.paid then
+    if a.sp and a.sp >= 0 then a.sp = math.max(0, a.sp - self.law.cost(a, skill)) end
+    plan.paid = true
+  end
+  self:say(what == "charge" and T("battle.charges", a.name, skill.name) or T("battle.rests", a.name), "")
+  self.last = { words = self.message }
+  self:wait(0.9)
 end
 
 function Battle:usable(s)
@@ -439,6 +478,9 @@ function Battle:show(results)
       add(m, { text = T("battle.exp", r.exp), heal = true })
     elseif r.sp then
       add(m, { text = T("battle.mp", r.sp), heal = true })
+    elseif r.ail then
+      add(m, { text = r.ail.name, heal = r.ail.kind == "buff" })
+      word = r.ail.kind == "buff" and "up" or "status"
     elseif r.status and r.status ~= "ko" then
       add(m, { text = T(Rules.statusNames[r.status]), t = 0, kind = STATUS[r.status] })
       word = "status"
@@ -480,6 +522,10 @@ end
 
 -- Shows the skill first, then what it does.
 function Battle:use(a, skill, target)
+  if skill.rounds then
+    Plans.begin(a, skill, target)
+    return self:goOn(a)
+  end
   self.last = { who = a, skill = skill, target = target, place = target and target.place } -- see Combat.again
   if not a.enemy and target and target.enemy then self.focus = target.over or target end
   local onParty = (a.enemy or false) ~= (skill.own or false)
@@ -500,8 +546,15 @@ function Battle:hit(a, skill, target)
   local side = ((a.enemy or false) == (skill.own or false)) and self.enemies or self.party
   local fixes = Fixes.fight(App.content.game)
   side.reserve = self.law.throws and #self:waiting() > 0 or nil
-  local results =
-    self.law.use(a, skill, Combat.reach(side, skill, target), rng, side, fixes, { self.party, self.enemies })
+  local reach = Combat.reach(side, skill, target)
+  local results = self.law.use(a, skill, reach, rng, side, fixes, { self.party, self.enemies })
+  if App.content.statuses then
+    for _, m in ipairs(Combat.effect(skill, 0x14) and reach or {}) do
+      if Ails.cure(m) then results[#results + 1] = { who = Combat.body(m), cured = true } end
+    end
+    Ails.land(App.content, a, skill, reach, results, rng, skill.kind == 0)
+  end
+  Mods.tell(App.content, "used", App.state, App.content, a, skill, results)
   side.reserve = nil
   for _, r in ipairs(results) do
     if r.thrown then self.thrown = r.who end
@@ -517,6 +570,7 @@ function Battle:hit(a, skill, target)
 end
 
 function Battle:enemyTurn(a)
+  if a.plan then return self:goOn(a) end
   local game = App.content.game
   if self.law.change(a, game.changes, self, rng) then -- a large boss: the words, then it lights up (0x0223D804)
     self.message, self.changing = T("battle.change"), { who = Combat.body(a), t = -1.25 }
@@ -553,6 +607,15 @@ end
 function Battle:whiteOf(m)
   local c = self.changing
   return c and c.who == m and c.t >= 0 and math.max(0, 1 - c.t / 0.5) or 0
+end
+
+-- The status of m and what mods have put on it, in words; nil when it has nothing
+function Battle:condition(m)
+  local name = m.status and Rules.statusNames[m.status.id]
+  if not m.ails then return name and T(name) end
+  local all = Ails.names(m)
+  if name then table.insert(all, 1, T(name)) end
+  return table.concat(all, " ")
 end
 
 -- For a finger, which only presses A: the enemy that was the last target, or the next one if it is down. targets, at:
@@ -808,7 +871,13 @@ function Battle:fallen()
     if down and not m.counted and not App.content.game.countsWins then
       Quests.tally(App.state, App.content, "beaten", m.id)
     end
+    if down and not m.counted then Mods.tell(App.content, "defeated", App.state, App.content, m) end
     m.counted = down or nil
+  end
+  for _, m in ipairs(App.content.statuses and self.units or {}) do
+    if Combat.body(m).hp <= 0 then
+      m.ails, m.plan = nil, nil
+    end
   end
 end
 
@@ -817,6 +886,9 @@ function Battle:wait(s)
   self.phase, self.waitT = "wait", s
   local n = self.law.endTurn(self.acting)
   if n then self:show({ { who = self.actor, damage = n } }) end
+  if self.actor.ails and self.acting == self.actor and (self.acting.ahead or 0) <= 0 then
+    self:show(Ails.finish(self.actor))
+  end
 end
 
 function Battle:protect(m)
@@ -982,7 +1054,9 @@ local function spoils(beaten, all, gain, lines, law)
       end
       if e.loot then -- Dawn and Dusk: it depends on the place
         local bits
-        item, bits = Encounter.loot(content.loot[e.loot.list], e.loot.rare, rng)
+        local found
+        found, bits = Encounter.loot(content.loot[e.loot.list], e.loot.rare, rng)
+        item = found or item
         bits = math.floor((bits or 0) * (e.wild and e.wild.bits or 1)) -- one that a mod has raised: src/grown.lua
         money = money + math.floor(bits * (100 + more) / 100)
       end

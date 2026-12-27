@@ -5,6 +5,7 @@ local Lang = require("src.lang")
 local Fixes = require("src.fixes")
 local Log = require("src.log")
 local Mods = require("src.mods")
+local Kept = require("src.modding.kept")
 local Seed = require("src.seed")
 local named
 local St = {}
@@ -393,7 +394,7 @@ end
 -- As the originals call it when the fix "names" is off: eight letters at most, and the name of the species it was when
 -- it got its name (m.called)
 local function short(content, m)
-  local name = content.species[m.called or m.id].name
+  local name = (content.species[m.called] or content.species[m.id]).name -- the first may be one of a mod that is off
   local past = require("utf8").offset(name, Rules.names.digimon + 1)
   return past and name:sub(1, past - 1) or name
 end
@@ -541,7 +542,7 @@ local function knownDeeds(data, content)
 end
 
 -- What a save holds of the state
-function St.copy(s)
+function St.copy(s, content)
   local copy = {
     scan = s.scan,
     seen = s.seen, -- how many of each species were met and defeated
@@ -602,6 +603,7 @@ function St.copy(s)
         wants = m.wants,
         forms = m.forms,
         lost = m.lost,
+        waiting = m.waiting, -- what it has of mods that are off (src/modding/kept.lua)
         highest = m.highest,
         sees = m.sees,
         raceExp = m.raceExp,
@@ -626,12 +628,12 @@ function St.copy(s)
     end
   end
   copy.deeds = deedsOut(s)
-  return copy
+  return Kept.out(copy, s, content)
 end
 
 function St.save(s, content)
   if s.vars then s.vars.saves = (s.vars.saves or 0) + 1 end -- the tamer card of Lost Evolution counts them
-  return love.filesystem.write(saveName(content), St.text(St.copy(s)))
+  return love.filesystem.write(saveName(content), St.text(St.copy(s, content)))
 end
 
 function St.load(content)
@@ -645,7 +647,9 @@ end
 -- Completes what a save holds, ours or one of the original (src/sav.lua), and gives it back.
 function St.restore(data, content)
   data.seed = Seed.saved(data) -- before anything in it changes
+  Kept.back(data)
   deedsIn(data)
+  Kept.park(data, content, Mods.FIRST)
   local wrong = require("src.heal").state(data, content)
   if #wrong > 0 then Log.warn("save", "%d things could not be: %s", #wrong, table.concat(wrong, " "):sub(1, 400)) end
   Mods.fit(data, content)

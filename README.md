@@ -18,7 +18,7 @@ This is a prototype. [What works](docs/status.md), [open questions](OPEN_QUESTIO
 - English and German
 - Imports `.sav` files of the original games and exports them again
 - Any number of save slots, with backups
-- Fast forward up to 10x, several UI themes, [mods](data/mods/README.md)
+- Fast forward up to 10x, several UI themes, [mods](docs/modding.md), your own or those of others
 - Updates itself from GitHub, a web server or a folder
 
 ## Running it
@@ -44,4 +44,4 @@ On the first start, choose your `.nds` file in the launcher or drop it on the wi
 - Platforms: [Android](docs/android.md), [PS Vita](docs/vita.md), [browser](docs/web.md)
 - [Development](docs/development.md): code layout, command line switches, tests
 - [Performance](docs/performance.md): the overlay and what its numbers mean
-- [Languages](lang/README.md), [mods](data/mods/README.md), [UI themes](src/ui/look/README.md)
+- [Languages](lang/README.md), [writing mods](docs/modding.md), [built-in mods](data/mods/README.md), [UI themes](src/ui/look/README.md)

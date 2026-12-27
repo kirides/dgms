@@ -8,6 +8,7 @@
 local Combat = require("src.combat")
 local Rules = require("data.rules")
 local Num = require("src.num")
+local Ails = require("src.ails")
 local Fixes = require("src.fixes")
 local L = setmetatable({}, { __index = Combat })
 
@@ -35,7 +36,8 @@ local function div(a, b) return single(a / b) end
 local function current(m, key)
   m = body(m)
   local mod = m.mods and m.mods[key]
-  return m.stats[key] - gear(m, key) + (mod and mod.add or 0)
+  local v = m.stats[key] - gear(m, key) + (mod and mod.add or 0)
+  return m.ails and Ails.stat(m, key, v) or v
 end
 
 -- What helps attack and defence: traits, those beside it and, if somebody does, a fifth of its friendship
@@ -372,11 +374,12 @@ L.STAGES = { [0] = 0, 0.9, 0.95, 1, 1.05, 1.1, 1.15 } -- the higher the stage of
 function L.damage(a, d, skill, power, rng)
   local luck = add(single(0.95), mul(single(0.01), rng(10) - 1))
   local against = d.resist and d.resist[skill.element] or 500
+  if body(d).ails then against = against + Ails.resist(d, skill.element) end
   local atk = add(2 * power, helped(a, "atk", current(a, "atk")))
   atk = mul(atk, mul(add(1, div(a.level, 180)), add(2, div(power, 16))))
   atk = mul(add(1, div(add(5, div(a.degree or 0, 3)), 90)), div(atk, 4))
   atk = mul(against < 500 and 1.5 or 1, mul(luck, atk))
-  local def = helped(d, "def", d.shielded and current(d, "def") or d.stats.def - gear(d, "def"))
+  local def = helped(d, "def", (d.shielded or body(d).ails) and current(d, "def") or d.stats.def - gear(d, "def"))
   def = mul(def, add(1, div(d.level, 120)))
   def = mul(add(1, div(add(5, div(d.degree or 0, 2)), 65)), def)
   def = mul(against > 500 and single(1.65) or 1, def)
@@ -489,6 +492,7 @@ local function strike(a, skill, power, targets, rng, r)
     local hit, crit = hits(a, who, skill, rng), critical(a, skill, rng)
     if crit then n = 2 * n end
     if who.guarding then n = math.floor(n / 2) end
+    if a.ails or who.ails then n = Ails.damage(a, who, n) end
     n = Num.clamp(n, 1, 9999)
     if hit then
       struck[m], sum = n, sum + n

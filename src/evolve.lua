@@ -87,6 +87,7 @@ function E.need(state, content, m, n, kinds)
   local c = t == 1 and { what = "level" } or (kinds or content.game.conditions)[t]
   if t == 0 or c and c.what == "always" then return true end
   if not c then return false end
+  if c.test then return c.test(state, m) == true end -- of a mod
   local have
   if c.what == "level" then
     have = m.level

@@ -3,6 +3,7 @@
 local T = require("src.lang").text
 local G = require("src.gfx")
 local App = require("src.app")
+local Mods = require("src.mods")
 local Rules = require("data.rules")
 local Combat = require("src.combat")
 local Skin = require("src.ui.skin")
@@ -22,6 +23,13 @@ local function wrap(text, w, font) return select(2, (font or App.fonts.small):ge
 local function right(text, x, y, w, color, font)
   font = font or App.fonts.small
   G.text(text, x + w - font:getWidth(text), y, color, font)
+end
+
+-- The name of the mod a species comes from, nil for those of the game itself
+function D.origin(id)
+  local from = Mods.owner("species", id)
+  local mod = from and Mods.find(from)
+  return mod and Mods.title(mod) or from
 end
 
 -- Name, level, HP, MP and values of m, with what equipment and traits add in red. 118 px high
@@ -54,6 +62,8 @@ pages[1] = function(m, x, y, w, h)
     if value then rows[#rows + 1] = { label, value } end
   end
   if m.name ~= sp.name then add(T("digimon.form"), sp.name) end
+  local origin = D.origin(m.id)
+  add(T("mods.origin"), origin and Layout.fit(origin, math.floor(w / 2) - 60, App.fonts.small))
   add(T("digimon.species"), sp.race and game.races and game.races[sp.race])
   add(T("digimon.personality"), names[m.personality])
   add(T("digimon.stattype"), game.statTypes and game.statTypes[base.statType])
@@ -78,6 +88,12 @@ pages[1] = function(m, x, y, w, h)
     end
   end
   local yy = y + math.ceil(#rows / 2) * 17 + 3
+  if origin then -- it is only there because of a mod
+    for _, l in ipairs(wrap(T("mods.waits", origin), w)) do
+      G.text(l, x, yy, { 1, 0.85, 0.45 }, App.fonts.small)
+      yy = yy + 13
+    end
+  end
   for i, l in ipairs(wrap((sp.dex or ""):gsub("%s*\n%s*", " "), w)) do
     if i <= 3 or yy + 13 <= y + h then
       G.text(l, x, yy, { 0.88, 1, 0.92 }, App.fonts.small)
@@ -515,7 +531,9 @@ function D.species(id, x, y, w, h, known)
   end
   local sp, small, scan = App.content.species[id], App.fonts.small, App.state.scan[id] or 0
   local cw = math.min(190, math.floor(w * 0.5))
-  local text = wrap(((sp.dex or ""):gsub("%s*\n%s*", " ")), w - 18)
+  local origin, dex = D.origin(id), (sp.dex or ""):gsub("%s*\n%s*", " ")
+  if origin then dex = T("mods.waits", origin) .. " " .. dex end
+  local text = wrap(dex, w - 18)
   local th = math.min(4, #text) * 13 + (#text > 0 and 12 or 0)
   local columns, before, need = D.shared(id, w - 18, known)
   -- the card and the picture give way when the forms below need it

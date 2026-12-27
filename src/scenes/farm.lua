@@ -195,7 +195,7 @@ function F:farmRows(rows)
   add({
     label = T("farm.rename"),
     act = function()
-      self:rename(T("farm.newname"), Rules.names.farm, Farm.name(st, content, self.i), rename, self:farm().kept)
+      self:rename(T("farm.newname"), Farm.longest(content), Farm.name(st, content, self.i), rename, self:farm().kept)
     end,
   })
   if App.farmReport then

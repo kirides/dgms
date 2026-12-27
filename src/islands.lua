@@ -25,7 +25,7 @@ local function race(content, m)
   return sp.base and sp.base.race or 0
 end
 
-function I.name(state, content, i) return state.farms[i].name or T("farm.island", land(content, state.farms[i]).name) end
+function I.unnamed(state, content, i) return T("farm.island", land(content, state.farms[i]).name) end
 function I.shown(state) return clamp(state.shown or 1, 1, math.max(1, #state.farms)) end
 function I.show(state, _, i) state.shown = i end
 -- When the upper screen comes back (not at every place, see Farm.visit) a script opens the view of the Digivice with

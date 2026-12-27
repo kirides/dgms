@@ -232,11 +232,9 @@ function E:naming(what, done)
     return f
         and Naming.new({
           title = T("name.island"),
-          max = Rules.names.farm,
-          text = f.name or "",
-          default = function()
-            return Naming.cut(Farm.name({ farms = { { type = f.type } } }, content, 1), Rules.names.farm)
-          end,
+          max = Farm.longest(content),
+          text = f.name or content.farm.suggested and content.farm.suggested(#st.farms) or "",
+          default = function() return Naming.cut(Farm.unnamed(st, content, #st.farms), Farm.longest(content)) end,
           ask = true,
           back = true,
           kept = f.kept,

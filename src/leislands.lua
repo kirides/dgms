@@ -10,6 +10,7 @@ local Rules = require("data.rules")
 local I = setmetatable({}, { __index = Islands })
 
 local function cfg(content) return content.game.farm end
+function I.unnamed(_, content, i) return content.farm.suggested(i) end
 local function board(content, id) return cfg(content).levels * id end
 
 -- t: number of a board of the ground, as the script has it

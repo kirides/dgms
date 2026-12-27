@@ -81,9 +81,13 @@ function F.prepare(state, content)
   end
 end
 
-function F.name(state, content, i)
-  return state.farms[i].name or type_(content, state.farms[i]).name or T("farm.special")
-end
+-- What island i is called as long as nobody gives it a name
+function F.unnamed(state, content, i) return type_(content, state.farms[i]).name or T("farm.special") end
+
+-- How many letters a typed name has at most
+function F.longest(content) return cfg(content).longest or Rules.names.farm end
+
+function F.name(state, content, i) return state.farms[i].name or F.unnamed(state, content, i) end
 
 function F.new(t, start)
   local f = { type = t, digimon = 1, goods = 1, exp = 1, food = 1, picture = 1, spent = 0 }
@@ -680,7 +684,7 @@ for _, name in ipairs({
   "renovate",
   "worth",
   "add",
-  "name",
+  "unnamed",
   "show",
   "visit",
   "workshop",

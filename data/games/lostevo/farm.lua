@@ -26,8 +26,9 @@ return {
     panel = Sprites.sheets.farm,
     clock = { parts = 12, box = { 0, 0, 23, 26 } },
     sign = { Sprites.farm.sign, 256, 8 },
-    light = { 0.07, 0.07, 0.07 },
-    name = { font = 0, x = 164, y = 167, w = 84, colours = { { 0.97, 0.97, 0.97 }, { 0.02, 0.25, 0.24 } } },
+    -- Every second line is mixed with this colour, as measured in melonDS: 5/16 of it and 10/16 of the picture
+    light = { 25 / 255, 123 / 255, 107 / 255, own = 5 / 16, behind = 10 / 16 },
+    name = { font = 0, x = 162, y = 168, w = 85, colours = { { 189 / 255, 1, 1 }, { 25 / 255, 123 / 255, 107 / 255 } } },
     result = {
       x = 32,
       y = 72,
@@ -39,6 +40,8 @@ return {
     },
   },
   max = 4,
+  names = { 3021, 6 }, -- the file and the first of the texts "Farm 1" to "Farm 4", what the keyboard suggests
+  longest = 8, -- letters of a typed name
   price = 30000, -- of an island
   carry = 99,
   start = { digimon = 8, goods = 6 },

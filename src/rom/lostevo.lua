@@ -860,6 +860,8 @@ function M.load(bytes, game)
     local p = rom.person(i)
     return p and p.sprite
   end)
+  local names = game.farm.names
+  function content.farm.suggested(i) return rom.message(names[1], names[2] + i - 1) end
   addBattleParts(rom, content)
   addTrees(rom, content)
   content.film = require("src.rom.film").pak(game.films, lepak.open(rom.r, rom.files[game.films.file][1]))

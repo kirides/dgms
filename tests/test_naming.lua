@@ -38,9 +38,9 @@ n:typed("%")
 n:typed(" ")
 n:typed("y")
 n:typed("z")
-assert(n.text == "ABx y", "at most five, only what the keyboard has")
+assert(n.text == "ABx z", "at most five, the last one is written over; only what the keyboard has")
 do_(n, "finish")
-assert(got == "ABx y" and calls == 1 and not Input.typing)
+assert(got == "ABx z" and calls == 1 and not Input.typing)
 
 -- up from the first row is the last one: Space, Delete, Done
 n = open({ title = "?", max = 8, text = "Bo", back = true })

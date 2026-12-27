@@ -125,7 +125,10 @@ function N:default()
 end
 
 function N:add(c)
-  if not self:room() then return end
+  if not self:room() then
+    if self.def.digits then return end
+    self:replace() -- the originals write over the last one
+  end
   if byCells() and self.kept % 2 == 1 and self.kept == length(self.text) then
     self.lost = self.lost .. c
   else
@@ -136,6 +139,16 @@ end
 local function shorter(text, n)
   local at = utf8.offset(text, -n)
   return at and text:sub(1, at - 1) or ""
+end
+-- Takes the last cell away, whatever is in it
+function N:replace()
+  local own = self.kept > 0 and self.kept == length(self.text)
+  if self.lost ~= "" then
+    self.lost = shorter(self.lost, 1)
+  else
+    self.text = shorter(self.text, own and self.kept % 2 == 0 and 2 or 1)
+  end
+  self.kept = math.min(self.kept, length(self.text))
 end
 function N:delete()
   if self.lost ~= "" then

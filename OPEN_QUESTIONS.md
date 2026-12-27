@@ -21,7 +21,7 @@ nobody compared.
   the window, the whole battle picture beside it, INFORMATION below, no small view of the battlefield (the large one shows it all).
 - **Comparing with the originals.** A round of comparisons in melonDS is done, see "Compared with the running originals" under Settled.
   Most scenes and Dusk's battles on the screen were not part of it. Sound: after the fix for lost notes the owner said it is ok; that was about the music in general,
-  no tune or effect was checked by itself.
+  no tune or effect was checked by itself. That was done in round 20 by measuring, see "Music and sounds" under Settled.
 ## Digimon Story: Lost Evolution (2026-12-24, first version)
 
 An automatic player has gone from the start of free play to the ending and on into the time after it. Its team was level 60 and its enemies
@@ -36,7 +36,6 @@ Different on purpose, or assumed:
 
 - **Title screen.** The launcher stands for those of all four games: a new game, the saves and the import are there, the pictures of the originals
   are not shown.
-- **Skills by ear.** Which sound belongs to an effect is read from the program (see Settled); nobody has listened to them next to the original.
 - **Layers of maps.** Which of two layers lies above people is read from the map's header. Compared with melonDS on twelve places of all four
   kinds and right on each; the other two-layer maps (182 pictures) follow the same two numbers.
 - **Legend Tamer.** The examination asks for 127,500 tamer points, all 48 quests give about 95,000, the rest came from link battles. The fix
@@ -51,13 +50,6 @@ Different on purpose, or assumed:
 
 ## Not found in the ROM yet
 
-- **Music and sounds.** The sound archive is Nintendo's usual format; tunes and effects are synthesized from the ROM's own notes, instruments
-  and samples (`src/synth.lua`). All 35 tunes and 158 effects run without an unknown command, but nobody has listened to them next to
-  the original yet. `lovec tools sound_report <ROM>` lists per tune which instrument tracks sound and what gets lost. Changed on purpose:
-  effects do not take channels from the music, and very loud places are pressed together instead of cut off. Read from the code: the tune of each place, 16 for wild battles, 34 after a battle of the story and 30 after a wild one (0x0222E578),
-  25 in the main menu (seen in melonDS, too), 21 on the farm; shops have none. The tune of the place then starts from its beginning. Tune 29 is that of the credits. The new game screens play tune 28 (seen
-  in melonDS; ours played 21 until then). Effect 1 goes with the A button, 3 with B and 0 with the directional pad all over the menus' code. A change of form plays tune 27 (32 when it goes
-  back or joins another, 31 in Dawn and Dusk) and effect 9, read from the code.
 - **Start of a battle.** Order and times come from two recordings of the first game (`opening` in `data/ui/battle.lua`): flash, words, one scan
   after the other. *Changed on purpose:* on one screen the scan waits for the words, several enemies are scanned faster, and it can be skipped.
   The scan frame is drawn by the engine. Heard in melonDS (World DS, one wild enemy): effects 35 flash, 39 frame open, 41 while the number rolls,
@@ -69,14 +61,6 @@ Different on purpose, or assumed:
 - **How hard fights are (DS).** A team of Lv 51 to 59 that digivolved at the first chance loses some wild fights from place 88 on. With 8
   levels more in each form it lost none of 48 there and kept 99 % of its HP, so the numbers look right and the way of raising decides.
   *Not checked:* one of these fights in the original; the save at hand is from an earlier part of the story.
-- **Sound in Dawn and Dusk:** the same archive format as in the first game; all 46 tunes and 183 effects can be played. The tunes of places,
-  battles, victory and farm islands and the sounds of the words in battle and of the menus are read from the ROM. The title tune (29) and
-  the one of the main menu (28) were seen in melonDS (Dawn); shops play 28, too (read from the code). A tune number with a minus means silence (0x0204BECC: the old one fades out,
-  the new one does not exist). A falling Digimon
-  sounds like in the first game (39, 0x0223F480). Shops have no sounds of their own; menus have 4 for what is
-  not possible and 13 for another page (World DS also 10 for paying), read from the code. Tune 35 is the map of the gate, 30 the credits.
-  Nobody has compared it by ear with the originals.
-
 - **The DS screen during the opening of World DS** (script 0 from 0x4116). There the view stands about 30 px further left than ours, with the player at
   x = 157 of 256 (melonDS); which command does that is not found. Ours moves the view anyway, so that the window does not hide the player.
 - **A second scene behind the start of Dawn and Dusk** (script 0 from 0x20E0): picture 0x34 with five people who walk about. A new game does not reach
@@ -84,6 +68,28 @@ Different on purpose, or assumed:
 
 ## Settled
 
+- **Music and sounds, measured (round 20).** Instead of listening, everything the original writes into the registers of the 16 sound channels
+  was recorded in melonDS and compared with ours at each step of the driver (192 a second): key, loudness, side, length and which channel.
+  All 35 tunes of World DS, 46 of Dawn, 61 of Lost Evolution and 8 samples of Dusk (25 s each) are the same, and so are 610 of 613 effects.
+  The three others (127, 138 and 255 of Lost Evolution) are long tunes on all 16 channels; which notes give way there depends on what
+  was heard just before. That took these rules, now in `src/synth.lua` and `tools/vita/synth.cpp`: the volume of a tune counts once, all
+  others twice; the 7 bits and the shift of the volume registers; timers from a table of 16 bits; notes that fade away no longer follow their
+  track; the end of a track lets go of its notes; the importance of a note is that of the tune plus that of the track; a sample that is over
+  keeps its channel for two more steps. One tune fades out for 16 pictures before the next begins (not in Lost Evolution), and each effect
+  belongs to a player that can do one to four at once.
+- **Music and sounds, how they are made.** The sound archive is Nintendo's usual format; tunes and effects are synthesized from the ROM's own notes, instruments
+  and samples (`src/synth.lua`). `lovec tools sound_report <ROM>` lists per tune which instrument tracks sound and what gets lost. Changed on purpose:
+  effects do not take channels from the music, and very loud places are pressed together instead of cut off. Read from the code: the tune of each place, 16 for wild battles, 34 after a battle of the story and 30 after a wild one (0x0222E578),
+  25 in the main menu (seen in melonDS, too), 21 on the farm; shops have none. The tune of the place then starts from its beginning. Tune 29 is that of the credits. The new game screens play tune 28 (seen
+  in melonDS; ours played 21 until then). Effect 1 goes with the A button, 3 with B and 0 with the directional pad all over the menus' code. A change of form plays tune 27 (32 when it goes
+  back or joins another, 31 in Dawn and Dusk) and effect 9, read from the code.
+- **Sound in Dawn and Dusk:** the same archive format as in the first game; all 46 tunes and 183 effects can be played. The tunes of places,
+  battles, victory and farm islands and the sounds of the words in battle and of the menus are read from the ROM. The title tune (29) and
+  the one of the main menu (28) were seen in melonDS (Dawn); shops play 28, too (read from the code). A tune number with a minus means silence (0x0204BECC: the old one fades out,
+  the new one does not exist). A falling Digimon
+  sounds like in the first game (39, 0x0223F480). Shops have no sounds of their own; menus have 4 for what is
+  not possible and 13 for another page (World DS also 10 for paying), read from the code. Tune 35 is the map of the gate, 30 the credits.
+  Nobody has compared it by ear with the originals.
 - **Lost Evolution, round 19** (all settled, read from the code; what was seen in melonDS is marked):
   - *Battle rules.* Damage ends a sleep (0x0225C8F0). One on several places is hurt at each place a skill covers, but a change of stats or a status
     happens to it once (0x0225A324, 0x0225A6B8). The damage (0x02251478) takes the attack as skills changed it, but the defence one came with

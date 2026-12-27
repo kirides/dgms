@@ -95,7 +95,7 @@ local function voices(notes, extra)
     instrument = function(_, program, key)
       return {
         kind = program == 0 and "sample" or program == 1 and "pulse" or "noise",
-        wave = { rate = 8000, loop = 0, n = 2, 0.5, -0.5 },
+        wave = { rate = 8000, timer = 2094, loop = 0, n = 2, 0.5, -0.5 },
         duty = 3,
         base = 60,
         attack = 100,
@@ -135,7 +135,7 @@ for i = 1, 7 do
 end
 assert(#full.voices == 14 and full.report.stolen == 1, "six channels for pulses")
 -- A drum with the release 255 rings out, however short its note is
-local ring = { rate = 8000, n = 4000 }
+local ring = { rate = 8000, timer = 2094, n = 4000 }
 for i = 1, 4000 do
   ring[i] = 0.5
 end
@@ -159,6 +159,41 @@ for i = 1, Synth.RATE do
 end
 hit:render(L, R, Synth.RATE)
 assert(math.abs(L[1000] - L[15000]) < 0.03 and L[15000] > 0.1 and L[17000] == 0 and hit.done, "a drum rings out")
+-- What was measured in the originals (melonDS): a note that fades away no longer listens to its track, a new one that
+-- is less important than all others is refused also above 127, and the end of a track lets go of all its notes
+do
+  local def = { kind = "sample", wave = { rate = 8000, timer = 2094, loop = 0, n = 2, 0.5, -0.5 }, base = 60 }
+  def.attack, def.decay, def.sustain, def.release, def.pan = 127, 127, 127, 100, 64
+  local archive = { instrument = function() return def end }
+  local function song(code, more)
+    local tune = { code = Bytes.new(code), base = 0, start = 0, bank = 0, volume = 127, channels = more }
+    return Synth.new(archive, tune)
+  end
+  local one = song(b(0xC7, 0, 60, 127, 2, 0x80, 4, 0xC4, 127, 0xC1, 10, 0x80, 90, 0xFF))
+  local before
+  for i = 1, 40 do
+    one:update()
+    local v = one.voices[1]
+    if v and v.stage == "release" then
+      before = before or v.step
+      assert(v.step == before and v.volume == 0, "neither bend nor volume " .. i)
+    end
+  end
+  assert(before and one.tracks[1].bend == 127, "it faded away and the track went on")
+  one = song(b(0x80, 90, 0xFF), 100)
+  local t = one.tracks[1]
+  t.priority = 100
+  for _ = 1, 16 do
+    one:note(t, 60, 127, 1000)
+  end
+  t.priority = 90
+  assert(not one:note(t, 60, 127, 1000) and one.report.refused == 1, "200 against 190")
+  one = song(b(0xC7, 0, 60, 127, 90, 0x80, 1, 0xFF))
+  for _ = 1, 8 do
+    one:update()
+  end
+  assert(#one.voices == 1 and one.voices[1].stage == "release", "no note outlives its track")
+end
 -- A tune that jumps back never ends
 assert(not play(b(60, 100, 12, 0x94, 0, 0, 0), 3).done, "for ever")
 -- The archive is read once, when it is needed
@@ -212,6 +247,73 @@ do
   Sound.release()
   assert(#heard == 4 and heard[4] == 1, "the press keeps its usual one")
   Sound.effect, App.content = effect, content
+end
+
+-- Effects belong to players that can do so many at once, and one tune fades out before the next begins
+do
+  local Sound, App = require("src.sound"), require("src.app")
+  local content, before, now = App.content, love, 0
+  local made = {}
+  local function source()
+    local s = { on = false, volume = 1 }
+    function s.play() s.on = true end
+    function s.stop() s.on = false end
+    function s.isPlaying() return s.on end
+    function s.setVolume(_, v) s.volume = v end
+    function s.getFreeBufferCount() return 1 end
+    function s.queue() end
+    made[#made + 1] = s
+    return s
+  end
+  local function data(n)
+    return { n = n, setSample = function() end, getSample = function() return 0 end }
+  end
+  love = {
+    timer = { getTime = function() return now end },
+    sound = { newSoundData = data },
+    audio = { newSource = source, newQueueableSource = source },
+  }
+  local def = { kind = "sample", wave = ring, base = 60, attack = 127, decay = 127, sustain = 127, release = 127, pan = 64 }
+  local asked = {}
+  local function long(priority)
+    local code = Bytes.new(b(60, 127, 90, 0x94, 0, 0, 0))
+    return { code = code, base = 0, start = 0, bank = 0, volume = 127, channels = 127, player = 1, priority = priority }
+  end
+  local archive = {
+    tunes = 2,
+    effects = 4,
+    instrument = function() return def end,
+    limit = function() return 2 end,
+    effect = function(n) return long(n == 3 and 50 or 100) end,
+    tune = function(n)
+      asked[#asked + 1] = n
+      local code = Bytes.new(b(60, 127, 90, 0x94, 0, 0, 0))
+      return { code = code, base = 0, start = 0, bank = 0, volume = 127 }
+    end,
+  }
+  App.content = { game = { sounds = { fade = 16 } }, sound = function() return archive end }
+  Sound.reset()
+  Sound.start()
+  Sound.effect(0)
+  Sound.effect(1)
+  assert(#made == 2 and made[1].on and made[2].on, "two at once")
+  Sound.effect(3)
+  assert(made[1].on and made[2].on and not (made[3] and made[3].on), "a less important one is not heard")
+  Sound.effect(2)
+  assert(not made[1].on and made[2].on and made[#made].on, "the oldest ends for a new one")
+  Sound.music(0)
+  assert(#asked == 1 and asked[1] == 0, "nothing played: at once")
+  local heard = made[#made]
+  local whole = heard.volume
+  Sound.music(1)
+  now = 8 / 60 + 0.001
+  Sound.update()
+  assert(#asked == 1 and math.abs(heard.volume - whole / 2) < 0.001, "half way it is half as loud")
+  now = 17 / 60 + 0.001
+  Sound.update()
+  assert(asked[2] == 1 and heard.volume == whole, "then the next one at full loudness")
+  Sound.reset()
+  love, App.content = before, content
 end
 print("sound tests passed")
 

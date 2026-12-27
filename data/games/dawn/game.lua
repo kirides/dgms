@@ -64,6 +64,7 @@ return {
   -- (0x0204BFA4); words: table 0x02254832 in overlay 2; title: the script with the opening pictures plays it (place 0).
   sounds = {
     file = "dat/snd/sound_data.sdat",
+    fade = 16, -- pictures until another tune begins
     battle = 16,
     win = 32,
     winWild = 32,

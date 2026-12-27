@@ -73,6 +73,7 @@ return {
   -- own tune.
   sounds = {
     file = "dat/SND/sound_data.sdat",
+    fade = 16, -- pictures until another tune begins
     battle = 16,
     win = 34,
     winWild = 30,

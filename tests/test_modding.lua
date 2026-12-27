@@ -1,0 +1,444 @@
+-- Mods of others (src/modding/, docs/modding.md) in the demo game, with files that only exist here:
+--   luajit tests/test_modding.lua
+package.path = "./?.lua;" .. package.path
+math.randomseed(1)
+local files, folders = {}, {}
+local function made(path)
+  while path do
+    folders[path] = true
+    path = path:match("^(.*)/")
+  end
+end
+local fs = {}
+function fs.getInfo(path)
+  if files[path] then return { type = "file", size = #files[path] } end
+  return folders[path] and { type = "directory" } or nil
+end
+function fs.getDirectoryItems(path)
+  local out, seen = {}, {}
+  for _, list in ipairs({ files, folders }) do
+    for name in pairs(list) do
+      local one = path == "" and name:match("^[^/]+")
+        or name:sub(1, #path + 1) == path .. "/" and name:sub(#path + 2):match("^[^/]+")
+      if one and not seen[one] then
+        seen[one], out[#out + 1] = true, one
+      end
+    end
+  end
+  table.sort(out)
+  return out
+end
+function fs.read(path) return files[path] end
+function fs.write(path, text)
+  files[path] = text
+  return true
+end
+function fs.createDirectory(path)
+  made(path)
+  return true
+end
+function fs.remove(path)
+  files[path], folders[path] = nil, nil
+  return true
+end
+function fs.load(path) return assert(loadstring(files[path])) end
+love = { filesystem = fs }
+
+local Ails, Combat = require("src.ails"), require("src.combat")
+local Encounter, Games = require("src.encounter"), require("src.games")
+local Items, Kept = require("src.items"), require("src.modding.kept")
+local Manifest, Mods = require("src.modding.manifest"), require("src.mods")
+local Numbers, Packs = require("src.modding.numbers"), require("src.modding.packs")
+local Plans, Rules = require("src.plans"), require("data.rules")
+local St, Stories = require("src.state"), require("src.modding.stories")
+local Archive = require("src.archive")
+
+require("src.offline").apply = function() end -- the demo has not the Digimon it is about
+local game = require("data.games.dwds.game")
+local content = require("src.demo").load(game)
+
+-- Puts a mod on the "device" and tries it. about: more for its mod.lua; returns why it failed, and the notes
+local function put(id, main, about)
+  made("mods/" .. id)
+  files["mods/" .. id .. "/mod.lua"] = ('return { id = "%s", api = 1, version = "1.0", title = "The %s", %s }'):format(
+    id,
+    id,
+    about or ""
+  )
+  files["mods/" .. id .. "/main.lua"] = "local mod = ...\n" .. main
+end
+local function apply(...)
+  Mods.scan()
+  Mods.values = {}
+  for _, id in ipairs({ ... }) do
+    Mods.values[id] = true
+  end
+  Games.adjust(content)
+  return content.modErrors, content.modNotes
+end
+local function clear()
+  files, folders = {}, {}
+  Mods.order = {}
+end
+local function fails(main, why)
+  put("bad", main)
+  local before = Numbers.of("species", "bad:x")
+  local errors = apply("bad")
+  assert(errors.bad and errors.bad:find(why, 1, true), main .. "\n" .. tostring(errors.bad))
+  assert(not content.species[before] and #content.more == 0, "nothing of it stays")
+end
+local function number(kind, name) return Numbers.of(kind, name) end
+
+-- All numbers, words and flags in the content, to see that nothing stays
+local function dump(t, seen)
+  if type(t) ~= "table" then return type(t) == "function" and "f" or tostring(t) end
+  if seen[t] then return "seen" end
+  seen[t] = true
+  local keys, out = {}, {}
+  for k in pairs(t) do
+    if type(k) ~= "table" then keys[#keys + 1] = k end
+  end
+  table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+  for i, k in ipairs(keys) do
+    out[i] = tostring(k) .. "=" .. dump(t[k], seen)
+  end
+  seen[t] = nil
+  return "{" .. table.concat(out, ",") .. "}"
+end
+local function whole()
+  local out = {}
+  for _, k in ipairs({ "species", "skills", "items", "groups", "shops", "traits" }) do
+    out[#out + 1] = dump(content[k], {})
+  end
+  out[#out + 1] = dump(content.game.conditions, {})
+  return table.concat(out, "\n")
+end
+apply()
+local untouched, damage = whole(), Rules.damage
+
+-- mod.lua is only read, never run -------------------------------------------------------------------------------------
+assert(not pcall(Manifest.data, "return os.exit()"))
+assert(not pcall(Manifest.data, "return { a = (function() end)() }"))
+assert(Manifest.data('return { a = "x", [2] = -1.5, { true }, }').a == "x")
+for id, good in pairs({ good_one = true, Bad = false, ["bad1"] = false, ["a-b"] = false, [""] = false }) do
+  local mod = Manifest.read(('return { id = "%s", api = 1, version = "1" }'):format(id))
+  assert((mod.broken == nil) == good, id)
+end
+assert(Manifest.older("1.9", "1.10") and not Manifest.older("2", "1.10"))
+assert(Manifest.read('return { id = "x", api = 99, version = "1" }').tooNew)
+
+-- What is wrong is said, and nothing of the mod stays -----------------------------------------------------------------
+fails('mod.digimon { id = "x", name = "X", like = "Nobody" }', "there is no digimon Nobody")
+fails('mod.digimon { id = "x", name = "X", like = 1 } error("late")', "late")
+fails(
+  'mod.digimon { id = "x", name = "X", like = 1 } mod.skill { id = "s", name = "S", power = "a" }',
+  "a number expected"
+)
+fails('mod.digimon { id = "X", name = "X", like = 1 }', "a to z")
+fails('mod.item { id = "a", name = "A" } mod.item { id = "a", name = "A" }', "twice")
+fails('mod.override("nothing", function() end)', "there is no nothing")
+fails('mod.on("battle", 1)', "function")
+fails('mod.evolution { from = 1, to = "other_mod:thing" }', "does it come before")
+fails("mod.games.dusk.npc_sprite(1)", 'uses = { "dusk" }')
+fails("this is no Lua", "bad/main.lua")
+files["mods/bad/main.lua"] = "\27LJ"
+assert(apply("bad").bad:find("only Lua as text"))
+
+-- The box
+for _, name in ipairs({
+  "io",
+  "os",
+  "love",
+  "debug",
+  "package",
+  "require",
+  "ffi",
+  "jit",
+  "loadstring",
+  "load",
+  "setfenv",
+  "getfenv",
+  "getmetatable",
+  "rawset",
+}) do
+  put("bad", ('if %s ~= nil then error("%s is there") end'):format(name, name))
+  assert(not apply("bad").bad, name)
+end
+put("bad", 'string.format = nil table.insert = nil math.floor = nil mod.log("fine")')
+assert(not apply("bad").bad and string.format and table.insert and math.floor, "the engine keeps its own functions")
+put("bad", 'local s = mod.get("digimon", 1) s.name = "Changed" s.base.hp = 1')
+apply("bad")
+assert(whole() == untouched, "a mod only gets copies")
+
+-- All kinds of things -------------------------------------------------------------------------------------------------
+clear()
+put(
+  "alpha",
+  [[
+mod.status { id = "burn", name = { en = "Burning", de = "Brennt" }, turns = 2, each_turn = { hp = -5 }, stats = { attack = "-50%" } }
+mod.status { id = "ice", name = "Frozen", turns = 2, stops = 100, takes = 100 }
+mod.skill { id = "fire", name = "Fire", power = 50, mp = 3, element = "Fire", gives = { "burn" } }
+mod.skill { id = "storm", name = "Storm", power = 20, reach = "all", rounds = { charge = 1, times = 2, rest = 1, grows = 50 } }
+mod.item { id = "tea", name = "Tea", text = "Hot.", effect = "hp", value = 80, price = 100, cures = { "ice" } }
+mod.equipment { id = "ring", slot = "ring", name = "Ring", stats = { attack = 7 }, guards = { burn = true }, skill = "fire" }
+mod.digimon { id = "mon", name = "Alphamon X", like = 1, stats = { hp = 222 }, skills = { "fire" }, wild = { exp = 99 } }
+mod.evolution { from = 1, to = "mon", level = 5, needs = { { speed = 10 }, { item = "tea" } } }
+mod.evolution { from = "mon", to = 2, level = 9 }
+mod.encounter { digimon = "mon", groups = { 0 }, percent = 50 }
+mod.sell { item = "tea" }
+mod.change("item", 0, { price = 7 })
+mod.override("damage", function(original, a, d, skill, power, rng, landed) return 12, false end)
+mod.on("day", function(state) mod.data(state).days = (mod.data(state).days or 0) + 1 end)
+mod.on("day", function() error("on purpose") end)
+mod.boss { id = "chief", digimon = "mon", place = 0, x = 50, y = 60, strength = 2, level = 9 }
+mod.npc { place = 0, x = 80, y = 60, look = 1, words = "Hello." }
+mod.quest { id = "hunt", title = "Hunt", giver = { place = 0, x = 90, y = 60, look = 1 },
+  goals = { { defeat = "mon", count = 2 }, { bring = "tea" } }, reward = { money = 50, items = { "ring" } } }
+]]
+)
+local errors, notes = apply("alpha")
+assert(not errors.alpha, errors.alpha)
+local mon, tea = number("species", "alpha:mon"), number("items", "alpha:tea")
+local ring, fire, burn = number("items", "alpha:ring"), number("skills", "alpha:fire"), number("statuses", "alpha:burn")
+assert(content.species[mon].name == "Alphamon X" and content.species[mon].base.hp == 222)
+assert(content.species[1].evolutions[#content.species[1].evolutions].target == mon)
+assert(content.species[mon].degeneratesTo == 1 and content.items[0].price == 7)
+assert(content.items[tea].text == "Hot." and content.itemText(tea) == "Hot." and content.itemName(tea) == "Tea")
+local sells = false
+for _, id in ipairs(content.shops[0].items) do
+  sells = sells or id == tea
+end
+assert(sells, "the shop has it")
+local slots, met, all = content.groups[0].slots, 0, 0
+for _, s in ipairs(slots) do
+  met, all = met + (s.species == mon and s.rate or 0), all + s.rate
+end
+assert(math.abs(met / all - 0.5) < 0.01, "every second battle")
+
+-- In battle
+local function rng(n) return math.random(n) end
+local a, d = St.newMon(content, mon, 20), St.newWild(content, 2, Rules.wildLevels, rng)
+a.place, d.place, d.enemy = 3, 3, true
+assert(Rules.damage(a, d, content.skills[fire], 50, rng, 0) == 12, "the rule of the mod")
+local atk = Rules.stat(d, "atk")
+Ails.give(d, content.statuses[burn])
+assert(math.abs(Rules.stat(d, "atk") - atk / 2) <= 1 and Ails.names(d)[1] == "Burning")
+local hp = d.hp
+Ails.finish(d)
+assert(d.hp == hp - 5)
+for _ = 1, 3 do
+  assert(Ails.begin(d, rng) == nil, "it does not cost turns")
+end
+assert(not d.ails, "after two turns it is over")
+local storm = content.skills[number("skills", "alpha:storm")]
+assert(storm.rounds.times == 2 and Plans.begin)
+-- Whoever wears the ring does not burn
+local wearer = St.newMon(content, 2, 20)
+wearer.equip = { ring = ring }
+assert(Ails.guard(content, wearer, burn) == 100)
+
+-- Events, and one that fails is switched off
+local state = St.new(content, true)
+Mods.tell(content, "day", state, content)
+Mods.tell(content, "day", state, content)
+assert(state.modded.alpha.data.days == 2)
+local said = 0
+for _, n in ipairs(content.modNotes.alpha) do
+  if n:find("on purpose") then said = said + 1 end
+end
+assert(said == 1, "said once")
+
+-- An override that fails, or gives back nonsense, is left out
+for _, body in ipairs({ 'error("no")', 'return "much"', "return -1", "return 0/0" }) do
+  put("beta", ('mod.override("damage", function() %s end)'):format(body))
+  apply("beta")
+  local n = Rules.damage(a, d, content.skills[1], 50, function() return 1 end, 0)
+  assert(type(n) == "number" and n >= 0 and #content.modNotes.beta == 1, body)
+end
+
+-- Quests: taken, goals, reward
+apply("alpha")
+state = St.new(content, true)
+local field = { index = 0, slots = {}, events = {}, p = { x = 0, y = 0 } }
+function field:put(slot, o) self.slots[slot] = o end
+field.direction = function() return 7 end
+local talks = {}
+function field.events:ask(text, options, done)
+  talks[#talks + 1] = text
+  done(options and 0 or nil)
+end
+Mods.tell(content, "place", state, content, field)
+local quest
+for _, p in ipairs(content.stories.people) do
+  if p.quest then quest = p end
+end
+local function speak()
+  talks = {}
+  for _, o in pairs(field.slots) do
+    if o.talk and o.x == quest.x then return o.talk() end
+  end
+  error("nobody there")
+end
+speak()
+assert(Stories.quests(state, content)[1].state == "active")
+speak()
+assert(#talks == 2 and talks[2]:find("0/2"), "says what is left")
+state.beaten = { [mon] = 2 }
+Items.add(state, content, tea)
+assert(Stories.quests(state, content)[1].state == "ready")
+local money = state.money
+speak()
+assert(state.money == money + 50 and Items.count(state, ring) == 1 and Items.count(state, tea) == 0)
+assert(Stories.quests(state, content)[1].state == "done")
+speak()
+assert(state.money == money + 50, "only once")
+
+-- Bosses: the fight, and gone after it
+local boss
+for _, p in ipairs(content.stories.people) do
+  if p.boss then boss = p end
+end
+local fought
+function field.events:battle(wild, won)
+  fought = wild
+  won()
+end
+for _, o in pairs(field.slots) do
+  if o.x == boss.x then o.talk() end
+end
+assert(fought.members[1] == mon and Stories.wins(state, "alpha", "chief") == 1)
+for _, o in pairs(field.slots) do
+  assert(o.x ~= boss.x, "it does not come back")
+end
+local list = { St.newWild(content, mon, Rules.wildLevels, rng) }
+Mods.tell(content, "enemies", state, content, fought, list, rng)
+assert(list[1].level == 9 and list[1].stats.hp > 200)
+
+-- Saves: a mod that goes and comes back -------------------------------------------------------------------------------
+state = St.new(content, true)
+local mine = St.newMon(content, mon, 12)
+mine.nick = "Spark"
+state.party[2] = mine
+state.party[1].equip = { ring = ring }
+Items.add(state, content, ring)
+Items.add(state, content, tea, 3)
+state.party[1].moves = { state.party[1].moves and state.party[1].moves[1] or 1, fire }
+local text = St.text(St.copy(state, content))
+assert(text:find("alpha:mon", 1, true) and not text:find("%f[%d]" .. mon .. "%f[%D]"), "names, not numbers")
+
+apply() -- the mod is off
+assert(whole() == untouched, "the game is as it was")
+assert(Rules.damage(a, d, content.skills[1], 50, function() return 1 end, 0) ~= 12)
+local function load(t) return St.restore(assert(loadstring(t))(), content) end
+local back = load(text)
+assert(#back.party == #state.party - 1 and #back.away == 1, "the Digimon waits")
+assert(not (back.party[1].equip and back.party[1].equip.ring), "what it wore, too")
+local missing = Kept.missing(back, content)
+assert(#missing == 1 and missing[1].id == "alpha" and missing[1].title == "The alpha" and missing[1].state == "off")
+local things = {}
+for _, t in ipairs(missing[1].things) do
+  things[t.kind .. "/" .. t.name] = t
+end
+assert(things["species/Alphamon X"].nick == "Spark" and things["species/Alphamon X"].level == 12)
+assert(things["items/Tea"].n == 3 and things["items/Ring"] and things["skills/Fire"])
+-- saved without the mod, more than once, even deleted
+text = St.text(St.copy(back, content))
+clear()
+apply()
+back = load(text)
+assert(Kept.missing(back, content)[1].state == "gone" and Kept.missing(back, content)[1].title == "The alpha")
+assert(St.text(St.copy(back, content)):find("alpha:mon", 1, true))
+text = St.text(St.copy(back, content))
+print("saves: " .. #text .. " bytes")
+
+-- and back again, with other mods before it, so that numbers are others
+put(
+  "alpha",
+  'mod.digimon { id = "mon", name = "Alphamon X", like = 1 } mod.skill { id = "fire", name = "Fire", power = 5 } mod.item { id = "tea", name = "Tea" } mod.equipment { id = "ring", slot = "ring", name = "Ring" }'
+)
+errors = apply("alpha")
+assert(not errors.alpha, errors.alpha)
+back = load(text)
+assert(not back.away and #Kept.missing(back, content) == 0)
+local found
+for _, l in ipairs({ back.party, back.reserve, back.farm }) do
+  for _, m in ipairs(l) do
+    if m.id == mon then found = m end
+  end
+end
+assert(found and found.nick == "Spark" and found.level == 12)
+assert(back.party[1].equip.ring == ring and Items.count(back, tea) == 3)
+assert(back.party[1].moves[2] == fire)
+
+-- A team that only a mod knows: somebody stands in, and the game goes on
+state = St.new(content, true)
+state.party, state.reserve, state.farm = { St.newMon(content, mon, 30) }, {}, {}
+text = St.text(St.copy(state, content))
+apply()
+back = load(text)
+assert(#back.party == 1 and content.species[back.party[1].id] and #back.away == 1)
+
+-- Order and what mods want of each other ------------------------------------------------------------------------------
+clear()
+put(
+  "a_mod",
+  'mod.change("item", 0, { price = 1 }) mod.evolution { from = 1, to = "z_mod:mon", level = 3 }',
+  'requires = { "z_mod" }'
+)
+put("z_mod", 'mod.digimon { id = "mon", name = "Z", like = 1 } mod.change("item", 0, { price = 2 })')
+put("enemy", "mod.log(1)", 'conflicts = { "z_mod" }')
+errors = apply("a_mod")
+assert(errors.a_mod and Mods.issues(Mods.find("a_mod"), content.game)[1].bad, "z_mod is off")
+errors = apply("a_mod", "z_mod")
+assert(errors.a_mod and not errors.z_mod, "it comes too early")
+assert(Mods.sort(), "sorted by what they need")
+Games.adjust(content)
+assert(not content.modErrors.a_mod, content.modErrors.a_mod)
+assert(content.items[0].price == 1, "the later one has the last word")
+assert(content.modNotes.a_mod[1] == "mods.twice", "and says so")
+local mod = Mods.find("z_mod")
+assert(Mods.move(mod, 1, content.game) and Mods.order[#Mods.order] ~= "nothing")
+errors = apply("a_mod", "z_mod", "enemy")
+assert(errors.enemy or errors.z_mod, "they do not get along")
+assert(Mods.report(Mods.find("enemy"), content, content.game)[1].bad)
+
+-- Files --------------------------------------------------------------------------------------------------------------
+clear()
+local function pack(prefix, more)
+  local list = {
+    { prefix .. "mod.lua", 'return { id = "packed", api = 1, version = "2.0" }' },
+    { prefix .. "main.lua", 'local mod = ... mod.item { id = "a", name = "A" }' },
+  }
+  list[3] = more
+  return Archive.zip(list)
+end
+assert(
+  Packs.isMod(pack("")) and Packs.isMod(pack("packed-main/")) and not Packs.isMod(Archive.zip({ { "a.txt", "b" } }))
+)
+for _, bad in ipairs({ "../evil.lua", "a/../../evil.lua", "/evil.lua", "c:evil.lua" }) do
+  assert(not Packs.open(pack("", { bad, "x" }), Mods.own), bad)
+end
+local p = assert(Packs.open(pack("packed-main/"), Mods.own))
+assert(Packs.install(p) and files["mods/packed/main.lua"] and not folders["mods/packed.new"])
+assert(not apply("packed").packed and content.items[number("items", "packed:a")])
+assert(Packs.remove("packed") and not files["mods/packed/mod.lua"])
+apply()
+assert(not Mods.find("packed") and whole() == untouched)
+assert(not Packs.open(Archive.zip({ { "mod.lua", 'return { id = "repel", api = 1, version = "1" }' } }), Mods.own))
+
+-- The example for authors ---------------------------------------------------------------------------------------------
+local function own(path)
+  local f = assert(io.open(path, "rb"))
+  local s = f:read("*a")
+  f:close()
+  return s
+end
+made("mods/frost_pack")
+for _, name in ipairs({ "mod.lua", "main.lua", "tea.png", "watcher.png" }) do
+  files["mods/frost_pack/" .. name] = own("examples/mods/frost_pack/" .. name)
+end
+Mods.scan()
+mod = Mods.find("frost_pack")
+assert(mod and not mod.broken and #mod.problems == 0, mod and (mod.broken or mod.problems[1]))
+assert(Encounter and Combat and damage and notes)
+print("modding tests passed")

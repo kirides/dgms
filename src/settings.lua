@@ -197,13 +197,19 @@ function S.save()
     mods[#mods + 1] = ("[%q] = %s"):format(k, type(on) == "string" and ("%q"):format(on) or tostring(on))
   end
   table.sort(mods)
-  out[#out + 1] = "  mods = { " .. table.concat(mods, ", ") .. " },\n}\n"
+  out[#out + 1] = "  mods = { " .. table.concat(mods, ", ") .. " },\n"
+  local order = {}
+  for i, id in ipairs(Mods.order) do
+    order[i] = ("%q"):format(id)
+  end
+  out[#out + 1] = "  modOrder = { " .. table.concat(order, ", ") .. " },\n}\n"
   love.filesystem.write(FILE, table.concat(out))
 end
 
 -- Only known choices are taken over, so a broken file does no harm.
 function S.load()
   Lang.use(S.language)
+  Mods.scan()
   if not love.filesystem.getInfo(FILE) then return end
   local ok, data = pcall(function()
     local chunk = love.filesystem.load(FILE)
@@ -224,6 +230,11 @@ function S.load()
   for k, v in pairs(type(data.mods) == "table" and data.mods or {}) do
     if type(k) == "string" and (type(v) == "boolean" or type(v) == "string") then Mods.values[k] = v end
   end
+  Mods.order = {}
+  for _, id in ipairs(type(data.modOrder) == "table" and data.modOrder or {}) do
+    if type(id) == "string" then Mods.order[#Mods.order + 1] = id end
+  end
+  Mods.arrange()
   apply()
 end
 

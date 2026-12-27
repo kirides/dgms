@@ -126,11 +126,12 @@ end
 
 -- The record of an enemy on a higher level, at most 99: stats and rewards rise as they do among the wild ones of the
 -- game. It needs nothing but the record, so it is good for bosses and parts of giants, too. A level that is not higher
--- changes nothing.
-function M.level(content, wild, level)
+-- changes nothing, unless `down` is true.
+function M.level(content, wild, level, down)
   local w, from = copy(wild), math.max(1, wild.level)
   level = math.min(99, math.floor(level))
-  if level <= wild.level then return w end
+  if level == wild.level or level < wild.level and not down then return w end
+  level = math.max(1, level)
   for k, r in pairs(scale(content).stats) do
     local function at(l) return 1 + r.a * l + r.b * l * l end
     if w[k] and w[k] > 0 then w[k] = math.floor(w[k] * at(level) / at(from) + 0.5) end

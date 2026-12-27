@@ -1,4 +1,7 @@
-# Mods
+# Built-in mods
+
+This page is about the mods that come with the engine. Mods of others, which players import, are written against a stable
+interface instead: [docs/modding.md](../../docs/modding.md).
 
 A mod adds to a game without changing it: neither the ROM nor the tables in `data/games/`. It changes the tables of the
 loaded game, every change is written down, and when the settings change all of it is taken back and applied anew.
@@ -23,11 +26,10 @@ is up to the mod.
   place, set a new one.
 - Add, don't replace. `add.evolution` keeps the lines there are and adds one more. What replaces belongs behind an option
   that is off at first.
-- A Digimon or skill that a mod brings has a number from 10000 on, and the number belongs to the Digimon, not to the mod.
-  `add.thing` returns the one that is there if another mod has brought it. Never give a number a new meaning: saves hold it.
-  10000 to 10999 are the numbers of Dawn and Dusk plus 10000, for species and for skills. A mod with Digimon from another
-  game uses those for what Dawn has too, and a new range for the rest (Lost Evolution: 11000 on).
-- An item that a mod brings (`add.item`) has a number from 10000 on, too: 10000 is Repel. No game has one of its own there.
+- Whatever a mod brings has a name, `<id of the mod>:<name>`, just like in mods of others. `add.thing(kind, name, make)` and
+  `add.item(name, ...)` add it, `add.number(kind, name)` is its number. Numbers are given anew in every run of the game: never
+  write one down. Saves hold the name, so never change the id of a mod or the name of a thing.
+- Two mods that bring the same Digimon bring two: each has its own.
 - Pictures, effects and texts stay in the guest, the game a mod takes from. `add.guest()` returns its content and its bank;
   a number of there plus the bank is the number here (`from`, `walker`, `sprite`).
 - Don't rely on another mod being on. One that comes later in `init.lua` finds what the earlier ones brought.
@@ -43,14 +45,18 @@ the game in `data/scale.lua`.
 
 ## Saves
 
+What a mod itself wants to keep goes into `add.data(state)`, a table of its own in the save. It may be damaged, so check it.
+
 A Digimon whose mod is off (or whose game is not imported) waits in the save and comes back when the mod is on again; so do
-forms that another Digimon had earlier. A save with such Digimon can't be exported as .sav for the original game.
-An item of a mod that is off stays in the bag unseen until the mod is on again. A .sav leaves items of mods out.
+forms that another Digimon had earlier. An item of a mod that is off stays in the bag unseen until the mod is on again.
+A .sav for the original game leaves out everything that mods brought, and the player is told what.
+The player chooses the order in which mods are applied; `init.lua` has the one at first.
 
 ## dawndusk
 
 The Digimon, digivolutions and skills of Dawn and Dusk that World DS does not have. `species.lua` and `skills.lua` say which
 ones both games have (number there = number here), `balance.lua` how strength, skills and conditions are converted.
+A new one is called after its number there: `dawndusk:177`.
 `tests/check_mods.lua` checks it with real ROMs (`DWDS_ROM`, `DAWN_ROM`; `MODS_LIST=1` lists all lines),
 `tests/test_mods.lua` the mod layer without one.
 
@@ -69,8 +75,8 @@ lifts it up to level 60 or to what its form asks for. EXP, bits and food rise wi
 
 ## repel
 
-"Repel" for all games: an item that stops random encounters for a while. Every shop with things to use sells it. `state.repel` in the
-save counts the steps that are left; only walking uses them up. Battles that a script starts by itself still come.
+"Repel" for all games: an item that stops random encounters for a while. Every shop with things to use sells it. `left` in
+its data counts the steps that are left; only walking uses them up. Battles that a script starts by itself still come.
 `tests/test_repel.lua` checks it without a ROM.
 
 ## rematch
@@ -86,6 +92,6 @@ a time, each in another area whose gate is open; the travel gate shows a banner 
 - Each rematch raises the boss by three levels; stats, EXP and bits rise with the level as in the game (`Grown.level`). All of
   them get another 15 % on top of the last rematch. After every second victory the boss goes one step further in
   its digivolutions, if it has any. The seed decides which way.
-- The save keeps it in `state.rematch`; without the mod it stays there untouched.
+- The save keeps it in the data of the mod; without the mod it stays there untouched.
 
 `tests/test_rematch.lua` checks it without a ROM.

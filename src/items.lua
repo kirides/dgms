@@ -4,6 +4,7 @@
 local Rules = require("data.rules")
 local Fixes = require("src.fixes")
 local Num = require("src.num")
+local Ails = require("src.ails")
 local I = {}
 
 local GEAR = { weapon = true, armor = true, ring = true }
@@ -329,17 +330,21 @@ end
 function I.helps(it, m, battle)
   if it.effect == "revive" then return m.hp <= 0 end
   if m.hp <= 0 then return false end
+  if it.gives and battle then return true end -- of a mod
+  for _, id in ipairs(it.cures or {}) do
+    if Ails.find(m, id) then return true end
+  end
   if it.effect == "exp" then return battle == true end
   if it.effect == "hp" then
     return m.hp < m.stats.hp
   elseif it.effect == "sp" then
     return m.sp < m.stats.sp
   elseif it.effect == "cure" then
-    return m.status ~= nil
+    return m.status ~= nil or m.ails ~= nil and Ails.curable(m)
   elseif it.effect == "stress" then
     return (m.stress or 0) > 0
   elseif it.effect == "full" then
-    return m.hp < m.stats.hp or m.sp < m.stats.sp or m.status ~= nil
+    return m.hp < m.stats.hp or m.sp < m.stats.sp or m.status ~= nil or m.ails ~= nil and Ails.curable(m)
   elseif CURES[it.effect] then
     return m.status ~= nil and m.status.id == CURES[it.effect]
   end
@@ -355,12 +360,13 @@ function I.use(state, content, id, targets, battle)
     if it.effect == "exp" and I.helps(it, m, battle) then -- once, whomever it reaches (0x02258584)
       r[1] = { who = m, exp = it.value }
       break
-    elseif I.helps(it, m) then
+    elseif I.helps(it, m, battle) then
       local function heal(key, max)
         local n = math.min(max - m[key], Rules.heal(it, max))
         m[key] = m[key] + n
         return n
       end
+      if it.gives or it.cures then Ails.land(content, m, it, { m }, r, love and love.math.random or math.random) end
       if it.effect == "revive" then
         r[#r + 1] = { who = m, revived = true }
         r[#r + 1] = { who = m, heal = heal("hp", m.stats.hp) }
@@ -373,10 +379,10 @@ function I.use(state, content, id, targets, battle)
       elseif it.effect == "hp" then
         r[#r + 1] = { who = m, heal = heal("hp", m.stats.hp) }
       else
-        if m.status then
-          m.status = nil
-          r[#r + 1] = { who = m, cured = true }
-        end
+        local cured = m.status and (it.effect == "cure" or it.effect == "full" or CURES[it.effect])
+        if cured then m.status = nil end
+        if (it.effect == "cure" or it.effect == "full") and Ails.cure(m) then cured = true end
+        if cured then r[#r + 1] = { who = m, cured = true } end
         if it.effect == "full" then
           r[#r + 1] = { who = m, heal = heal("hp", m.stats.hp) }
           r[#r + 1] = { who = m, sp = heal("sp", m.stats.sp) }

@@ -87,6 +87,16 @@ function M.adjust(content)
   Mods.apply(content)
 end
 
+-- Calls f() while no mod is on, for what goes to the original game, and gives back what it returns
+function M.plain(content, f)
+  Mods.undo(content)
+  Offline.apply(content)
+  local out = { pcall(f) }
+  M.adjust(content)
+  if not out[1] then error(out[2], 0) end
+  return unpack(out, 2, 5)
+end
+
 -- The content of a game as the ROM has it, for a mod that takes something from it while another game is played
 function M.guest(rom, places)
   local game = M.find(rom)

@@ -1,6 +1,7 @@
 -- Battle and progression rules. Stats, levels, EXP, skills, damage, running and wild choices follow the original (turn
 -- order, status and effects are in src/combat.lua); guarding is that of Dawn and Dusk.
 -- Change these freely; the engine only calls them.
+local Ails = require("src.ails") -- what mods add; without them nobody has any
 local R = {}
 
 -- Stats of a tamed Digimon at a level: dat/dm base stats plus the average gain per level.
@@ -49,7 +50,8 @@ end
 
 -- A stat in a fight: with the change a skill made to it and the help of those beside it (src/combat.lua).
 function R.stat(m, key)
-  return m.stats[key] + (m.mods and m.mods[key] and m.mods[key].add or 0) + (m.support and m.support[key] or 0)
+  local v = m.stats[key] + (m.mods and m.mods[key] and m.mods[key].add or 0) + (m.support and m.support[key] or 0)
+  return (m.main or m).ails and Ails.stat(m, key, v) or v
 end
 
 local function whole(v) return v < 0 and math.ceil(v) or math.floor(v) end
@@ -73,7 +75,8 @@ end
 -- What skills have changed about the resistance to this element for the moment
 function R.resistChange(m, element)
   local all, one = m.mods and m.mods.resist, m.mods and m.mods["resist" .. element]
-  return (all and (not all.of or all.of[element]) and all.add or 0) + (one and one.add or 0)
+  local n = (all and (not all.of or all.of[element]) and all.add or 0) + (one and one.add or 0)
+  return (m.main or m).ails and n + Ails.resist(m, element) or n
 end
 
 -- Damage of one hit, as in Digimon World DS (overlay 2, 0x0224DBD4). Left out:

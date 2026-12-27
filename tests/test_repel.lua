@@ -3,7 +3,7 @@ package.path = "./?.lua;" .. package.path
 local Mods, Lang, Items = require("src.mods"), require("src.lang"), require("src.items")
 local Heal = require("src.heal")
 local mod = require("data.mods.repel.mod")
-local ID = mod.item
+local ID = require("src.modding.numbers").of("items", "repel:repel")
 Mods.all = { mod }
 
 local use, wear = { 1, 2 }, { 3 }
@@ -27,11 +27,13 @@ local function apply(on)
   Mods.apply(content)
   assert(not content.modError, content.modError)
 end
+local function left(state) return state.modded.repel.data.left end
+local function with(n) return { modded = { repel = { data = { left = n } } } } end
 local function walk(state, field) return Mods.tell(content, "walk", state, content, field) end
 
 apply(false)
 assert(not content.items[ID] and content.shops[1].items == use, "off at first")
-assert(walk({ repel = 5 }, {}) == false, "without the mod nothing keeps them away")
+assert(walk(with(5), {}) == false, "without the mod nothing keeps them away")
 
 apply(true)
 for _, id in ipairs({ "dwds", "dawn", "dusk", "lostevo" }) do
@@ -60,23 +62,22 @@ while walk(state, field) do
   steps = steps + 1
   assert((field.toast ~= nil) == (steps == mod.steps), "it says so when it is over, not before")
 end
-assert(steps == mod.steps and state.repel == nil and it.deed.can(state), "over")
+assert(steps == mod.steps and left(state) == nil and it.deed.can(state), "over")
 
 -- all hooks are called, whichever says no
 local called = 0
 local before = content.hooks
 content.hooks = { walk = { before.walk[1], function() called = called + 1 end } }
-state.repel = 2
+state.modded.repel.data.left = 2
 assert(walk(state, field) == true and called == 1 and walk({}, field) == false and called == 2)
 content.hooks = before
 
 -- a save keeps those in the bag while the mod is off, but no nonsense
 apply(false)
 assert(not content.items[ID] and content.shops[1].items == use, "nothing of it stays")
-local save = { items = { [1] = 1, [ID] = 2, [77] = 3 }, repel = 40, party = {}, reserve = {}, farm = {} }
+local save = { items = { [1] = 1, [ID] = 2, [77] = 3 }, party = {}, reserve = {}, farm = {} }
 pcall(Heal.state, save, content) -- nobody is in the team: that is another matter
-assert(save.items[ID] == 2 and save.items[1] == 1 and save.items[77] == nil and save.repel == 40)
-save.repel = "x"
-pcall(Heal.state, save, content)
-assert(save.repel == nil)
+assert(save.items[ID] == 2 and save.items[1] == 1 and save.items[77] == nil)
+apply(true)
+assert(walk(with("x"), {}) == false and walk(with(-1), {}) == false and walk({ modded = 3 }, {}) == false)
 print("repel ok")

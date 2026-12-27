@@ -13,7 +13,7 @@ local since -- when the game went on from the file
 
 local function text(begin)
   local c = App.content
-  local copy = St.copy(App.state)
+  local copy = St.copy(App.state, App.content)
   copy.begin = begin
   return St.text({ game = c.game.id, slot = c.slot, state = copy })
 end

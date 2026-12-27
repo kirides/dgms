@@ -36,9 +36,25 @@ end
 
 local function whole(v, d) return math.floor(v * d + 0.5) / d end
 
+-- The picture to show now of one that moves, p.frames = { { picture, ticks in sixtieths of a second }, ... }
+function I.now(p)
+  if not p.frames then return p end
+  local all, t = 0, nil
+  for _, f in ipairs(p.frames) do
+    all = all + f.ticks
+  end
+  t = math.floor(love.timer.getTime() * 60) % all
+  for _, f in ipairs(p.frames) do
+    t = t - f.ticks
+    if t < 0 then return f.picture end
+  end
+  return p
+end
+
 -- Draws picture p in the middle of a square with its corner at (x, y).
 function I.draw(p, x, y, size, alpha)
   if not p then return end
+  p = I.now(p)
   local d = View.zoom()
   local s, img = I.scale(p.w, p.h, size, d), G.picture(p)
   img:setFilter(s * d < 1 and "linear" or "nearest", "nearest")

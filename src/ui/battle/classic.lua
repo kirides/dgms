@@ -15,6 +15,7 @@ local App = require("src.app")
 local Settings = require("src.settings")
 local Input = require("src.core.input")
 local Combat = require("src.combat")
+local Ails = require("src.ails")
 local Evolve = require("src.evolve")
 local ItemText = require("src.ui.itemtext")
 local T = require("src.ui.romtext")
@@ -376,6 +377,13 @@ local function sign(m, x, y, t)
   local race = App.content.species[m.id].race
   if C.raceSigns then race = C.raceSigns[race] end
   part(C.race, x, y, s and t % 1.6 > 0.8 and s or race)
+  local ails = (m.main or m).ails
+  if not ails or t % 2.4 < 1.2 then return end
+  local font, words = App.fonts.tiny, Ails.names(m)[1] -- what a mod brought has no picture: its name, now and then
+  local w = font:getWidth(words) + 4
+  lg.setColor(0.25, 0.05, 0.35, 0.85)
+  lg.rectangle("fill", x + 8 - w / 2, y + 16, w, font:getHeight(), 2, 2)
+  G.text(words, x + 10 - w / 2, y + 16, { 1, 0.9, 1 }, font)
 end
 
 -- The small "Lv", cut out of the bars of INFORMATION, and the number.

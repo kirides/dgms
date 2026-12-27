@@ -167,7 +167,10 @@ function E:screen(q)
   if q.union and App.content.union then
     shop = require("src.scenes.union").new(Union.of(App.content).counter(App.content, q.union), done)
   end
-  if q.lab and App.content.lab then shop = require("src.scenes.lab").new(done) end
+  if q.lab and App.content.lab then
+    local menu = App.content.game.lab.menu
+    shop = require(menu and "src.scenes.digilab" or "src.scenes.lab").new(done)
+  end
   if q.name then shop = self:naming(q.name, done) end
   local credits = App.content.game.credits
   if credits and q.mode == 0x13 and q.sub == 15 and Credits.has() then

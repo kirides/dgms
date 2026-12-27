@@ -120,13 +120,13 @@ function P:refresh()
     if mod.options and Mods.on(mod) and Mods.source(mod) then
       rows[#rows + 1] = { title = T("system.mod", Mods.title(mod)) }
       for _, o in ipairs(mod.options) do
-        local id, on = "mod." .. mod.id .. "." .. o.id, Mods.option(mod, o)
+        local id = "mod." .. mod.id .. "." .. o.id
         rows[#rows + 1] = {
           label = T(id),
-          right = T(on and "choice.on" or "choice.off"),
+          right = Mods.choice(mod, o),
           about = { T(id), T(id .. ".text") },
           act = function()
-            Settings.mod(mod.id .. "." .. o.id, not on)
+            Settings.mod(mod.id .. "." .. o.id, Mods.next(mod, o))
             adjust()
           end,
         }

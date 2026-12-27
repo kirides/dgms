@@ -781,11 +781,14 @@ function Battle:flee(a)
   end
 end
 
--- Whoever went down counts as defeated, also when one runs away afterwards
+-- Whoever went down counts as defeated, also when one runs away afterwards; not in a game that counts them when the
+-- battle is won (Lost Evolution 0x020AE6E0)
 function Battle:fallen()
   for _, m in ipairs(self.enemies) do
     local down = m.hp <= 0 and not m.fled
-    if down and not m.counted then Quests.tally(App.state, App.content, "beaten", m.id) end
+    if down and not m.counted and not App.content.game.countsWins then
+      Quests.tally(App.state, App.content, "beaten", m.id)
+    end
     m.counted = down or nil
   end
 end
@@ -992,6 +995,9 @@ end
 
 function Battle:win()
   Sound.scene(self.fixed and "win" or "winWild") -- of a battle of the story and of one with wild Digimon (0x0222E578)
+  for _, e in ipairs(self.enemies) do
+    if App.content.game.countsWins and not e.fled then Quests.tally(App.state, App.content, "beaten", e.id) end
+  end
   if self.rules.noReward then
     self.message, self.results, self.phase, self.leaveT = T("battle.won"), {}, "leave", 0
     return

@@ -12,9 +12,10 @@ Players switch mods on in the launcher under the saves of a game ("Mods"); the o
 | `src/mods.lua` | The mod layer: applying, taking back, guests, saves |
 | `lang/<code>/ui.txt` | Its words: `mod.<id>`, `mod.<id>.text`, for each option `mod.<id>.<option>` and `.text` |
 
-`mod.lua` returns `id`, `game` (which game it is for, or a list of games), `from` (one of these has to be imported; leave it out for a mod
-that needs no other game), `run` (the module) and
-`options` (`{ id, on }`). The rest is up to the mod.
+`mod.lua` returns `id`, `game` (which game it is for, or a list of games), `from` (one of these has to be imported; leave it out for a mod that needs
+no other game), `run` (the module) and `options`: `{ id, on }` for on and off, or `{ id, choices = { "a", "b" } }` for one of
+several, the first one at first. A choice has its word in `mod.<id>.<option>.<choice>`, and `add.option` returns it. The rest
+is up to the mod.
 
 ## Rules, so that mods can be combined
 
@@ -50,6 +51,12 @@ The Digimon, digivolutions and skills of Dawn and Dusk that World DS does not ha
 ones both games have (number there = number here), `balance.lua` how strength, skills and conditions are converted.
 `tests/check_mods.lua` checks it with real ROMs (`DWDS_ROM`, `DAWN_ROM`; `MODS_LIST=1` lists all lines),
 `tests/test_mods.lua` the mod layer without one.
+
+## restoration
+
+"Disk Restoration" for Lost Evolution: Bug Plates are repaired with ten times the time, or with one press, and with an
+option also from the bag. It only changes `content.restoration` (`times`, `instant`, `bag`), which `src/repair.lua` and
+`src/scenes/restore.lua` read.
 
 ## growth
 

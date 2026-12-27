@@ -307,13 +307,53 @@ local content = {
 do
   local World = require("src.leworld")
   local st = player()
-  Items.add(st, content, 3, 1)
-  assert(not World.clean(st, content, 3), "nothing to clean it with")
+  content.items[20] = { id = 20, category = "goods", name = "Leftover Plate" }
   Items.add(st, content, 5, 1)
   assert(st.flags[2540], "things of the story set their flag")
-  local ok, what = World.clean(st, content, 3)
-  assert(ok and what == 4 and Items.count(st, 3) == 0 and Items.count(st, 4) == 1)
-  assert(World.query(st, content, 6, 3) == 1 and World.query(st, content, 2, 4) == 1)
+  -- a Bug Plate is gone as soon as one begins with it; it can break, and the best result is kept
+  assert(World.quality(st, content, 4) == 0, "a DigiPlate that one does not have")
+  for _, try in ipairs({
+    { 0, "broken", 0 },
+    { 60, "new", 60 },
+    { 50, "worse", 60 },
+    { 60, "worse", 60 },
+    { 90, "better", 90 },
+  }) do
+    Items.add(st, content, 3, 1)
+    assert(#World.bugs(st, content) == 1 and World.bugs(st, content)[1].id == 3)
+    World.take(st, 3)
+    assert(Items.count(st, 3) == 0 and #World.bugs(st, content) == 0)
+    assert(World.repaired(st, content, 3, try[1]) == try[2], try[1])
+    assert(World.quality(st, content, 4) == try[3], try[1])
+  end
+  assert(Items.count(st, 20) == 2, "a spare plate each time it was not better")
+  assert(World.query(st, content, 6, 3) == 5 and World.query(st, content, 2, 4) == 1)
+  -- a save from before plates were set: all it has are; a new one begins with none
+  content.items[6] = { id = 6, category = "plate" }
+  World.set(st, content, 6)
+  assert(st.vars.set[4] and st.vars.set[6] and not st.vars.set[5], "only plates are in trees")
+  st.vars.set = {}
+  assert(#World.loose(st, content) == 1 and World.loose(st, content)[1].id == 4, "what can be put into a tree")
+  assert(World.query(st, content, 1, 4) == 1 and World.query(st, content, 2, 4) == 0 and not World.isSet(st, 4))
+  content.plates = { [77] = { 4 }, [78] = { 4, 6 } }
+  assert(World.percent(st, content, 77) == 0, "nothing is learnt from a plate that is not in its tree")
+  World.bring(st, content, 78)
+  assert(World.isSet(st, 4) and World.quality(st, content, 4) == 90 and World.quality(st, content, 6) == 1)
+  assert(World.percent(st, content, 78) == 45)
+  st.items[6], st.vars.set, content.items[6] = nil, nil, nil
+  -- both plates of a Digimon count for what it can learn, half each
+  content.plates = { [77] = { 4 }, [78] = { 4, 6 } }
+  assert(World.percent(st, content, 77) == 90 and World.percent(st, content, 78) == 45)
+  assert(World.percent(st, content, 79) == 100, "without plates it knows everything")
+  st.vars.repaired = nil
+  assert(World.percent(st, content, 77) == 100, "a plate from before this was counted")
+  -- Lopmon: better by a quarter of what is missing, or a little worse
+  local function always(n)
+    return function(most) return n or most end
+  end
+  assert(World.lopmon(st, content, 60, always(1)) == 71 and World.lopmon(st, content, 100, always()) == 100)
+  assert(World.lopmon(st, content, 60, always()) == 55 and World.lopmon(st, content, 3, always()) == 0)
+  content.plates, content.items[20] = nil, nil
   st.party, st.reserve = { { id = 78 } }, { { id = 77 } }
   assert(World.able(st, content, 4) == 77 and World.able(st, content, 5) == -1)
   Items.lose(st, content, 5)
@@ -797,6 +837,13 @@ do
   end
   assert(nitro.mirrored and nitro.mirrored(1, u16(3, 0, 0xF000, 0xFFFF, 0x1000, 0), 0))
   assert(not nitro.mirrored(1, u16(3, 0, 0x1000, 0, 0x1000, 0), 0) and not nitro.mirrored(0, u16(3), 0))
+  local f, B = {}, require("src.rom.bytes")
+  nitro.shifted(1, B.new(u16(3, 0x4000, 0xF800, 0xFFFF, 0x800, 0, 0xFFFE, 5)), 0, f)
+  assert(math.abs(f.turn - math.pi / 2) < 1e-9 and f.sx == 0.5 and f.sy == 0.5 and f.dx == -2 and f.dy == 5)
+  f = {}
+  nitro.shifted(1, B.new(u16(3, 0, 0xF000, 0xFFFF, 0x1000, 0, 0, 0)), 0, f)
+  nitro.shifted(2, B.new(u16(3, 0, 0, 0)), 0, f)
+  assert(next(f) == nil, "only mirrored")
 end
 -- The page of the forms: one step back and one on; what lacks a plate is only a shape and comes last
 do
@@ -807,7 +854,11 @@ do
     return more
   end
   local content = {
-    game = { evolve = { near = true, oneStep = true }, conditions = {}, ownStages = true },
+    game = {
+      evolve = { near = true, oneStep = true, isSet = require("src.leworld").isSet },
+      conditions = {},
+      ownStages = true,
+    },
     evolve = {
       aptitude = setmetatable({}, {
         __index = function()
@@ -834,7 +885,7 @@ do
     },
   }
   local m = { id = 3, level = 6, aptitude = 10, forms = { [0] = 1, [1] = 3 } }
-  local state = { items = {}, party = { m }, flags = {} }
+  local state = { items = {}, party = { m }, flags = {}, vars = { set = {} } }
   local c = Evolve.columns(state, content, m, {}, 2)
   assert(#c == 3 and #c[1].forms == 2 and c[2].forms[1].now and #c[3].forms == 3, "one step each way")
   assert(c[1].forms[1].ok and not c[1].forms[2].ok, "going back has conditions")
@@ -842,6 +893,8 @@ do
   assert(first.id == 5 and first.open and not first.ok, "known, but its level is missing")
   assert(second.id == 4 and second.unknown and not second.ok and third.id == 6 and third.unknown)
   state.items[900] = 1
+  assert(Evolve.columns(state, content, m, {}, 2)[3].forms[2].unknown, "a plate has to be in its tree")
+  state.vars.set[900] = true
   c = Evolve.columns(state, content, m, { [3] = 5 }, 3)
   assert(c[3].forms[1].id == 4 and c[3].forms[1].ok and c[3].at == 2 and c[3].forms[3].unknown)
 end

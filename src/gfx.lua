@@ -354,10 +354,11 @@ local function image(im, key, w, h, rgba)
   end
   return im[key]
 end
+G.shade = 1 -- how bright field sprites are, 0 to 1
 local function single(sp, im, n, f, x, y, alpha)
   if n < 0 or n >= sp.count then return end
   x, y = x - f.ax, y - f.ay
-  love.graphics.setColor(1, 1, 1, alpha or 1)
+  love.graphics.setColor(G.shade, G.shade, G.shade, alpha or 1)
   -- half seen, one would see where pieces cover each other; what an older version has kept has no pieces
   if not sp.pieces or (alpha or 1) < 1 then
     local whole = im[n] or image(im, n, sp.w, sp.h, Sprites().box(sp, n))
@@ -366,9 +367,12 @@ local function single(sp, im, n, f, x, y, alpha)
   -- Where the middle of a px of the window falls on the border of two px of the picture, rounding would decide for each
   -- piece on its own, with gaps between them: 1/64 px of the window beside it there is nothing to round.
   local x0, y0 = love.graphics.transformPoint(0, 0)
-  local x1, y1 = love.graphics.transformPoint(1, 1)
-  if x1 ~= x0 and y1 ~= y0 then
-    x, y = x + 1 / 64 / (x1 - x0), y + 1 / 64 / (y1 - y0)
+  local ax, ay = love.graphics.transformPoint(1, 0)
+  local bx, by = love.graphics.transformPoint(0, 1)
+  ax, ay, bx, by = ax - x0, ay - y0, bx - x0, by - y0
+  local size = ax * by - ay * bx -- the picture may be turned
+  if math.abs(size) > 1e-6 then
+    x, y = x + (by - bx) / 64 / size, y + (ax - ay) / 64 / size
   end
   for w, h, top, left, up, across, down in Sprites().parts(sp, n) do
     local key = w .. "," .. h .. "," .. top
@@ -384,6 +388,16 @@ local function single(sp, im, n, f, x, y, alpha)
       across and -1 or 1,
       down and -1 or 1
     )
+  end
+end
+
+-- Picture `image` of a sprite, or what f shows, as f has it
+local function show(sp, im, image, f, x, y, alpha)
+  if im.single then return single(sp, im, image and image < sp.count and image or f.frame, f, x, y, alpha) end
+  local n = image and im.quads[image] and image or f.frame
+  if im.quads[n] then
+    love.graphics.setColor(G.shade, G.shade, G.shade, alpha or 1)
+    love.graphics.draw(im.image, im.quads[n], x - f.ax + (f.flip and sp.w or 0), y - f.ay, 0, f.flip and -1 or 1, 1)
   end
 end
 
@@ -405,12 +419,16 @@ function G.fieldSprite(sp, anim, ticks, x, y, alpha, image, bare)
     end
     images[sp] = im
   end
-  if im.single then return single(sp, im, image and image < sp.count and image or f.frame, f, x, y, alpha) end
-  local n = image and im.quads[image] and image or f.frame
-  if im.quads[n] then
-    love.graphics.setColor(1, 1, 1, alpha or 1)
-    love.graphics.draw(im.image, im.quads[n], x - f.ax + (f.flip and sp.w or 0), y - f.ay, 0, f.flip and -1 or 1, 1)
+  if f.turn and not image then -- turned, larger or smaller, or beside its place
+    local lg = love.graphics
+    lg.push()
+    lg.translate(x + f.dx, y + f.dy)
+    lg.rotate(f.turn)
+    lg.scale(f.sx, f.sy)
+    show(sp, im, f.frame, f, 0, 0, alpha)
+    return lg.pop()
   end
+  show(sp, im, image, f, x, y, alpha)
 end
 
 -- Picture n of a sprite, its upper left corner at x, y

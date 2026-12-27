@@ -108,7 +108,8 @@ function Q.meet(state, content, id)
 end
 
 -- One more of a species was met (what = "seen") or defeated ("beaten"), up to 999, for the page with the scan data
--- (World DS 0x020A0684 and 0x020A05E4, Dawn 0x02033A08 and 0x02033A94). A boss counts as one of its kind.
+-- (World DS 0x020A0684 and 0x020A05E4, Dawn 0x02033A08 and 0x02033A94). A boss counts as one of its
+-- kind.
 function Q.tally(state, content, what, id)
   local sp = content.species[id]
   if sp and sp.of then
@@ -118,6 +119,13 @@ function Q.tally(state, content, what, id)
   end
   state[what] = state[what] or {}
   state[what][id] = math.min(999, (state[what][id] or 0) + 1)
+end
+
+-- { met, defeated } of a species; one that was had or gave scan data was met at least once
+function Q.tallied(state, id)
+  local known = state.owned and state.owned[id] or state.met and state.met[id] or (state.scan[id] or 0) > 0
+  local seen, beaten = state.seen and state.seen[id] or 0, state.beaten and state.beaten[id] or 0
+  return math.max(known and 1 or 0, seen), beaten
 end
 
 -- What "Tamer Info" counts: how much of the DigiDex and of the quests is done, in tenths of a percent, how many were

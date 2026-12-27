@@ -12,6 +12,8 @@
 --   Input.hint(action)                label of the binding for the device in use: "Enter", or the sign of a button
 --                                     (src/core/pads.lua)
 --   Input.device                      what the player used last: "key" (also a mouse), "pad" or "touch"
+--   Input.stylus()                    where the mouse or a finger is now, and whether it presses, for a scene that is
+--                                     drawn or rubbed on; nil when there is none
 --   Input.touchMode                   the screens are laid out for a finger: rows are higher, lists can be dragged. On a
 --                                     phone always, elsewhere as long as the device is "touch"
 local View = require("src.core.view")
@@ -401,6 +403,7 @@ function I.touch(id, x, y, kind)
     finger.moved = true
     if not finger.stick and I.onDrag then I.onDrag("start", finger.x, finger.y, 0) end
   end
+  finger.nowX, finger.nowY = vx, vy
   if finger.stick then
     local L = I.padLayout()
     local dx, dy = vx - L.cx, vy - L.cy
@@ -411,6 +414,28 @@ function I.touch(id, x, y, kind)
     I.onDrag("move", vx, vy, vy - finger.last)
   end
   finger.last = vy
+end
+
+-- x, y in the view, does it press, and where it came down. Of several fingers the first one counts as long as it stays.
+local pen
+function I.stylus()
+  if I.device == "pad" then return nil end
+  if I.device ~= "touch" then
+    if not (love.mouse and love.mouse.getPosition) then return nil end
+    local x, y = View.toVirtual(love.mouse.getPosition())
+    return x, y, love.mouse.isDown(1), nil, nil
+  end
+  local f = pen and I.fingers[pen]
+  if not f or not f.nowX or f.stick then
+    pen, f = nil, nil
+    for id, other in pairs(I.fingers) do
+      if other.nowX and not other.stick then
+        pen, f = id, other
+      end
+    end
+  end
+  if not f then return nil end
+  return f.nowX, f.nowY, true, f.x, f.y
 end
 
 -- A round button: dark with a bright rim and a dark line around that, seen on light and on dark ground

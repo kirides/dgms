@@ -42,6 +42,9 @@ key.go = go there
 key.done = done
 key.delete = delete
 key.press = press the key
+key.tool = tool
+key.pause = pause
+key.work = work
 key.continue = continue
 
 # Buttons (src/core/input.lua)
@@ -438,12 +441,6 @@ lab.domatch = Match
 lab.look = Look
 lab.change = Change form
 lab.docreate = Create
-lab.trees = Look at the trees
-lab.abouttrees = Each tree shows which Digimon become which, and what lies on the way. Those whose DigiPlates you own shine.
-trees.title = Evolution Trees
-trees.scan = Scan data {1}%
-trees.plates = DigiPlates {1} of {2}
-trees.way = On to: {1}
 egg.name = DigiEgg
 
 # Items and equipment (src/ui/bag.lua, src/ui/itemtext.lua, src/scenes/shop.lua)
@@ -493,7 +490,8 @@ bag.who = Who gets it?
 bag.select = Select an item.
 bag.empty = The bag is empty.
 bag.cleaned = Under the dirt it was: {1}
-bag.notool = You need a tool to clean it.
+bag.better = That went better than before. You got: {1}
+
 gear.weapon = Weapon
 gear.armor = Armour
 gear.ring = Ring
@@ -1079,6 +1077,15 @@ mod.dawndusk.lines = Use Dusk/Dawn evolution lines
 mod.dawndusk.lines.text = Off: all digivolutions of World DS stay, those of Dawn and Dusk are added.\n\nOn: Digimon that both games have digivolve as in Dawn and Dusk instead. Forms that have no line of their own there keep the one of World DS.
 mod.dawndusk.wild = New Digimon live in the wild
 mod.dawndusk.wild.text = Some of the new ones have no earlier form, like Moonmon, Sunmon or Kokuwamon.\n\nOn: they appear in the wild now and then, 3 to 4 battles in 100.\nOff: only what your Digimon can digivolve into can be had.
+mod.restoration = Disk Restoration
+mod.restoration.text = Bug Plates are easier to repair: by hand with ten times the time, or at once with one click.
+mod.restoration.how = Repairing
+mod.restoration.how.text = 10x time: you repair the plate by hand and have ten times as long.\n\nOne click: choosing the plate repairs it at once.
+mod.restoration.how.time = 10x time
+mod.restoration.how.click = One click
+mod.restoration.how.usual = as in the original
+mod.restoration.bag = Repair from the bag
+mod.restoration.bag.text = Off: Bug Plates are repaired in the DigiLab, as in the original.\n\nOn: also from the bag, wherever you are.
 mod.growth = Natural Growth
 mod.growth.text = Now and then, one of the Digimon in a random encounter has digivolved. How often and how far depends on your tamer rank: up to Rookie as a Normal Tamer, Champion from Bronze, Ultimate from Silver and Mega from Gold on.\n\nEach playthrough has its own forms. A digivolved one is stronger and gives more EXP and bits. Its level is at most 5 below your team, up to level 60 or what its form needs. Story battles stay as they are.
 mod.rematch = Boss Rematch

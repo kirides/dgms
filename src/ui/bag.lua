@@ -8,6 +8,8 @@ local App = require("src.app")
 local St = require("src.state")
 local Scenes = require("src.core.scenes")
 local Items = require("src.items")
+local Repair = require("src.repair")
+local Sound = require("src.sound")
 local List = require("src.ui.list")
 local Icons = require("src.ui.icons")
 local Text = require("src.ui.itemtext")
@@ -120,9 +122,15 @@ function Bag:pressed(a)
     elseif row and App.content.items[row.id].category == "use" and #everyone() > 0 then
       self.aiming, self.note, self.who = true, nil, math.min(self.who, #everyone())
     elseif row and App.content.items[row.id].plate then
-      local ok, what = require(App.content.game.special).clean(App.state, App.content, row.id)
-      self.note = ok and T("bag.cleaned", App.content.items[what].name) or T("bag.notool")
-      self:refresh()
+      -- in the DigiLab, as in the original; a mod can allow it here
+      if Repair.inBag(App.content) then
+        Repair.start(row.id, false, function(note)
+          self.note = note
+          self:refresh()
+        end)
+      else
+        Sound.answer("no")
+      end
     end
     return true
   end

@@ -42,6 +42,9 @@ key.go = hingehen
 key.done = fertig
 key.delete = löschen
 key.press = Taste drücken
+key.tool = Werkzeug
+key.pause = Pause
+key.work = arbeiten
 key.continue = weiter
 
 # Tasten
@@ -438,12 +441,6 @@ lab.domatch = Paaren
 lab.look = Ansehen
 lab.change = Digitieren
 lab.docreate = Erschaffen
-lab.trees = Bäume ansehen
-lab.abouttrees = Jeder Baum zeigt, welches Digimon zu welchem wird und was auf dem Weg liegt. Die, deren DigiPlatten du hast, leuchten.
-trees.title = Digitationsbäume
-trees.scan = Scan-Daten {1}%
-trees.plates = DigiPlatten {1} von {2}
-trees.way = Weiter zu: {1}
 egg.name = Digi-Ei
 
 # Items und Ausrüstung
@@ -493,7 +490,8 @@ bag.who = Wer bekommt es?
 bag.select = Wähle ein Item.
 bag.empty = Der Beutel ist leer.
 bag.cleaned = Unter dem Schmutz war: {1}
-bag.notool = Zum Säubern brauchst du ein Werkzeug.
+bag.better = Das ging besser als zuvor. Du bekommst: {1}
+
 gear.weapon = Waffe
 gear.armor = Rüstung
 gear.ring = Ring
@@ -1079,6 +1077,15 @@ mod.dawndusk.lines = Digitationen aus Dusk/Dawn nutzen
 mod.dawndusk.lines.text = Aus: Alle Digitationen von World DS bleiben, die aus Dawn und Dusk kommen dazu.\n\nAn: Digimon, die es in beiden Spielen gibt, digitieren stattdessen wie in Dawn und Dusk. Formen ohne eigene Linie dort behalten die aus World DS.
 mod.dawndusk.wild = Neue Digimon in der Wildnis
 mod.dawndusk.wild.text = Einige der neuen haben keine frühere Form, etwa Moonmon, Sunmon oder Kokuwamon.\n\nAn: Sie tauchen ab und zu in der Wildnis auf, in 3 bis 4 von 100 Kämpfen.\nAus: Es gibt nur, wozu deine Digimon digitieren können.
+mod.restoration = Disk-Restaurierung
+mod.restoration.text = Bug Plates lassen sich leichter reparieren: von Hand mit zehnmal so viel Zeit oder sofort mit einem Klick.
+mod.restoration.how = Reparieren
+mod.restoration.how.text = 10x Zeit: Du reparierst die Platte von Hand und hast zehnmal so lange Zeit.\n\nEin Klick: Sobald du die Platte wählst, ist sie repariert.
+mod.restoration.how.time = 10x Zeit
+mod.restoration.how.click = Ein Klick
+mod.restoration.how.usual = wie im Original
+mod.restoration.bag = In der Tasche reparieren
+mod.restoration.bag.text = Aus: Bug Plates werden im DigiLab repariert, wie im Original.\n\nAn: auch in der Tasche, wo immer du bist.
 mod.growth = Natürliches Wachstum
 mod.growth.text = Ab und zu ist eines der Digimon in einem zufälligen Kampf digitiert. Wie oft und wie weit, hängt von deinem Tamer-Rang ab: am Anfang bis zum Rookie, ab Bronze bis zum Champion, ab Silber bis zum Ultra und ab Gold bis zum Mega.\n\nJeder Spieldurchgang hat seine eigenen Formen. Ein digitiertes ist stärker und gibt mehr EXP und Bits. Sein Level liegt höchstens 5 unter deinem Team, bis Level 60 oder so hoch, wie seine Form es verlangt. Kämpfe der Geschichte bleiben, wie sie sind.
 mod.rematch = Boss-Revanche

@@ -509,6 +509,7 @@ function St.copy(s)
     best = s.best,
     place = s.place,
     seed = s.seed, -- src/seed.lua
+    rematch = s.rematch, -- src/mods/rematch.lua
     away = s.away, -- those of a mod that is off (src/mods.lua)
     saved = os.time(),
   } -- for the list of saves: where one is, and when it was written

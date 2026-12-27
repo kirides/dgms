@@ -9,6 +9,7 @@ local Strip = require("src.ui.strip")
 local Upper = require("src.ui.upperscene")
 local Credits = require("src.scenes.credits")
 local Saves = require("src.saves")
+local Mods = require("src.mods")
 local Gate = require("src.ui.gate")
 local WorldMap = require("src.ui.worldmap")
 local PortMap = require("src.ui.portmap")
@@ -73,6 +74,7 @@ function E:go(answer)
   if q.type == "say" then
     self.dialog = Dialog.say(q.text, q.name, self:speaker(q))
   elseif q.areas and #q.areas > 0 then
+    Mods.tell(App.content, "areas", App.state, App.content, q.areas)
     local page = PortMap.fits(q.areas) and PortMap or WorldMap.fits(q.areas) and WorldMap or Gate
     self.dialog = page.new(q.areas)
   elseif q.type == "choice" then
@@ -87,6 +89,8 @@ function E:go(answer)
       self.field:arrive(q.map, q.trigger) -- replaces this object
     elseif q.type == "mode" then
       self:screen(q)
+    elseif not self.busy and self:hero() then
+      Mods.tell(App.content, "place", App.state, App.content, self.field)
     end
   end
 end
@@ -99,9 +103,14 @@ function E:jump(at)
   return true
 end
 
--- A question of the engine's own while no scene plays, in the same balloon: done(index of the option, from 0)
-function E:ask(text, options, done)
+-- A question of the engine's own while no scene plays, in the same balloon: done(index of the option, from 0). Without
+-- options something is only said, then done(). who: { slot, name, mon = species } of the speaker, else the player
+function E:ask(text, options, done, who)
   self.busy, self.asking = true, { options = options, done = done }
+  if who then
+    self.dialog = Dialog.say(text, who.name, self:speaker(who))
+    return
+  end
   local t = App.content.game.talk
   local p = t and t.player -- the player says it, as in the original
   self.dialog = Dialog.say(
@@ -113,7 +122,7 @@ end
 
 function E:asked(answer)
   local a = self.asking
-  if not self.dialog.options then
+  if a.options and not self.dialog.options then
     self.dialog = Dialog.choice(a.options, self.dialog)
     return
   end
@@ -238,8 +247,9 @@ function E:naming(what, done)
     or nil
 end
 
--- won: true, or false when the script goes on after a defeat. wild: against those that live here
-function E:battle(q)
+-- won: true, or false when the script goes on after a defeat. wild: against those that live here. done(won): for a
+-- battle that no script asked for; not called when the defeat leads elsewhere
+function E:battle(q, done)
   if q.wild then
     self.field:wild(function(won) self.result = won and "win" or "lose" end)
     return
@@ -253,11 +263,15 @@ function E:battle(q)
     locked = q.locked,
     music = q.music,
     background = q.background,
+    mod = q.mod,
   }
   self.field:fought()
   Scenes.push(require("src.scenes.battle").new(wild, function(won)
     self:fade(false) -- a scene that went dark before is seen again: no script says so itself
-    if won or q.mayLose or not self.field:defeat() then self.result = won and "win" or "lose" end
+    if won or q.mayLose or not self.field:defeat() then
+      if done then return done(won) end
+      self.result = won and "win" or "lose"
+    end
   end, nil, self.field:battlefield()))
 end
 

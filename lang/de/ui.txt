@@ -993,6 +993,7 @@ theme.stranger = Time Stranger
 gate.choose = Bitte wähle ein Gebiet.
 gate.back = Zurück
 gate.new = NEU!!
+gate.boss = BOSS
 gate.where = Wähle dein Ziel
 gate.species = Dort leben
 gate.map = Weltkarte
@@ -1053,6 +1054,16 @@ mod.dawndusk.wild = Neue Digimon in der Wildnis
 mod.dawndusk.wild.text = Einige der neuen haben keine frühere Form, etwa Moonmon, Sunmon oder Kokuwamon.\n\nAn: Sie tauchen ab und zu in der Wildnis auf, in 3 bis 4 von 100 Kämpfen.\nAus: Es gibt nur, wozu deine Digimon digitieren können.
 mod.growth = Natürliches Wachstum
 mod.growth.text = Ab und zu ist eines der Digimon in einem zufälligen Kampf digitiert. Wie oft und wie weit, hängt von deinem Tamer-Rang ab: am Anfang bis zum Rookie, ab Bronze bis zum Champion, ab Silber bis zum Ultra und ab Gold bis zum Mega.\n\nJeder Spieldurchgang hat seine eigenen Formen. Ein digitiertes ist stärker, gibt aber gleich viel EXP und dieselben Items. Kämpfe der Geschichte bleiben, wie sie sind.
+mod.rematch = Boss-Revanche
+mod.rematch.text = Besiegte Bosse kannst du erneut herausfordern. Mit jedem Tag auf deiner Farm kehrt einer von ihnen an seinen alten Ort zurück, bis zu drei gleichzeitig. Das Reiseportal zeigt ein Banner über den Gebieten, in denen einer wartet. Mit jeder Revanche ist er 15 % stärker, und nach zweien digitiert er, wenn er noch kann.
+rematch.hello.1 = So sieht man sich wieder! Darauf habe ich gewartet. Tragen wir es noch einmal aus?
+rematch.hello.2 = Du! Ich habe nicht vergessen, wie unser letzter Kampf ausging. Ich will eine Revanche!
+rematch.hello.3 = Seit meiner Niederlage habe ich Tag und Nacht trainiert. Traust du dich noch einmal?
+rematch.again = Noch nicht genug? Ich bin stärker als beim letzten Mal. Komm, noch eine Runde!
+rematch.grown = Kennst du mich noch? Damals war ich {1}. Jetzt bin ich {2} und gewinne!
+rematch.beaten = Schon wieder besiegt ... Nächstes Mal bin ich noch stärker. Warte nur ab!
+rematch.yes = Auf in den Kampf!
+rematch.no = Nicht jetzt
 mod.condition.speed = Tempo >= {1}
 
 # die Leistungsanzeige (src/perf.lua)

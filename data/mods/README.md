@@ -54,3 +54,19 @@ ones both games have (number there = number here), `balance.lua` how strength, s
 
 "Natural Growth" for all games: in random encounters one of the enemies can have digivolved. The tamer rank says how often
 and up to which stage (`mod.lua`), the seed of the playthrough into which form. `tests/test_growth.lua` checks it.
+
+## rematch
+
+"Boss Rematch" for World DS, Dawn and Dusk. With each day on the farm a beaten boss comes back to its old place, up to three at
+a time, each in another area whose gate is open; the travel gate shows a banner there (`area.boss`, `src/ui/bossmark.lua`).
+
+- `dwds.lua`, `dawn.lua`, `dusk.lua`: the bosses, their places and the flags of the victories, written by `tools/bosses.lua`
+  out of a ROM. Only those that stand on a map have a place; the last battles of the stories are left out.
+- Never where the story goes on: `src/ghost.lua` runs the script of the place on a copy of the game that nobody sees. A
+  scene, a battle, a quest in the area or the boss itself being there means another boss gets the turn. This is looked at
+  again when the gate opens and when the player comes to the place.
+- Each rematch adds 15 % to all stats on top of the last one. After every second victory the boss goes one step further in
+  its digivolutions, if it has any. The seed decides which way.
+- The save keeps it in `state.rematch`; without the mod it stays there untouched.
+
+`tests/test_rematch.lua` checks it without a ROM.

@@ -244,6 +244,7 @@ local function become(state, content, m, id, percent, made, floor)
   end
   local before, base = St.baseStats(content, m), content.species[id].base
   m.wants = nil
+  if not m.nick then m.called = m.called or m.id end -- the name it has in the original, see src/state.lua
   m.id, m.level, m.exp, m.extra, m.stress, m.equip = id, base.level, 0, nil, 0, nil -- it takes off what it wears
   m.resistOwn = nil -- and has the resistances of its new form
   local usual = St.baseStats(content, m)

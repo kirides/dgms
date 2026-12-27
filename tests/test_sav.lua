@@ -307,7 +307,8 @@ for _, game in ipairs({ dwds, dawn, dusk }) do
   )
   assert(#s.reserve == 1 and s.reserve[1].id == 7 and #s.farm == 1 and s.farm[1].id == 6 and s.farm[1].farm == 1)
   local m = s.party[2]
-  assert(m.nick == nil and s.party[1].nick == "Ba", "the name of its species is no nickname")
+  assert(m.nick == nil and not m.called, "the name of its species is no nickname")
+  assert(not s.party[1].nick and s.party[1].called == 4, "and that of another species is the one it had before")
   assert(m.level == 10 and m.exp == 600 and m.hp == 33 and m.sp == 12 and m.loyalty == 60 and m.aptitude == 20)
   assert(s.party[1].exp == 0, "at its limit")
   assert(m.stats.hp == 200 and m.stats.sp == 90 and m.stats.atk == 40 and #m.traits == 1 and m.traits[1] == 7)
@@ -443,6 +444,11 @@ for _, game in ipairs({ dwds, dawn, dusk }) do
   end
   require("src.quests").met(a, c) -- the team counts as had, as in a save of the original
   require("src.quests").best(a) -- and its levels
+  for _, list in ipairs({ a.party, a.reserve, a.farm }) do -- with the fix "names" they go by what they are now
+    for _, m in ipairs(list) do
+      m.called = nil
+    end
+  end
   local before = a.flags[300]
   local out, left = Sav.write(a, c, seven)
   assert(

@@ -418,7 +418,8 @@ Different on purpose, or assumed:
   0x022942F8); the engine does the same. The same on the islands of Dawn and Dusk (0x020CD630 calls 0x0205F204 for each of the
   three things); ours let them keep it until round 20.
 - **Names.** In the original a Digimon keeps the name it has when it changes form, even if that is the name of its old species (the late save has a Garurumon
-  called Tsunomon). *Changed on purpose:* ours shows the new species unless it has a nickname.
+  called Tsunomon), and only eight letters of it. Ours shows the whole name of the new species unless it has a nickname; since round 20 that is the
+  fix "names" of World DS, Dawn and Dusk and can be turned off. A save tells the two apart by comparing the name with those of all species.
 - **Renamon and PawnChessmon in the late save** are stronger because of their farm: a Scale of level 3 gives 10 HP a day up to 400, a Sandbag attack. The
   growth tables are right.
 - **Resistances.** The same numbers everywhere in the program, no reordering; the engine is right even where it looks odd (Greymon and fire).

@@ -54,7 +54,7 @@ end
 -- in the end.
 function N.digimon(m, done)
   local own, max = App.content.species[m.id].name, require("data.rules").names.digimon
-  local text = N.cut(m.nick or own, max)
+  local text = N.cut(m.nick or m.name or own, max)
   Scenes.push(N.new({
     title = T("begin.nickname", own),
     max = max,

@@ -6,6 +6,7 @@ local T = require("src.lang").text
 local Lang = require("src.lang")
 local Rules = require("data.rules")
 local Quests = require("src.quests")
+local Fixes = require("src.fixes")
 local NONE, NOBODY = 0xFFFF, 0xFFFFFFFF
 local CHIP = 0x10000
 local LONGEST = 359999 -- seconds that the clock of a save can show: 99:59:59
@@ -357,6 +358,11 @@ local function writeDay(w, p, m)
 end
 
 -- One Digimon at p
+local function called(content, m) -- with the fix "names" by its species, else by the one it had when it got its name
+  local id = Fixes.on(content.game, "names") and m.id or m.called or m.id
+  return m.nick or Lang.original(content.species[id], "name"):sub(1, Rules.names.digimon)
+end
+
 local function writeDigimon(w, p, m)
   local put, at, D, content = w.put, w.at, w.at.mons, w.content
   local sp = content.species[m.id]
@@ -364,7 +370,7 @@ local function writeDigimon(w, p, m)
   w.ids[m] = id
   put(p, id, 4)
   put(p + 4, m.id, 4)
-  w.name(p + 8, m.nick or Lang.original(sp, "name"):sub(1, Rules.names.digimon), Rules.names.digimon)
+  w.name(p + 8, called(content, m), Rules.names.digimon)
   put(p + 0x18, NONE, 2)
   put(p + 0x1A, base.race, 1)
   put(p + 0x1B, base.growth, 1)

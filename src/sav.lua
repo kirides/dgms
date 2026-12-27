@@ -332,7 +332,10 @@ local function readForms(f, p, m, sp)
   local r, D = f.r, f.at.mons
   local nick, own = text(r, p + 8, 16, f.game), (sp.name or ""):lower()
   -- the name of its species is no nickname, also when it had to be cut off
-  if nick ~= "" and nick:lower() ~= own and nick:lower() ~= own:sub(1, 8) then m.nick = nick end
+  if nick ~= "" and nick:lower() ~= own and nick:lower() ~= own:sub(1, 8) then
+    m.called = f.names()[nick:lower()] -- the species it was when it got its name
+    m.nick = not m.called and nick or nil
+  end
   m.forms = {}
   for k = 0, 4 do
     local form = s32(r, p + D.forms + 4 * k)
@@ -521,6 +524,16 @@ function Sav.read(bytes, slot, content)
   end
 
   local f = { r = r, at = at, game = game, content = content, s = s, skip = skip, worn = {}, home = {}, farmOf = {}, byId = {} }
+  local names
+  function f.names() -- { [name of a species, as a Digimon can have it] = its number }
+    if names then return names end
+    names = {}
+    for id = content.count - 1, 0, -1 do
+      local sp = content.species[id]
+      if sp and sp.name and sp.name ~= "" and sp.listed ~= false then names[sp.name:lower():sub(1, 8)] = id end
+    end
+    return names
+  end
   readPlayer(f)
   readEggs(f)
   readPlace(f)

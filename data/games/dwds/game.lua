@@ -10,6 +10,7 @@ return {
     { id = "routes", species = { 242, 71 } },
     { id = "heal", species = { 247, 274 } },
     { id = "ko", skills = { 196, 65 } },
+    { id = "names", species = { 67, 193 } },
   },
   offline = require("data.games.dwds.offline"),
   title = "Digimon World DS",

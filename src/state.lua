@@ -2,6 +2,7 @@
 local Rules = require("data.rules")
 local Items = require("src.items")
 local Lang = require("src.lang")
+local Fixes = require("src.fixes")
 local Log = require("src.log")
 local Mods = require("src.mods")
 local Seed = require("src.seed")
@@ -389,12 +390,23 @@ function St.count(s, content, what, of)
   end
 end
 
--- After another language was chosen: those without a nickname are called after their species.
-function named(content, m)
-  if m.egg and (not m.nick or m.nick == "DigiEgg") then return Lang.text("egg.name") end
-  return m.nick or content.species[m.id].name
+-- As the originals call it when the fix "names" is off: eight letters at most, and the name of the species it was when
+-- it got its name (m.called)
+local function short(content, m)
+  local name = content.species[m.called or m.id].name
+  local past = require("utf8").offset(name, Rules.names.digimon + 1)
+  return past and name:sub(1, past - 1) or name
 end
 
+-- Those without a nickname are called after their species.
+function named(content, m)
+  if m.egg and (not m.nick or m.nick == "DigiEgg") then return Lang.text("egg.name") end
+  if m.nick then return m.nick end
+  local whole = Fixes.on(content.game, "names") or not Fixes.has(content.game, "names")
+  return whole and content.species[m.id].name or short(content, m)
+end
+
+-- After another language was chosen, or the fix was turned on or off
 function St.names(s, content)
   for _, l in ipairs({ s.party, s.reserve or {}, s.farm or {} }) do
     for _, m in ipairs(l) do
@@ -406,8 +418,8 @@ end
 -- A name of the player's choice; the name of the species takes it away again.
 function St.rename(content, m, name)
   local own = content.species[m.id].name
-  m.nick = name ~= own and name or nil
-  m.name = m.nick or own
+  m.nick, m.called = name ~= own and name or nil, nil
+  m.name = named(content, m)
 end
 
 -- Everyone but `keep` turns back into the rookie it came from, at the level of that species.
@@ -422,9 +434,8 @@ function St.rookies(s, content, keep)
       if id ~= m.id and m.id ~= keep then
         local new = St.newMon(content, id)
         new.place, new.loyalty, new.farm, new.personality = m.place, m.loyalty, m.farm, m.personality
-        if m.nick then
-          new.nick, new.name = m.nick, m.nick
-        end
+        new.nick, new.called = m.nick, m.called or m.id
+        new.name = named(content, new)
         l[i] = new
       end
     end
@@ -579,6 +590,7 @@ function St.copy(s)
         equip = m.equip,
         stress = m.stress,
         nick = m.nick,
+        called = m.called,
         name = m.id >= Mods.FIRST and m.name or nil, -- also known while its mod is off
         extra = m.extra,
         aptitude = m.aptitude,

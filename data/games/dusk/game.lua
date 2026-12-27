@@ -21,6 +21,7 @@ return copy(dawn, {
     dawn.fixes[3],
     dawn.fixes[4],
     dawn.fixes[5],
+    dawn.fixes[6],
   },
   title = "Digimon World Dusk",
   tint = { 0.47, 0.50, 0.55 },

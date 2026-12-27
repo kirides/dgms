@@ -46,7 +46,6 @@ Different on purpose, or assumed:
 - **Plates** count as set into their tree as soon as one owns them; in the DigiLab one can look at the trees (see Settled). The small game that
   repairs a dirty Bug Plate is a use of the tool in the bag.
 - **DigiPort:** the choice of the part of the world is a plain list; the original has three pictures for it (sprites 156 to 159).
-- **EXP of a training in Lost Evolution.** The original's program mixes up machine and water Digimon when it doubles them; here its texts count.
 - **English texts** of Ether and Medicine name other amounts than the ROM's numbers. The numbers count.
 
 ## Not found in the ROM yet
@@ -115,7 +114,7 @@ Different on purpose, or assumed:
 - **Farm of Lost Evolution** (settled, round 18, read from the code; the clock measured in melonDS). A day has eight periods of 4500 ticks, ten minutes
   in real time, which run in menus and battles as well and stand still on the farm only. Whose turn it is and what comes of it (0x02112094,
   0x021122A0) depends on the number of goods on the island (table 0x0215C0AC); finds bring 100, 500 or 1000 of money. The original forgets islands
-  that come after an empty one, ours does not. A training takes one of 5 strength and gives 2 friendship unless it fails; the DigiMeal, once a day
+  that come after an empty one, ours only with the fix "islands" off. A training takes one of 5 strength and gives 2 friendship unless it fails; the DigiMeal, once a day
   (0x02249524), gives 1, 3 or 5 strength; friendship grows by 5 a day (0x02112AA4). The terrain boards ask the dearer list of prices (0x020CBB74).
 - **DigiPorts of Lost Evolution** (settled, round 18): the two maps of the world with their 26 places, seen in melonDS (`data/games/lostevo/ports.lua`).
 - **Scene of a digivolution in Lost Evolution** (settled, round 18). The film behind it is an archive, `NCG_MOVIE/MV0002.bin`. Both scenes that play it
@@ -350,8 +349,9 @@ Different on purpose, or assumed:
   - *Farm* (World DS 1,850 days and 1,512 deeds, Dawn and Dusk 1,400 days and 11,200 deeds, Lost Evolution 600 days and 3,300 trainings): the same.
     Put right: in World DS they grow slower as soon as the food would not last another day, not the day after; what makes a stat weaker knows no
     limit; of several cross ones anyone does something; eggs do nothing; Digimon without a race learn nothing by living on an island. A Digimon stays at its
-    workshop, and what it makes is decided at the end of each day (Lost Evolution, 0x020EADFC). *Left out on purpose:* the original forgets the islands
-    that come after one without Digimon.
+    workshop, and what it makes is decided at the end of each day (Lost Evolution, 0x020EADFC). The original forgets the islands
+    that come after one without Digimon, and mixes up machine and water Digimon when a training gives twice the EXP; both are a choice under "Fixes"
+    (`islands` and `training`, on at first) since round 20.
   - *People and things on the maps* (World DS, Dawn, Dusk): 1.6 million px of them on all maps. What was not found again are things of the place before,
     left there by the way the test jumps, and what is hidden behind the player or a window.
   - *Skills.* The scripts were followed tick by tick (870 of World DS, 1034 of Dawn, 1300 of Lost Evolution; Dusk has the files of Dawn, a sample was

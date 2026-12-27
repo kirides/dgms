@@ -207,7 +207,7 @@ function L:lower()
   if self.alone then
     local o = look.look
     Two.sheet(o.behind)
-    if self.picture then self.picture:draw(o.plate.x, o.plate.y, self.t) end
+    if self.picture then self.picture:draw(o.plate.x, o.plate.y, 0) end -- crystals glitter only while one repairs
     return self:put(o.back)
   end
   Two.sheet(look.ground)

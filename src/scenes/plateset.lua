@@ -219,7 +219,7 @@ function NEXT.bursts(self)
   self.burst = self.burst + 1
   if self.burst < Two.length(self.look.set.burst, 0) then return end
   self.burst = nil
-  self:wait(WAITS, "tells")
+  self:wait(WAITS + 1, "tells")
 end
 function NEXT.tells(self)
   local look = self.look.set.done
@@ -227,8 +227,8 @@ function NEXT.tells(self)
   local species = self.species and own == all and self.species
   local kind = species and look.species or look.thing
   local name = species and App.content.species[species].name or App.content.items[self.id].name
-  local text = Page.text("lab", kind.text, name):gsub("!$", "") -- which is not to be seen there
-  self.note = { kind = kind, species = species, text = text, t = 0 }
+  local text = Page.text("lab", kind.text, name):gsub("!$", " ") -- which is not to be seen there
+  self.note = { kind = kind, species = species, text = Page.broad(text), t = 0 }
   Sound.fade(look.quiet)
   Sound.effect(kind.sound)
   self.state = "told"

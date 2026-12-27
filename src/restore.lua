@@ -50,7 +50,8 @@ local function covered(pic, x, y)
 end
 
 -- there: the cells it has; value: how much is left in each; clear: those that are gone, or filled, or clean; left: how
--- many still have to go. For what is on its way: amount, power, struck, front, touched, over. dirty: to be drawn anew
+-- many still have to go. For what is on its way: amount, power, struck, front, touched, over. dirty: to be drawn anew.
+-- rim: those that are gone and lie beside one that is not, as of the last time they were drawn
 local function layer(kind, strength, spread, through)
   return {
     kind = kind,
@@ -65,6 +66,7 @@ local function layer(kind, strength, spread, through)
     gone = 0,
     more = 0,
     dirty = {},
+    rim = {},
   }
 end
 
@@ -196,6 +198,11 @@ function R:choose(kind)
 end
 
 function R:hear(what) self.heard[what] = true end
+-- What flies off the cell at x, y of the field, for the picture
+function R:flies(what, x, y)
+  self.debris = self.debris or {}
+  self.debris[#self.debris + 1] = { what, x, y }
+end
 
 -- The cell under a place of the field in px, nil beside it (0x02256FAC)
 function R.cell(px, py)
@@ -227,7 +234,7 @@ local function put(l, i, power)
 end
 
 -- A blow on one cell: it meets the topmost layer that is still there. Returns what that was: "crystals", "plate" (it
--- gets thinner), "hurt" or nil (0x022582B0)
+-- gets thinner), "hurt", false while it still shakes from the last time, or nil (0x022582B0)
 function R:strike(power, x, y)
   local i = at(x, y)
   for _, l in ipairs(self.phase ~= 2 and self.crystals or {}) do
@@ -236,7 +243,7 @@ function R:strike(power, x, y)
       return "crystals"
     end
   end
-  if self.stun > 0 then return nil end
+  if self.stun > 0 then return false end
   if self.holes.there[i] and not self.holes.clear[i] then
     put(self.holes, i, power)
     return "plate"
@@ -284,6 +291,15 @@ function R:layers()
   return out
 end
 
+-- Next to where something happens the original draws the rim of a hole anew, and nothing that is drawn in this blow is
+-- reached by it any more: the blow goes around old holes (0x02257C10, 0x022579A8)
+local function redraw(l, x, y)
+  for _, d in ipairs(NEAR[x % 2]) do
+    local j = at(x + d[1], y + d[2])
+    if l.rim[j] then l.touched[j] = true end
+  end
+end
+
 local function changed(l, i, x, y)
   l.dirty[i] = true
   for _, d in ipairs(NEAR[x % 2]) do
@@ -301,9 +317,9 @@ function R:chip(l)
         l.left, l.gone = l.left - 1, l.gone + 1
       end
       changed(l, i, x, y)
+      redraw(l, x, y)
       self:hear("crystal")
-      self.bits = self.bits or {}
-      self.bits[#self.bits + 1] = i
+      self:flies("crystal", x, y)
     end
   end)
 end
@@ -317,6 +333,7 @@ function R:dent()
     l.value[i] = clamp(l.value[i] - by, 0, l.strength)
     if l.value[i] < 1 then
       self:hurt()
+      self:flies("plate", x, y)
       if not l.clear[i] then
         l.clear[i], l.left, l.more = true, l.left + 1, l.more + 1
         changed(l, i, x, y)
@@ -326,7 +343,7 @@ function R:dent()
       l.clear[i], l.left, l.gone = nil, l.left - 1, l.gone + 1
       if self.dust.there[i] then put(self.dust, i, 999) end
       changed(l, i, x, y)
-      self:hear("filled")
+      self:hear("smooth")
     end
   end)
 end
@@ -365,6 +382,7 @@ function R:spread(k, faint)
             l.power[j], l.amount[j], l.fresh[j], l.touched[j], any = power, rest, true, true, true
           end
         end
+        if rest >= 1 then redraw(l, x, y) end
       end
     end
   end
@@ -376,6 +394,14 @@ end
 
 local function drawn(l)
   for i in pairs(l.touched) do
+    if l.kind == "crystals" and l.clear[i] then -- (0x0225805C)
+      local x, y = i % W, math.floor(i / W)
+      l.rim[i] = nil
+      for _, d in ipairs(NEAR[x % 2]) do
+        local j = at(x + d[1], y + d[2])
+        if l.there[j] and not l.clear[j] then l.rim[i] = true end
+      end
+    end
     l.touched[i], l.over[i] = nil, true
   end
 end
@@ -418,6 +444,7 @@ function R:burn()
     self:dent()
   elseif self.crystals[w.at] then
     self:chip(self.crystals[w.at])
+    drawn(self.crystals[w.at])
   end
   return w.at == THROUGH
 end
@@ -433,10 +460,10 @@ function R:blow(x, y, centre, ring, name)
   for n = 7, 1, -1 do
     local d = NEAR[x % 2][n]
     local cx, cy = x + d[1], y + d[2]
-    local what = inside(cx, cy) and self:strike(n == 7 and centre or ring, cx, cy)
-    if what then
-      hit = true
-      self:hear(name .. "." .. what)
+    if inside(cx, cy) then
+      local what = self:strike(n == 7 and centre or ring, cx, cy)
+      hit = hit or what
+      if what ~= false then self:hear(name .. "." .. (what or "nothing")) end
     end
   end
   self:hear(name)
@@ -450,10 +477,15 @@ TOOL[0] = function(g, p, u, x, y, held)
     return
   end
   u.next = u.next or g.time + p.every
-  if u.next > g.time or not x or not inside(x, y) then return end
+  if u.next > g.time or not x then return end
+  if not inside(x, y) then
+    u.next = g.time + p.every
+    return g:hear("laser.nothing")
+  end
   g:area(x, y, 7)
   local what = g:strike(p.power, x, y)
-  g:hear("laser." .. (what or "nothing"))
+  if what ~= false then g:hear("laser." .. (what or "nothing")) end
+  if what then g:flies(what == "crystals" and "burnt" or "scorched", x, y) end
   g.busy, u.next = { burn = true }, g.time + p.every
 end
 
@@ -476,13 +508,13 @@ TOOL[2] = function(g, p, u, x, y, _, pressed)
   u.next = g.time + p.rest
 end
 
--- Some putty into a cell that has none (0x0225860C)
+-- Some putty into a cell that has none (0x0225860C); it is heard and counted also where there is some
 local function pour(g, i, power)
   local l = g.putty
+  g:hear("putty")
   if l.value[i] ~= 0 then return end
   put(l, i, power)
   l.left, l.more = l.left + 1, l.more + 1
-  g:hear("putty")
 end
 
 -- What was poured in, and what the file took: smooth putty is a part of the plate (0x022589B8)
@@ -491,6 +523,7 @@ function R:set()
   self:within(l, function(i, x, y)
     l.value[i] = clamp(l.value[i] + (l.amount[i] or 0), 0, FULL)
     if l.value[i] < 1 then
+      self:hear("smooth")
       if not l.clear[i] then
         self.wet, l.clear[i] = self.wet - 1, true
         l.left, l.gone = l.left - 1, l.gone + 1
@@ -527,6 +560,7 @@ TOOL[3] = function(g, p, u, x, y, held)
   if u.on == "drawn" then
     if moved and not there then
       u.over = true
+      if x then g:hear("beside") end
     elseif moved and (x ~= u.px or y ~= u.py) then
       g:area(x, y, 5)
       into(x, y)
@@ -552,6 +586,7 @@ TOOL[3] = function(g, p, u, x, y, held)
         u.on, u.px, u.py = "drawn", u.x, u.y
       else
         u.over = true
+        if x then g:hear("beside") end
       end
     end
     if x then g:set() end
@@ -578,6 +613,7 @@ TOOL[4] = function(g, p, u, x, y, held, _, px, py)
     u.on = nil
     return
   end
+  u.first = not u.on -- only then it is seen before it is known to move
   if not u.on then
     u.on, u.way, u.look, u.next, u.fast, u.count, u.px, u.py = true, 0, 0, p.every, false, 0, px, py
     return
@@ -601,7 +637,9 @@ TOOL[4] = function(g, p, u, x, y, held, _, px, py)
   u.next = p.every
   if not x then return end
   g:area(x, y, 5)
-  g:hear(grind(g, p.power, x, y) and "file" or "beside")
+  local works = grind(g, p.power, x, y)
+  g:hear(works and "file" or "beside")
+  if works then g:flies(g.putty.value[at(x, y)] ~= 0 and "putty" or "dust", x, y) end
   g:set()
   g:dent()
   g:dusted()
@@ -646,13 +684,13 @@ TOOL[5] = function(g, p, u, _, _, held, _, px, py)
   if not x then return end
   local by = (u.x - u.fromx) ^ 2 + (u.y - u.fromy) ^ 2 >= 4 and p.moving or p.still
   g:area(x, y, 7)
-  local wiped = false
+  local wiped, any = false, false
   local function wipe(d, power)
     local cx, cy = x + d[1], y + d[2]
     local i = at(cx, cy)
     if not inside(cx, cy) or not g.dust.there[i] then return end
     g.dust.amount[i], g.dust.touched[i] = power, true
-    wiped = wiped or g.dust.value[i] ~= 0
+    any, wiped = true, wiped or g.dust.value[i] ~= 0
   end
   for _, d in ipairs(NEAR[x % 2]) do
     wipe(d, by[1])
@@ -661,6 +699,8 @@ TOOL[5] = function(g, p, u, _, _, held, _, px, py)
     wipe(d, by[2])
   end
   g:hear("wipe" .. (p.deep and ".deep" or "") .. (wiped and "" or ".nothing"))
+  if wiped then g:flies("foam", x, y) end
+  if not any then g:hear("beside") end
   g:dusted()
 end
 

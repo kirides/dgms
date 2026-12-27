@@ -411,6 +411,12 @@ function Sound.left(n)
   return math.max(0, left)
 end
 
+-- Is effect n heard now?
+function Sound.heard(n)
+  local s, j = effects[n], jobs[n]
+  return j and j.wanted or s and s:isPlaying() or false
+end
+
 -- Effect n stops, if it is still heard
 function Sound.stop(n)
   halt(n)

@@ -50,8 +50,8 @@ function W.set(state, content, id)
   set[id] = true
 end
 
--- A Digimon that one got by digivolving, going back or from scan data brings its plates along (0x020AD7C8): those one
--- did not have are hardly repaired, one percent
+-- A Digimon that one got by digivolving or going back brings its plates along (0x020AD7C8): those one did not have are
+-- hardly repaired, one percent. One from scan data needs them set before.
 function W.bring(state, content, species)
   for _, id in ipairs((content.plates or {})[species] or {}) do
     if Items.count(state, id) < 1 then

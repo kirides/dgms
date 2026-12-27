@@ -601,7 +601,6 @@ function E.convert(state, content, id, farm)
   state.scan[id] = 0
   state.owned = state.owned or {}
   state.owned[id] = true
-  if c.bring then c.bring(state, content, id) end
   return m
 end
 

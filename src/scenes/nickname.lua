@@ -132,6 +132,15 @@ function S:upper()
   Two.sprite(self.title, 0, self.t, 0, 0)
 end
 
+-- What was typed is of wide letters, what is left of the name of the species is not
+function S:letters(text)
+  local own, n = self.keys.def.text, 0
+  while n < #text and text:byte(n + 1) == own:byte(n + 1) do
+    n = n + 1
+  end
+  return text:sub(1, n) .. Page.broad(text:sub(n + 1))
+end
+
 local CALLS = { default = 1, clear = 2, finish = 3 }
 function S:lower()
   local look, o, inks = self.look, self.look.nickname, Page.inks
@@ -139,7 +148,7 @@ function S:lower()
     Two.sheet(look.ground)
     if self.bare then return end
     local own = { Page.text("own", o.yes), Page.text("own", o.no) }
-    return self:box(Page.text("own", o.sure, self.name), look.question.answers, self.question, own)
+    return self:box(Page.text("own", o.sure, self:letters(self.name)), look.question.answers, self.question, own)
   end
   local keys = self.keys
   local key, small = keys.rows[keys.row][keys.col], keys.page == "small"
@@ -147,9 +156,10 @@ function S:lower()
   love.graphics.setColor(1, 1, 1)
   love.graphics.rectangle("fill", o.name.x, o.name.y, o.name.w, 16)
   Two.text(4, Page.text("own", o.title), { x = 64, y = 8, w = 128, align = "center", ink = inks.question })
-  Two.text(0, keys.text, { x = o.name.x, y = o.name.y, ink = inks.answer })
+  local typed = self:letters(keys.text)
+  Two.text(0, typed, { x = o.name.x, y = o.name.y, ink = inks.answer })
   -- the lines below are for letters of one width, the one that is missing is where the next letter comes
-  local n = math.floor(Two.width(0, keys.text) / o.marks.w)
+  local n = math.floor(Two.width(0, typed) / o.marks.w)
   for k = 0, keys.def.max - 1 do
     local now = k == math.min(n, keys.def.max - 1)
     local how = now and o.marks.now or o.marks.other

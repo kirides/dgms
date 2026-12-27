@@ -212,6 +212,17 @@ for i = 0, 9 do
   WIDE[tostring(i)] = "\239\188" .. string.char(0x90 + i)
 end
 function P.wide(s) return (tostring(s):gsub("[%d/%%%-]", WIDE)) end
+-- All letters and digits as the wide ones, of which J, L and Y take a px more: so are words that the original makes from
+-- others, and what one types. A text with letters that the game lacks stays as it is: it is shown in another font.
+function P.broad(s)
+  if tostring(s):find("[\128-\255]") then return tostring(s) end
+  return (
+    tostring(s):gsub("%w", function(c)
+      local n = c:byte() - 32
+      return "\239" .. string.char(0xbc + math.floor(n / 64), 0x80 + n % 64)
+    end)
+  )
+end
 -- The same, letter by letter, so that the last ends at x
 function P.cells(s, x, y, ink)
   s = tostring(s)

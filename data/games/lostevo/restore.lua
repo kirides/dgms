@@ -58,7 +58,8 @@ return {
     pictures = { 2509, 2510, 2511, 2512 }, -- Lopmon at work
     complete = 2513,
     foam = 2482,
-    chips = 2514,
+    dust = 2479, -- splinters of the plate itself
+    lightning = 2490, -- around the heart when little of its strength is left
   },
   -- Pictures of 256 x 256 px in the archive of the plates: Terriermon laughs, Terriermon lies there, Lopmon
   large = { success = 5, failed = 6, complete = 7 },
@@ -93,7 +94,6 @@ return {
     doors = 208,
     open = 209,
     closed = 210,
-    heart = 212,
     explosion = 214,
     tool = 215,
     gone = 216,
@@ -129,6 +129,7 @@ return {
     [888] = { 18, 19 },
     [891] = { 20, 21 },
   },
+  putty = { [0] = 2470, 2471 }, -- splinters of putty and clay
   bits = { [0] = 2479, 2480, 2481, 2514 }, -- splinters of crystals, by how hard the plate is
   -- How things move, one value for each step (melonDS): `leaves` a picture of Lopmon's work, x; `comes` and `goes` the
   -- rows of the results, and `comes` the Tamer Rating, px beside their place; `opening` and `closing` the left edge of the
@@ -161,30 +162,21 @@ return {
       { 17, 113 }, { 18, 129 },
     },
   },
-  -- What src/restore.lua hears -> the effect; every: again after so many steps as long as the tool is held, the numbers
-  -- in turn
+  -- What src/restore.lua hears -> the effect (0x02255660). Those of the laser (nothing, crystals, the plate) and of the
+  -- cleaner (dirt, nothing) go on as long as it works; the heart's: below 60, 30 and 10 percent of its strength
   effects = {
-    ["laser.nothing"] = { 0xF8, every = 20 },
-    ["laser.crystals"] = { 0xF4, every = 20 },
-    ["laser.plate"] = { 0xF6, every = 20 },
-    ["laser.hurt"] = { 0xF6, every = 20 },
-    hammer = { 0xF7 },
-    ["hammer.crystals"] = { 0xDA },
-    ["hammer.plate"] = { 0xDB },
-    ["hammer.hurt"] = { 0xDB },
-    pick = { 0x108 },
-    ["pick.crystals"] = { 0x107 },
-    ["pick.plate"] = { 0x10D },
-    ["pick.hurt"] = { 0x10D },
-    hurt = { 0xDE },
-    crystal = { 0xDD },
-    putty = { 0xE1 },
-    file = { 0xE2, 0xF5, every = 17 },
-    beside = { 0xF9, every = 20 },
-    wipe = { 0xE4, 0xE5, every = 17 },
-    ["wipe.nothing"] = { 0xE4, 0xE5, every = 17 },
-    ["wipe.deep"] = { 0x10E, 0x10F, every = 17 },
-    ["wipe.deep.nothing"] = { 0x10E, 0x10F, every = 17 },
+    laser = { 0xF8, 0xF4, 0xF6 },
+    hammer = { nothing = 0xF7, crystals = 0xDA, plate = 0xDB },
+    pick = { nothing = 0x108, crystals = 0x107, plate = 0x10D },
+    hurt = 0xDE,
+    crystal = 0xDD,
+    putty = 0xE1,
+    file = 0xE2,
+    smooth = 0xF5,
+    beside = 0xF9,
+    wipe = { 0xE4, 0xE5 },
+    ["wipe.deep"] = { 0x10E, 0x10F },
+    heart = { 0xD4, 0xD5, 0xE7 },
     virus = { 0x26 },
     hurry = { 0xD3 },
   },

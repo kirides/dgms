@@ -250,9 +250,7 @@ do
   local nitro = require("src.rom.nitro")
   local function u16(v) return string.char(v % 256, math.floor(v / 256) % 256) end
   local function u32(v) return u16(v % 65536) .. u16(math.floor(v / 65536)) end
-  local function file(tag, body)
-    return "XXXX" .. u32(0) .. u32(0) .. u16(16) .. u16(1) .. tag .. u32(#body + 8) .. body
-  end
+  local function file(tag, body) return "XXXX" .. u32(0) .. u32(0) .. u16(16) .. u16(1) .. tag .. u32(#body + 8) .. body end
   local lines = {}
   for y = 0, 7 do -- one part of 16 x 8 px with 16 colours: 8 bytes in a line
     lines[#lines + 1] = ("A"):rep(4) .. ("B"):rep(4)

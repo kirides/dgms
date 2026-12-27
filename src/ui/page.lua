@@ -216,10 +216,12 @@ function P.wide(s) return (tostring(s):gsub("[%d/%%%-]", WIDE)) end
 -- others, and what one types. A text with letters that the game lacks stays as it is: it is shown in another font.
 function P.broad(s)
   if tostring(s):find("[\128-\255]") then return tostring(s) end
-  return (tostring(s):gsub("%w", function(c)
-    local n = c:byte() - 32
-    return "\239" .. string.char(0xbc + math.floor(n / 64), 0x80 + n % 64)
-  end))
+  return (
+    tostring(s):gsub("%w", function(c)
+      local n = c:byte() - 32
+      return "\239" .. string.char(0xbc + math.floor(n / 64), 0x80 + n % 64)
+    end)
+  )
 end
 -- The same, letter by letter, so that the last ends at x
 function P.cells(s, x, y, ink)

@@ -523,6 +523,8 @@ function St.copy(s)
         name = m.id >= Mods.FIRST and m.name or nil, -- also known while its mod is off
         extra = m.extra,
         aptitude = m.aptitude,
+        degree = m.degree,
+        degreeMost = m.degreeMost,
         traits = m.traits,
         moves = m.moves,
         wants = m.wants,

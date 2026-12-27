@@ -26,7 +26,7 @@ return {
   },
   -- Texts, 1000 x archive + file: `lab` the DigiLab and the list of plates, `view` one plate, `menu` words that several
   -- pages share, `says` what Terriermon and Lopmon say (4000 + its number is what the program calls it)
-  texts = { lab = 1008, view = 1013, menu = 1007, says = 3020 },
+  texts = { lab = 1008, view = 1013, menu = 1007, group = 1006, own = 1001, says = 3020 },
   -- Sprites; for the panel of the tools and those that hold them see `buttons`
   sprites = {
     door = 2475,

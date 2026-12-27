@@ -1,16 +1,13 @@
 -- The list on the lower screen of the DigiLab's pages (src/ui/page.lua): six rows with stripes, a slider, arrows for the
--- pages. Rows are { name, icon, n = how many, if that is shown }. Numbers: `list` of data/games/lostevo/digilab.lua.
+-- pages. Rows are { name, icon, n = how many, if that is shown }, or what paint(row, y) of the list draws. Numbers:
+-- `list` of data/games/lostevo/digilab.lua.
 local Two = require("src.ui.twoscreens")
 local Page = require("src.ui.page")
 
 local L = {}
 L.__index = L
-local WIDE = {} -- the digits as wide letters
-for i = 0, 9 do
-  WIDE[tostring(i)] = "\239\188" .. string.char(0x90 + i)
-end
 
--- The word "Bag" is over the rows if `bag` is set
+-- sign: which word is over the rows, a movement of their sprite
 -- page: whose list it is; head, empty: numbers of the texts over it and in it when there is nothing
 function L.new(page, head, empty)
   return setmetatable(
@@ -86,7 +83,7 @@ end
 -- A number in cells of one width, the last digit at x
 function L.number(n, x, y, w, ink)
   repeat
-    Two.text(0, WIDE[tostring(n % 10)], { x = x, y = y, ink = ink })
+    Two.text(0, Page.wide(n % 10), { x = x, y = y, ink = ink })
     n, x = math.floor(n / 10), x - w
   until n == 0
 end
@@ -97,13 +94,23 @@ local function glow(t)
   return 15 + (i < 17 and i or 33 - i)
 end
 
+function L:drawRow(row, y)
+  local list, r, c, ink = self.look, self.look.rows, self.look.count, Page.inks.row
+  Two.sprite(list.icon.sprite, row.icon, 0, list.icon.x, y + r.h)
+  local most = (row.n and c.x or r.x + r.w) - list.name - 4
+  Two.text(0, row.name, { x = list.name, y = y, w = most, ink = ink })
+  if not row.n then return end
+  Two.text(0, "×", { x = c.x, y = y, ink = ink })
+  L.number(row.n, row.n < 10 and c.one or c.one + c.w - 2, y, c.w, ink)
+end
+
 function L:draw()
   local list, inks, page = self.look, Page.inks, self.page
   local r, head = list.rows, list.head
   Two.sheet(head.sheet, 0, head.y, head.part)
   Two.text(0, Page.text("lab", self.head), { x = 8, y = head.words, w = 240, align = "center", ink = inks.plain })
   Two.sheet(r.sheet, 0, r.y, r.part)
-  if self.bag then page:put(list.bag) end
+  if self.sign then Two.sprite(list.sign.sprite, self.sign, 0, list.sign.x, list.sign.y) end
   local d = list.dark
   for i = 1, r.count do
     local k = i % 2 == 1 and 0 or 3
@@ -120,13 +127,10 @@ function L:draw()
       local v = glow(page.t)
       Page.fill(r.x, y, r.w, r.h, v, v, 31)
     end
-    Two.sprite(list.icon.sprite, row.icon, 0, list.icon.x, y + r.h)
-    local c = list.count
-    local most = (row.n and c.x or r.x + r.w) - list.name - 4
-    Two.text(0, row.name, { x = list.name, y = y, w = most, ink = inks.row })
-    if row.n then
-      Two.text(0, "×", { x = c.x, y = y, ink = inks.row })
-      L.number(row.n, row.n < 10 and c.one or c.one + c.w - 2, y, c.w, inks.row)
+    if self.paint then
+      self.paint(row, y)
+    else
+      self:drawRow(row, y)
     end
   end
   if #self.rows <= r.count then return end

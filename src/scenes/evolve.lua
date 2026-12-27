@@ -473,7 +473,7 @@ function S:drawForm(row, x, y, w)
     end
   elseif base and base.level then
     yy = math.max(yy + 6, y + 108)
-    local gear = self.m.equip and next(self.m.equip)
+    local gear = not content.game.evolve.keepsGear and self.m.equip and next(self.m.equip)
     local text = T(gear and "evolve.againgear" or "evolve.again", base.level)
       .. (row.back and " " .. T("evolve.weaker") or "")
     local _, lines = small:getWrap(text, w)

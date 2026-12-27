@@ -35,7 +35,7 @@ return {
   list = {
     title = 22,
     head = { sheet = 51, part = { 0, 37, 32, 6 }, y = -8, text = 51, words = 8 },
-    bag = { sprite = 2889, anim = 1, x = 144, y = 42 },
+    sign = { sprite = 2889, bag = 1, group = 5, x = 144, y = 42 }, -- a word over the rows
     rows = { sheet = 103, part = { 0, 0, 32, 17 }, y = 32, first = 64, h = 16, x = 8, w = 224, count = 6 },
     dark = { 0, 115, 255, 41, 156, 255 }, -- the rows by turns
     name = 32,
@@ -62,6 +62,133 @@ return {
     grade = 18,
     tree = 20,
     view = { sprite = 38, x = 256, y = 168, w = 104 },
+  },
+  -- Digimon of the team and the farm (0x020F583C). Row and upper screen: where the name, its signs, level, group stand
+  own = {
+    title = 27,
+    head = 27,
+    row = { name = 16, signs = 80, level = 120, group = 144 },
+    count = { sheet = 51, part = { 0, 60, 7, 2 }, x = 88, y = 168, right = 136, of = 40 },
+    sort = { sprite = 41, x = 256, y = 168, w = 104, title = 11, rows = { 12, 13, 14, 15 }, close = 16 },
+    groups = { party = 3, bank = 4, team = 5 },
+    -- those that cannot change, by a mark they have: a DigiEgg, one of a quest, one with a task, one that is away
+    refused = { { "egg", 28 }, { "favor", 29 }, { "job", 32 }, { "away", 33 } },
+    upper = {
+      sheet = 51,
+      part = { 32, 0, 17, 16 },
+      x = 8,
+      y = 48,
+      name = { x = 16, y = 56 },
+      signs = { x = 80, y = 72 },
+      level = { x = 118, y = 62 },
+      bars = { { x = 24, y = 72 }, { x = 80, y = 72 } },
+      numbers = { { x = 36, y = 80 }, { x = 92, y = 80 } },
+      values = { x = 16, right = 136, y = 88 },
+      stands = { x = 200, y = 160 },
+    },
+  },
+  -- The forms next to the present one (0x020F3B34): one step back, itself, one step on, up to three below each other.
+  -- lines, by the column: from the first place of it, then from those below; { known, unknown } are movements
+  forms = {
+    signs = { sprite = 46, x = { 44, 128, 212 } },
+    x = { 44, 128, 212 },
+    y = { 60, 108, 156 },
+    ground = { sprite = 47, dx = -24, dy = -12, now = 1, known = 2, unknown = 0 },
+    lines = {
+      sprite = 48,
+      { x = 64, y = 48, first = { 0, 4 }, more = { 2, 6 } },
+      false,
+      { x = 144, y = 48, first = { 1, 5 }, more = { 3, 7 }, dx = 16 },
+    },
+    shape = { 65 / 255, 130 / 255, 65 / 255 },
+    label = { sprite = 54, dx = -40, dy = 12, text = { x = 1, y = 0 } },
+    box = { sheet = 51, part = { 0, 17, 32, 20 }, y = 32 },
+    name = { x = 16, y = 40 },
+    stands = { x = 224, y = 52 },
+    icons = { x = 80, y = 56 },
+    level = { x = 118, y = 46 },
+    verdict = { sprite = 51, x = 168, y = 32 },
+    asks = { x = 16, title = 34, font = 6, y = 72, first = 88 },
+    menu = { look = 36, up = 37, down = 38, close = 17 },
+    -- the question, on the lower screen, and what would change, on the upper one
+    up = { text = 39, yes = 40, no = 41 },
+    down = { text = 42, yes = 43, no = 44 },
+    compare = {
+      new = 128, -- how far beside the present form the new one stands
+      icons = { x = 80, y = 56 },
+      arrow = { sprite = 53, name = { 112, 40 }, x = 148, y = 72 },
+      label = 16,
+      y = 72,
+      right = { 104, 200 },
+      of = { 96, 192 }, -- where the "/100" of the ability begins
+    },
+  },
+  -- The film while it changes (0x020F6430), in steps since it began
+  change = {
+    tune = 4,
+    light = 12,
+    begins = 18, -- of the film itself
+    shape = 72, -- a white shape
+    shown = 151, -- has all its colours
+    words = 228,
+    leave = 375,
+    pale = 462, -- gets whiter, a 31st every so many steps
+    every = 6,
+    new = 641,
+    burst = 651,
+    -- the white goes: { step, how much of 31 }
+    clear = {
+      { 657, 28 },
+      { 675, 25 },
+      { 693, 22 },
+      { 717, 20 },
+      { 741, 18 },
+      { 762, 13 },
+      { 777, 8 },
+      { 795, 4 },
+      { 819, 1 },
+      { 831, 0 },
+    },
+    form = { 801, 891 },
+    over = 950,
+    feet = 139,
+    y = { above = 0, below = 172 },
+    font = 7,
+    -- stylua: ignore
+    come = { 205, 164, 132, 105, 84, 68, 54, 43, 35, 28, 23, 18, 15, 12, 10, 8, 6, 5, 4, 3, 3, 2, 2, 1, 1, 0 },
+    -- stylua: ignore
+    go = { 1, 2, 4, 6, 8, 11, 15, 19, 24, 31, 38, 47, 58, 71, 86, 104, 127, 153, 185, 223, 269 },
+    ends = 126, -- from the button to the dark
+  },
+  -- A name for the new form
+  nickname = {
+    ground = 107,
+    ring = { sprite = 42, x = 128, y = 152 },
+    stands = { x = 128, y = 160 },
+    title = 1, -- these texts are in the file `own`
+    name = { x = 80, y = 32 },
+    marks = { sprite = 3006, now = 0, other = 1, x = 80, y = 32, w = 8 },
+    pages = { sprite = 3004, y = 32, 56, 176 },
+    letters = { sprite = 3007, x = 16, y = 72, sign = 1, cases = { x = 40, y = 120, capitals = 4, small = 5 } },
+    buttons = { sprite = 3008, x = 16, y = 152 }, -- movement 0: none is chosen, 1 to 3: that one
+    cursor = { sprite = 3005, key = 0, case = 3 },
+    sure = 33,
+    yes = 11,
+    no = 12,
+  },
+  -- What stands beside a Digimon's name: its stage and its race, the sign of a level; and the bars of HP and MP, with
+  -- the colours of the full part from the top on
+  signs = {
+    badges = 55,
+    stage = 24, -- the movement of the first stage
+    level = 45,
+    bars = 57,
+    inside = { x = 14, y = 2, w = 32 },
+    -- stylua: ignore
+    fill = {
+      { { 40, 251, 154 }, { 251, 243, 243 }, { 170, 251, 211 }, { 40, 251, 154 } },
+      { { 113, 89, 251 }, { 251, 243, 243 }, { 162, 138, 251 }, { 113, 89, 251 } },
+    },
   },
   trees = {
     title = 24,
@@ -113,15 +240,19 @@ return {
     plate = { x = 16, y = 16 },
     back = { sprite = 1807, x = 8, y = 168, w = 64 },
   },
-  -- Manual or Auto
+  -- The small menus, by how many rows they have besides their title
   choice = {
     sheet = 53,
-    parts = { { 0, 8, 24, 3, y = 64 }, { 0, 11, 24, 2, y = 88 }, { 0, 13, 24, 2, y = 104 }, { 0, 15, 24, 3, y = 120 } },
     x = 32,
-    rows = { { text = 52 }, { text = 53 }, { text = 17 } },
-    first = 72,
     h = 16,
     fill = { x = 40, w = 176 },
+    boxes = {
+      [3] = { part = { 0, 8, 24, 10 }, y = 64, first = 72 },
+      [5] = { part = { 0, 30, 24, 14 }, y = 48, first = 56 },
+    },
+    manual = 52,
+    auto = 53,
+    close = 17,
   },
   sounds = {
     move = 0,

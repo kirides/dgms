@@ -82,7 +82,7 @@ function Case:digimon(m, content, where, foreign)
   m.hp = self:number(m, "hp", where, 0, nil, true) or 1
   self:number(m, "sp", where, 0, nil, true)
   self:number(m, "place", where, 1, 5)
-  for _, k in ipairs({ "loyalty", "stress", "aptitude", "highest", "alone", "told" }) do
+  for _, k in ipairs({ "loyalty", "stress", "aptitude", "degree", "degreeMost", "highest", "alone", "told" }) do
     self:number(m, k, where, 0, nil, true)
   end
   self:number(m, "personality", where, 0, 7)

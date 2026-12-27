@@ -65,10 +65,11 @@ local function conditions(a9, at)
   local asks, order = {}, {}
   for i = 0, at.evolutionCount - 1 do
     local o = at.evolutions + 28 * i
-    local id, a = a9:s16(o), { level = 1, needs = {} }
+    local id, a = a9:s16(o), { level = 1, needs = {}, lines = {} }
     for k = 0, 4 do
       local v = a9:u32(o + 8 + 4 * k)
       local kind, value = v % 256, math.floor(v / 256)
+      if kind ~= 255 then a.lines[#a.lines + 1] = { type = kind + 1, value = value } end
       if kind == 0 then
         a.level = value
       elseif kind ~= 255 then
@@ -183,6 +184,7 @@ end
 
 -- Fills in, for each species:
 --   evolutions = { { target, level, needs = { { type, value }, ... }, path = { thing on the way, ... } }, ... }
+--   asks = { { type, value }, ... }: what it asks in the order in which its text tells it, 1 the level
 --   degeneratesTo, and before = { { id, level, needs, path }, ... }: the forms that become it with what they ask
 -- plates: { first, double = { species, ... } }, the things that bring a species back, in the order of the species that
 -- ask for them; those in `double` have two. Returns the trees and the plates of each species.
@@ -191,6 +193,9 @@ function M.load(a9, at, species, plates)
   local asks, order = conditions(a9, at)
   local items = platesOf(order, plates)
   needPlates(asks, items)
+  for id, a in pairs(asks) do
+    if species[id] then species[id].asks = a.lines end
+  end
 
   -- a species may stand in several trees, and `seen` keeps each step only once
   local function connect(t, from)

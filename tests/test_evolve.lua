@@ -410,4 +410,49 @@ do
   assert(St.baseStats(content, x).atk == 999)
   gains.atk = { min = 10, range = 1 }
 end
+
+-- Lost Evolution: the stages it went are counted up to its own limit, what it wears stays, the preview says what comes
+do
+  local game, was = content.game, content.game.evolve
+  game.evolve =
+    { maxTraits = 4, degrees = 100, keepsGear = true, floor = true, isSet = function(st, i) return st.set[i] end }
+  local x = St.newMon(content, 1, 10)
+  x.equip, x.degree = { 5 }, 99
+  local p = E.preview(content, x, 2)
+  E.turn(s, content, x, 2)
+  assert(x.degree == 100 and p.degree == 100 and x.equip[1] == 5 and p.atk == St.baseStats(content, x).atk)
+  assert(p.aptitude == x.aptitude)
+  x.degreeMost = 177
+  p = E.preview(content, x, 1, true)
+  E.back(s, content, x, 1)
+  assert(x.degree == 101 and p.degree == 101 and p.hp == St.baseStats(content, x).hp and p.aptitude == x.aptitude)
+  local kept = St.copy({ party = { x } }).party[1]
+  assert(kept.degree == 101 and kept.degreeMost == 177, "both are saved")
+  -- what a species asks, line by line
+  content.plates, S[2].asks = { [2] = { 7, 8 } }, { { type = 1, value = 10 }, { type = 11, value = 2 } }
+  local lines, all = E.lines({ set = { [7] = true } }, content, { id = 1, level = 10 }, 2)
+  assert(lines[1] and not lines[2] and not all)
+  lines, all = E.lines({ set = { [7] = true, [8] = true } }, content, { id = 1, level = 10 }, 2)
+  assert(lines[2] and all)
+  content.plates, S[2].asks, game.evolve = nil, nil, was
+end
+
+-- the lists of Digimon in the DigiLab
+do
+  package.loaded["src.app"] = package.loaded["src.app"] or {}
+  local App, Order = require("src.app"), require("src.ui.digimonorder")
+  App.content = { species = { { race = 2 }, { race = 1 } } }
+  local function sorted(at)
+    local rows = {
+      { m = { id = 1, level = 3, name = "B" }, place = 1 },
+      { m = { id = 2, level = 9, name = "C" }, place = 1 },
+      { m = { id = 1, level = 5, name = "A" }, place = 0 },
+    }
+    Order.at = at
+    Order.sort(rows)
+    return rows[1].m.name .. rows[2].m.name .. rows[3].m.name
+  end
+  assert(sorted(1) == "ACB" and sorted(2) == "CAB" and sorted(3) == "CAB" and sorted(4) == "ABC")
+  Order.at = 1
+end
 print("evolve tests passed")

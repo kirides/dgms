@@ -9,6 +9,8 @@
 --   m.highest   the stage it had last when it was created or digivolved; m.sees: up to which its later forms are shown
 --   m.raceExp   EXP by race of the defeated, { [0] = Dragon, ... }; the races are numbered as in the game
 --   m.stress    0 to 100
+--   m.degree    in Lost Evolution: how many stages it went up and down; m.degreeMost: as many as it can, if not the
+--               usual number
 local Rules = require("data.rules")
 local Quests = require("src.quests")
 local St = require("src.state")
@@ -221,6 +223,25 @@ function E.check(state, content, m, needs, kinds)
   return row
 end
 
+-- What species id asks of m (species[id].asks), line by line: { true or false, ... }, and whether all of it is met.
+-- "Revived" means that all plates of a species are set.
+local REVIVED = 11
+function E.lines(state, content, m, id)
+  local out, all = {}, true
+  for i, n in ipairs(content.species[id].asks or {}) do
+    if n.type == REVIVED then
+      out[i] = true
+      for _, thing in ipairs(content.plates[n.value] or {}) do
+        out[i] = out[i] and cfg(content).isSet(state, thing) and true or false
+      end
+    else
+      out[i] = E.need(state, content, m, n) and true or false
+    end
+    all = all and out[i]
+  end
+  return out, all
+end
+
 -- changing form ---------------------------------------------------------------
 -- Learn a trait. With four already it returns false; then learn(content, m, id, slot) replaces that one, or drop the
 -- new one.
@@ -240,23 +261,37 @@ function E.learn(content, m, id, slot)
   return true
 end
 
--- m gets another form. percent: what remains of each of its stats, with `floor` at least what is usual; or made: its
--- new stats
-local function become(state, content, m, id, percent, made, floor)
-  if cfg(content) and cfg(content).degrees then
-    local far = math.abs(E.step(content, id) - E.step(content, m.id))
-    m.degree = math.min(cfg(content).degrees, (m.degree or 0) + far)
-  end
-  local before, base = St.baseStats(content, m), content.species[id].base
-  m.wants = nil
-  m.id, m.level, m.exp, m.extra, m.stress, m.equip = id, base.level, 0, nil, 0, nil -- it takes off what it wears
-  m.resistOwn = nil -- and has the resistances of its new form
-  local usual = St.baseStats(content, m)
-  m.extra = {}
+-- What the stats of m would be as id, and what is usual for that; see `become`
+local function values(content, m, id, percent, made, floor)
+  local before, usual =
+    St.baseStats(content, m), St.baseStats(content, { id = id, level = content.species[id].base.level })
+  local new = {}
   for _, k in ipairs(STATS) do
     local v = made and made[k] or math.floor(before[k] * percent[k] / 100)
     if floor then v = math.max(v, usual[k]) end
-    m.extra[k] = limit(v, LIMIT[k]) - usual[k]
+    new[k] = limit(v, LIMIT[k])
+  end
+  return new, usual
+end
+
+local function further(content, m, id)
+  local far = math.abs(E.step(content, id) - E.step(content, m.id))
+  return math.min(m.degreeMost or cfg(content).degrees, (m.degree or 0) + far)
+end
+
+-- m gets another form. percent: what remains of each of its stats, with `floor` at least what is usual; or made: its
+-- new stats
+local function become(state, content, m, id, percent, made, floor)
+  if cfg(content) and cfg(content).degrees then m.degree = further(content, m, id) end
+  local base = content.species[id].base
+  local new, usual = values(content, m, id, percent, made, floor)
+  m.wants = nil
+  m.id, m.level, m.exp, m.extra, m.stress = id, base.level, 0, nil, 0
+  if not (cfg(content) and cfg(content).keepsGear) then m.equip = nil end -- it takes off what it wears
+  m.resistOwn = nil -- and has the resistances of its new form
+  m.extra = {}
+  for _, k in ipairs(STATS) do
+    m.extra[k] = new[k] - usual[k]
   end
   state.owned = state.owned or {}
   state.owned[id] = true
@@ -299,11 +334,26 @@ function E.backAptitude(content, m, id)
   return math.min(99, math.max(1, a))
 end
 
-function E.back(state, content, m, id)
-  local now, step, percent, aptitude = E.step(content, m.id), E.step(content, id), {}, E.backAptitude(content, m, id)
+local function downPercent(content, m, id)
+  local percent, steps = {}, E.step(content, m.id) - E.step(content, id)
   for k, v in pairs(content.evolve.down[content.species[id].base.statType]) do
-    percent[k] = cfg(content) and cfg(content).floor and v or v - 10 * (now - step - 1)
+    percent[k] = cfg(content) and cfg(content).floor and v or v - 10 * (steps - 1)
   end
+  return percent
+end
+
+-- What m would have as id, one step up or back: its stats, `degree` and `aptitude`
+function E.preview(content, m, id, back)
+  local base = content.species[id].base
+  local percent = back and downPercent(content, m, id) or content.evolve.up[base.statType]
+  local new = values(content, m, id, percent, nil, cfg(content).floor)
+  new.degree = further(content, m, id)
+  new.aptitude = back and E.backAptitude(content, m, id) or math.max(m.aptitude or 0, base.aptitude)
+  return new
+end
+
+function E.back(state, content, m, id)
+  local step, percent, aptitude = E.step(content, id), downPercent(content, m, id), E.backAptitude(content, m, id)
   local left = become(state, content, m, id, percent, nil, cfg(content) and cfg(content).floor) -- (0x020B0F98)
   if cfg(content) and cfg(content).near then m.forms[step] = id end -- which need not be the one it was
   for s = step + 1, 6 do
@@ -525,6 +575,7 @@ function E.convert(state, content, id, farm)
   end
   m.aptitude = limit(more(m.aptitude, "aptitude"), 99)
   m.loyalty = St.friendship(content)
+  if c.degrees then m.degreeMost = math.max(c.degrees, math.min(c.maxScan, scan)) end
   St.refresh(content, m)
   m.hp, m.sp = m.stats.hp, m.stats.sp
   home[#home + 1] = m

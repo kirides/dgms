@@ -97,10 +97,34 @@ P.inks = {
   row = ink(255, 255, 255, 99, 99, 99),
   choice = ink(247, 255, 255, 140, 173, 197),
   missing = ink(123, 132, 132, 74, 90, 99),
+  grey = ink(162, 162, 162, 97, 97, 97),
+  head = shaded({ 65, 65, 65 }, { 65, 65, 65 }, { 251, 251, 251 }),
+  value = ink(165, 247, 255, 0, 16, 255), -- names of the values
+  higher = ink(25, 255, 255, 8, 165, 165), -- a value that rises, one that falls
+  lower = ink(255, 132, 123, 115, 41, 41),
   question = ink(90, 90, 90),
   answer = ink(58, 66, 74, 123, 156, 173),
   -- letters that change from line to line: the edge first
   place = shaded({ 58, 123, 173 }, { 49, 239, 247 }, { 156, 255, 255 }, { 247, 255, 255 }),
+  -- the largest letters, 15 values: 1 is the edge, 10 to 14 from the ends of a letter to its middle
+  film = shaded(
+    { 0, 0, 0 },
+    { 251, 243, 0 },
+    { 251, 243, 0 },
+    { 251, 219, 0 },
+    { 251, 203, 0 },
+    { 251, 170, 0 },
+    { 251, 203, 0 },
+    { 251, 219, 0 },
+    { 227, 178, 0 },
+    { 227, 178, 0 },
+    { 251, 243, 0 },
+    { 251, 219, 0 },
+    { 251, 203, 0 },
+    { 251, 170, 0 },
+    { 227, 178, 0 }
+  ),
+  small = shaded({ 58, 123, 173 }, { 251, 251, 251 }, { 251, 251, 251 }, { 251, 251, 251 }),
   percent = shaded({ 58, 123, 173 }, { 49, 255, 247 }, { 156, 255, 255 }, { 255, 255, 255 }),
 }
 
@@ -119,21 +143,41 @@ function P.text(what, i, name) return App.content.restoration.text(what, i, name
 -- The name of what one does not know yet
 function P.unknown() return App.content.restoration.unknown end
 
+-- Digits and signs as the wide letters of the game, 8 px each
+local WIDE = { ["/"] = "／", ["%"] = "％", ["-"] = "－" }
+for i = 0, 9 do
+  WIDE[tostring(i)] = "\239\188" .. string.char(0x90 + i)
+end
+function P.wide(s) return (tostring(s):gsub("[%d/%%%-]", WIDE)) end
+-- The same, letter by letter, so that the last ends at x
+function P.cells(s, x, y, ink)
+  s = tostring(s)
+  for i = 1, #s do
+    local c = s:sub(i, i)
+    if c ~= " " then Two.text(0, P.wide(c), { x = x - 8 * (#s - i + 1), y = y, ink = ink }) end
+  end
+end
+
 -- A box with words, and with answers under it, of which one is chosen
 function P:box(words, answers, chosen)
   local q = self.look.question
   Two.sheet(q.sheet, 0, q.y, q.box)
   local font = answers and q.text.font or 0
+  local _, more = words:gsub("\n", "")
   Two.text(font, words, {
     x = 8,
-    y = q.text.y,
+    y = q.text.y - 8 * more, -- in the middle
     w = 240,
     align = "center",
     ink = answers and P.inks.question or P.inks.answer,
   })
   for i, a in ipairs(answers or {}) do
     Two.sheet(q.sheet, 0, a.y, i == chosen and q.chosen or q.other)
-    Two.text(0, P.text("lab", a.text), { x = 8, y = a.words, w = 240, align = "center", ink = P.inks.answer })
+    Two.text(
+      0,
+      type(a.text) == "string" and a.text or P.text("lab", a.text),
+      { x = 8, y = a.words, w = 240, align = "center", ink = P.inks.answer }
+    )
   end
 end
 

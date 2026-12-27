@@ -6,20 +6,22 @@ local App = require("src.app")
 local Two = require("src.ui.twoscreens")
 local Page = require("src.ui.page")
 local List = require("src.ui.pagelist")
+local Menu = require("src.ui.pagemenu")
 local Sound = require("src.sound")
 local Repair = require("src.repair")
 local Rules = require("src.restore")
 local Picture = require("src.ui.platepicture")
 
 local L = Page.kind()
-local OPENS, SHUTS, BEGINS = 31, 16, 17 -- steps: from a button to the dark, a box closes, a repair gets dark
+local BEGINS = 17 -- steps until it gets dark for a repair
 local CLEAN = { crystals = {}, holes = false, dust = false } -- what is over a plate that was repaired
 
 -- sets: the DigiPlates that are not in their trees yet, one of which is to be put there; else the Bug Plates
 function L.new(sets)
   local self = Page.begin(L, { sets = sets, law = require(App.content.game.special) })
   self.list = List.new(self, sets and self.look.sets.head or self.look.list.head.text)
-  self.list.bag, self.title = not sets, sets and self.look.sets.title or self.look.list.title
+  self.list.sign = not sets and self.look.list.sign.bag or nil
+  self.title = sets and self.look.sets.title or self.look.list.title
   self:refresh()
   return self
 end
@@ -54,7 +56,7 @@ end
 
 function L:move()
   self.list:move()
-  if self.choice then self.choice.t = self.choice.t + 1 end
+  if self.choice then self.choice:move() end
 end
 
 function L:leave()
@@ -95,25 +97,17 @@ function L:ask()
       end, function() return self.done end))
     end)
   end
-  self:sound("box")
-  self.choice = { at = 1, t = 0 }
+  local lab = self.look.choice
+  self.choice = Menu.new(self, row.name, {
+    { text = Page.text("lab", lab.manual), act = function() self:start(row, false) end },
+    { text = Page.text("lab", lab.auto), grey = not row.owned, act = function() self:start(row, true) end },
+    { text = Page.text("lab", lab.close) },
+  }, function() self.choice = nil end)
 end
 
-function L:shut(name)
-  self:sound(name)
-  self.busy = true
-  self:after(SHUTS, function()
-    self.choice, self.busy = nil, false
-  end)
-end
-
-function L:decide()
-  local at, row = self.choice.at, self.list:current()
-  if at == 3 then return self:shut("yes") end
-  if at == 2 and not row.owned then return self:sound("no") end
-  self:sound("yes")
+function L:start(row, auto)
   local function begin()
-    Repair.start(row.id, at == 2, function(note)
+    Repair.start(row.id, auto, function(note)
       if not note then return end -- a page of its own was there: this one resumes
       self.choice, self.note = nil, note
       self:refresh()
@@ -131,14 +125,7 @@ function L:act(a)
   elseif self.alone then
     if a == "secondary" then self:turn() end
   elseif c then
-    if a == "up" or a == "down" then
-      c.at, c.t = (c.at - 1 + (a == "up" and 2 or 1)) % 3 + 1, 0
-      self:sound("move")
-    elseif a == "primary" then
-      self:decide()
-    elseif a == "secondary" then
-      self:shut("no")
-    end
+    c:act(a)
   elseif self.list:act(a) then
     return
   elseif a == "primary" then
@@ -152,17 +139,13 @@ end
 
 function L:touch(x, y)
   local look = self.look
-  local list, choice = look.list, look.choice
+  local list = look.list
   if self.note then
     self.note = nil
   elseif self.alone then
     if Page.on(look.look.back, x, y) then self:turn() end
   elseif self.choice then
-    local i = math.floor((y - choice.first) / choice.h)
-    if i < 1 or i > #choice.rows or x < choice.fill.x or x >= choice.fill.x + choice.fill.w then return end
-    if i == self.choice.at then return self:decide() end
-    self.choice.at, self.choice.t = i, 0
-    self:sound("move")
+    self.choice:touch(x, y)
   elseif Page.on(look.back, x, y) then
     self:leave()
   elseif y >= list.view.y and x >= list.view.x - list.view.w then
@@ -216,32 +199,6 @@ function L:upper()
   self:describe(self.list.shown, "menu", self.sets and look.sets or look.menu, Page.inks.dark)
 end
 
--- Red and green of the chosen answer, in 32nds: one after the other, two steps each
--- stylua: ignore
-local BLINK = {
-  { 2, 16 }, { 4, 18 }, { 6, 20 }, { 8, 22 }, { 10, 24 }, { 12, 26 }, { 14, 28 }, { 16, 30 }, { 18, 31 }, { 20, 31 },
-  { 22, 31 }, { 24, 31 }, { 26, 31 }, { 28, 31 }, { 30, 31 }, { 31, 31 }, { 29, 29 }, { 27, 27 }, { 25, 25 },
-  { 23, 23 }, { 21, 21 }, { 19, 19 }, { 17, 17 }, { 15, 15 }, { 13, 14 }, { 11, 14 }, { 9, 14 }, { 7, 14 }, { 5, 14 },
-  { 3, 14 }, { 1, 14 }, { 0, 14 },
-}
-function L:drawChoice()
-  local o, inks, row = self.look.choice, Page.inks, self.list:current()
-  for _, part in ipairs(o.parts) do
-    Two.sheet(o.sheet, o.x, part.y, part)
-  end
-  local place = { x = o.fill.x, y = o.first, w = o.fill.w, align = "center", ink = inks.choice }
-  Two.text(0, row.name, place)
-  for i, l in ipairs(o.rows) do
-    place.y = o.first + o.h * i
-    if i == self.choice.at then
-      local c = BLINK[math.floor(self.choice.t / 2) % #BLINK + 1]
-      Page.fill(o.fill.x, place.y, o.fill.w, o.h, c[1], c[2], 31)
-    end
-    place.ink = i == 2 and not row.owned and inks.missing or inks.choice
-    Two.text(0, Page.text("lab", l.text), place)
-  end
-end
-
 function L:lower()
   local look = self.look
   if self.alone then
@@ -253,7 +210,7 @@ function L:lower()
   Two.sheet(look.ground)
   self.list:draw()
   if self.note then return self:box(self.note) end
-  if self.choice then return self:drawChoice() end
+  if self.choice then return self.choice:draw() end
   self:put(look.back)
   self:put(self.sets and look.sets.view or look.list.view)
 end

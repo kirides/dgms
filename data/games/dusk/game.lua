@@ -51,6 +51,7 @@ return copy(dawn, {
   credits = copy(dawn.credits, { title = "ec_bg01_m", back = "ec_bg02_m", parade = copy(dawn.credits.parade, actors) }),
   writer = { flag = 0x46, set = true },
   defeat = { map = 33, flag = 0xC25 },
+  flags = require("data.games.dawn.flags").dusk,
   gate = dawn.gate,
   wildWhen = 0xA, -- groups of wild ones have conditions of their own for each game (0x02054390)
   maps = copy(dawn.maps, {

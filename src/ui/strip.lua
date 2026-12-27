@@ -73,6 +73,8 @@ function M.draw(kind, who, sprite)
   local s = k.face and sprite and App.content.menuSprite(sprite)
   if s then -- it stands on the lower edge of its frame and may rise above it
     local a = s.anims and s.anims[0] and s.anims[0][1] or { ax = 0, ay = 0 }
+    -- one of a Digimon, of a mod or of another game hangs from its upper edge instead: into the middle, on the edge
+    if a.ay < s.h / 2 then a = { ax = math.floor((s.w - 42) / 2), ay = s.h } end
     lg.push()
     lg.translate(x + ((k.face == "right" and wide - 42 or 0) - a.ax) * z, y + ((k.over and 65 or 41) - a.ay) * z)
     lg.scale(z)

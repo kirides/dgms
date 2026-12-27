@@ -9,7 +9,7 @@ mod.evolution({
   from = "Agumon",
   to = "Wizardmon",
   level = 19,
-  needs = { { spirit = 80 }, { attack = 120, most = true } },
+  needs = { { speed = 80 }, { attack = 120, most = true } },
 })
 
 -- EXP with a race, and another Digimon that one has to own

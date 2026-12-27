@@ -8,5 +8,4 @@ return {
     en = "Blobmon, with pictures of its own for the map, battles and menus.",
     de = "Blobmon, mit eigenen Bildern für Karte, Kämpfe und Menüs.",
   },
-  game = "dwds",
 }

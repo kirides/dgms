@@ -8,7 +8,6 @@ return {
     en = "Shows options in the launcher and a mod made of several files.",
     de = "Zeigt Optionen im Launcher und eine Mod aus mehreren Dateien.",
   },
-  game = "dwds",
   options = {
     { id = "welcome", on = true, title = { en = "Somebody says hello", de = "Jemand sagt Hallo" } },
     {

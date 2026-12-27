@@ -35,7 +35,7 @@ mod.skill({
   id = "sandstorm",
   name = { en = "Sandstorm", de = "Sandsturm" },
   text = { en = "Turns an hourglass over the enemy.", de = "Dreht dem Gegner eine Sanduhr um." },
-  element = "Wind",
+  element = "Dark",
   power = 25,
   mp = 10,
   gives = { "hourglass", { "burning", chance = 40, turns = 2 }, { "shielded", to_self = true } },
@@ -52,14 +52,14 @@ mod.item({
 })
 mod.sell({ item = "fire_blanket" })
 
--- Somebody to try it with: this ring gives the skill to its wearer, and keeps fire off half of the time
+-- Something to try it with: this staff gives the skill to its wearer, and keeps fire off half of the time
 mod.equipment({
-  id = "sand_ring",
-  slot = "ring",
-  name = { en = "Sand Ring", de = "Sandring" },
+  id = "sand_staff",
+  slot = "weapon",
+  name = { en = "Sand Staff", de = "Sandstab" },
   text = { en = "Knows a storm.", de = "Kennt einen Sturm." },
   price = 500,
   skill = "sandstorm",
   guards = { burning = 50 },
 })
-mod.sell({ item = "sand_ring" })
+mod.sell({ item = "sand_staff" })

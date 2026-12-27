@@ -292,10 +292,37 @@ return function(add)
     end
   end
 
-  -- Which groups of wild Digimon are meant: { [number] = group }
+  -- In Lost Evolution the wild ones have records of their own, which point to the one a player has. All that are meant
+  -- by a Digimon: { [number] = true }, itself among them.
+  local function kinds(id)
+    local out = { [id] = true }
+    for n, sp in pairs(content.species) do
+      if sp.of == id and sp.wild then out[n] = true end
+    end
+    return out
+  end
+  -- The one that fights: itself, or one that lives somewhere, or else one of the story
+  local function fighter(id)
+    if content.species[id].wild then return id end
+    local lives, first, any = {}, nil, nil
+    for _, g in pairs(content.groups) do
+      for _, s in ipairs(g.pick or {}) do
+        lives[s.species] = true
+      end
+    end
+    for n in pairs(kinds(id)) do
+      if n ~= id then
+        if lives[n] then first = math.min(first or n, n) end
+        any = math.min(any or n, n)
+      end
+    end
+    return first or any
+  end
+
+  -- Which groups of wild Digimon are meant: { [number] = group }, and { [number of a Digimon] = true } for `with`
   local function groups(d, at)
     local out, any = {}, false
-    local with = d.with and build:ref("digimon", d.with, at .. ".with")
+    local with = d.with and kinds(build:ref("digimon", d.with, at .. ".with"))
     local lists = { groups = {}, areas = {} }
     for _, key in ipairs({ "groups", "areas" }) do
       for _, n in ipairs(d[key] or {}) do
@@ -306,9 +333,9 @@ return function(add)
     for n, g in pairs(content.groups) do
       local fits = lists.groups[n] or g.area and type(g.area) == "number" and lists.areas[g.area]
       for _, s in ipairs(with and (g.pick or g.slots) or {}) do
-        fits = fits or s.species == with
+        fits = fits or with[s.species]
         for _, m in ipairs(s.members or {}) do
-          fits = fits or m == with
+          fits = fits or with[m]
         end
       end
       if fits then
@@ -321,8 +348,8 @@ return function(add)
 
   function make.encounter(w)
     local d, at = w.def, w.where
-    local kind = build:ref("digimon", d.digimon, at)
-    if not content.species[kind].wild then build:fail(at, "it has no values for a wild one (wild = { ... })") end
+    local kind = fighter(build:ref("digimon", d.digimon, at))
+    if not kind then build:fail(at, "it has no values for a wild one (wild = { ... })") end
     local percent = build:value(d.percent or 10, "number", 1, 90, at .. ".percent")
     local n = build:value(d.count or 1, "whole", 1, 5, at .. ".count")
     local list, with = groups(d, at)
@@ -331,7 +358,7 @@ return function(add)
         local pick, sum, loot = copyOf(g.pick), 0, nil
         for _, p in ipairs(g.pick) do
           sum = sum + p.percent
-          loot = loot or (p.species == with or not with) and p.loot or nil
+          loot = loot or (not with or with[p.species]) and p.loot or nil
         end
         local one = { species = kind, percent = math.floor(percent + 0.5), loot = loot }
         if type(g.area) == "table" then -- Lost Evolution: a weight among the others
@@ -355,13 +382,19 @@ return function(add)
 
   function make.drop(w)
     local d, at = w.def, w.where
-    local sp = content.species[build:ref("digimon", d.digimon, at)]
-    if not sp.wild then build:fail(at, "it is never met in the wild") end
-    local drops = copyOf(sp.wild.drops or {})
+    local item, any = build:ref("item", d.item, at), false
     local percent = build:value(d.percent or 5, "number", 0, 100, at .. ".percent")
-    -- of several things that come the last one counts, so new ones stand before those of the game
-    table.insert(drops, 1, { item = build:ref("item", d.item, at), rate = percent / 100 })
-    set(sp.wild, "drops", drops)
+    for id in pairs(kinds(build:ref("digimon", d.digimon, at))) do
+      local wild = content.species[id].wild
+      if wild then
+        any = true
+        local drops = copyOf(wild.drops or {})
+        -- of several things that come the last one counts, so new ones stand before those of the game
+        table.insert(drops, 1, { item = item, rate = percent / 100 })
+        set(wild, "drops", drops)
+      end
+    end
+    if not any then build:fail(at, "it is never met in the wild") end
   end
 
   local LISTS = { use = "items", weapon = "weapons", armor = "armor", ring = "rings" }
@@ -582,14 +615,12 @@ return function(add)
     for i, m in ipairs(d.members or { { d.digimon, level = d.level, strength = d.strength } }) do
       if type(m) ~= "table" then m = { m } end
       members[i] = {
-        id = build:ref("digimon", m[1], at .. ".members"),
+        id = fighter(build:ref("digimon", m[1], at .. ".members")),
         level = m.level and build:value(m.level, "whole", 1, 99, at),
         strength = m.strength and build:value(m.strength, "number", 0.1, 100, at),
         place = m.place and build:value(m.place, "whole", 1, 5, at),
       }
-      if not content.species[members[i].id].wild then
-        build:fail(at, "%s has no values for a wild one", tostring(m[1]))
-      end
+      if not members[i].id then build:fail(at, "%s has no values for a wild one", tostring(m[1])) end
     end
     if #members < 1 or #members > 5 then build:fail(at, "1 to 5 members") end
     stand(setmetatable({ look = d.look or d.digimon }, { __index = d }), at, {

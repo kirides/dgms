@@ -8,5 +8,4 @@ return {
     en = "Counts steps, days and victories and gives something for them.",
     de = "Zählt Schritte, Tage und Siege und belohnt sie.",
   },
-  game = "dwds",
 }

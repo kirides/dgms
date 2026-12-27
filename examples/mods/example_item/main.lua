@@ -1,5 +1,12 @@
 -- Items: food for the team, one with a function of its own, and something to sell. Where to get them comes last.
 local mod = ...
+-- What differs from game to game
+local here = ({
+  dwds = { icon = "Chocolate", shop = 2 },
+  dawn = { icon = "Digiar150S", shop = 18 },
+  dusk = { icon = "Digiar150S", shop = 18 },
+  lostevo = { shop = 0 },
+})[mod.game]
 
 mod.item({
   id = "lunch_box",
@@ -9,7 +16,8 @@ mod.item({
   value = 60,
   reach = "all",
   price = 250,
-  icon = mod.games.dwds.item_icon("Chocolate"), -- borrowed; for a picture of your own see example_sprites
+  -- Borrowed; for a picture of your own see example_sprites. Lost Evolution has no icons of items to borrow.
+  icon = here.icon and mod.games[mod.game].item_icon(here.icon),
 })
 
 -- Used from the bag on nobody in particular: `can` says whether it does anything now, `go` does it and says so
@@ -39,5 +47,5 @@ mod.item({
 })
 
 mod.sell({ item = "lunch_box" }) -- in all shops for such things
-mod.sell({ item = "piggy_bank", shops = { 2 } }) -- only in this one; tools/modlists.lua lists the numbers
+mod.sell({ item = "piggy_bank", shops = { here.shop } }) -- only in this one; tools/modlists.lua lists the numbers
 mod.drop({ digimon = "Gotsumon", item = "old_coin", percent = 15 }) -- found after a battle

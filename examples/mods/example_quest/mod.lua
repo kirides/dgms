@@ -8,5 +8,4 @@ return {
     en = "Two favours for a baker, one after the other.",
     de = "Zwei Gefallen für einen Bäcker, einer nach dem anderen.",
   },
-  game = "dwds",
 }

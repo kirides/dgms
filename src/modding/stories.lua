@@ -266,7 +266,9 @@ local function talk(state, content, field, p, object)
   if not slot then return end
   object.dir = field.direction(field.p.x - object.x, field.p.y - object.y, true)
   local name = p.name and Manifest.words(p.name) or p.kind and named(content, "species", p.kind) or nil
-  local who = { slot = slot, name = name, mon = p.kind, face = p.face }
+  local face = p.face or p.kind and content.species[p.kind].face
+  -- strip: which one of Lost Evolution (src/ui/strip.lua), below and with the name over it, with a portrait or without
+  local who = { slot = slot, name = name, mon = p.kind, face = face, strip = { face and 7 or 5 } }
   local function over()
     field.events.busy = false
     put(state, content, field)

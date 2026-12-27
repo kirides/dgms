@@ -8,5 +8,4 @@ return {
     en = "Digimon of the game in places where they never were.",
     de = "Digimon des Spiels an Orten, an denen es sie nie gab.",
   },
-  game = "dwds",
 }

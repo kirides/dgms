@@ -8,5 +8,4 @@ return {
     en = "Three items: one for the team, one with an effect of its own, one that is found.",
     de = "Drei Items: eins fürs Team, eins mit eigener Wirkung, eins zum Finden.",
   },
-  game = "dwds",
 }

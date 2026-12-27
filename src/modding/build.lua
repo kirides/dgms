@@ -637,6 +637,10 @@ function B:equipment(number, def, where, partly)
   end
   it.category = d.slot or it.category
   if not partly and not SLOTS[it.category] then self:fail(where, "slot is weapon, armor or ring") end
+  local worn = self.content.game.slots
+  if worn and SLOTS[it.category] and not table.concat(worn, " "):find(it.category, 1, true) then
+    self:fail(where, "nobody wears a %s in this game", it.category)
+  end
   it.level = d.level or it.level
   if d.race then
     it.race, it.races = self:race(d.race, where .. ".race"), nil
@@ -912,6 +916,9 @@ function B:need(n, where)
     { exp = 1, atk = 1, def = 1, spirit = 1, spd = 1, hp = 1, sp = 1, aptitude = 1, stress = 1, loyalty = 1 }
   WHATS.time, WHATS.item, WHATS.owned, WHATS.known = 1, 1, 1, 1
   if not WHATS[what] then self:fail(where, "there is no condition %s", tostring(name)) end
+  if what == "spirit" and self.content.game.id == "lostevo" then
+    self:fail(where, "no Digimon has spirit in this game")
+  end
   if what == "item" then
     value = self:ref("item", value, where)
   elseif what == "owned" or what == "known" then

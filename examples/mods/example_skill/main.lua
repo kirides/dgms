@@ -1,11 +1,12 @@
 -- Skills: an attack, a heal, one for the team, and one over several turns. Three Digimon of the game learn them.
 local mod = ...
+local fire = mod.game == "lostevo" and "Flame" or "Fire" -- what the element is called there
 
 mod.skill({
   id = "ember_claw",
   name = { en = "Ember Claw", de = "Glutklaue" },
   text = { en = "Burns two enemies, sometimes confuses them.", de = "Verbrennt zwei Gegner, verwirrt sie manchmal." },
-  element = "Fire",
+  element = fire,
   power = 38,
   mp = 9,
   reach = 2, -- so many places side by side

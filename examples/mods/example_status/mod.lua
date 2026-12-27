@@ -8,5 +8,4 @@ return {
     en = "Burning, a shield and a curse that counts down, as skill and item.",
     de = "Brennen, ein Schild und ein Fluch mit Countdown, als Fähigkeit und Item.",
   },
-  game = "dwds",
 }

@@ -8,5 +8,4 @@ return {
     en = "New ways between Digimon that are there already.",
     de = "Neue Wege zwischen Digimon, die es schon gibt.",
   },
-  game = "dwds",
 }

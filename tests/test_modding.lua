@@ -429,10 +429,21 @@ assert(not Packs.open(Archive.zip({ { "mod.lua", 'return { id = "repel", api = 1
 -- Conditions of all kinds, turned round with is = false, and flags by name ------------------------------------------------
 clear()
 local FLAGS = game.flags
-local taken = {}
-for name, n in pairs(FLAGS) do
-  assert(name:match("^[A-Z][A-Z0-9_]*$") and not taken[n], name .. " and " .. tostring(taken[n]))
-  taken[n] = name
+local taken
+for _, id in ipairs({ "dawn", "dusk", "lostevo", "dwds" }) do -- the demo game has those of World DS
+  taken = {}
+  for name, n in pairs(require("data.games." .. id .. ".game").flags) do
+    assert(type(n) == "number" and name:match("^[A-Z][A-Z0-9_]*$"), id .. ": " .. name)
+    assert(not taken[n], ("%s: %s and %s"):format(id, name, tostring(taken[n])))
+    taken[n] = name
+  end
+end
+local ONE = { TOURNAMENT = true, TRAINING = true, FIRST_MISSION_FORGIVEN = true, DIGI_JUICE_FRUIT_GONE = true }
+for _, pair in ipairs({ { "dawn", "dusk" }, { "dusk", "dawn" } }) do -- the beginnings differ, else one mod can be for both
+  local there = require("data.games." .. pair[2] .. ".game").flags
+  for name in pairs(require("data.games." .. pair[1] .. ".game").flags) do
+    assert(there[name] or ONE[name] or ONE[name:match("^%u+")], name .. " is not in " .. pair[2])
+  end
 end
 for i, flag in ipairs(game.progress.rankFlags) do
   assert(taken[flag] == ({ "RANK_BRONZE", "RANK_SILVER", "RANK_GOLD", "RANK_PLATINUM", "RANK_KING" })[i])
@@ -484,7 +495,34 @@ for main, why in pairs({
   fails(main, why)
 end
 clear()
+
+-- Lost Evolution: a wild one has a record of its own that points to the one a player has, and nobody wears rings ---------
+local plain, group = content.species[10], content.groups[0]
+local mine, enemy = {}, {}
+for k, v in pairs(plain) do
+  mine[k], enemy[k] = v, v
+end
+mine.wild, enemy.of, enemy.wild = nil, 10, enemy.wild or { level = 5, stats = { hp = 50 } }
+content.species[10], content.species[900] = mine, enemy
+content.groups[0] = { pick = { { species = 900, percent = 100 } }, step = group.step, area = {} }
+game.slots = { "weapon", "armor" }
+put(
+  "delta",
+  [[
+mod.item { id = "pip", name = "Pip", text = "Pip.", effect = "none" }
+mod.drop { digimon = 10, item = "pip", percent = 50 }
+mod.encounter { digimon = 10, with = 10, percent = 20 }
+]]
+)
+errors, notes = apply("delta")
+assert(not errors.delta and not notes.delta, errors.delta)
+assert(#content.groups[0].pick == 2 and content.groups[0].pick[2].species == 900, "the wild one comes")
+assert(content.species[900].wild.drops[1].item == number("items", "delta:pip") and not content.species[10].wild)
 clear()
+fails('mod.equipment { id = "x", slot = "ring", name = "X", text = "x" }', "nobody wears a ring")
+clear()
+apply()
+content.species[10], content.species[900], content.groups[0], game.slots = plain, nil, group, nil
 
 -- The examples for authors: what their mod.lua says. tests/check_examples.lua runs them with a real ROM.
 local function own(path)

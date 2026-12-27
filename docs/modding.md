@@ -102,7 +102,7 @@ mod.equipment { id = "ring", slot = "ring", name = "Ice Ring", level = 10, race 
 mod.trait { id = "calm", name = "Calm", text = "...", stats = { defense = 10 }, immune = { "sleep" }, less_damage = { Fire = 20 } }
 ```
 
-`slot`: `weapon`, `armor` or `ring`. `stats`: `attack`, `defense`, `spirit`, `speed`, `accuracy`, `evasion`, `critical`, `run`, `damage`, `money`, `exp`.
+`slot`: `weapon`, `armor` or `ring` (nobody wears one in Lost Evolution). `stats`: `attack`, `defense`, `spirit`, `speed`, `accuracy`, `evasion`, `critical`, `run`, `damage`, `money`, `exp`.
 `protects`: percent against the ailments of the games. `guards`: percent, or `true`, against effects of mods.
 
 ```lua
@@ -129,7 +129,9 @@ mod.encounter { digimon = "slime", with = "Agumon", percent = 10, count = 2 }
 ```
 
 One battle in ten becomes one with two slimes, wherever Agumon lives; or `areas = { 3 }` (World DS) or `groups = { 12, 13 }`. In Dawn and Dusk the
-percentage is its chance to be among the enemies drawn, and `count` does nothing there and in Lost Evolution.
+percentage is its chance to be among the enemies drawn, and `count` does nothing there and in Lost Evolution. In Lost Evolution the wild ones
+are Digimon with numbers of their own (`tools/modlists.lua` marks them); by its name you mean both, the wild one and the one a player has, and groups have the
+numbers of the places.
 
 ```lua
 mod.npc { place = 2, x = 260, y = 230, facing = "left", name = "Traveller", look = 100, words = { "Hello!", "Nice weather." },
@@ -156,17 +158,37 @@ numbers of the game, and with `returns = true` it can be fought again and again.
 
 ## The story
 
-`mod.flags` has a name for everything that happens in the story of World DS, so that people, quests and bosses can come and go with it:
+`mod.flags` has a name for everything that happens in the story of the game that runs, so that people, quests and bosses can come and go with it:
 
 ```lua
 mod.npc { place = 5, x = 214, y = 196, look = 31, words = "You are a Silver Tamer!",
   needs = { { flag = mod.flags.RANK_SILVER }, { flag = mod.flags.STORY_DONE, is = false } } }
 ```
 
-[`data/games/dwds/flags.lua`](../data/games/dwds/flags.lua) lists all of them in the order of the story. The most useful ones are the ranks (`RANK_BRONZE`, `RANK_SILVER`, `RANK_GOLD`,
-`RANK_PLATINUM`, `RANK_KING`), what is done in a place (`LAVA_RIVER_DONE`), `STORY_DONE`, places the player has been to (`SKY_PALACE_VISITED`) and favours (`QUEST_GHOST_DONE`).
-In functions it is `state.flags[mod.flags.RANK_SILVER]`. Only read them: a flag set by a mod can leave the story of the game stuck. A name that does not exist is an error,
-and the flags of the other games have no names yet.
+| Game | All names | Good to know |
+|---|---|---|
+| World DS | [`data/games/dwds/flags.lua`](../data/games/dwds/flags.lua) | places that are done (`LAVA_RIVER_DONE`) or were visited (`SKY_PALACE_VISITED`), favours (`QUEST_GHOST_DONE`) |
+| Dawn, Dusk | [`data/games/dawn/flags.lua`](../data/games/dawn/flags.lua) | the same names in both, but for the beginning (`TOURNAMENT_…` in Dawn, `TRAINING_…` in Dusk): one mod can be for both |
+| Lost Evolution | [`data/games/lostevo/flags.lua`](../data/games/lostevo/flags.lua) | of `CHAPTER_1` to `CHAPTER_5` only the one that runs is there; take what happened last (`HOLE_FOUND`) for "from then on" |
+
+They stand in the order of the story. All games have `RANK_BRONZE`, `RANK_SILVER`, `RANK_GOLD`, `RANK_PLATINUM` and `STORY_DONE`.
+In functions it is `state.flags[mod.flags.RANK_SILVER]`. Only read them: a flag set by a mod can leave the story of the game stuck. A name that does not exist is an error.
+
+## More than one game
+
+Without `game` in `mod.lua` a mod is for all four, and `mod.game` says which one runs: `"dwds"`, `"dawn"`, `"dusk"` or `"lostevo"`. Names of items, places, elements and flags
+differ, so put them into a table at the top, as the [examples](../examples/README.md) do:
+
+```lua
+local here = ({
+  dwds = { place = 5, x = 214, y = 196, after = "LAVA_RIVER_DONE" },
+  lostevo = { place = 2020, x = 610, y = 220, after = "HOLE_FOUND" },
+})[mod.game]
+mod.npc { place = here.place, x = here.x, y = here.y, look = "Agumon", words = "Hello!", needs = { { flag = mod.flags[here.after] } } }
+```
+
+`mod.games[mod.game]` is the game that runs, to borrow pictures from. Lost Evolution has the elements `Light`, `Dark`, `Grappler`, `Flame`, `Water` and `Electric`,
+and neither rings nor spirit.
 
 ## Pictures
 

@@ -1,5 +1,6 @@
 -- Equipment: a weapon, armor and a ring. They need no pictures: every kind has the usual one of the game.
 local mod = ...
+local fire = mod.game == "lostevo" and "Flame" or "Fire" -- what the element is called there
 
 mod.equipment({
   id = "storm_lance",
@@ -20,20 +21,23 @@ mod.equipment({
   level = 8,
   price = 1800,
   stats = { defense = 18 },
-  resist = { Fire = 150, Water = -50 }, -- more against fire, less against water
+  resist = { [fire] = 150, Water = -50 }, -- more against fire, less against water
   protects = { poison = 30 }, -- percent
 })
 
-mod.equipment({
-  id = "merchant_ring",
-  slot = "ring",
-  name = { en = "Merchant Ring", de = "Händlerring" },
-  text = { en = "More bits after a battle.", de = "Mehr Bits nach einem Kampf." },
-  level = 1,
-  price = 5000,
-  stats = { money = 20, run = 10 },
-})
-
-for _, item in ipairs({ "storm_lance", "fire_coat", "merchant_ring" }) do
-  mod.sell({ item = item })
+-- Nobody wears a ring in Lost Evolution
+if mod.game ~= "lostevo" then
+  mod.equipment({
+    id = "merchant_ring",
+    slot = "ring",
+    name = { en = "Merchant Ring", de = "Händlerring" },
+    text = { en = "More bits after a battle.", de = "Mehr Bits nach einem Kampf." },
+    level = 1,
+    price = 5000,
+    stats = { money = 20, run = 10 },
+  })
+  mod.sell({ item = "merchant_ring" })
 end
+
+mod.sell({ item = "storm_lance" })
+mod.sell({ item = "fire_coat" })

@@ -8,5 +8,4 @@ return {
     en = "Four skills, learned by Agumon, Gabumon and Palmon.",
     de = "Vier Fähigkeiten, die Agumon, Gabumon und Palmon lernen.",
   },
-  game = "dwds",
 }

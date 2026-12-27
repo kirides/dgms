@@ -8,5 +8,4 @@ return {
     en = "Two traits, for Agumon and Patamon.",
     de = "Zwei Eigenschaften, für Agumon und Patamon.",
   },
-  game = "dwds",
 }

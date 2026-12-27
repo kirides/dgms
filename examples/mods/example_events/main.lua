@@ -1,5 +1,6 @@
 -- Events: functions that are called when something happens, and values that stay in the save.
 local mod = ...
+local SNACK = ({ dwds = "HP Chip S", dawn = "Digiar150S", dusk = "Digiar150S", lostevo = "Bandage" })[mod.game]
 
 mod.item({
   id = "medal",
@@ -18,7 +19,7 @@ mod.on("step", function(state)
 end)
 
 mod.on("day", function(state)
-  mod.give(state, "HP Chip S")
+  mod.give(state, SNACK)
   mod.say({ en = "Something came in the mail.", de = "Es ist Post gekommen." })
 end)
 
@@ -40,8 +41,8 @@ end)
 
 mod.on("place", function(state)
   local mine = mod.data(state)
-  if state.flags[mod.flags.RANK_KING] and not mine.greeted then
+  if state.flags[mod.flags.STORY_DONE] and not mine.greeted then
     mine.greeted = true
-    mod.say({ en = "Long live the Tamer King!", de = "Lang lebe der Tamer King!" })
+    mod.say({ en = "The world is safe. Thank you!", de = "Die Welt ist gerettet. Danke!" })
   end
 end)

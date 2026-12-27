@@ -5,9 +5,9 @@ return {
   author = "dgms",
   title = { en = "Example: borrowed pictures", de = "Beispiel: geliehene Bilder" },
   description = {
-    en = "People and Digimon from Digimon World Dawn visit World DS.",
-    de = "Personen und Digimon aus Digimon World Dawn zu Besuch in World DS.",
+    en = "People and Digimon from Digimon World Dawn come for a visit.",
+    de = "Personen und Digimon aus Digimon World Dawn zu Besuch.",
   },
-  game = "dwds",
+  game = { "dwds", "dusk", "lostevo" }, -- without this line it is for all four
   uses = { "dawn" },
 }

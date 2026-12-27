@@ -8,5 +8,4 @@ return {
     en = "Changes the formulas for damage, EXP and running away.",
     de = "Ändert die Formeln für Schaden, EXP und Flucht.",
   },
-  game = "dwds",
 }

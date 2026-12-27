@@ -8,5 +8,4 @@ return {
     en = "Cheaper items, a stronger Koromon and a green Agumon.",
     de = "Billigere Items, ein stärkeres Koromon und ein grünes Agumon.",
   },
-  game = "dwds",
 }

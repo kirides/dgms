@@ -1,6 +1,13 @@
 -- Pictures of your own: one file for the map, one for battles, one for the menus and an icon. All are .png files with
 -- pictures of the same size beside each other, counted from 1 line by line.
 local mod = ...
+-- Where one stands
+local here = ({
+  dwds = { place = 2, x = 328, y = 213 },
+  dawn = { place = 4, x = 540, y = 290 },
+  dusk = { place = 26, x = 540, y = 290 },
+  lostevo = { place = 2020, x = 584, y = 238 },
+})[mod.game]
 
 mod.digimon({
   id = "blobmon",
@@ -36,4 +43,4 @@ mod.item({
 })
 mod.sell({ item = "jelly" })
 
-mod.npc({ place = 2, x = 328, y = 213, look = "blobmon", words = { en = "Blob.", de = "Blob." } })
+mod.npc({ place = here.place, x = here.x, y = here.y, look = "blobmon", words = { en = "Blob.", de = "Blob." } })

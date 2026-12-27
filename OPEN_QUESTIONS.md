@@ -49,8 +49,8 @@ Different on purpose, or assumed:
 - **Repairing Bug Plates** (`src/restore.lua`, `src/scenes/restore.lua`, `src/scenes/platelist.lua`). Rules, tools, plates, times and pictures are
   read from the code (overlay 0, 0x02256xxx to 0x02260xxx) and from BPDATA, BPLAYER and P2D_DATA; the order of the pages, positions, movements and
   effects were measured in melonDS (2026-12-27). In one of four long runs one cell of crystal had 136 left instead of 137, the cause is not
-  known. Assumed: which numbers the results of "Auto Repairing" show (zeros), and when Terriermon says a few of its rarer sentences (56, 59, 60,
-  65, 99). Ours: with a controller a cross moves over the plate and trembles by itself with file and cleaner; both screens stand beside each
+  known. Each page was laid over the original's and corrected (2026-12-27). Assumed: when Terriermon says a few of its rarer sentences
+  (56, 59, 60, 65, 99). "Auto Repairing" tells more missed cracks than there are, as the original does (0x0225B168). Ours: with a controller a cross moves over the plate and trembles by itself with file and cleaner; both screens stand beside each
   other, or one above the other in a tall window. Its sounds were not compared by ear.
 - **DigiPort:** the choice of the part of the world is a plain list; the original has three pictures for it (sprites 156 to 159).
 - **EXP of a training in Lost Evolution.** The original's program mixes up machine and water Digimon when it doubles them; here its texts count.

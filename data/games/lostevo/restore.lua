@@ -38,7 +38,6 @@ return {
     virus = 2487,
     digits = 2488,
     explosion = 2489,
-    shine = 2490,
     hearts = 2491,
     heart = 2492,
     time = 2493,
@@ -61,6 +60,8 @@ return {
     foam = 2482,
     chips = 2514,
   },
+  -- Pictures of 256 x 256 px in the archive of the plates: Terriermon laughs, Terriermon lies there, Lopmon
+  large = { success = 5, failed = 6, complete = 7 },
   held = { [0] = 2467, 2495, 2478, 2473, 2474, 2469 }, -- what is seen under the stylus, by the kind of the tool
   -- Pictures of the size of a screen: what is behind the plate and its frame, the doors, the upper screen, the results
   -- and the Tamer Rating
@@ -148,11 +149,17 @@ return {
       -4, -9, -14, -19, -24, -30, -36, -43, -49, -56, -64, -71, -79, -87, -95, -104, -113, -122, -132, -142, -152, -162,
       -173, -184, -195, -207, -218, -230, -243, -256,
     },
+    -- { from this step on, x }, ... ; heard: when the effect comes that they are open or closed
     opening = {
-      129, 129, 129, 129, 129, 129, 129, 121, 121, 121, 113, 113, 113, 105, 105, 97, 97, 89, 89, 81, 73, 65, 65, 57, 49,
-      41, 33, 25, 25, 17, 9, -7,
+      heard = 32,
+      { 10, 121 }, { 13, 113 }, { 16, 105 }, { 18, 97 }, { 20, 89 }, { 22, 81 }, { 23, 73 }, { 24, 65 }, { 26, 57 },
+      { 27, 49 }, { 28, 41 }, { 29, 33 }, { 30, 25 }, { 32, 17 }, { 33, 9 }, { 34, -7 },
     },
-    closing = { 1, 1, 1, 9, 9, 17, 25, 33, 41, 41, 49, 65, 73, 89, 105, 113, 129 },
+    closing = {
+      heard = 16,
+      { 6, 9 }, { 8, 17 }, { 9, 25 }, { 10, 33 }, { 11, 41 }, { 12, 49 }, { 13, 65 }, { 14, 73 }, { 15, 89 }, { 16, 105 },
+      { 17, 113 }, { 18, 129 },
+    },
   },
   -- What src/restore.lua hears -> the effect; every: again after so many steps as long as the tool is held, the numbers
   -- in turn

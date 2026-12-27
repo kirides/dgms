@@ -12,7 +12,7 @@ local nitro = require("src.rom.nitro")
 local UNKNOWN = 1 -- the name of what one has not seen yet
 local floor = math.floor
 local M = {}
-local SIZE, W, H = 0x74, 256, 128
+local SIZE, W, H, TALL = 0x74, 256, 128, 256
 
 function M.load(rom, cfg)
   local file = rom.files[cfg.data]
@@ -60,7 +60,8 @@ function M.load(rom, cfg)
   function out.broken(plate) return plate.holes and cells(2 * plate.index + 1) or {} end
 
   -- { w, h, index = one byte for each px, palette = { [0] = { r, g, b } } }
-  function out.picture(n)
+  function out.picture(n, h)
+    h = h or H
     local s = Bytes.new(rom.pak(cfg.pictures).read(n))
     local head = 0x10 + s:u32(0x14)
     local from = head + s:u32(head + 4) + 8 -- the files begin behind their list and their names
@@ -74,7 +75,16 @@ function M.load(rom, cfg)
       local c = s:u16(at + 2 * i)
       palette[i] = { c % 32 * 255 / 31, floor(c / 32) % 32 * 255 / 31, floor(c / 1024) % 32 * 255 / 31 }
     end
-    return { w = W, h = H, index = s:str((part(1)), W * H), palette = palette }
+    return { w = W, h = h, index = s:str((part(1)), W * h), palette = palette }
+  end
+
+  -- One of the large pictures of Terriermon and Lopmon, for G.picture; colour 0 is clear
+  function out.large(n)
+    local pic, words = out.picture(n, TALL), {}
+    for i, c in pairs(pic.palette) do
+      words[string.char(i)] = string.char(floor(c[1] + 0.5), floor(c[2] + 0.5), floor(c[3] + 0.5), i == 0 and 0 or 255)
+    end
+    return { w = pic.w, h = pic.h, rgba = (pic.index:gsub("[%z\1-\255]", words)) }
   end
 
   -- Text i of game.restore.texts[what]; name: what stands in the gap
@@ -83,6 +93,13 @@ function M.load(rom, cfg)
   end
 
   out.unknown = rom.name(UNKNOWN)
+
+  -- A sprite as a flat shape: `inside` and `outside` are the four bytes of a px where it has something and where not
+  function out.flat(sprite, inside, outside)
+    local copy = setmetatable({}, { __index = sprite })
+    copy.rgba = sprite.rgba:gsub("...(.)", function(a) return a == "\0" and outside or inside end)
+    return copy
+  end
 
   -- Sprite n in the colours of another row of its palette, rows from 0 on (the viruses: blue, yellow, red)
   function out.coloured(sprite, n, row)

@@ -354,10 +354,11 @@ local function image(im, key, w, h, rgba)
   end
   return im[key]
 end
+G.shade = 1 -- how bright field sprites are, 0 to 1
 local function single(sp, im, n, f, x, y, alpha)
   if n < 0 or n >= sp.count then return end
   x, y = x - f.ax, y - f.ay
-  love.graphics.setColor(1, 1, 1, alpha or 1)
+  love.graphics.setColor(G.shade, G.shade, G.shade, alpha or 1)
   -- half seen, one would see where pieces cover each other; what an older version has kept has no pieces
   if not sp.pieces or (alpha or 1) < 1 then
     local whole = im[n] or image(im, n, sp.w, sp.h, Sprites().box(sp, n))
@@ -408,7 +409,7 @@ function G.fieldSprite(sp, anim, ticks, x, y, alpha, image, bare)
   if im.single then return single(sp, im, image and image < sp.count and image or f.frame, f, x, y, alpha) end
   local n = image and im.quads[image] and image or f.frame
   if im.quads[n] then
-    love.graphics.setColor(1, 1, 1, alpha or 1)
+    love.graphics.setColor(G.shade, G.shade, G.shade, alpha or 1)
     love.graphics.draw(im.image, im.quads[n], x - f.ax + (f.flip and sp.w or 0), y - f.ay, 0, f.flip and -1 or 1, 1)
   end
 end

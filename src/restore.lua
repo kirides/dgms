@@ -677,7 +677,8 @@ end
 
 -- One step ------------------------------------------------------------------------------------------------------------
 
-function R:seconds() return math.ceil(self.ticks / 60) end
+-- What the clock shows
+function R:seconds() return math.floor(self.ticks / 60) end
 
 -- How much is done, 0 to 100, as the original counts it (0x0225AFC8)
 function R:percent()

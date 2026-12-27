@@ -11,7 +11,8 @@ local Skin = require("src.ui.skin")
 local Layout = require("src.ui.layout")
 local Items = require("src.items")
 local Rules = require("src.restore")
-local Picture = require("src.restorepicture")
+local Picture = require("src.ui.platepicture")
+local Lang = require("src.lang")
 local Two = require("src.ui.twoscreens")
 local G = require("src.gfx")
 
@@ -25,7 +26,7 @@ local HURRY = 10 -- seconds: from there on each one is heard
 local STEPS = { 2 / 3, 1 / 3 } -- shares of the time: above them clock and viruses are blue, then yellow, then red
 local OPENS = 60 -- steps until the eye of a virus is open
 local HEARTS = { { 0.6, 0 }, { 0.3, 1 }, { 0, 3 } } -- above this share of its strength the heart has this movement
-local BROKEN, WHITE = 5, 6
+local BROKEN = 5
 local TALK = 120 -- steps that a sentence stays while one plays
 local SENTENCE = 53 -- the first one of the list of looks has the next number
 -- The panel with the tools: where it stands, its arrow, the buttons (24 x 28 px) and the way it comes in from
@@ -47,7 +48,7 @@ local EXPLOSIONS = -- x, y, movement; one every 11 steps
   }
 local VERDICTS = { { 100, 82 }, { 90, 83 }, { 80, 84 }, { 70, 85 }, { 50, 86 }, { 0, 87 } }
 local MISSED = { "crystals", "holes", "putty", "dust" }
-local COMMENT = { font = 4, x = 80, y = 144, w = 176, ink = { { 1, 1, 1 } } }
+local COMMENT = { font = 4, x = 80, y = 144, across = 176, ink = { { 1, 1, 1 } } }
 
 -- What comes from the right ends slowly: how far it still is after t steps
 local COMING = 30
@@ -92,9 +93,7 @@ function S.new(id, auto, done)
   self.law = require(content.game.special)
   self.game = Rules.new(data.plates[id], data, tools, { times = data.times, random = love.math.random })
   self.order = shuffled(#self.look.virus / 2)
-  self.painted = Picture.new(self.game, data)
-  self.pixels = love.image.newImageData(Picture.W, Picture.H)
-  self:paint()
+  self.picture = Picture.new(self.game, data)
   self:fade(0, 30)
   if auto then
     self:lopmon()
@@ -110,17 +109,7 @@ function S:enter()
 end
 function S:quiet() return true end
 
-function S:paint()
-  local pixels = self.pixels
-  local changed = self.painted:update(function(x, y, r, g, b, a) pixels:setPixel(x, y, r, g, b, a) end)
-  if not changed then return end
-  if self.image then
-    self.image:replacePixels(pixels)
-  else
-    self.image = love.graphics.newImage(pixels)
-    self.image:setFilter("nearest", "nearest")
-  end
-end
+function S:paint() self.picture:paint() end
 
 -- What happens when ---------------------------------------------------------------------------------------------------
 
@@ -189,21 +178,22 @@ function S:fade(to, steps) self.fading = { from = self.dark, to = to, t = 0, n =
 
 function S:open()
   self:sound("doors")
-  self.moving = { t = 0, list = self.look.moves.opening, last = "open" }
+  self.moving = { t = -1, list = self.look.moves.opening, last = "open", i = 0 }
 end
 function S:close()
   self:sound("doors")
-  self.moving = { t = 0, list = self.look.moves.closing, last = "closed" }
+  self.moving = { t = -1, list = self.look.moves.closing, last = "closed", i = 0 }
 end
 function S:moveDoors()
   local d = self.moving
   if not d then return end
   d.t = d.t + 1
-  self.door = d.list[d.t]
-  if d.t == #d.list then
-    self:sound(d.last)
-    self.moving = nil
+  if d.t == d.list.heard then self:sound(d.last) end
+  while d.list[d.i + 1] and d.list[d.i + 1][1] <= d.t do
+    d.i = d.i + 1
+    self.door = d.list[d.i][2]
   end
+  if d.i == #d.list then self.moving = nil end
 end
 
 -- The panel with the tools goes out and comes in again on the other side; `side` alone: it comes in
@@ -255,46 +245,47 @@ end
 
 function S:touched()
   self.waits = false
-  self:sound("ok")
-  self:hush()
   self:turn("touch", 1, true)
-  local list, crystals = {
-    { 1, "sound", "sign" },
-    { 36, "unsign", "touch" },
-  }, #self.game.crystals > 0
+  local crystals = #self.game.crystals > 0
+  local list = {
+    { 0, "sound", "ok" },
+    { 0, "sound", "sign" },
+    { 35, "unsign", "touch" },
+  }
   if self.game.phase == 2 and crystals then -- the second time
-    self:plan({
-      list[1],
-      { 36, "unsign", "touch" },
-      { 37, "open" },
-      { 72, "sound", "sign" },
-      { 72, "sign", "start" },
-      { 112, "sound", "gone" },
-      { 112, "turn", "start", 2 },
-      { 152, "unsign", "start" },
-      { 152, "set", "runs", true },
-      { 159, "sound", "tool" },
-      { 159, "set", "works", true },
-    })
-    return
+    for _, e in ipairs({
+      { 36, "open" },
+      { 71, "sound", "sign" },
+      { 71, "sign", "start" },
+      { 111, "sound", "gone" },
+      { 111, "turn", "start", 2 },
+      { 151, "unsign", "start" },
+      { 151, "hush" },
+      { 151, "set", "runs", true },
+      { 158, "sound", "tool" },
+      { 158, "set", "works", true },
+    }) do
+      list[#list + 1] = e
+    end
+    return self:plan(list)
   end
   local d = crystals and 64 or 0 -- with crystals there is more to say
-  if crystals then list[#list + 1] = { 40, "say", 54 } end
+  if crystals then list[#list + 1] = { 39, "say", 54 } end
   for _, e in ipairs({
-    { 38 + (crystals and 63 or 0), "open" },
-    { 73 + d, "music", "play" },
-    { 74 + d, "sound", "sign" },
-    { 74 + d, "sign", "start" },
-    { 114 + d, "sound", "gone" },
-    { 114 + d, "turn", "start", 2 },
-    { 154 + d, "unsign", "start" },
-    { 154 + d, "hush" },
-    { 156 + d, "showPanel" },
-    { 183 + d, "set", "runs", true },
-    { 185 + d, "sound", "tool" },
-    { 185 + d, "set", "works", true },
+    { 37 + (crystals and 63 or 0), "open" },
+    { 72 + d, "music", "play" },
+    { 73 + d, "sound", "sign" },
+    { 73 + d, "sign", "start" },
+    { 113 + d, "sound", "gone" },
+    { 113 + d, "turn", "start", 2 },
+    { 153 + d, "unsign", "start" },
+    { 153 + d, "hush" },
+    { 155 + d, "showPanel" },
+    { 182 + d, "set", "runs", true },
+    { 184 + d, "sound", "tool" },
+    { 184 + d, "set", "works", true },
   }) do
-    if crystals and e[1] == 73 + d then list[#list + 1] = { 136, "say", 55 } end
+    if crystals and e[1] == 72 + d then list[#list + 1] = { 135, "say", 55 } end
     list[#list + 1] = e
   end
   self:plan(list)
@@ -441,9 +432,9 @@ function S:play(x, y, held)
   g:step(x, y, held)
   self:react(x, y)
   if g.heard.hurt then self:sound("heart") end
-  local covered = self:covered()
-  if covered ~= (self.seen or 0) then Sound.effect(self.look.effects.virus[1]) end
-  self.seen = covered
+  local landed = self:covered(OPENS - 1)
+  if landed ~= (self.landed or 0) then Sound.effect(self.look.effects.virus[1]) end
+  self.landed = landed
   local now = g:seconds()
   if now < second then
     if now <= HURRY and now > 0 then Sound.effect(self.look.effects.hurry[1]) end
@@ -461,11 +452,12 @@ function S:play(x, y, held)
   end
 end
 
--- How many viruses there are by now
-function S:covered()
+-- How many viruses there are by now, or were so many steps ago
+function S:covered(before)
   local g = self.game
-  if self.vanished or not self.started then return 0 end
-  return math.min(#self.order, math.floor(#self.order * (1 - g.ticks / g.all)) + 1)
+  local past = g.all - g.ticks - (before or 0)
+  if self.vanished or not self.started or past < 0 then return 0 end
+  return math.min(#self.order, math.floor(#self.order * past / g.all) + 1)
 end
 
 -- After it ------------------------------------------------------------------------------------------------------------
@@ -497,6 +489,7 @@ function S:finish(how)
   self.percent = how == "broken" and 0 or g:percent()
   self.time = how == "broken" and 0 or g:rest(self.data.times)
   self.missed = g:missed()
+  if how ~= "done" then self.panel = nil end
   if how == "broken" then return self:lost(5) end
   if how == "late" then
     self:plan({
@@ -516,7 +509,7 @@ function S:finish(how)
       { 201, "turn", "saved", 2 },
       { 241, "unsign", "saved" },
       { 243, "say", 100 },
-      { 277, "success", 646 },
+      { 277, "success" },
     })
     return
   end
@@ -526,23 +519,28 @@ function S:finish(how)
     { 0, "sign", "whole" },
     { 62, "unsign", "whole" },
     { 120, "close" },
-    { 173, "success", 604 },
+    { 173, "success" },
   })
 end
 
 -- Nothing is left of it. at: when the doors close
+local BLOWS, SPEAKS, SIGNS, FADES = 22, 154, 225, 249 -- steps after that; the last one after the sign
 function S:lost(at)
   local list = { { at, "close" } }
-  local first = at + #self.look.moves.closing + 9
   for i = 1, #EXPLOSIONS do
-    list[#list + 1] = { first + 11 * (i - 1), "explode", i }
+    list[#list + 1] = { at + BLOWS + 11 * (i - 1), "explode", i }
   end
-  list[#list + 1] = { first + 128, "say", 66 }
-  list[#list + 1] = { first + 199, "sound", "failed" }
-  list[#list + 1] = { first + 199, "sign", "failed" }
-  local over = first + 199 + Two.length(self.look.sprites.failed, 0)
-  list[#list + 1] = { over, "fade", 1, 60 }
-  list[#list + 1] = { over + 60, "leave", "broken" }
+  local sign = at + SIGNS
+  for _, e in ipairs({
+    { at + SPEAKS, "say", 66 },
+    { sign - 66, "big", "failed", 64 },
+    { sign, "sound", "failed" },
+    { sign, "sign", "failed" },
+    { sign + FADES, "fade", 1, 60 },
+    { sign + FADES + 60, "leave", "broken" },
+  }) do
+    list[#list + 1] = e
+  end
   self:plan(list)
 end
 function S:explode(i)
@@ -552,26 +550,47 @@ function S:explode(i)
   self.blasts[#self.blasts + 1] = { at = EXPLOSIONS[i], t = 0 }
 end
 
--- "Repairing Success!"; at: when the results begin
-function S:success(at)
-  self:plan({
+-- One of the large pictures comes from below in n steps, slower and slower, and goes up again, faster and faster
+function S:big(name, n) self.large = { image = self.look.large[name], t = 0, n = n } end
+function S:lift()
+  self.large.t, self.large.goes = 0, true
+end
+
+-- "Repairing Success!"
+function S:success()
+  local list = {
     { 0, "sound", "success" },
-    { 36, "sign", "success" },
+    { 5, "big", "success", 32 },
+    { 38, "sign", "success" },
     { 205, "turn", "success", 1 },
+    { 210, "lift" },
     { 268, "unsign", "success" },
     { 270, "say", 102 },
     { 271, "shine" },
-    { 424, "shine" },
+    { 425, "shine" },
     { 520, "hush" },
-    { 552, "sound", "vanish" },
-    { 552, "set", "vanished", true },
-    { 556, "sound", "vanish" },
-    { at, "report" },
-  })
+    { 522, "set", "pale", 0 },
+  }
+  list[#list + 1] = { self:vanish(list, 552), "report" }
+  self:plan(list)
 end
 function S:shine()
   self:sound("shines")
   self.shining = 0
+end
+
+-- The viruses go, four at once; the heart gets its colour back, and after that the results come: returns when
+local AT_ONCE, PAUSE, GREEN, RESULTS = 4, 4, 22, 34
+function S:vanish(list, at)
+  local groups = math.max(1, math.ceil(self:covered() / AT_ONCE))
+  for i = 1, groups do
+    list[#list + 1] = { at + PAUSE * (i - 1), "sound", "vanish" }
+    list[#list + 1] = { at + PAUSE * (i - 1), "set", "gone", AT_ONCE * i }
+  end
+  local over = at + PAUSE * groups
+  list[#list + 1] = { over, "set", "vanished", true }
+  list[#list + 1] = { over + 2, "set", "greens", 0 }
+  return over + RESULTS
 end
 
 -- What was missed, the stamp with the percentage, and what becomes of the plate
@@ -618,13 +637,12 @@ function S:report()
   self:plan(list)
 end
 
--- "Tamer Rating": the points go up by four every third step
+-- "Tamer Rating": the points go up in about thirty portions, one every third step (0x02259B04)
 function S:rate()
   self.rows = nil
   local total = App.state.points or 0
   local gain = self.percent + self.time
   self.rating = { t = 0, points = total }
-  self:hush()
   Items.points(App.state, gain)
   local list = {
     { 21, "sound", "sign" },
@@ -635,8 +653,9 @@ function S:rate()
     { 200, "rated", "time", self.time },
   }
   local at, sum = 260, 0
+  local portion = math.max(1, math.min(10, math.floor(gain / 30)))
   while sum < gain do
-    sum = math.min(gain, sum + 4)
+    sum = math.min(gain, sum + portion)
     list[#list + 1] = { at, "sound", "count" }
     list[#list + 1] = { at, "rated", "points", math.min(App.state.points, total + sum) }
     at = at + 3
@@ -657,57 +676,106 @@ end
 
 -- Lopmon does it ------------------------------------------------------------------------------------------------------
 
-local WORK = -- each of his pictures: what he says (100 and more), effects, how long it stays
+local WORK = -- each of his pictures: what he says (100 and more), how long it stays, effects by the steps after it came
   {
-    { 4, "laser", stays = 124 },
-    { 5, "hammer", stays = 124 },
-    { 6, "putty", "file", "filed", stays = 242 },
-    { 7, "wipe", stays = 124 },
+    { 4, stays = 124, { 36, "laser" }, { 111, "laser" } },
+    { 5, stays = 124, { 36, "hammer" }, { 66, "hammer" }, { 96, "hammer" }, { 126, "hammer" }, { 156, "hammer" } },
+    {
+      6,
+      stays = 242,
+      { 36, "putty" },
+      { 74, "putty" },
+      { 112, "putty" },
+      { 150, "file" },
+      { 176, "file" },
+      { 202, "file" },
+      { 228, "filed" },
+    },
+    { 7, stays = 124, { 36, "wipe" } },
   }
+
+-- What the results say was missed at so many percent (0x0225B168): the percentage is spread over dirt, cracks and
+-- crystals, in this order. The cracks are counted wrongly there, more than there are; so they are here.
+local function spread(g, percent)
+  local last = g.crystals[#g.crystals]
+  local c, h, d = last and last.first or 0, g.holes.first, g.dust.first
+  local all = c + 2 * h + d
+  local function part(n) return math.floor(percent * n / 100) end
+  local out = { crystals = 0, holes = 0, putty = 0, dust = 0 }
+  if percent >= 100 or all == 0 then return out end
+  if percent > math.floor(100 * (c + 2 * h) / all) then
+    out.dust = d - (part(all) - (c + 2 * h))
+  elseif percent > math.floor(100 * c / all) then
+    out.dust, out.holes = d, d - (part(c + 2 * h) - (h + c + d))
+  else
+    out.dust, out.holes, out.crystals = d, h, c - part(all)
+  end
+  for key, n in pairs(out) do
+    out[key] = math.max(0, math.min(999, n))
+  end
+  return out
+end
 
 function S:lopmon()
   local old = self.law.quality(App.state, App.content, App.content.items[self.id].plate)
   self.percent = self.law.lopmon(App.state, App.content, old, love.math.random)
-  local seconds = self.game.plate.seconds
-  self.time = self.percent == 100 and math.max(0, math.floor(seconds / 5) + love.math.random(-5, 5)) or 0
-  self.missed = { crystals = 0, holes = 0, putty = 0, dust = 0 }
-  local crystals = #self.game.crystals > 0
-  local at = crystals and { 152, 342, 533, 841, 1032, 1091, 1187, 1494, 1741 }
-    or { false, false, 152, 460, 651, 710, 806, 1113, 1344 }
+  local seconds, g = self.game.plate.seconds, self.game
+  self.time = 0
+  if self.percent == 100 then
+    self.time = seconds - math.floor(seconds * 80 / 100) + love.math.random(0, 10) - 5
+    self.time = math.max(0, math.min(seconds, self.time))
+  end
+  self.missed = spread(g, self.percent)
+  local at = #g.crystals > 0 and { 152, 342, 533, 841, 1032, 1091, 1187, 1494 }
+    or { false, false, 152, 460, 651, 710, 806, 1113 }
   local list = {
     { 0, "music", "play" },
     { 0, "say", 103 },
-    { 54, "blink", 8 },
-    { 62, "set", "working", 0 },
-    { 81, "sound", "sign" },
-    { 81, "sign", "working" },
-    { 121, "turn", "working", 1 },
+    { 63, "blink", 9 },
+    { 72, "hush" },
+    { 72, "set", "working", 0 },
+    { 84, "sound", "sign" },
+    { 84, "sign", "working" },
+    { 124, "turn", "working", 1 },
   }
   for i, w in ipairs(WORK) do
     if at[i] then
       list[#list + 1] = { at[i], "show", i }
       list[#list + 1] = { at[i] + 2, "say", 100 + w[1] }
       for k = 2, #w do
-        list[#list + 1] = { at[i] + 2, "sound", w[k] }
+        list[#list + 1] = { at[i] + w[k][1], "sound", w[k][2] }
       end
     end
   end
-  for _, e in ipairs({
+  -- the clock shows what is said later, and there are as many viruses as belong to that
+  local before = g.ticks
+  g.ticks, self.started = 60 * self.time, true
+  local ends = {
     { at[5] - 8, "blink", 8 },
-    { at[5], "set", "working", nil },
-    { at[5], "set", "shown", nil },
-    { at[5], "unsign", "working" },
+    { at[5], "worked" },
+    { at[5] + 10, "turn", "working", 1, true },
+    { at[5] + 53, "unsign", "working" },
     { at[6], "say", 108 },
+    { at[7] - 32, "big", "complete", 32 },
     { at[7], "sound", "success" },
     { at[7], "sign", "complete" },
     { at[7] + 169, "turn", "complete", 1 },
+    { at[7] + 219, "lift" },
     { at[7] + 232, "unsign", "complete" },
     { at[8], "say", 109 },
-    { at[9], "report" },
-  }) do
+    { at[8] + 121, "set", "pale", 0 },
+  }
+  ends[#ends + 1] = { self:vanish(ends, at[8] + 151), "report" }
+  g.ticks, self.started = before, nil
+  for _, e in ipairs(ends) do
     list[#list + 1] = e
   end
+  table.sort(list, function(a, b) return a[1] < b[1] end)
   self:plan(list)
+end
+function S:worked()
+  self.working, self.shown = nil, nil
+  self.game.ticks, self.started = 60 * self.time, true
 end
 function S:show(i) self.shown = { sprite = self.look.sprites.pictures[i], t = 0, stays = WORK[i].stays } end
 function S:blink(n) self.blinks = { t = 0, n = n } end
@@ -810,10 +878,13 @@ function S:animate()
       if b.t > (b.left or 28) then table.remove(list, k) end
     end
   end
-  for _, key in ipairs({ "rows", "away", "shining", "working" }) do
+  for _, key in ipairs({ "rows", "away", "shining", "working", "pale", "greens", "band" }) do
     if self[key] then self[key] = self[key] + 1 end
   end
   if self.rating then self.rating.t = self.rating.t + 1 end
+  if self.large then self.large.t = self.large.t + 1 end
+  if self.talk and not self.band then self.band = 0 end
+  if not self.talk then self.band = nil end
   if self.shown then self.shown.t = self.shown.t + 1 end
   if self.blinks then
     self.blinks.t = self.blinks.t + 1
@@ -890,9 +961,9 @@ function S:drawDoors()
     lg.setColor(1, 1, 1)
     lg.draw(image, quads[i], from, 0)
   end
-  half(1, 0, math.min(left, MIDDLE))
+  half(1, 0, math.min(left - 1, MIDDLE))
   half(2, math.max(right, MIDDLE), Two.W)
-  if left == SHUT and not self.moving then return end
+  if left == SHUT then return end
   Two.sprite(self.look.sprites.door, 0, 0, left, HALF)
   Two.sprite(self.look.sprites.door, 1, 0, right, HALF)
 end
@@ -936,6 +1007,7 @@ function S:drawReport()
   end
 end
 
+local BURST = { 2, 15 } -- steps after the last point
 function S:drawRating()
   local r, sprites = self.rating, self.look.sprites
   if not r then return end
@@ -950,16 +1022,29 @@ function S:drawRating()
   digits(sprites.points, r.points, places, 140)
   if r.over then
     local t = r.t - r.over
-    if t < Two.length(sprites.stars, 8) then Two.sprite(sprites.stars, 8, t, 192, 160) end
+    if t >= BURST[1] and t <= BURST[2] then Two.sprite(sprites.stars, 8, t - BURST[1], 192, 160) end
     if t < 75 then Two.sprite(sprites.burst, 0, t, MIDDLE, 125) end
   end
 end
 
+function S:drawLarge()
+  local l = self.large
+  if not l then return end
+  local share = math.min(1, l.t / l.n)
+  if l.goes and share == 1 then return end
+  self.larges = self.larges or {}
+  self.larges[l.image] = self.larges[l.image] or self.data.large(l.image)
+  local image = G.picture(self.larges[l.image])
+  image:setFilter("nearest", "nearest")
+  love.graphics.setColor(1, 1, 1)
+  local y = l.goes and -math.floor(Two.H * share ^ 2) or math.floor(Two.H * (1 - share) ^ 2)
+  love.graphics.draw(image, 0, y)
+end
+
 function S:drawLower()
-  local lg, sheets = love.graphics, self.look.sheets
+  local sheets = self.look.sheets
   Two.sheet(sheets.ground)
-  lg.setColor(1, 1, 1)
-  lg.draw(self.image, self:shift(), FIELD_Y)
+  self.picture:draw(self:shift(), FIELD_Y, self.frame)
   self:drawTools()
   self:drawStroke()
   self:drawCross()
@@ -967,6 +1052,7 @@ function S:drawLower()
   Two.sheet(sheets.frame)
   self:drawReport()
   self:drawRating()
+  self:drawLarge()
   for _, s in pairs(self.signs) do
     local x = MIDDLE
     if s.comes and not s.leaves then x = MIDDLE + coming(s.t) end
@@ -989,7 +1075,7 @@ function S:drawViruses()
   if not virus then return end
   self.viruses = self.viruses or {}
   self.viruses[hue] = self.viruses[hue] or self.data.coloured(virus, look.sprites.virus, hue)
-  for i = 1, self:covered() do
+  for i = 1 + (self.gone or 0), self:covered() do
     local n = self.order[i]
     local since = g.all - g.ticks - math.floor(g.all * (i - 1) / #self.order)
     local opens = since < OPENS -- once; then the eye stays
@@ -1010,10 +1096,46 @@ function S:drawHeart()
     if share > HEARTS[i][1] then anim = HEARTS[i][2] end
   end
   if self.exploded or g.result == "broken" then anim = BROKEN end
-  local shines = self.shining and self.shining < Two.length(sprites.hearts, WHITE)
   Two.sprite(sprites.heart, 0, 0, 72, 57)
-  Two.sprite(sprites.hearts, shines and WHITE or anim, shines and self.shining or self.frame, 80, 64)
-  if shines then Two.sprite(sprites.shine, 0, self.shining, 72, 57) end
+  Two.sprite(sprites.hearts, anim, self.frame, 80, 64)
+  self:drawShine(anim)
+end
+
+-- The heart gets white and green again: first all colours up by 0 to 31 (of 31) in 48 steps, then none is below 31 to 0
+-- for as long. Before the viruses go it gets pale: up to 28, and later back.
+local SHINES, PALE, LIGHT = 48, 28, 31
+function S:drawShine(anim)
+  local up, least = 0, 0
+  if self.shining and self.shining < SHINES then
+    up = math.floor(self.shining * (LIGHT + 1) / SHINES)
+  elseif self.shining and self.shining < 2 * SHINES then
+    least = LIGHT - math.floor((self.shining - SHINES) * (LIGHT + 1) / SHINES)
+  end
+  local pale = self.pale and math.min(PALE, self.pale)
+  if self.greens then pale = math.max(0, PALE - math.floor(self.greens * PALE / GREEN)) end
+  if pale then up = pale end
+  if up == 0 and least == 0 then return end
+  local lg, sprite = love.graphics, App.content.menuSprite(self.look.sprites.hearts)
+  if not self.shapes then
+    local top = string.char(math.floor(255 * PALE / LIGHT + 0.5)):rep(3) .. "\255"
+    self.shapes = {
+      white = self.data.flat(sprite, "\255\255\255\255", "\0\0\0\0"),
+      top = self.data.flat(sprite, top, "\255\255\255\255"),
+    }
+  end
+  G.shade = (up + least) / LIGHT -- one of them is 0
+  if up > 0 then
+    lg.setBlendMode("add")
+  else
+    lg.setBlendMode("lighten", "premultiplied")
+  end
+  Two.sprite(self.shapes.white, anim, self.frame, 80, 64)
+  G.shade = 1
+  if pale then
+    lg.setBlendMode("darken", "premultiplied")
+    Two.sprite(self.shapes.top, anim, self.frame, 80, 64)
+  end
+  lg.setBlendMode("alpha")
 end
 
 function S:drawClock()
@@ -1026,11 +1148,27 @@ function S:drawClock()
   end
 end
 
+-- Behind what is said there is a green band, through which only the background is seen, no other picture. It gets denser
+-- every three steps: 16ths of its own colours, and of those behind.
+local BAND = { y = 144, part = { 0, 18, 32, 5 }, own = 8, behind = 3, from = 15 }
+function S:drawBand(sheet)
+  local i = math.floor((self.band or 0) / 3)
+  local lg = love.graphics
+  G.shade = 1
+  lg.setColor(0, 0, 0)
+  lg.rectangle("fill", 0, BAND.y, Two.W, 8 * BAND.part[4])
+  Two.sheet(sheet, 0, BAND.y, BAND.part, math.max(BAND.behind, BAND.from - i) / 16)
+  lg.setBlendMode("add")
+  Two.sprite(self.look.sprites.terriermon, 0, 0, MIDDLE, HALF, false, math.min(BAND.own, math.floor(i / 2)) / 16)
+  lg.setBlendMode("alpha")
+end
+
 local SHOWN_AFTER = 4 -- steps until a picture of Lopmon comes
 function S:drawUpper()
   local look = self.look
+  local behind = self.working and look.sheets.ground or look.sheets.upper
+  Two.sheet(behind)
   if self.working then
-    Two.sheet(look.sheets.ground)
     local s = self.shown
     if s and s.t >= SHOWN_AFTER then
       local out = s.t - SHOWN_AFTER - COMING - s.stays
@@ -1038,7 +1176,6 @@ function S:drawUpper()
       Two.sprite(s.sprite, 0, 0, x, HALF)
     end
   else
-    Two.sheet(look.sheets.upper)
     self:drawViruses()
     self:drawHeart()
     self:drawClock()
@@ -1050,10 +1187,12 @@ function S:drawUpper()
   end
   local talk = self.talk
   if not talk then return end
-  Two.sprite(look.sprites.terriermon, 0, 0, MIDDLE, HALF, false, 0.5)
+  self:drawBand(behind)
   local who, pose = look.sprites.terriermon, look.poses[talk.i - SENTENCE]
   if talk.i >= 103 and talk.i <= 109 then who = look.sprites.lopmon end
   Two.sprite(who, pose, 0, 0, 120)
+  -- the original's words run out of the screen where they are too long; other languages have longer ones
+  COMMENT.w = Lang.code ~= "en" and COMMENT.across or nil
   Two.text(COMMENT.font, talk.text, COMMENT)
 end
 

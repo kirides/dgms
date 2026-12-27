@@ -121,6 +121,7 @@ function L:upper()
   Two.sheet(look.ground)
   Two.sheet(about.sheet, about.x, about.y, about.part)
   Two.sprite(look.title, 0, self.t, 0, 0)
+  if self.question then return end
   local text = Page.text("lab", look.buttons[self.at].text)
   Two.text(0, text, { x = about.text.x, y = about.text.y, w = 240, ink = Page.inks.plain })
 end

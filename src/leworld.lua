@@ -147,18 +147,18 @@ function W.percent(state, content, species)
   return both == 0 and (a > 0 or b > 0) and 1 or both
 end
 
--- The species a DigiPlate belongs to, and its tree (0x0210CCC8, 0x0210CE64)
+-- The species a DigiPlate belongs to, if any, and its tree: those that lead to another one have none (0x0210CCC8, 0x0210CE64)
 function W.owner(content, plate)
+  local species
   for id, plates in pairs(content.plates or {}) do
-    if plates[1] == plate or plates[2] == plate then
-      for i = 0, #content.trees do
-        for _, p in ipairs(content.trees[i].places) do
-          if p.kind == 0 and p.id == id then return id, content.trees[i] end
-        end
-      end
-      return id
+    if plates[1] == plate or plates[2] == plate then species = id end
+  end
+  for i = 0, #(content.trees or {}) do
+    for _, p in ipairs(content.trees and content.trees[i].places or {}) do
+      if p.id == (p.kind == 0 and species or p.kind ~= 0 and plate) then return species, content.trees[i] end
     end
   end
+  return species
 end
 
 -- The Bug Plates in the bag, in the order of their numbers: { { id, n = how many }, ... }

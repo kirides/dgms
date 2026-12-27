@@ -109,7 +109,7 @@ function T.text(n, text, o)
     local w = own and RomText.width(font, line) or App.fonts.normal:getWidth(line)
     local k = o.w and w > o.w and o.w / w or 1
     local x = o.x
-    if o.align and o.w then x = x + math.floor((o.w - w * k) * (o.align == "center" and 0.5 or 1)) end
+    if o.align and o.w then x = x + math.ceil((o.w - w * k) * (o.align == "center" and 0.5 or 1)) end
     lg.push()
     lg.translate(x, y)
     lg.scale(k, 1)

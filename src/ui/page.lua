@@ -85,6 +85,7 @@ local function ink(a, b, c, d, e, f)
 end
 P.inks = {
   plain = ink(255, 255, 255, 123, 156, 173),
+  dark = ink(255, 255, 255, 99, 99, 99),
   title = ink(255, 239, 0, 123, 115, 41),
   row = ink(255, 255, 255, 99, 99, 99),
   choice = ink(247, 255, 255, 140, 173, 197),
@@ -109,7 +110,7 @@ function P:box(words, answers, chosen)
   local font = answers and q.text.font or 0
   Two.text(font, words, {
     x = 8,
-    y = q.text.y + (answers and 0 or 8),
+    y = q.text.y,
     w = 240,
     align = "center",
     ink = answers and P.inks.question or P.inks.answer,

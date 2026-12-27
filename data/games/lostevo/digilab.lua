@@ -27,7 +27,7 @@ return {
     sheet = 20,
     box = { 0, 0, 32, 6 },
     y = 24,
-    text = { 6, y = 32, font = 4 },
+    text = { 6, y = 40, font = 4 },
     answers = { { text = 7, y = 88, words = 96 }, { text = 8, y = 128, words = 136 } },
     chosen = { 0, 12, 32, 4 },
     other = { 0, 7, 32, 4 },
@@ -37,20 +37,23 @@ return {
     head = { sheet = 51, part = { 0, 37, 32, 6 }, y = -8, text = 51, words = 8 },
     bag = { sprite = 2889, anim = 1, x = 144, y = 42 },
     rows = { sheet = 103, part = { 0, 0, 32, 17 }, y = 32, first = 64, h = 16, x = 8, w = 224, count = 6 },
+    dark = { 0, 115, 255, 41, 156, 255 }, -- the rows by turns
     name = 32,
-    number = 144,
-    icon = { sprite = 55, x = 16, unknown = 36 }, -- that of the race (0x0210CF30)
+    count = { x = 144, one = 152, w = 8 }, -- how many: the sign, the place of a single digit, how wide digits are
+    icon = { sprite = 55, x = 16, unknown = 36, plain = 9 }, -- that of the race (0x0210CF30)
     rank = { sprite = 2888, unknown = 7 },
     knob = { sprite = 2880, x = 235, from = 41, to = 150 },
-    arrows = { { sprite = 2883, anim = 0, x = 72, y = 56 }, { sprite = 2883, anim = 1, x = 72, y = 156 } },
+    up = { sprite = 2883, anim = 0, x = 72, y = 56 },
+    down = { sprite = 2883, anim = 1, x = 72, y = 156 },
     view = { sprite = 37, x = 256, y = 168, w = 104 },
     empty = { text = 54, x = 72, y = 96 },
     -- the plate on the upper screen
     plate = { sheet = 55, part = { 0, 17, 32, 20 }, y = 32, slow = 21 },
   },
   -- What the upper screen says of a plate, in the list and where one is looked at alone; by the number in their file
-  menu = { selected = 42, grade = 18, points = 19, tree = 20 },
-  view = { selected = 50, grade = 69, points = 75, tree = 70 },
+  menu = { selected = 42, x = 82, grade = 18, tree = 20 },
+  view = { selected = 50, x = 80, grade = 69, tree = 70 },
+  score = { x = 120, w = 8, digits = 3, points = 19, after = 146 }, -- three cells for the number, then "Points"
   look = {
     ground = 58,
     sheet = 59,
@@ -58,7 +61,7 @@ return {
     x = 8,
     y = 32,
     behind = 98,
-    plate = { x = 16, y = 32 },
+    plate = { x = 16, y = 16 },
     back = { sprite = 1807, x = 8, y = 168, w = 64 },
   },
   -- Manual or Auto

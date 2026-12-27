@@ -43,6 +43,10 @@ if [ "${SHADERS:-}" = vcg ]; then
   fi
   [ "$(git -C "$GX" rev-parse HEAD)" = "$VITAGX" ] || { echo "$GX is not at $VITAGX" >&2; exit 1; }
   VCG=$GX/tools
+  # Compiled shaders fit only what they were made with
+  if [ -f "$HERE/shaders.bin" ] && [ "$(head -c 23 "$HERE/shaders.bin")" != "$(echo "$VITAGL" | cut -c1-11) $(echo "$VITAGX" | cut -c1-11)" ]; then
+    echo "shaders.bin was made with another vitaGL or VitaGX: delete it, build, and make it anew, see shaders.py" >&2; exit 1
+  fi
 fi
 # With ccache only what has changed is compiled again
 CACHE=
@@ -51,7 +55,7 @@ if [ -z "${CCACHE_DISABLE:-}" ] && command -v ccache >/dev/null; then CACHE="-DC
   if [ -n "$VCG" ]; then echo "Code-Grub/VitaGX $VITAGX (vcg)"; fi
   find "$VITASDK" -path '*/local/*/desc' | sed 's|/desc$||; s|.*/||' | LC_ALL=C sort; } > "$OUT/build.txt"     # the packages of VitaSDK
 # Which engine this is: made of all it is built from. The app fetches the one that the index of the update channel names (src/engine.lua)
-ID=$({ cat "$OUT/build.txt"; cd "$HERE" && for f in $(ls engine.sh CMakeLists.txt *.patch *.cpp *.h | LC_ALL=C sort); do echo "$f"; tr -d '\r' < "$f"; done; } | sha256sum | cut -c1-16)
+ID=$({ cat "$OUT/build.txt"; cd "$HERE" && for f in $(ls engine.sh CMakeLists.txt *.patch *.cpp *.h *.bin | LC_ALL=C sort); do echo "$f"; tr -d '\r' < "$f"; done; } | sha256sum | cut -c1-16)
 echo "engine $ID" >> "$OUT/build.txt"
 cmake -G Ninja -S "$HERE" -B "$WORK/build" -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake" -DLOVE_DIR="$SRC" -DVITAGL_DIR="$GL" -DVCG_DIR="$VCG" -DENGINE_ID="$ID" -DCMAKE_BUILD_TYPE=Release $CACHE
 cmake --build "$WORK/build"

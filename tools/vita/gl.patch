@@ -1,3 +1,46 @@
+diff --git a/source/custom_shaders.c b/source/custom_shaders.c
+index 82fa015..de357bc 100644
+--- a/source/custom_shaders.c
++++ b/source/custom_shaders.c
+@@ -761,6 +761,8 @@ void *serialize_shader(void *out, size_t *sz, shader *s, GLboolean save_bindings
+ 	return _out;
+ }
+ 
++const void *vita_builtShader(uint64_t hash, size_t *size); // those that come with the engine, tools/vita/shaders.cpp
++
+ void unserialize_shader(void *in, size_t sz, shader *s, GLboolean load_bindings) {
+ 	uint8_t *buf = (uint8_t *)in;
+ 	uint32_t matrix_uniforms_num;
+@@ -2529,8 +2531,12 @@ void glLinkProgram(GLuint progr) {
+ 			uint64_t hash = XXH3_64bits(p->vshader->source, p->vshader->size);
+ 			uint8_t subdir_hash = hash >> 56;
+ 			fname_len = sprintf(vert_fname, "%s/v/%02X/%016llX.gxp", vgl_shader_cache_path, subdir_hash, hash);
+-			SceUID f = sceIoOpen(vert_fname, SCE_O_RDONLY, 0777);
+-			if (f >= 0) {
++			size_t built_size;
++			const void *built = vita_builtShader(hash, &built_size);
++			SceUID f = built ? -1 : sceIoOpen(vert_fname, SCE_O_RDONLY, 0777);
++			if (built) {
++				unserialize_shader((void *)built, built_size, p->vshader, GL_TRUE);
++			} else if (f >= 0) {
+ 				size_t sz = sceIoLseek(f, 0, SCE_SEEK_END);
+ 				sceIoLseek(f, 0, SCE_SEEK_SET);
+ 				void *buf = vglMalloc(sz);
+@@ -2544,8 +2550,12 @@ void glLinkProgram(GLuint progr) {
+ 			uint64_t hash = XXH3_64bits(p->fshader->source, p->fshader->size);
+ 			uint8_t subdir_hash = hash >> 56;
+ 			fname_len = sprintf(frag_fname, "%s/f/%02X/%016llX.gxp", vgl_shader_cache_path, subdir_hash, hash);
+-			SceUID f = sceIoOpen(frag_fname, SCE_O_RDONLY, 0777);
+-			if (f >= 0) {
++			size_t built_size;
++			const void *built = vita_builtShader(hash, &built_size);
++			SceUID f = built ? -1 : sceIoOpen(frag_fname, SCE_O_RDONLY, 0777);
++			if (built) {
++				unserialize_shader((void *)built, built_size, p->fshader, GL_TRUE);
++			} else if (f >= 0) {
+ 				size_t sz = sceIoLseek(f, 0, SCE_SEEK_END);
+ 				sceIoLseek(f, 0, SCE_SEEK_SET);
+ 				void *buf = vglMalloc(sz);
 diff --git a/source/gxm.c b/source/gxm.c
 index b6d2671..d7c7c83 100644
 --- a/source/gxm.c

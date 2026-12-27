@@ -40,6 +40,11 @@ if(VCG_DIR)
   target_compile_options(vcg PRIVATE -O2 -std=gnu11 -w -ffile-prefix-map=${VCG_DIR}=vcg)
   set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/vita.cpp APPEND PROPERTY COMPILE_DEFINITIONS OWN_SHADERS)
   set(SHADERS vcg)
+  # The shaders that come compiled with the engine
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/shaders.bin)
+    set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/shaders.cpp PROPERTIES
+      COMPILE_DEFINITIONS "SHADERS_FILE=\"${CMAKE_CURRENT_SOURCE_DIR}/shaders.bin\"" OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shaders.bin)
+  endif()
 endif()
 
 add_executable(love ${S}/love.cpp ${SRC} ${LIBS} ${PORT})

@@ -76,6 +76,18 @@ static int battery(lua_State *L)
 	return 5;
 }
 
+void vita_shaderCount(int &built, int &others); // shaders.cpp
+
+// shaderCount() -> how many come compiled with the engine, how many others were asked for
+static int shaderCount(lua_State *L)
+{
+	int built, others;
+	vita_shaderCount(built, others);
+	lua_pushinteger(L, built);
+	lua_pushinteger(L, others);
+	return 2;
+}
+
 extern "C" int luaopen_vita_power(lua_State *L)
 {
 	lua_newtable(L);
@@ -89,6 +101,8 @@ extern "C" int luaopen_vita_power(lua_State *L)
 	lua_pushliteral(L, "libshacccg");
 #endif
 	lua_setfield(L, -2, "shaders"); // what compiles them
+	lua_pushcfunction(L, shaderCount);
+	lua_setfield(L, -2, "shaderCount");
 	return 1;
 }
 

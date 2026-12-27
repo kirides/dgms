@@ -79,6 +79,9 @@ function M.timeline(rows, ticks, sounds)
   return out
 end
 
+-- Sixteenths as the program tells them the console: made percent and back, cut off each time, so that 14 is 13 (0x0208E000)
+local function share(v) return math.floor(math.floor(v * 100 / 16) * 16 / 100) end
+
 -- { w, h (tiles), frames = { { ticks, n, eva, evb, screen, tiles, colours } }, ticks, and the parts by kind }; n: the
 -- number of the first frame with the same picture
 function M.sequence(s)
@@ -91,7 +94,7 @@ function M.sequence(s)
   for i = 1, count do
     local p = 24 + 12 * (i - 1)
     -- shown for twice as many ticks and two more (0x0208E000)
-    local f = { ticks = math.max(1, 2 * r:s16(p) + 2), eva = r:s16(p + 8), evb = r:s16(p + 10) }
+    local f = { ticks = math.max(1, 2 * r:s16(p) + 2), eva = share(r:s16(p + 8)), evb = share(r:s16(p + 10)) }
     for k = 1, 3 do
       f[k] = r:s16(p + 2 * k)
       if f[k] < 0 then f[k] = before[k] end

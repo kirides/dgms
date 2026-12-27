@@ -159,6 +159,25 @@ assert(
     and Cast.frame(s, 8, 2).n == 0,
   "frame at a time"
 )
+do -- one mixing for all, told with each other picture; the one it begins with covers all
+  local function at(k, shows)
+    return ("%d/%d"):format(Fx.mixed({ shows = shows }, k, function(id) return id == 7 and s or nil end))
+  end
+  local one = { at = 5, id = 7, times = 2, ticks = 8, over = 19 }
+  assert(at(4, { one }) == "16/0" and at(5, { one }) == "16/0" and at(8, { one }) == "16/0")
+  assert(at(9, { one }) == "8/8" and at(13, { one }) == "8/8" and at(14, { one }) == "16/4", at(14, { one }))
+  assert(at(23, { one }) == "8/8" and at(24, { one }) == "16/0")
+  local other = { at = 12, id = 7, times = 1, ticks = 8, over = 10 }
+  assert(at(13, { one, other }) == "8/8" and at(16, { one, other }) == "8/8" and at(22, { one, other }) == "16/0")
+  other.layer = 2 -- the other screen has its own
+  assert(at(24, { one, other }) == "16/0" and at(17, { one, other }) == "16/4", at(17, { one, other }))
+  -- Lost Evolution: with each frame, and not beside a sprite
+  local le = { at = 5, id = 7, times = 1, ticks = 8 }
+  assert(at(5, { le }) == "16/4" and at(8, { le }) == "8/8" and at(13, { le }) == "16/0")
+  assert(at(8, { le, { at = 6, ticks = 3, times = 1, sprite = true } }) == "16/0")
+  assert(at(8, { { at = 6, ticks = 3, times = 1, sprite = true }, le }) == "8/8", "told in the same tick, but later")
+  assert(at(7, { { at = 6, ticks = 3, times = 1, sprite = true }, le }) == "16/0")
+end
 do -- as the console counts: the first picture of each round a tick longer, the last one of all as well
   local seen = {}
   for k = 0, 18 do

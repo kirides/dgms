@@ -6,6 +6,7 @@ local G = require("src.gfx")
 local Settings = require("src.settings")
 local Sound = require("src.sound")
 local Num = require("src.num")
+local SkillFx = require("src.rom.skillfx")
 local lg = love.graphics
 
 local Cast = {}
@@ -127,23 +128,25 @@ function Cast.slope(places, dx)
 end
 
 -- eva / 16 of the picture and evb / 16 of what lies behind it, as the console mixes them: light where both are strong
-local function mix(f)
-  local a = math.min(1, f.eva / 16)
+function Cast:mix(layer)
+  local eva, evb = SkillFx.mixed(self.line, self.t, self.fx.sequence, layer)
+  local a = math.min(1, eva / 16)
   lg.setBlendMode("alpha", "premultiplied")
-  lg.setColor(a, a, a, 1 - math.min(1, f.evb / 16))
+  lg.setColor(a, a, a, 1 - math.min(1, evb / 16))
 end
 
+-- What fills the screen lies on a layer that is not mixed with the background (0x3B44 and 0x3156 in BLDCNT)
 function Cast:fill(s, area)
   local t = self.t - s.at
   local f = area and Cast.frame(self.fx.sequence(s.id), t, s.times, s.over)
   local im = f and picture(self.fx, s.id, f.n)
   if not im then return end
-  mix(f)
+  lg.setColor(1, 1, 1)
   local w, h = im:getDimensions()
   local wide, high = area[3] / w, area[4] / h
   if not self.line.wave or self.t < self.line.wave.at then
     lg.draw(im, area[1], area[2], 0, wide, high)
-    return lg.setBlendMode("alpha")
+    return
   end
   -- line by line; what leaves on one side comes in on the other
   rows[im] = rows[im] or {}
@@ -159,7 +162,6 @@ function Cast:fill(s, area)
       lg.draw(im, q[2], area[1] + (x > 0 and 0 or w + x) * wide, area[2] + y * high, 0, wide, high)
     end
   end
-  lg.setBlendMode("alpha")
 end
 
 function Cast:show(s, x, y, zoom)
@@ -178,7 +180,7 @@ function Cast:show(s, x, y, zoom)
   local f = Cast.frame(self.fx.sequence(s.id), t, s.times, s.over)
   local im = f and picture(self.fx, s.id, f.n)
   if im then
-    mix(f)
+    self:mix(s.layer)
     lg.draw(im, x, y, 0, zoom, zoom)
     lg.setBlendMode("alpha")
   end

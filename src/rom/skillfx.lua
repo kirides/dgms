@@ -28,6 +28,45 @@ local WORDS = { [0] = 4, 4, 2, 2, 7, 7, 7, 7, 2, 2, 2, 2, 2, 2, 1, 2, 1, 2, 1, 1
 -- longer, and the last one stays another tick before it goes (0x021FD0B4; seen in melonDS).
 local function lasts(n, times) return (n + 1) * times + 1 end
 
+-- How the pictures of a line are mixed with what lies behind them at tick t: eva, evb. The console has one such setting for
+-- all of a layer (the second one is on the other screen), and whoever told it last counts: each picture that differs from the one before in its sequence, where 0 is
+-- taken for shown when it begins, and the end of a sequence, from when on they cover everything (0x021FBE10, 0x021FB6F8,
+-- 0x021FBB4C in Dawn). Lost Evolution tells it with every frame, and its sprites tell in
+-- each tick that nothing is mixed (0x0208E000).
+function M.mixed(line, t, sequence, layer)
+  local eva, evb, latest = 16, 0, -1
+  for _, s in ipairs(line.shows) do
+    local over = s.over or s.ticks
+    if s.layer and s.layer ~= (layer or 1) then -- has its own
+    elseif t >= s.at and s.sprite and not s.over then
+      local at = math.min(math.floor(t), s.at + over)
+      if at >= latest then
+        eva, evb, latest = 16, 0, at
+      end
+    elseif t >= s.at and not s.sprite then
+      local at, by = nil, nil -- when it told something, and which frame
+      if t >= s.at + over then
+        at = s.at + over
+      else
+        local begins, shown, frames = s.at, 0, (sequence(s.id) or { frames = {} }).frames
+        for _ = 1, s.times do
+          for i, f in ipairs(frames) do
+            if begins > t then break end
+            if not s.over or f.n ~= shown then
+              at, by = begins, f
+            end
+            shown, begins = f.n, begins + f.ticks + (s.over and i == 1 and 1 or 0)
+          end
+        end
+      end
+      if at and at >= latest then
+        eva, evb, latest = by and by.eva or 16, by and by.evb or 0, at
+      end
+    end
+  end
+  return eva, evb
+end
+
 -- Plays one script on paper. words: numbers from 1; ticks(id, sprite): length of a sequence or of a menu sprite.
 -- Returns { length =, and lists with the tick `at` which something begins:
 --   shows = { { at, id, x, y (pixels), times, ticks, over = ticks it is seen, column, columns, sprite = true for a menu
@@ -116,10 +155,7 @@ function M.sequence(s)
   local d = { own = r:s16(2) == 1, w = r:s16(10), h = r:s16(12), frames = {}, ticks = 0 }
   for p = 14, r.n - 8, 8 do
     if r:s16(p) < 0 then break end
-    local n, before = r:s16(p + 2), d.frames[#d.frames]
-    local same = before and before.n == n and before -- the console is told to mix otherwise only with a new picture
-    d.frames[#d.frames + 1] =
-      { ticks = r:s16(p), n = n, eva = same and same.eva or r:s16(p + 4), evb = same and same.evb or r:s16(p + 6) }
+    d.frames[#d.frames + 1] = { ticks = r:s16(p), n = r:s16(p + 2), eva = r:s16(p + 4), evb = r:s16(p + 6) }
     d.ticks = d.ticks + d.frames[#d.frames].ticks
   end
   return d

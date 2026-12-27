@@ -344,13 +344,15 @@ Different on purpose, or assumed:
     that come after one without Digimon.
   - *People and things on the maps* (World DS, Dawn, Dusk): 1.6 million px of them on all maps. What was not found again are things of the place before,
     left there by the way the test jumps, and what is hidden behind the player or a window.
-  - *Skills.* The scripts of all four games were followed tick by tick (870, 1034, the same 1034 of Dawn in Dusk's files, of which a sample was run, 1300).
-    Put right: a show of n ticks is seen (n + 1) times its rounds and one more; the first picture of each round stays a tick longer; the
-    pictures are mixed with the background by both numbers of a frame, not only by the first. In Lost Evolution a frame stays twice its ticks and two
-    more, its files say how far a picture is moved, and it gets darker in 31 steps. Two scripts differ by a detail: 650 of World DS ends before
-    its pictures do, and 709 of Lost Evolution showed five pictures one tick longer in our look at it, perhaps in the middle of a tick. All pictures of World DS
-    and Dawn that scripts use (2,164 and 1,480 frames) are the same in every px, with the same mixing. The pictures of Lost
-    Evolution were compared by number, place and time, not px by px.
+  - *Skills.* The scripts were followed tick by tick (870 of World DS, 1034 of Dawn, 1300 of Lost Evolution; Dusk has the files of Dawn, a sample was
+    run), with the numbers the console is told for mixing. Put right: a show of n ticks is seen (n + 1) times its rounds and one more; the first
+    picture of each round stays a tick longer; the pictures are mixed with the background by both numbers of a frame, not only by the first; there is one
+    mixing for all pictures of a screen, told last by the one that changed last, and the picture a sequence begins with covers the
+    background (`M.mixed` in `src/rom/skillfx.lua`). In Lost Evolution a frame stays twice its ticks and two more, its files say how far a picture is
+    moved, it gets darker in 31 steps, mixes a little weaker (14 of 16 become 13), and what fills the screen is not mixed at all. *Left:* 650
+    of World DS ends before its pictures do; in 16 skills of World DS that also show something on the other screen the first picture there is
+    hardly seen for four ticks, by a number left over from the battle. The pictures themselves are the same in every px (2,025 frames of World DS, 1,480
+    of Dawn, every sequence of Lost Evolution; there the console sometimes falls behind, so that a large last picture is cleared before all of it was seen).
   - *Attacks and hits.* The pictures of all figures: the same in World DS, Dawn and Dusk. The figures of Lost Evolution stood still in ours; now they
     move, attack and are hit as there (`M.fighter`, animations 0 to 2 of SPR_NANR). Six of them (Kimeramon, GKuwagamon, Cherubimon, AVolcamon, Examon,
     Merukimon) have pictures that differ in 1 to 38 px.

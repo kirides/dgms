@@ -1,76 +1,58 @@
 -- The Bug Plates in the bag, in the DigiLab of Digimon Story: Lost Evolution: a list, one plate alone, and whether one
--- repairs it oneself or Lopmon does. Numbers: data/games/lostevo/digilab.lua, the repair: src/repair.lua.
+-- repairs it oneself or Lopmon does. The same list for the DigiPlates that are to be set, where a list of the trees is
+-- next (src/scenes/treelist.lua). Numbers: data/games/lostevo/digilab.lua, the repair: src/repair.lua.
 local Scenes = require("src.core.scenes")
 local App = require("src.app")
 local Two = require("src.ui.twoscreens")
 local Page = require("src.ui.page")
+local List = require("src.ui.pagelist")
+local Sound = require("src.sound")
 local Repair = require("src.repair")
 local Rules = require("src.restore")
 local Picture = require("src.ui.platepicture")
 
 local L = Page.kind()
 local OPENS, SHUTS, BEGINS = 31, 16, 17 -- steps: from a button to the dark, a box closes, a repair gets dark
-local WIDE = {} -- the digits as wide letters
-for i = 0, 9 do
-  WIDE[tostring(i)] = "\239\188" .. string.char(0x90 + i)
-end
+local CLEAN = { crystals = {}, holes = false, dust = false } -- what is over a plate that was repaired
 
-function L.new()
-  local self = Page.begin(L, { at = 1, top = 0, still = 0, law = require(App.content.game.special) })
+-- sets: the DigiPlates that are not in their trees yet, one of which is to be put there; else the Bug Plates
+function L.new(sets)
+  local self = Page.begin(L, { sets = sets, law = require(App.content.game.special) })
+  self.list = List.new(self, sets and self.look.sets.head or self.look.list.head.text)
   self:refresh()
   return self
 end
 
-function L:refresh()
+function L:refresh(first)
   local state, content = App.state, App.content
-  self.rows = self.law.bugs(state, content)
-  for _, r in ipairs(self.rows) do
-    local it = content.items[r.id]
-    local owned = self.law.quality(state, content, it.plate)
-    local species, tree = self.law.owner(content, it.plate)
+  local rows = self.sets and self.law.loose(state, content) or self.law.bugs(state, content)
+  for _, r in ipairs(rows) do
+    r.bug = self.sets and self.law.bugOf(content, r.id) or r.id
+    r.plate = self.sets and r.id or content.items[r.id].plate
+    local it, plate = content.items[r.id], content.items[r.plate]
+    local owned = self.law.quality(state, content, r.plate)
+    local species, tree = self.law.owner(content, r.plate)
     r.owned, r.tier, r.about = owned > 0, it.tier, it.text
+    r.secret = plate.secret and not self.law.isSet(state, r.plate)
     r.name, r.grade, r.tree = r.owned and it.name or Page.unknown(), owned, tree
     r.icon = not r.owned and self.look.list.icon.unknown
       or species and content.species[species].race
       or self.look.list.icon.plain
   end
-  self:go(math.min(self.at, math.max(1, #self.rows)))
-  self.shown = self.rows[self.at]
+  self.list:set(rows, first)
 end
 
 function L:resume()
   Page.enter(self)
+  Sound.music(App.content.game.lab.tune)
   self.choice = nil
-  self:refresh()
+  self:refresh(self.done)
+  self.done = nil
   self:light()
 end
 
--- Chooses a row and brings it into view
-function L:go(i)
-  local count = self.look.list.rows.count
-  self.at, self.still = i, 0
-  self.top = math.max(i - count, math.min(self.top, i - 1, math.max(0, #self.rows - count)))
-end
-
-function L:step(by)
-  local n = #self.rows
-  if n == 0 then return end
-  self:sound("move")
-  self:go((self.at - 1 + by) % n + 1)
-end
-
--- The next six rows, of which the last is chosen, or the six before, of which the first is; not around
-function L:page(by)
-  local n, count = #self.rows, self.look.list.rows.count
-  if n == 0 then return end
-  self:sound("move")
-  self.top = math.max(0, math.min(math.max(0, n - count), self.top + by * count))
-  self:go(by > 0 and math.min(n, self.top + count) or self.top + 1)
-end
-
 function L:move()
-  self.still = self.still + 1
-  if self.still >= self.look.list.plate.slow then self.shown = self.rows[self.at] end
+  self.list:move()
   if self.choice then self.choice.t = self.choice.t + 1 end
 end
 
@@ -81,12 +63,13 @@ end
 
 -- One plate alone, as it is found
 function L:inspect()
-  local row = self.rows[self.at]
+  local row = self.list:current()
   if not row then return end
   self:sound("yes")
   self:darken(0, function()
     local data = App.content.restoration
-    local plate = data.plates[row.id]
+    local plate = data.plates[row.bug]
+    if plate and self.sets then plate = setmetatable(CLEAN, { __index = plate }) end
     self.picture = plate and Picture.new(Rules.new(plate, data, data.tools, {}), data)
     self.alone = row
     self:light()
@@ -101,8 +84,16 @@ function L:turn()
 end
 
 function L:ask()
-  if not self.rows[self.at] then return end
+  local row = self.list:current()
+  if not row then return end
   self:sound("yes")
+  if self.sets then
+    return self:darken(0, function()
+      Scenes.push(require("src.scenes.treelist").new(function(tree)
+        return require("src.scenes.plateset").new(tree, row.id, function() self.done = true end)
+      end, function() return self.done end))
+    end)
+  end
   self:sound("box")
   self.choice = { at = 1, t = 0 }
 end
@@ -116,7 +107,7 @@ function L:shut(name)
 end
 
 function L:decide()
-  local at, row = self.choice.at, self.rows[self.at]
+  local at, row = self.choice.at, self.list:current()
   if at == 3 then return self:shut("yes") end
   if at == 2 and not row.owned then return self:sound("no") end
   self:sound("yes")
@@ -147,10 +138,8 @@ function L:act(a)
     elseif a == "secondary" then
       self:shut("no")
     end
-  elseif a == "up" or a == "down" then
-    self:step(a == "up" and -1 or 1)
-  elseif a == "left" or a == "right" then
-    self:page(a == "left" and -1 or 1)
+  elseif self.list:act(a) then
+    return
   elseif a == "primary" then
     self:ask()
   elseif a == "menu" then
@@ -177,27 +166,12 @@ function L:touch(x, y)
     self:leave()
   elseif y >= list.view.y and x >= list.view.x - list.view.w then
     self:inspect()
-  else
-    local i = math.floor((y - list.rows.first) / list.rows.h) + 1
-    if i < 1 or i > list.rows.count or x < list.rows.x then return end
-    if x >= list.rows.x + list.rows.w then return self:page(i > list.rows.count / 2 and 1 or -1) end
-    i = i + self.top
-    if not self.rows[i] then return end
-    if i == self.at then return self:ask() end
-    self:sound("move")
-    self:go(i)
+  elseif self.list:touch(x, y) then
+    self:ask()
   end
 end
 
 -- Drawing -------------------------------------------------------------------------------------------------------------
-
--- A number in cells of one width, the last digit at x
-local function number(n, x, y, w, ink)
-  repeat
-    Two.text(0, WIDE[tostring(n % 10)], { x = x, y = y, ink = ink })
-    n, x = math.floor(n / 10), x - w
-  until n == 0
-end
 
 -- What the upper screen says of a plate; words: which texts, from the file `what`; ink: of what is white there. In the
 -- list (`what` is "menu") a plate one does not know has no name.
@@ -211,14 +185,18 @@ function L:describe(row, what, words, ink)
   Two.sprite(list.icon.sprite, row.icon, 0, 16, 80)
   Two.sprite(list.rank.sprite, row.owned and row.tier or list.rank.unknown, 0, 16, 80)
   say(Page.text(what, words.grade), 16, 96, inks.title)
-  if row.owned then number(row.grade, score.x + score.w * (score.digits - 1), 96, score.w, ink) end
+  if row.owned then List.number(row.grade, score.x + score.w * (score.digits - 1), 96, score.w, ink) end
   say(Page.text("menu", score.points):gsub("^%s+", ""), score.after, 96)
   say(Page.text(what, words.tree), 16, 112, inks.title)
   if not row.owned then
     if what ~= "menu" then say(row.name, 120, 112) end
     return
   end
-  if row.tree then say(row.tree.title, 120, 112) end
+  if row.secret then
+    if what ~= "menu" then say(Page.unknown(), 120, 112) end
+  elseif row.tree then
+    say(row.tree.title, 120, 112)
+  end
   say(row.about or "", 16, 128)
 end
 
@@ -232,57 +210,9 @@ function L:upper()
   end
   Two.sheet(look.ground)
   local plate = look.list.plate
-  if not self.shown then return Two.sprite(look.list.title, 0, self.t, 0, 0) end
+  if not self.list.shown then return Two.sprite(look.list.title, 0, self.t, 0, 0) end
   Two.sheet(plate.sheet, 0, plate.y, plate.part)
-  self:describe(self.shown, "menu", look.menu, Page.inks.dark)
-end
-
-local function fill(x, y, w, h, r, g, b)
-  love.graphics.setColor(r / 31, g / 31, b / 31)
-  love.graphics.rectangle("fill", x, y, w, h)
-end
-
--- The chosen row gets brighter and darker: a step every two frames, the ends stay for four
-local function glow(t)
-  local i = math.floor(t / 2) % 32
-  return 15 + (i < 16 and i or 31 - i)
-end
-
-function L:drawList()
-  local list, inks = self.look.list, Page.inks
-  local r, head = list.rows, list.head
-  Two.sheet(head.sheet, 0, head.y, head.part)
-  Two.text(0, Page.text("lab", head.text), { x = 8, y = head.words, w = 240, align = "center", ink = inks.plain })
-  Two.sheet(r.sheet, 0, r.y, r.part)
-  self:put(list.bag)
-  local d = list.dark
-  for i = 1, r.count do
-    local k = i % 2 == 1 and 0 or 3
-    love.graphics.setColor(d[k + 1] / 255, d[k + 2] / 255, d[k + 3] / 255)
-    love.graphics.rectangle("fill", r.x, r.first + r.h * (i - 1), r.w, r.h)
-  end
-  if #self.rows == 0 then
-    local e = list.empty
-    return Two.text(0, Page.text("lab", e.text), { x = e.x, y = e.y, w = 176, ink = inks.row })
-  end
-  for i = 1, math.min(r.count, #self.rows - self.top) do
-    local row, y = self.rows[self.top + i], r.first + r.h * (i - 1)
-    if self.top + i == self.at then
-      local v = glow(self.t)
-      fill(r.x, y, r.w, r.h, v, v, 31)
-    end
-    Two.sprite(list.icon.sprite, row.icon, 0, list.icon.x, y + r.h)
-    Two.text(0, row.name, { x = list.name, y = y, w = list.count.x - list.name - 4, ink = inks.row })
-    local c = list.count
-    Two.text(0, "×", { x = c.x, y = y, ink = inks.row })
-    number(row.n, row.n < 10 and c.one or c.one + c.w - 2, y, c.w, inks.row)
-  end
-  if #self.rows <= r.count then return end
-  local knob = list.knob
-  local share = self.top / (#self.rows - r.count)
-  Two.sprite(knob.sprite, 0, self.t, knob.x, math.floor(knob.from + share * (knob.to - knob.from)))
-  if self.top > 0 then self:put(list.up) end
-  if self.top < #self.rows - r.count then self:put(list.down) end
+  self:describe(self.list.shown, "menu", self.sets and look.sets or look.menu, Page.inks.dark)
 end
 
 -- Red and green of the chosen answer, in 32nds: one after the other, two steps each
@@ -294,7 +224,7 @@ local BLINK = {
   { 3, 14 }, { 1, 14 }, { 0, 14 },
 }
 function L:drawChoice()
-  local o, inks, row = self.look.choice, Page.inks, self.rows[self.at]
+  local o, inks, row = self.look.choice, Page.inks, self.list:current()
   for _, part in ipairs(o.parts) do
     Two.sheet(o.sheet, o.x, part.y, part)
   end
@@ -304,7 +234,7 @@ function L:drawChoice()
     place.y = o.first + o.h * i
     if i == self.choice.at then
       local c = BLINK[math.floor(self.choice.t / 2) % #BLINK + 1]
-      fill(o.fill.x, place.y, o.fill.w, o.h, c[1], c[2], 31)
+      Page.fill(o.fill.x, place.y, o.fill.w, o.h, c[1], c[2], 31)
     end
     place.ink = i == 2 and not row.owned and inks.missing or inks.choice
     Two.text(0, Page.text("lab", l.text), place)
@@ -320,7 +250,7 @@ function L:lower()
     return self:put(o.back)
   end
   Two.sheet(look.ground)
-  self:drawList()
+  self.list:draw()
   if self.note then return self:box(self.note) end
   if self.choice then return self:drawChoice() end
   self:put(look.back)

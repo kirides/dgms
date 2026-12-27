@@ -101,6 +101,8 @@ function E.need(state, content, m, n, kinds)
     have = math.floor((state.time or 0) / 3600)
   elseif c.what == "item" then
     return (state.items[v] or 0) > 0
+  elseif c.what == "set" then
+    return cfg(content).isSet(state, v)
   elseif c.what == "known" then
     return E.known(state, v)
   elseif c.what == "owned" then
@@ -166,14 +168,14 @@ function E.decide(content, m, slot)
   if slot then E.teach(content, m, id, slot) end
 end
 
--- Is a form next to the present one still hidden (cfg.near)? Things that are missing: plates of both, what lies
+-- Is a form next to the present one still hidden (cfg.near)? Plates of both that are not set, what lies
 -- between.
 local function hidden(state, content, from, to, path)
   if not (cfg(content) and cfg(content).near) then return nil end
   local plates = content.plates or {}
   for _, things in ipairs({ plates[from] or {}, plates[to] or {}, path or {} }) do
     for _, id in ipairs(things) do
-      if (state.items[id] or 0) == 0 then return true end
+      if not cfg(content).isSet(state, id) then return true end
     end
   end
 end
@@ -258,6 +260,7 @@ local function become(state, content, m, id, percent, made, floor)
   end
   state.owned = state.owned or {}
   state.owned[id] = true
+  if cfg(content) and cfg(content).bring then cfg(content).bring(state, content, id) end
   local learned = true
   if base.traits then -- Dawn and Dusk: traits belong to the form (their arm9 0x0203109C)
     m.traits = {}
@@ -528,6 +531,7 @@ function E.convert(state, content, id, farm)
   state.scan[id] = 0
   state.owned = state.owned or {}
   state.owned[id] = true
+  if c.bring then c.bring(state, content, id) end
   return m
 end
 

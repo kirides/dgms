@@ -94,6 +94,12 @@ P.inks = {
   answer = ink(58, 66, 74, 123, 156, 173),
 }
 
+-- r, g, b in 31sts
+function P.fill(x, y, w, h, r, g, b)
+  love.graphics.setColor(r / 31, g / 31, b / 31)
+  love.graphics.rectangle("fill", x, y, w, h)
+end
+
 -- A sprite with a place { sprite, anim, x, y }, and whether it is touched
 function P:put(o) Two.sprite(o.sprite, o.anim or 0, self.t, o.x, o.y) end
 function P.on(o, x, y) return x >= o.x and x < o.x + o.w and y >= o.y end

@@ -710,6 +710,57 @@ local function addTrees(rom, content)
     end
     return dark[n]
   end
+  -- A part of picture n, { x, y, w, h } in tiles, with other colours of its own: { [0] = none, { r, g, b }, ... to 15 }
+  -- in 31sts, as tones() gives them
+  function page.part(n, part, colours)
+    local pic, rows, bytes = sheet(n), {}, {}
+    local function byte(v) return math.floor(v * 255 / 31 + 0.5) end
+    for i = 1, 15 do
+      local c = colours[i]
+      bytes[i] = string.char(byte(c[1]), byte(c[2]), byte(c[3]), 255)
+    end
+    for y = 8 * part[2], 8 * (part[2] + part[4]) - 1 do
+      rows[#rows + 1] = pic.index:sub(y * pic.w + 8 * part[1] + 1, y * pic.w + 8 * (part[1] + part[3]))
+    end
+    return {
+      w = 8 * part[3],
+      h = 8 * part[4],
+      rgba = Maps.rgba({ w = 8 * part[3], h = 8 * part[4], index = table.concat(rows), palette = bytes }),
+    }
+  end
+  -- Its bright colours and its dark ones: { [i] = { r, g, b } } in 31sts
+  local function in31(v) return math.floor(v * 31 / 255 + 0.5) end
+  function page.tones(n)
+    local pic, out = sheet(n), { {}, {} }
+    for row = 0, 1 do
+      for i = 1, 15 do
+        local r, g, b = pic.palette[16 * row + i]:byte(1, 3)
+        out[row + 1][i] = { in31(r), in31(g), in31(b) }
+      end
+    end
+    return out[1], out[2]
+  end
+  -- The ground, whose last eight colours go round: step 0 to 7
+  local grounds = {}
+  function page.ground(step)
+    if not grounds[step] then
+      local pic, colours = sheet(page.cfg.ground), {}
+      for i = 0, 255 do
+        colours[i] = pic.palette[i]
+      end
+      for i = 0, 7 do
+        colours[8 + (i + step) % 8] = pic.palette[8 + i]
+      end
+      grounds[step] =
+        { w = pic.w, h = pic.h, rgba = Maps.rgba({ w = pic.w, h = pic.h, index = pic.index, palette = colours }) }
+    end
+    return grounds[step]
+  end
+  -- Where a finger holds the picture of a plate: x, y from its middle, how far around; half: 2 for its second half
+  function page.grip(n, half)
+    local m, k = nitro.marks(rom.pak("SPR_NCER").read(n)), half == 2 and 3 or 0
+    return { x = m[k + 1] or 0, y = m[k + 2] or 0, r = (m[k + 3] or 0) > 0 and m[k + 3] or 16 }
+  end
   content.treepage = page
 end
 

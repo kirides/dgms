@@ -1,6 +1,7 @@
 -- What the scripts of Digimon Story: Lost Evolution ask of the game besides what the others can do too: own functions
 -- of src/events.lua (E:own). state.vars keeps what only this game counts: `given` = plates given away, `fixed` = { [Bug
--- Plate] = how often it was cleaned }, `repaired` = { [Bug Plate] = percent of the best time }.
+-- Plate] = how often it was cleaned }, `repaired` = { [Bug Plate] = percent of the best time }, `set` = { [DigiPlate] =
+-- true } for those that were put into their tree.
 local Items = require("src.items")
 local Fixes = require("src.fixes")
 local Quests = require("src.lequests")
@@ -16,11 +17,57 @@ end
 
 local SPARE = 20 -- a DigiPlate that one has already
 
--- Command 0x85: what a script wants to know (0x020A2680). A plate counts as put into its tree once the player has it.
+-- The Bug Plate that a DigiPlate was
+local bugs = setmetatable({}, { __mode = "k" })
+function W.bugOf(content, plate)
+  if not bugs[content] then
+    bugs[content] = {}
+    for id, it in pairs(content.items) do
+      if it.plate then bugs[content][it.plate] = id end
+    end
+  end
+  return bugs[content][plate]
+end
+
+-- Is a DigiPlate in its tree (0x020AD5A4)? A save from before one had to do that has no `set`: all it owns are.
+function W.isSet(state, id)
+  local set = state.vars.set
+  if set then return set[id] == true end
+  return Items.count(state, id) > 0
+end
+
+-- Puts one into its tree (0x020AD580); it stays there
+function W.set(state, content, id)
+  local set = state.vars.set
+  if not set then
+    set = {}
+    for other in pairs(state.items) do
+      local it = content.items[other]
+      if it and it.category == "plate" and Items.count(state, other) > 0 then set[other] = true end
+    end
+    state.vars.set = set
+  end
+  set[id] = true
+end
+
+-- A Digimon that one got by digivolving, going back or from scan data brings its plates along (0x020AD7C8): those one
+-- did not have are hardly repaired, one percent
+function W.bring(state, content, species)
+  for _, id in ipairs((content.plates or {})[species] or {}) do
+    if Items.count(state, id) < 1 then
+      state.vars.repaired = state.vars.repaired or {}
+      state.vars.repaired[W.bugOf(content, id) or id] = 1
+      state.items[id] = 1
+    end
+    W.set(state, content, id)
+  end
+end
+
+-- Command 0x85: what a script wants to know (0x020A2680)
 local ASKS = {
   [0] = carries,
-  function() return 0 end, -- a plate that is not in its tree yet
-  function(state, content, id) return math.min(1, carries(state, content, id)) end, -- one that is
+  function(state, content, id) return carries(state, content, id) > 0 and not W.isSet(state, id) and 1 or 0 end,
+  function(state, _, id) return W.isSet(state, id) and 1 or 0 end,
   function(state, content) -- tamer points
     local n, legend = state.points or 0, content.game.legend
     -- all quests together give fewer than the last examination asks for, the rest came from battles between two
@@ -116,33 +163,22 @@ function W.settle(state, content)
 end
 
 -- Bug Plates and DigiPlates. state.vars.repaired[Bug Plate] is the best percentage of its DigiPlate. One that somebody
--- owns without it, from an older save, is whole. An owned plate counts as set into its tree.
-
--- The Bug Plate that a DigiPlate was
-local bugs = setmetatable({}, { __mode = "k" })
-local function bugOf(content, plate)
-  if not bugs[content] then
-    bugs[content] = {}
-    for id, it in pairs(content.items) do
-      if it.plate then bugs[content][it.plate] = id end
-    end
-  end
-  return bugs[content][plate]
-end
+-- owns without it, from an older save, is whole.
 
 -- How well a DigiPlate is repaired, 0: one has not got it (0x020AD508)
 function W.quality(state, content, plate)
   if Items.count(state, plate) < 1 then return 0 end
-  return (state.vars.repaired or {})[bugOf(content, plate) or 0] or 100
+  return (state.vars.repaired or {})[W.bugOf(content, plate) or plate] or 100
 end
 
--- How well those of a species are (0x020AD690)
+-- How well those of a species are, of which one that is not in the tree is worth nothing (0x020AD690)
 function W.percent(state, content, species)
   local plates = (content.plates or {})[species] or {}
   if not plates[1] then return 100 end
-  local a = W.quality(state, content, plates[1])
+  local function worth(id) return W.isSet(state, id) and W.quality(state, content, id) or 0 end
+  local a = worth(plates[1])
   if not plates[2] then return a end
-  local b = W.quality(state, content, plates[2])
+  local b = worth(plates[2])
   local both = math.floor(a / 2) + math.floor(b / 2)
   return both == 0 and (a > 0 or b > 0) and 1 or both
 end
@@ -166,6 +202,18 @@ function W.bugs(state, content)
   local out = {}
   for id, it in pairs(content.items) do
     if it.plate and Items.count(state, id) > 0 then out[#out + 1] = { id = id, n = Items.count(state, id) } end
+  end
+  table.sort(out, function(a, b) return a.id < b.id end)
+  return out
+end
+
+-- The DigiPlates one has that are not in their trees yet, in the same order: { { id }, ... }
+function W.loose(state, content)
+  local out = {}
+  for id, it in pairs(content.items) do
+    if it.category == "plate" and Items.count(state, id) > 0 and not W.isSet(state, id) then
+      out[#out + 1] = { id = id }
+    end
   end
   table.sort(out, function(a, b) return a.id < b.id end)
   return out
@@ -208,14 +256,14 @@ function W.repaired(state, content, id, percent)
   return "better", learnable(content, species, percent) > learnable(content, species, before)
 end
 
--- What Lopmon makes of a plate that one has with `old` percent: more by chance, the better the more plates one has and
+-- What Lopmon makes of a plate that one has with `old` percent: more by chance, the better the more plates are set and
 -- the more were repaired; else a little less (0x0225B420). random(n) -> 1 to n
 local FIRST, PLATES = 286, 253
 function W.lopmon(state, content, old, random)
   if old >= 100 then return 100 end
   local set, all = 0, 0
   for id = FIRST, FIRST + PLATES - 1 do
-    if Items.count(state, id) > 0 then set = set + 1 end
+    if W.isSet(state, id) then set = set + 1 end
   end
   for _, n in pairs(state.vars.fixed or {}) do
     all = all + n

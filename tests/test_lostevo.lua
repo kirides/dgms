@@ -328,6 +328,19 @@ do
   end
   assert(Items.count(st, 20) == 2, "a spare plate each time it was not better")
   assert(World.query(st, content, 6, 3) == 5 and World.query(st, content, 2, 4) == 1)
+  -- a save from before plates were set: all it has are; a new one begins with none
+  content.items[6] = { id = 6, category = "plate" }
+  World.set(st, content, 6)
+  assert(st.vars.set[4] and st.vars.set[6] and not st.vars.set[5], "only plates are in trees")
+  st.vars.set = {}
+  assert(#World.loose(st, content) == 1 and World.loose(st, content)[1].id == 4, "what can be put into a tree")
+  assert(World.query(st, content, 1, 4) == 1 and World.query(st, content, 2, 4) == 0 and not World.isSet(st, 4))
+  content.plates = { [77] = { 4 }, [78] = { 4, 6 } }
+  assert(World.percent(st, content, 77) == 0, "nothing is learnt from a plate that is not in its tree")
+  World.bring(st, content, 78)
+  assert(World.isSet(st, 4) and World.quality(st, content, 4) == 90 and World.quality(st, content, 6) == 1)
+  assert(World.percent(st, content, 78) == 45)
+  st.items[6], st.vars.set, content.items[6] = nil, nil, nil
   -- both plates of a Digimon count for what it can learn, half each
   content.plates = { [77] = { 4 }, [78] = { 4, 6 } }
   assert(World.percent(st, content, 77) == 90 and World.percent(st, content, 78) == 45)
@@ -812,7 +825,11 @@ do
     return more
   end
   local content = {
-    game = { evolve = { near = true, oneStep = true }, conditions = {}, ownStages = true },
+    game = {
+      evolve = { near = true, oneStep = true, isSet = require("src.leworld").isSet },
+      conditions = {},
+      ownStages = true,
+    },
     evolve = {
       aptitude = setmetatable({}, {
         __index = function()
@@ -839,7 +856,7 @@ do
     },
   }
   local m = { id = 3, level = 6, aptitude = 10, forms = { [0] = 1, [1] = 3 } }
-  local state = { items = {}, party = { m }, flags = {} }
+  local state = { items = {}, party = { m }, flags = {}, vars = { set = {} } }
   local c = Evolve.columns(state, content, m, {}, 2)
   assert(#c == 3 and #c[1].forms == 2 and c[2].forms[1].now and #c[3].forms == 3, "one step each way")
   assert(c[1].forms[1].ok and not c[1].forms[2].ok, "going back has conditions")
@@ -847,6 +864,8 @@ do
   assert(first.id == 5 and first.open and not first.ok, "known, but its level is missing")
   assert(second.id == 4 and second.unknown and not second.ok and third.id == 6 and third.unknown)
   state.items[900] = 1
+  assert(Evolve.columns(state, content, m, {}, 2)[3].forms[2].unknown, "a plate has to be in its tree")
+  state.vars.set[900] = true
   c = Evolve.columns(state, content, m, { [3] = 5 }, 3)
   assert(c[3].forms[1].id == 4 and c[3].forms[1].ok and c[3].at == 2 and c[3].forms[3].unknown)
 end

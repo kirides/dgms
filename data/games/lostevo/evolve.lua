@@ -26,5 +26,7 @@ return {
   floor = true, -- no stat falls below what is usual for the new form
   degrees = 56, -- "Ability" counts the stages it went up and down, at most this many
   obeys = {},
+  isSet = function(...) return require("src.leworld").isSet(...) end, -- is a plate in its tree
+  bring = function(...) return require("src.leworld").bring(...) end, -- a new form comes with its plates
   percent = function(...) return require("src.leworld").percent(...) end, -- how well the plates of a species are repaired
 }

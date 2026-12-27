@@ -161,7 +161,7 @@ function St.new(content, quick, level)
     farm = {},
     scan = {},
     flags = {},
-    vars = {},
+    vars = content.plates and { set = {} } or {}, -- `set`: see src/leworld.lua
     items = {},
     money = 0,
     food = 0,

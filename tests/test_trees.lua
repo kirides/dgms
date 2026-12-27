@@ -69,7 +69,7 @@ local content = {
 }
 local t, u = content.trees[0], content.trees[1]
 local function shine(tr, ...)
-  local state = { items = {} }
+  local state = { items = {}, vars = {} }
   for _, id in ipairs({ ... }) do
     state.items[id] = 1
   end
@@ -95,7 +95,7 @@ assert(shine(u, 2, 3, 4, 6) == "e" and shine(u, 4, 6) == "")
 
 -- pictures
 local function pose(p, ...)
-  local state = { items = {} }
+  local state = { items = {}, vars = {} }
   for _, id in ipairs({ ... }) do
     state.items[id] = 1
   end

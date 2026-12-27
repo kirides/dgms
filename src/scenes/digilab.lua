@@ -36,6 +36,7 @@ end
 
 local PAGES = {
   plates = function() return require("src.scenes.platelist").new() end,
+  sets = function() return require("src.scenes.platelist").new(true) end,
   trees = function() return require("src.scenes.trees").new() end,
   scans = function() return require("src.scenes.lab").new(nil, "scans") end,
   own = function() return require("src.scenes.lab").new(nil, "own") end,

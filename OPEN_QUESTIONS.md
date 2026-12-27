@@ -43,9 +43,13 @@ Different on purpose, or assumed:
   "Legend Tamer without wireless" (on at first) lets one with 48 finished quests take it.
 - **Page of the forms** (settled): one step back and one on, forms that lack a plate or a thing on the way are green shapes without a name
   and out of reach, going back has conditions as well. Read from the code (0x0210C354, 0x020F4DD0), agrees with pictures from melonDS.
-- **DigiLab of Lost Evolution.** Its menu (`src/scenes/digilab.lua`) and "Repairing" are as in the original. Two of its buttons are grey because
-  their pages are missing: "DigiPlate" (sets a plate into its tree; here a plate counts as set as soon as one owns it) and "DigiLoad" (one Digimon
-  makes another stronger). "Digivolution Tree", "DigiConvert" and "Digivolve/Degenerate" open pages of our own.
+- **DigiLab of Lost Evolution.** Its menu (`src/scenes/digilab.lua`), "Repairing" and "DigiPlate" are as in the original. "DigiLoad" (one Digimon
+  makes another stronger) is grey because its page is missing. "Digivolution Tree", "DigiConvert" and "Digivolve/Degenerate" open pages of our own.
+- **Setting DigiPlates** (`src/scenes/plateset.lua`, `src/ui/treeground.lua`, `src/scenes/treelist.lua`), read from the code (0x02106F00 to
+  0x0210C284) and measured in melonDS (2026-12-27). Only a plate that is set counts for digivolving, techniques and scripts (`state.vars.set`). A
+  Digimon from scan data brings its plates along, with one percent and set (0x020AD7C8, read only). Ours: in a save from before this, all plates it
+  owns are set; with keys or a controller "yes" takes the plate and lets it go, and the view goes from place to place under it. Not laid over the
+  original's yet.
 - **Repairing Bug Plates** (`src/restore.lua`, `src/scenes/restore.lua`, `src/scenes/platelist.lua`). Rules, tools, plates, times and pictures are
   read from the code (overlay 0, 0x02256xxx to 0x02260xxx) and from BPDATA, BPLAYER and P2D_DATA; the order of the pages, positions, movements and
   effects were measured in melonDS (2026-12-27). In one of four long runs one cell of crystal had 136 left instead of 137, the cause is not

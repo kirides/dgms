@@ -10,7 +10,7 @@ return {
   -- in this rebuild; text: what the box says
   buttons = {
     { sprite = 29, x = 16, y = 32, text = 0, opens = "plates" },
-    { sprite = 30, x = 96, y = 32, text = 1 },
+    { sprite = 30, x = 96, y = 32, text = 1, opens = "sets" },
     { sprite = 31, x = 176, y = 32, text = 2, opens = "trees" },
     { sprite = 32, x = 16, y = 96, text = 3, opens = "scans" },
     { sprite = 33, x = 96, y = 96, text = 4, opens = "own" },
@@ -53,6 +53,39 @@ return {
   -- What the upper screen says of a plate, in the list and where one is looked at alone; by the number in their file
   menu = { selected = 42, x = 82, grade = 18, tree = 20 },
   view = { selected = 50, x = 80, grade = 69, tree = 70 },
+  -- DigiPlates that are to be set: the plate, then the tree
+  sets = { head = 74, selected = 48, x = 82, grade = 18, tree = 20 },
+  trees = {
+    head = 75,
+    sheet = 51,
+    name = { part = { 0, 43, 32, 4 }, top = 40, x = 24, y = 48 },
+    icon = { x = 8, y = 64 },
+    text = { part = { 0, 47, 32, 6 }, top = 136, x = 16, y = 144 },
+    shown = { x = 32, by = 38, y = 128, anim = 5 }, -- the Digimon that stand for it
+  },
+  -- A tree with its plate (0x02106F00 to 0x02108760)
+  set = {
+    band = { sheet = 51, part = { 0, 53, 32, 6 }, x = 0, y = -8 },
+    tree = { x = 24, y = 0, icon = { 8, 16 } },
+    plate = { right = 240, y = 16 },
+    box = { sprite = 192, y = 192, open = 144, shut = 232, all = 3, free = 2, held = 0 }, -- and its movements
+    handle = { x = 3, y = -63, w = 21, h = 60 }, -- beside where the box stands
+    inside = { x = 24, y = -107 },
+    plates = { open = 216, shut = 304, y = 136 }, -- where the plate is, in the open box and in the shut one
+    touch = { sprite = 193, anim = 1, x = 128, y = 96 },
+    done = {
+      sheet = 17,
+      species = { part = { 0, 52, 32, 10 }, text = 76, sound = 255, arrow = 120 },
+      thing = { part = { 0, 46, 32, 6 }, text = 78, sound = 127, arrow = 88 },
+      x = 8,
+      y = 72,
+      top = 64,
+      stands = { x = 128, y = 136, anim = 5 },
+      quiet = 31 / 127, -- so loud is the music meanwhile
+      arrow = { sprite = 16, x = 232 },
+    },
+    burst = 60, -- when a plate is complete
+  },
   score = { x = 120, w = 8, digits = 3, points = 19, after = 146 }, -- three cells for the number, then "Points"
   look = {
     ground = 58,
@@ -74,5 +107,19 @@ return {
     h = 16,
     fill = { x = 40, w = 176 },
   },
-  sounds = { move = 0, yes = 1, no = 2, box = 4 },
+  sounds = {
+    move = 0,
+    yes = 1,
+    no = 2,
+    box = 4,
+    slide = 8,
+    begin = 9,
+    lands = 235,
+    complete = 236,
+    shines = 237,
+    runs = 238,
+    take = 252,
+    wrong = 253,
+    place = 254,
+  },
 }

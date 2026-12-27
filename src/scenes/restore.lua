@@ -596,14 +596,16 @@ end
 -- What was missed, the stamp with the percentage, and what becomes of the plate
 function S:report()
   local before = self.law.quality(App.state, App.content, App.content.items[self.id].plate)
+  local set = self.law.isSet(App.state, App.content.items[self.id].plate)
   local outcome, more = self.law.repaired(App.state, App.content, self.id, self.percent)
   self.outcome = outcome
   local verdict
   for _, v in ipairs(VERDICTS) do
     if not verdict and self.percent >= v[1] then verdict = v[2] end
   end
-  -- one that is owned counts as set into its tree
-  local about = before == 0 and { 93, 94 } or outcome == "better" and { 96, 97 } or { 95, 90 }
+  local about = before == 0 and { 93, 94 }
+    or outcome == "better" and (set and { 96, 97 } or { 91, 92 })
+    or { set and 95 or 89, 90 }
   local d = more and 120 or 0
   local list = {
     { 0, "say", 79 },

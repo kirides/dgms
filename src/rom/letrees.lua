@@ -15,10 +15,14 @@ local function trees(a9, at)
   for i = 0, at.treeCount - 1 do
     local o = a9:u32(at.trees + 24 * i)
     local own = at.trees + 24 * i -- what it is called and about, a sign, then up to six species that stand for it
-    local t = { name = a9:s16(own + 4), about = a9:s16(own + 6), sign = a9:s16(own + 8), shown = {}, places = {} }
+    local t =
+      { name = a9:s16(own + 4), about = a9:s16(own + 6), sign = a9:s16(own + 8), shown = {}, stands = {}, places = {} }
     for k = 0, 5 do
       local id = a9:s16(own + 10 + 2 * k)
-      if id > 0 then t.shown[#t.shown + 1] = id end
+      if id > 0 then
+        t.shown[#t.shown + 1] = id
+        t.stands[k] = id
+      end
     end
     while a9:u8(o + 2) ~= 255 do
       local p = {
@@ -90,7 +94,7 @@ local function platesOf(order, plates)
   return out
 end
 
--- "Brought back" is to own the plates
+-- "Brought back" is that its plates are set
 local function needPlates(asks, items)
   for _, a in pairs(asks) do
     local needs = {}

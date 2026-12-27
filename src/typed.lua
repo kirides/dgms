@@ -73,7 +73,7 @@ function M.farm(content, state, i)
   local Farm = require("src.farm")
   local f, name = state.farms[i], Farm.name(state, content, i)
   if not (has(content) and f.name) then return name end
-  return M.letters(name, f.kept or M.common(name, Farm.name({ farms = { { type = f.type } } }, content, 1)))
+  return M.letters(name, f.kept or M.common(name, Farm.unnamed(state, content, i)))
 end
 
 -- What the keyboard suggests to the boy or to the girl

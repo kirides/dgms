@@ -78,11 +78,28 @@ for _ = 1, 9 do
   n:add("1")
 end
 assert(n.text == "11111111")
+n:add("J")
+assert(n.text == "1111111J" and n.kept == 0, "a full name: the last letter is written over")
 n:clear()
 n:add("L")
 assert(n.kept == 0)
 n:default()
 assert(n.kept == 7)
+-- the islands: called by their number, at most eight letters
+do
+  local farm = { rules = "src.leislands", longest = 8, max = 4 }
+  content.game.farm, content.farm = farm, { suggested = function(i) return "Farm " .. i end, types = {} }
+  App.state = { flags = {}, farms = { { type = 0, name = "1JLY", kept = 0 }, { type = 0 } } }
+  local k = require("src.events").naming({}, "farm", function() end)
+  assert(k.text == "Farm 2" and k.kept == 6 and k.def.max == 8 and k:reach() == 3)
+  k:add("J")
+  k.def.done(k.text, k.kept)
+  assert(Typed.farm(content, App.state, 2) == "Farm 2" .. B("J"))
+  assert(Typed.farm(content, App.state, 1) == B("1JLY"))
+  App.state.farms[2].name, App.state.farms[2].kept = nil, nil
+  assert(Typed.farm(content, App.state, 2) == "Farm 2", "nobody named it")
+  content.game.farm, content.farm = nil, nil
+end
 -- step by step as in the original's memory, without the fix
 local Fixes = require("src.fixes")
 content.game.fixes = { { id = "keyboard" } }
@@ -139,6 +156,16 @@ play("Tsunomon", "ddJJYYY11d", {
   { "Tsun", "JJYYY1", 8 },
   { "Tsun", "JJYYY1", 8 },
   { "Tsun", "JJYYY", 7 },
+})
+play(K, "1231232d", {
+  { K, "", 5 },
+  { K, "", 6 },
+  { K, "", 7 },
+  { K, "", 8 },
+  { K, "", 8 },
+  { K, "", 8 },
+  { K, "", 8 },
+  { K, "", 7 },
 })
 play(K, "1cJ", { { K, "", 5 }, { "", "", 0 }, { "", "J", 1 } })
 Fixes.set(content.game, "keyboard", true)

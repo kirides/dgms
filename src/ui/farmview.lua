@@ -15,6 +15,7 @@ local T = require("src.ui.romtext")
 local U = require("data.ui.field").farm
 local Layout = require("src.ui.layout")
 local Num = require("src.num")
+local Typed = require("src.typed")
 local lg = love.graphics
 
 local V = {}
@@ -362,13 +363,19 @@ local function lined()
   return lg.newMesh(corners, "triangles", "static")
 end
 
--- What lies over the farm: lighter lines like on the picture of a camera, the frame, a sign, the name of the farm
+-- What lies over the farm: lines like on the picture of a camera, the frame, a sign, the name of the farm
 local function over(self, balloon)
   if self.light > 0 then
     local s = App.content.game.farm.screen
     local by = s and s.light or U.live.light
-    lg.setBlendMode("add")
-    lg.setColor(by[1], by[2], by[3], self.light)
+    if by.own then -- mixed, else added
+      local n = by.own * self.light
+      lg.setBlendMode("alpha", "premultiplied")
+      lg.setColor(by[1] * n, by[2] * n, by[3] * n, (1 - by.behind) * self.light)
+    else
+      lg.setBlendMode("add")
+      lg.setColor(by[1], by[2], by[3], self.light)
+    end
     stripes = stripes or lined()
     lg.draw(stripes)
     lg.setBlendMode("alpha")
@@ -395,7 +402,7 @@ local function over(self, balloon)
   if sign then G.fieldSprite(sign, self.what or 0, self.sign, s.sign[2], s.sign[3]) end
   local f = fontOf(s.name.font)
   if f then
-    T.print(f, Farm.name(App.state, content, self.i), s.name.x, s.name.y, s.name.colours, "center", s.name.w)
+    T.print(f, Typed.farm(content, App.state, self.i), s.name.x, s.name.y, s.name.colours, "center", s.name.w)
   end
   if balloon then balloon() end -- over everything, the frame and its name plate included, as in the original
 end

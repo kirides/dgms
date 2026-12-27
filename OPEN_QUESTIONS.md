@@ -62,7 +62,10 @@ Different on purpose, or assumed:
   their short name there ("MKabuterimonR"). The keyboard fills cells of two bytes: after a suggestion with an odd
   number of letters, typed ones stand behind the end of the name, unseen, and "DEL" removes two letters of a suggestion at once. "Letters after
   the suggested name" under Fixes (on at first) puts both right; off, every step was the same as in melonDS.
-  Not compared: typed names of islands, the credits and the gallery, which use the same letters. Ours: "no" to the question about the player's name goes
+  A letter typed into a full name takes the place of the last one, in World DS and Dawn, too. The islands: the keyboard suggests "Farm 1" to "Farm 4"
+  by their number, a name has room for 16 bytes (8 typed letters), and the Digivice shows typed letters wide, `204 - floor(width / 2)` px from the left;
+  eleven names were the same in every px. Every second line of that picture is mixed with a colour, 5/16 to 10/16. The gallery was the same in every px;
+  the credits (place 6500) are drawn pictures without typed names. Ours: "no" to the question about the player's name goes
   back to boy or girl, in the original to the title, and that question begins on "no" there.
 - **Repairing Bug Plates** (`src/restore.lua`, `src/scenes/restore.lua`, `src/scenes/platelist.lua`). Rules, tools, plates, times and pictures are
   read from the code (overlay 0, 0x02256xxx to 0x02260xxx) and from BPDATA, BPLAYER and P2D_DATA; the order of the pages, positions, movements and

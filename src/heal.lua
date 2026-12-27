@@ -214,7 +214,6 @@ function H.state(data, content)
     return whole(v) and v >= 0 and (not items or items[k] ~= nil or whole(k) and k >= Mods.FIRST)
   end
   case:only(data, "items", "state", item)
-  case:number(data, "repel", "state", 1)
   case:kind(data, "vars", "table", "state")
   case:kind(data, "eggs", "table", "state")
   local best = case:kind(data, "best", "table", "state")

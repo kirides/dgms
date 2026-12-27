@@ -1,4 +1,4 @@
--- Mods and saves. A save has the names of what mods of others have added instead of their numbers (src/modding/
+-- Mods and saves. A save has the names of what mods have added instead of their numbers (src/modding/
 -- numbers.lua), so it does not matter which mods are on when it is read, or in which order.
 --   Kept.out(copy, state, content)   what goes into a file: names for numbers, and data.mods, see below
 --   Kept.back(data)                  the other way, right after reading
@@ -9,6 +9,7 @@
 -- what the mod itself keeps }. A Digimon has m.waiting = { moves = { skill, ... }, wants, traits, equip = { [slot] =
 -- item } }; Digimon and forms of theirs wait in data.away and m.lost (src/mods.lua), items stay in the bag unseen.
 local Numbers = require("src.modding.numbers")
+local T = require("src.lang").text
 local K = {}
 local LISTS = { "party", "reserve", "farm", "away" }
 
@@ -131,9 +132,9 @@ function K.out(copy, state, content)
   end
   each(copy, function(n, kind)
     if type(n) ~= "number" or n < Mods.FIRST then return n end
-    local id = Mods.owner(kind, n)
+    local id = Mods.owner(n)
     if not id then return n end
-    local name = Numbers.isOurs(n) and Numbers.name(n) or n
+    local name = Numbers.name(n)
     local mod, old, key = Mods.find(id), type(before.list) == "table" and before.list[id], kind .. "/" .. name
     list[id] = mod and { title = Mods.title(mod), version = mod.version } or old or { title = id }
     names[key] = called(content, kind, n) or type(before.names) == "table" and before.names[key] or nil
@@ -241,12 +242,12 @@ function K.missing(data, content)
   local by, out = {}, {}
   local function put(kind, n, more)
     if type(n) ~= "number" or n < Mods.FIRST or not content[kind] or content[kind][n] then return end
-    local id = Mods.owner(kind, n) or "?"
+    local id = Mods.owner(n) or "?"
     local name = Numbers.isOurs(n) and Numbers.name(n) or n
     if not by[id] then
       local mod, old = Mods.find(id), type(kept.list) == "table" and type(kept.list[id]) == "table" and kept.list[id]
       by[id] = { id = id, things = {}, state = Mods.state(id, content), seen = {} }
-      by[id].title = mod and Mods.title(mod) or old and tostring(old.title) or id
+      by[id].title = mod and Mods.title(mod) or old and tostring(old.title) or id ~= "?" and id or T("mods.unknown")
       by[id].version = old and old.version and tostring(old.version) or nil
       out[#out + 1] = by[id]
     end

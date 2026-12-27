@@ -27,7 +27,7 @@ end
 
 -- The name of the mod a species comes from, nil for those of the game itself
 function D.origin(id)
-  local from = Mods.owner("species", id)
+  local from = Mods.owner(id)
   local mod = from and Mods.find(from)
   return mod and Mods.title(mod) or from
 end

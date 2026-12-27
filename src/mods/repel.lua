@@ -1,9 +1,16 @@
 -- Mod "repel": an item for the bag that stops random encounters for a while. Numbers: data/mods/repel/mod.lua.
--- state.repel: the steps that are left, nil: none is at work. Battles of the story and of scripts come all the same.
+-- Kept in the save: left, the steps that are left; nil: none is at work. Battles of the story and of scripts come all the
+-- same.
 local T = require("src.lang").text
 
 return function(add)
   local mod, content = add.mod, add.content
+
+  local item = add.number("items", mod.item)
+  local function left(state)
+    local n = add.data(state).left
+    return type(n) == "number" and n >= 1 and n or nil
+  end
 
   add.item(mod.item, {
     category = "use",
@@ -12,9 +19,9 @@ return function(add)
     targets = 0,
     deed = {
       ask = "mod.repel.ask",
-      can = function(state) return not state.repel, T("mod.repel.still") end,
+      can = function(state) return not left(state), T("mod.repel.still") end,
       go = function(state)
-        state.repel = mod.steps
+        add.data(state).left = mod.steps
         return T("mod.repel.begins")
       end,
     },
@@ -28,18 +35,16 @@ return function(add)
       sells = sells or content.items[id] ~= nil and content.items[id].category == "use"
     end
     if sells then
-      out[#out + 1] = mod.item
+      out[#out + 1] = item
       add.set(shop, "items", out)
     end
   end
 
   add.hook("walk", function(state, _, field)
-    if not state.repel then return false end
-    state.repel = state.repel - 1
-    if state.repel <= 0 then
-      state.repel = nil
-      field.toast = { text = T("mod.repel.over"), t = 5 }
-    end
+    local n = left(state)
+    if not n then return false end
+    add.data(state).left = n > 1 and n - 1 or nil
+    if n <= 1 then field.toast = { text = T("mod.repel.over"), t = 5 } end
     return true
   end)
 end

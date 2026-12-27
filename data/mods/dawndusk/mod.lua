@@ -5,7 +5,6 @@ return {
   game = "dwds",
   from = { "dawn", "dusk" }, -- one of these has to be imported
   run = "src.mods.dawndusk",
-  owns = { species = { 10000, 10999 }, skills = { 10000, 10999 } }, -- whose numbers these are, also while it is off
   options = {
     { id = "lines", on = false }, -- the lines of Dawn and Dusk replace those of World DS
     { id = "wild", on = true }, -- Digimon that nothing digivolves into live in the wild

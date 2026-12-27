@@ -1,8 +1,7 @@
--- What a mod of others adds is called "<id of the mod>:<name>", in the mod, in other mods and in saves. While the game
+-- What a mod adds, one of the engine or of others, is called "<id of the mod>:<name>", in the mod, in other mods and in saves. While the game
 -- runs each has a number like everything of the game itself: from FIRST on, given when a name is first heard of, and the
 -- same until the program ends, whether its mod is on or not. So numbers from FIRST on must never be written anywhere.
--- (10000 to 49999 belong to the mods of the engine, which are in saves as they are; from 100000 on come guests, see
--- src/mods.lua.)
+-- (From 100000 on come guests, see src/mods.lua.)
 local N = { FIRST = 50000, LAST = 99999 }
 local numbers, names, last = {}, {}, N.FIRST - 1
 

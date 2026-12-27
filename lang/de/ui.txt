@@ -1116,6 +1116,7 @@ mods.hint = Hinweis
 mods.more = und {1} weitere
 mods.mark = {1} (!)
 mods.missing = Etwas aus Mods fehlt
+mods.unknown = unbekannt
 mods.missingabout = Es wartet in deinem Spielstand und kommt mit seinem Mod zurück. Bis dahin geht das Spiel ohne es weiter.
 mods.why.gone = nicht installiert
 mods.why.other = nicht für dieses Spiel

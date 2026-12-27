@@ -88,7 +88,8 @@ local function new(seed)
   return state
 end
 local function day(state) Mods.tell(content, "day", state, content) end
-local function waiting(state) return table.concat(state.rematch.now, " ") end
+local function kept(state) return state.modded.rematch.data end
+local function waiting(state) return table.concat(kept(state).now, " ") end
 
 -- only beaten ones come back, three at most, each in another area; the same seed gives the same ones
 local s = new(7)
@@ -103,7 +104,7 @@ end
 for _ = 1, 9 do
   day(s)
 end
-assert(#s.rematch.now == 3 and not (waiting(s):find("1@11") and waiting(s):find("6@16")))
+assert(#kept(s).now == 3 and not (waiting(s):find("1@11") and waiting(s):find("6@16")))
 local seen = {}
 for seed = 1, 40 do
   local a, b = new(seed), new(seed)
@@ -132,7 +133,7 @@ s.flags[200] = true
 -- not where the story goes on: a scene, a battle, somebody to fight, the boss itself. Doors with a button only talk.
 local function free(scene)
   scenes[11] = scene
-  s.rematch = nil
+  s.modded = nil
   day(s)
   return waiting(s) == "1@11"
 end
@@ -184,16 +185,16 @@ assert(e.level == 13 and e.stats.hp > 115 and e.stats.hp < 160, "stronger by its
 assert(e.wild.expTotal > 115 and e.wild.exp[0] == e.wild.expTotal and e.wild.money > 115 and e.wild.food == 0)
 fought.done(true)
 asked.done()
-assert(s.rematch.wins["1@11"] == 1 and waiting(s) == "" and not field.slots[M.slot])
+assert(kept(s).wins["1@11"] == 1 and waiting(s) == "" and not field.slots[M.slot])
 
 -- the second one is stronger again; after it the boss digivolves, one step at a time, and not beyond the last form
-s.rematch.now = { "1@11" }
+kept(s).now = { "1@11" }
 enter().talk()
 asked.done(0)
 local second = enemies(fought.q, 1)[1]
 assert(second.level == 16 and second.stats.hp > e.stats.hp * 1.15 and second.wild.money > e.wild.money * 1.15)
 fought.done(true)
-s.rematch.now = { "1@11" }
+kept(s).now = { "1@11" }
 local to = enter().sprite
 assert(to == 3 or to == 5, "one of its next forms")
 field.slots[M.slot].talk()
@@ -201,11 +202,11 @@ asked.done(0)
 e = enemies(fought.q, 1)[1]
 assert(e.id == to and e.level == 25 and e.stats.hp > second.stats.hp * 1.15, "on the level the form needs")
 assert(e.wild.money > second.wild.money and content.species[1].wild.money == 100)
-s.rematch.wins["1@11"] = 40
+kept(s).wins["1@11"] = 40
 to = enter().sprite
 assert(to == 4 or to == 5)
 seen = {}
-s.rematch.wins["1@11"] = 2
+kept(s).wins["1@11"] = 2
 for seed = 1, 30 do
   s.seed = seed
   seen[enter().sprite] = true
@@ -213,7 +214,7 @@ end
 assert(seen[3] and seen[5], "the seed decides")
 
 -- a giant: its parts get stronger with it
-s.rematch.now, field.index = { "2@12" }, 12
+kept(s).now, field.index = { "2@12" }, 12
 enter().talk()
 asked.done(0)
 assert(#fought.q.members == 3 and fought.q.places[1] == 2)
@@ -238,12 +239,12 @@ assert(gate() == "---" and waiting(s) == "")
 
 -- what a damaged save holds does no harm
 for _, r in ipairs({ 5, {}, { days = "x", wins = 3, now = { 7, "no", "3@13", false } }, { wins = { ["3@13"] = {} } } }) do
-  s.rematch = r
+  s.modded = { rematch = { data = r } }
   day(s)
   gate()
 end
 scenes[13] = nil
-s.rematch = { now = { "3@13" }, wins = { ["3@13"] = "x" } }
+s.modded = { rematch = { data = { now = { "3@13" }, wins = { ["3@13"] = "x" } } } }
 field.index = 13
 assert(enter().sprite == 3)
 Mods.undo(content)

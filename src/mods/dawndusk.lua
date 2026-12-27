@@ -1,8 +1,7 @@
 -- Mod "dawndusk": brings the Digimon of Dawn and Dusk to World DS. Which ones, and the numbers: data/mods/dawndusk/.
--- A new Digimon has the number it has there plus Mods.FIRST, and so has a new skill. A form stays reachable the way it
--- is there; its stats, skills and what it leaves are put on the scale of World DS.
+-- A new Digimon or skill is called after its number there: "dawndusk:177" is number 177 of Dawn and Dusk. A form
+-- stays reachable the way it is there; its stats, skills and what it leaves are put on the scale of World DS.
 local Lang = require("src.lang")
-local Mods = require("src.mods")
 local Quests = require("src.quests")
 local Rules = require("data.rules")
 
@@ -39,7 +38,7 @@ return function(add)
   local guest, bank = add.guest()
   local lab = guest.lab
 
-  local function species(id) return id and (mod.species[id] or Mods.FIRST + id) end
+  local function species(id) return id and (mod.species[id] or add.number("species", id)) end
   local function known(id) return guest.species[id] and guest.species[id].listed end
 
   -- links: all digivolutions there, { from, to, level, needs } with the numbers of there, ways[to]: into one form
@@ -138,7 +137,7 @@ return function(add)
     for k, v in pairs(s) do
       out[k] = v
     end
-    out.id, out.from, out.level, out.effects = Mods.FIRST + id, bank + id, nil, {}
+    out.id, out.from, out.level, out.effects = add.number("skills", id), bank + id, nil, {}
     out.element = 0 -- only attacks have one here
     out.sp = s.sp > 0 and math.max(1, round(s.sp * (attack and S.cost or S.costOther))) or s.sp
     Lang.follow(out, "name", s, "name")
@@ -182,8 +181,8 @@ return function(add)
   local function skill(id)
     if mod.skills[id] then return mod.skills[id] end
     if not guest.skills[id] then return nil end
-    add.thing("skills", Mods.FIRST + id, function() return skillHere(id) end)
-    return Mods.FIRST + id
+    add.thing("skills", id, function() return skillHere(id) end)
+    return add.number("skills", id)
   end
 
   -- species -----------------------------------------------------------------------------------------------------------
@@ -234,7 +233,7 @@ return function(add)
 
     local w = sp.wild
     local wild = {
-      species = Mods.FIRST + id,
+      species = species(id),
       level = lv,
       race = base.race,
       sp = -1,
@@ -263,7 +262,7 @@ return function(add)
     end
 
     local out = {
-      id = Mods.FIRST + id,
+      id = species(id),
       from = bank + id,
       stage = s,
       evolutions = {},
@@ -282,7 +281,7 @@ return function(add)
   add.set(content.game.conditions, SPEED, { what = "spd", say = "mod.condition.speed" })
   for id = 0, guest.count - 1 do
     if known(id) and not mod.species[id] then
-      add.thing("species", species(id), function() return speciesHere(id) end)
+      add.thing("species", id, function() return speciesHere(id) end)
       for _, k in ipairs(guest.species[id].base.skills) do
         skill(k.id) -- also when the Digimon was made before
       end

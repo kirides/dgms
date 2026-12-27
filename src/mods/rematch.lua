@@ -2,8 +2,7 @@
 -- travel gate leads to waits in its old place until it is beaten again. Never where the story has something going on:
 -- the script of the place is run on a copy of the game first (src/ghost.lua). Which boss it is and what it becomes
 -- follows from the seed of the playthrough.
--- Kept in the save: state.rematch = { days, wins = { [boss] = victories in rematches }, now = { boss, ... } }, a boss is
--- "<species>@<place>".
+-- Kept in the save: { days, wins = { [boss] = victories in rematches }, now = { boss, ... } }, a boss is "<species>@<place>".
 local Ghost = require("src.ghost")
 local Grown = require("src.grown")
 local Seed = require("src.seed")
@@ -105,14 +104,14 @@ return function(add)
 
   -- What the save holds, which may be damaged
   local function data(state)
-    local r = type(state.rematch) == "table" and state.rematch or {}
+    local r = add.data(state)
     r.days = type(r.days) == "number" and r.days or 0
     r.wins = type(r.wins) == "table" and r.wins or {}
     local now = {}
     for _, key in ipairs(type(r.now) == "table" and r.now or {}) do
       if bosses[key] and #now < mod.most then now[#now + 1] = key end
     end
-    r.now, state.rematch = now, r
+    r.now = now
     return r
   end
   local function wins(state, b)

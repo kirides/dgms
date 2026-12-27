@@ -1116,6 +1116,7 @@ mods.hint = Note
 mods.more = and {1} more
 mods.mark = {1} (!)
 mods.missing = Something from mods is missing
+mods.unknown = unknown
 mods.missingabout = It waits in your save and comes back with its mod. Until then the game goes on without it.
 mods.why.gone = not installed
 mods.why.other = not for this game

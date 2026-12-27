@@ -2,8 +2,8 @@
 -- how to write one: data/mods/README.md. Those of others lie in mods/<id>/ of the save folder and get at the game only
 -- through src/modding/api.lua: docs/modding.md. A mod only changes the tables of the loaded game, every change is written
 -- down and taken back before the settings are applied anew, and what one mod has added the next one finds and adds to.
---   Numbers: a Digimon or skill that a mod adds gets one from FIRST on. It belongs to the Digimon, not to the mod, so
---   that saves stay good and two mods that bring the same one share it.
+--   Names: whatever a mod adds is "<id of the mod>:<name>", in saves too, for the mods of the engine as for others. Its
+--   number is only good while the game runs (src/modding/numbers.lua). The games have none from FIRST on.
 --   Pictures and sounds come from another imported game, a guest. Their numbers there plus the bank of the guest are
 --   the numbers here: content.fieldSprite(BANK + 5) is picture 5 of the first guest.
 local Log = require("src.log")
@@ -199,15 +199,10 @@ function M.report(mod, content, game)
   return out
 end
 
--- Which mod number n of a kind ("species", "skills", "items", "traits") comes from, whether the mod is here or not; nil:
--- the game itself, or nobody knows
-function M.owner(kind, n)
+-- Which mod number n comes from, whether the mod is here or not; nil: the game itself, or nobody knows
+function M.owner(n)
   if type(n) ~= "number" or n < M.FIRST then return nil end
-  if Numbers.isOurs(n) then return Numbers.name(n) and Numbers.mod(Numbers.name(n)) end
-  for _, mod in ipairs(OWN) do
-    local range = mod.owns and mod.owns[kind]
-    if range and n >= range[1] and n <= range[2] then return mod.id end
-  end
+  return Numbers.name(n) and Numbers.mod(Numbers.name(n))
 end
 
 -- Why something of a mod may be missing: "gone" (there is no such mod), "other" (it is not for this game), "off",
@@ -421,11 +416,15 @@ local function tools(content, mod, set)
     return g.content, g.bank
   end
 
-  -- Species or skill `id` of the kind "species" or "skills": the one that is there already, whoever added it, else what
-  -- make() returns. Also returns whether it is new. It is made once and kept while the game is open.
-  function add.thing(kind, id, make)
+  -- The number of what this mod calls `name`, there or not. kind: "species", "skills" or "items"
+  function add.number(kind, name) return Numbers.of(kind, mod.id .. ":" .. name) end
+
+  -- Adds a thing with this name: make() returns it. Returns the thing and whether it is new; when this mod has added it
+  -- already it stays. It is made once and kept while the game is open.
+  function add.thing(kind, name, make)
+    local id = add.number(kind, name)
     if content[kind][id] then return content[kind][id], false end
-    local key = mod.id .. "/" .. kind .. "/" .. id
+    local key = kind .. "/" .. id
     content.made[key] = content.made[key] or make()
     set(content[kind], id, content.made[key])
     return content.made[key], true
@@ -444,13 +443,16 @@ local function tools(content, mod, set)
     return true
   end
 
-  -- Item `id` for the bag, a record as in src/rom/items.lua. Its words are mod.<id of the mod>.item and .item.text, in
+  -- What the mod keeps in the save: a table, which may be damaged or from another version
+  function add.data(state) return require("src.modding.stories").data(state, mod.id).data end
+
+  -- An item for the bag, the only one of this mod, a record as in src/rom/items.lua. Its words are mod.<id of the mod>.item and .item.text, in
   -- the language that is on. it.deed = { ask, can, go }: used on nobody in particular, only after a yes (src/ui/bag.lua)
   --   ask: id of the question; can(state) -> true, or false and why not; go(state) does it and returns what to say
-  function add.item(id, it)
+  function add.item(name, it)
     local words = { name = "mod." .. mod.id .. ".item", text = "mod." .. mod.id .. ".item.text" }
-    it.id = id
-    return add.thing("items", id, function()
+    it.id = add.number("items", name)
+    return add.thing("items", name, function()
       return setmetatable(it, { __index = function(_, k) return words[k] and T(words[k]) end })
     end)
   end
@@ -562,10 +564,13 @@ function M.apply(content)
   if stories and #stories.people > 0 then require("src.modding.stories").hooks(content, set) end
   Points.use(content)
   content.modTouched, content.more = nil, {}
-  for id in pairs(content.species) do
-    if id >= M.FIRST then content.more[#content.more + 1] = id end
+  local listed = {}
+  for _, u in ipairs(done) do -- as the mods brought them: the numbers say nothing about an order
+    local id = u[2]
+    if u[1] == content.species and id >= M.FIRST and content.species[id] and not listed[id] then
+      listed[id], content.more[#content.more + 1] = true, id
+    end
   end
-  table.sort(content.more)
 end
 
 function M.close(content)

@@ -56,7 +56,8 @@ Every text a player sees may be one text, or one for each language: `{ en = "...
 front: `slime` of `my_mod` is `my_mod:slime`. Wherever something is named you can write
 
 - `"slime"`: a thing of this mod, also one that comes further down,
-- `"other_mod:slime"`: one of another mod that is on and comes before,
+- `"other_mod:slime"`: one of another mod that is on and comes before; the built-in ones have such names too: `"repel:repel"`,
+  `"dawndusk:177"` for number 177 of Dawn and Dusk,
 - `"Agumon"`: the English name in the game (the first one with that name),
 - `12`: the number in the game.
 

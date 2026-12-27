@@ -19,6 +19,10 @@ The workflow "Release" builds the VPK for every release (`.github/workflows/engi
 
        VITASDK=/path/to/sdk tools/vita/engine.sh
 
+   With `SHADERS=vcg` in front, shaders are compiled by vcg of [VitaGX](https://github.com/Code-Grub/VitaGX) (zlib licence) and not by Sony's
+   `libshacccg.suprx`, which the console then does not need. This is a test: in Vita3K the pictures are the same, on a real Vita it is untried.
+   The log says "shaders: vcg".
+
    This makes `build/vita/eboot.bin`. It is needed again only when LÖVE, `love.patch`, `gl.patch`, a `.cpp` file or the libraries change.
 
 2. Pack the app:

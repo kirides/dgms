@@ -83,9 +83,23 @@ extern "C" int luaopen_vita_power(lua_State *L)
 	lua_setfield(L, -2, "clocks");
 	lua_pushcfunction(L, battery);
 	lua_setfield(L, -2, "battery");
+#ifdef OWN_SHADERS
+	lua_pushliteral(L, "vcg");
+#else
+	lua_pushliteral(L, "libshacccg");
+#endif
+	lua_setfield(L, -2, "shaders"); // what compiles them
 	return 1;
 }
 
+#ifdef OWN_SHADERS
+extern "C" void vglSetShaderCachePath(const char *path);
+bool vita_canDraw()
+{
+	vglSetShaderCachePath("ux0:data/shader_cache/DGWD00001-vcg"); // those that Sony's compiler made stay apart
+	return true;
+}
+#else
 bool vita_canDraw()
 {
 	SceIoStat info;
@@ -95,6 +109,7 @@ bool vita_canDraw()
 		"This app needs the shader compiler of the console at ur0:/data/libshacccg.suprx.", nullptr);
 	return false;
 }
+#endif
 
 // LuaJIT frees its memory for compiled code with the function for ordinary memory. The 16 MB an app may have for code would stay counted as
 // used, and after some rounds of throwing old code away the compiler would be off. (-Wl,--wrap in CMakeLists.txt puts these in between.)

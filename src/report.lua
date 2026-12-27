@@ -61,6 +61,7 @@ function R.about()
         return ("processor %d MHz, graphics %d MHz"):format(select(10, require("vita.memory")()))
       end,
     },
+    { "shaders", function() return love._os == "Vita" and require("vita.power").shaders or nil end }, -- what compiles them
     { "graphics", function() return table.concat({ love.graphics.getRendererInfo() }, ", ") end },
     {
       "window",

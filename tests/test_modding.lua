@@ -426,7 +426,67 @@ apply()
 assert(not Mods.find("packed") and whole() == untouched)
 assert(not Packs.open(Archive.zip({ { "mod.lua", 'return { id = "repel", api = 1, version = "1" }' } }), Mods.own))
 
--- The example for authors ---------------------------------------------------------------------------------------------
+-- Conditions of all kinds, turned round with is = false, and flags by name ------------------------------------------------
+clear()
+local FLAGS = game.flags
+local taken = {}
+for name, n in pairs(FLAGS) do
+  assert(name:match("^[A-Z][A-Z0-9_]*$") and not taken[n], name .. " and " .. tostring(taken[n]))
+  taken[n] = name
+end
+for i, flag in ipairs(game.progress.rankFlags) do
+  assert(taken[flag] == ({ "RANK_BRONZE", "RANK_SILVER", "RANK_GOLD", "RANK_PLATINUM", "RANK_KING" })[i])
+end
+put(
+  "gamma",
+  [[
+mod.quest { id = "q", title = "Q", giver = { place = 0, x = 1, y = 1, look = 1 }, goals = { { level = 99 } } }
+local function npc(x, needs) mod.npc { place = 0, x = x, y = 2, look = 1, needs = needs, words = "words",
+  talk = function(state) return mod.quest_state(state, "q") end } end
+npc(1, { { accepted = "q" }, { quest = "q", is = false } })
+npc(2, { { accepted = "q", is = false } })
+npc(3, { { flag = mod.flags.RANK_GOLD } })
+npc(4, { { flag = mod.flags.RANK_GOLD, is = false }, { level = 99, is = false } })
+npc(5, { { quest = "q" } })
+]]
+)
+errors, notes = apply("gamma")
+assert(not errors.gamma and not notes.gamma, errors.gamma)
+state = St.new(content, true)
+local function standing()
+  field.slots = {}
+  Mods.tell(content, "place", state, content, field)
+  local out = {}
+  for _, o in pairs(field.slots) do
+    if o.y == 2 then out[#out + 1] = o.x end
+  end
+  table.sort(out)
+  return table.concat(out)
+end
+local function says(x)
+  talks = {}
+  for _, o in pairs(field.slots) do
+    if o.x == x and o.y == 2 then o.talk() end
+  end
+  return table.concat(talks, " ")
+end
+assert(standing() == "24" and says(2) == "words", standing())
+Stories.data(state, "gamma").quests.q = { from = {} }
+assert(standing() == "14" and says(1) == "accepted", standing())
+Stories.data(state, "gamma").quests.q.done = true
+state.flags[FLAGS.RANK_GOLD] = true
+assert(standing() == "35" and says(5) == "done", standing())
+clear()
+for main, why in pairs({
+  ["mod.log(mod.flags.NOT_THERE)"] = "there is no flag NOT_THERE",
+  ["mod.flags.RANK_GOLD = 1"] = "cannot be changed",
+}) do
+  fails(main, why)
+end
+clear()
+clear()
+
+-- The examples for authors: what their mod.lua says. tests/check_examples.lua runs them with a real ROM.
 local function own(path)
   local f = assert(io.open(path, "rb"))
   local s = f:read("*a")
@@ -440,5 +500,11 @@ end
 Mods.scan()
 mod = Mods.find("frost_pack")
 assert(mod and not mod.broken and #mod.problems == 0, mod and (mod.broken or mod.problems[1]))
+local list = io.popen("ls examples/mods")
+for id in list:lines() do
+  local one = Manifest.read(own("examples/mods/" .. id .. "/mod.lua"))
+  assert(one.id == id and not one.broken and #one.problems == 0, id)
+end
+list:close()
 assert(Encounter and Combat and damage and notes)
 print("modding tests passed")

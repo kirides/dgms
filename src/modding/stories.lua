@@ -52,20 +52,26 @@ local function highest(state)
 end
 
 -- One condition or goal: how much of it there is and how much is needed. from: how many were beaten before
-local function count(state, g, from)
+local function amount(state, g, from)
   if g.defeat then return (state.beaten and state.beaten[g.defeat] or 0) - (from or 0), g.count end
   if g.item then return Items.free(state, g.item), g.count end
   if g.have then return owns(state, g.have) and 1 or 0, 1 end
   if g.boss then return S.wins(state, g.mod, g.boss), g.count end
-  if g.quest then
-    local r = S.data(state, g.mod).quests[g.quest]
-    return type(r) == "table" and r.done and 1 or 0, 1
+  if g.quest or g.accepted then
+    local r = S.data(state, g.mod).quests[g.quest or g.accepted]
+    return type(r) == "table" and (r.done or g.accepted) and 1 or 0, 1
   end
   if g.level then return highest(state), g.level end
   if g.rank then return state.rank or 0, g.rank end
-  if g.flag then return (state.flags[g.flag] or false) == g.is and 1 or 0, 1 end
+  if g.flag then return state.flags[g.flag] and 1 or 0, 1 end
   if g.test then return g.test(state) and 1 or 0, 1 end
   return 1, 1
+end
+
+local function count(state, g, from)
+  local have, want = amount(state, g, from)
+  if g.no then return have < want and 1 or 0, 1 end -- is = false
+  return have, want
 end
 
 function S.met(state, needs)
@@ -191,7 +197,7 @@ local function questTalk(state, content, field, p, who, over)
   if #left > 0 then return say(events, { w("busy", T("modquest.busy")), table.concat(left, "\n") }, who, over) end
   if not fits(state, content, q.reward) then return say(events, { T("modquest.full") }, who, over) end
   for _, g in ipairs(q.goals) do
-    if g.item and not g.keep then Items.remove(state, g.item, g.count) end
+    if g.item and not (g.keep or g.no) then Items.remove(state, g.item, g.count) end
   end
   pay(state, content, q.reward)
   r.done, r.from = true, nil
@@ -267,10 +273,11 @@ local function talk(state, content, field, p, object)
   end
   if p.boss then return bossTalk(state, content, field, p, who, over) end
   if p.quest then return questTalk(state, content, field, p, who, over) end
-  if p.talk then p.talk(state) end
+  local own = p.talk and p.talk(state) -- says something else than the words
+  if type(own) ~= "table" or #own == 0 then own = Manifest.isWords(own) and { own } or p.words end
   local list = {}
-  for i, w in ipairs(p.words or {}) do
-    list[i] = Manifest.words(w)
+  for _, w in ipairs(own or {}) do
+    list[#list + 1] = Manifest.isWords(w) and Manifest.words(w) or nil
   end
   if #list > 0 then say(field.events, list, who, over) end
 end

@@ -548,7 +548,9 @@ function M.install(text)
         idle(top)
       end
     elseif name == "naming" then
-      if (top.text or "") == "" or not top.typing then
+      if top.question then
+        Input.emit(top.question.cursor == 1 and "primary" or "left") -- the name is right
+      elseif (top.text or "") == "" or not top.typing then
         if Input.onTyped then Input.onTyped("S") end
       else
         Input.emit("finish")

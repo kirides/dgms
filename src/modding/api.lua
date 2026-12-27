@@ -110,6 +110,15 @@ return function(add)
   local build = Build.new(add, own)
   local mod = { id = id, game = content.game.id, version = add.mod.version, api = Manifest.API }
   mod.games = Borrow.new(content, add.mod.uses, add.guest)
+  mod.flags = setmetatable({}, {
+    __index = function(_, name)
+      local list = content.game.flags
+      if not list then error("mod.flags: the flags of this game have no names yet", 0) end
+      return list[name] or error("mod.flags: there is no flag " .. tostring(name), 0)
+    end,
+    __newindex = function() error("mod.flags cannot be changed", 0) end,
+    __metatable = false,
+  })
   build.guard = function(f, what) return Points.guard(f, what, add.note) end
 
   function add.art(kind, number, art)
@@ -203,6 +212,12 @@ return function(add)
 
   -- For the game that runs
   function mod.data(state) return Stories.data(state, id).data end
+  -- How far one is with a quest of a mod: nil, "accepted" or "done"
+  function mod.quest_state(state, name)
+    local other, short = tostring(name):match("^([a-z_]+):([a-z0-9_]+)$")
+    local r = Stories.quest(state, { mod = other or id, id = short or name })
+    return r and (r.done and "done" or "accepted") or nil
+  end
   function mod.give(state, what, n) return Items.add(state, content, build:ref("item", what, "mod.give()"), n or 1) end
   function mod.take(state, what, n) return Items.remove(state, build:ref("item", what, "mod.take()"), n or 1) end
   function mod.has(state, what) return Items.count(state, build:ref("item", what, "mod.has()")) end
@@ -450,8 +465,9 @@ return function(add)
   local function conditions(list, at)
     local out = {}
     for i, n in ipairs(list or {}) do
-      local where_, g = ("%s[%d]"):format(at, i), { mod = id, text = n.text }
+      local where_ = ("%s[%d]"):format(at, i)
       if type(n) ~= "table" then build:fail(where_, "a table expected") end
+      local g = { mod = id, text = n.text, no = n.is == false }
       g.count = build:value(n.count or 1, "whole", 1, 999, where_)
       if n.defeat then
         g.defeat = build:ref("digimon", n.defeat, where_)
@@ -459,18 +475,19 @@ return function(add)
         g.item, g.keep = build:ref("item", n.bring or n.item, where_), n.bring == nil
       elseif n.have then
         g.have = build:ref("digimon", n.have, where_)
-      elseif n.boss or n.quest then
-        local other, short = tostring(n.boss or n.quest):match("^([a-z_]+):([a-z0-9_]+)$")
+      elseif n.boss or n.quest or n.accepted then
+        local which = n.boss or n.quest or n.accepted
+        local other, short = tostring(which):match("^([a-z_]+):([a-z0-9_]+)$")
         g.mod = other or id
-        g[n.boss and "boss" or "quest"] = short or n.boss or n.quest
+        g[n.boss and "boss" or n.quest and "quest" or "accepted"] = short or which
       elseif n.level or n.rank then
         g.level, g.rank = n.level and build:value(n.level, "whole", 1, 99, where_), n.rank
       elseif n.flag then
-        g.flag, g.is = build:value(n.flag, "whole", 0, 65535, where_), n.is ~= false
+        g.flag = build:value(n.flag, "whole", 0, 65535, where_)
       elseif type(n.test) == "function" then
         g.test = build.guard(n.test, where_)
       else
-        build:fail(where_, "defeat, bring, item, have, boss, quest, level, rank, flag or test is needed")
+        build:fail(where_, "defeat, bring, item, have, boss, quest, accepted, level, rank, flag or test is needed")
       end
       out[i] = g
     end

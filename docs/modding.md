@@ -4,10 +4,10 @@ A mod can add items, equipment, Digimon, skills, traits, digivolutions, wild enc
 battle effects (burning, frozen, shielded, skills over several turns) and take the place of rules such as the damage formula. It works
 for World DS, Dawn, Dusk and Lost Evolution, is written in Lua, and never changes a ROM.
 
-[`examples/mods/frost_pack`](../examples/mods/frost_pack) uses nearly everything on this page and is a good start.
+[`examples`](../examples/README.md) has a small mod for each thing on this page, and a whole side story that opens as the story of World DS goes on.
 
 - [Files](#files), [mod.lua](#modlua), [names and numbers](#names-and-numbers)
-- [Things to add](#things-to-add), [the world](#the-world), [pictures](#pictures), [battle effects](#battle-effects)
+- [Things to add](#things-to-add), [the world](#the-world), [the story](#the-story), [pictures](#pictures), [battle effects](#battle-effects)
 - [Rules: override](#rules-override), [events](#events), [while the game runs](#while-the-game-runs)
 - [Several mods](#several-mods), [checks](#checks), [saves](#saves), [limits](#limits)
 
@@ -147,10 +147,26 @@ mod.boss { id = "king", digimon = "slime", place = 2, x = 300, y = 230, level = 
 
 The performance display (F3, all numbers) shows the place and where the player stands. `look` is a sprite file, the number of a figure of the game, a Digimon, or
 [something borrowed](#sprites-that-are-there-already); `face` is the portrait beside the words, and `distance` how many px further away than usual one can speak to somebody.
-A person stands there as long as `needs` holds: `level`, `rank`, `item`, `have` (a Digimon), `defeat`, `quest`, `boss`, `flag` (of the game, `is = false`) or `test = function(state)`.
+A person stands there as long as `needs` holds: `level`, `rank`, `item`, `have` (a Digimon), `defeat`, `quest` (done), `accepted` (a quest that is running or done), `boss`, `flag` ([of the story](#the-story)) or `test = function(state)`.
+`is = false` turns any of them round: `{ quest = "hunt", is = false }`. Somebody who says something else later is a second `mod.npc` at the same spot with other `needs`,
+or has `talk = function(state) ... end`: the text or list of texts it returns is said in place of `words`.
 Goals are the same, and `bring` is an item that is taken. A quest of a mod is on the quest page of the menu once it is accepted.
 A boss can have company, with `members` in place of `digimon`: `members = { { "slime", level = 20, place = 2 }, { "slime", strength = 3, place = 3 } }`. It also takes `music` and `background`,
 numbers of the game, and with `returns = true` it can be fought again and again.
+
+## The story
+
+`mod.flags` has a name for everything that happens in the story of World DS, so that people, quests and bosses can come and go with it:
+
+```lua
+mod.npc { place = 5, x = 214, y = 196, look = 31, words = "You are a Silver Tamer!",
+  needs = { { flag = mod.flags.RANK_SILVER }, { flag = mod.flags.STORY_DONE, is = false } } }
+```
+
+[`data/games/dwds/flags.lua`](../data/games/dwds/flags.lua) lists all of them in the order of the story. The most useful ones are the ranks (`RANK_BRONZE`, `RANK_SILVER`, `RANK_GOLD`,
+`RANK_PLATINUM`, `RANK_KING`), what is done in a place (`LAVA_RIVER_DONE`), `STORY_DONE`, places the player has been to (`SKY_PALACE_VISITED`) and favours (`QUEST_GHOST_DONE`).
+In functions it is `state.flags[mod.flags.RANK_SILVER]`. Only read them: a flag set by a mod can leave the story of the game stuck. A name that does not exist is an error,
+and the flags of the other games have no names yet.
 
 ## Pictures
 
@@ -270,6 +286,7 @@ use it instead of `math.random`. A fighter has `level`, `hp`, `sp` (MP), `stats`
 |---|---|
 | `mod.data(state)` | a table for what your mod wants to keep in the save: texts, numbers, true and false, tables |
 | `mod.give(state, item, n)`, `mod.take(...)`, `mod.has(state, item)` | how many went in or out, how many there are |
+| `mod.quest_state(state, quest)` | `"accepted"`, `"done"` or nil |
 | `mod.afflict(unit, status, turns)`, `mod.afflicted(unit, status)`, `mod.cure(unit, status)` | effects of mods |
 | `mod.say(text)` | a line on the map |
 | `mod.option(id)` | what the player chose in the launcher |

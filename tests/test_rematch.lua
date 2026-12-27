@@ -19,12 +19,13 @@ local function species(id, stage, evolutions, more)
   local sp =
     { id = id, name = "S" .. id, stage = stage, sprite = id, walker = id, evolutions = {}, base = { race = 1 } }
   sp.base.level, sp.base.statType, sp.base.skills = 1, 0, {}
-  sp.wild = { level = 10, skills = { { id = 1 } }, weights = {}, traits = {}, resist = {}, exp = {}, drops = {} }
+  sp.wild = { level = 10, skills = { { id = 1 } }, weights = {}, traits = {}, resist = {}, drops = {} }
+  sp.wild.exp, sp.wild.expTotal, sp.wild.money, sp.wild.food = { [0] = 100 }, 100, 100, 0
   for k, v in pairs(stats) do
     sp.base[k], sp.wild[k] = v, v
   end
   for i, t in ipairs(evolutions or {}) do
-    sp.evolutions[i] = { target = t, level = 1, needs = {} }
+    sp.evolutions[i] = { target = t, level = 25, needs = {} }
   end
   for k, v in pairs(more or {}) do
     sp[k] = v
@@ -178,7 +179,9 @@ local function enemies(q, ...)
   return list
 end
 assert(enemies(nil, 1)[1].stats.hp == 100, "other battles stay as they are")
-assert(enemies(fought.q, 1)[1].stats.hp == 115)
+local e = enemies(fought.q, 1)[1]
+assert(e.level == 13 and e.stats.hp > 115 and e.stats.hp < 160, "stronger by its level and by 15 %: " .. e.stats.hp)
+assert(e.wild.expTotal > 115 and e.wild.exp[0] == e.wild.expTotal and e.wild.money > 115 and e.wild.food == 0)
 fought.done(true)
 asked.done()
 assert(s.rematch.wins["1@11"] == 1 and waiting(s) == "" and not field.slots[M.slot])
@@ -187,15 +190,17 @@ assert(s.rematch.wins["1@11"] == 1 and waiting(s) == "" and not field.slots[M.sl
 s.rematch.now = { "1@11" }
 enter().talk()
 asked.done(0)
-assert(enemies(fought.q, 1)[1].stats.atk == math.floor(20 * 1.15 ^ 2 + 0.5))
+local second = enemies(fought.q, 1)[1]
+assert(second.level == 16 and second.stats.hp > e.stats.hp * 1.15 and second.wild.money > e.wild.money * 1.15)
 fought.done(true)
 s.rematch.now = { "1@11" }
 local to = enter().sprite
 assert(to == 3 or to == 5, "one of its next forms")
 field.slots[M.slot].talk()
 asked.done(0)
-local e = enemies(fought.q, 1)[1]
-assert(e.id == to and e.level == 10 and e.stats.hp == math.floor(100 * 1.15 ^ 3 + 0.5), e.stats.hp)
+e = enemies(fought.q, 1)[1]
+assert(e.id == to and e.level == 25 and e.stats.hp > second.stats.hp * 1.15, "on the level the form needs")
+assert(e.wild.money > second.wild.money and content.species[1].wild.money == 100)
 s.rematch.wins["1@11"] = 40
 to = enter().sprite
 assert(to == 4 or to == 5)
@@ -215,7 +220,7 @@ assert(#fought.q.members == 3 and fought.q.places[1] == 2)
 local giant = require("src.state").newWild(content, 2, { 1, 1 }, rng)
 giant.parts = { [2] = require("src.state").newWild(content, 8, { 1, 1 }, rng) }
 Mods.tell(content, "enemies", s, content, { mod = fought.q.mod }, { giant }, rng)
-assert(giant.parts[2].stats.hp == 115)
+assert(giant.parts[2].level == 13 and giant.parts[2].stats.hp > 115)
 
 -- the gate shows it; when the story has come to the place, another one takes the turn
 local function gate()

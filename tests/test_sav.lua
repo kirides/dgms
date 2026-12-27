@@ -191,7 +191,12 @@ local function content(game)
     },
     farm = {
       types = { [0] = { renovate = { size = { [2] = 10, [3] = 20 }, exp = { [2] = 5 }, food = {} } } },
-      goods = { [0] = {}, {}, {}, {} },
+      goods = {
+        [0] = {},
+        { levels = { { effect = { what = "rate", race = 3, value = 15 } }, {}, {} } },
+        {},
+        {},
+      },
     },
   }
 end
@@ -271,6 +276,12 @@ local function fill(put, name, at)
     put(at.goods.at + 0xE, 6, 1)
     put(at.goods.at + 0xF, 5, 1)
   end
+  if at.deeds then -- the one there made the others grow
+    put(at.deeds.at, 301, 4)
+    put(at.deeds.at + 4, 103, 4)
+    put(at.deeds.at + 8, 3, 2)
+    put(at.deeds.at + 10, 1, 1)
+  end
   if at.quest then put(at.quest, -1, 2) end
   put(at.farmDays, 36, 2)
 end
@@ -296,7 +307,8 @@ for _, game in ipairs({ dwds, dawn, dusk }) do
   )
   assert(#s.reserve == 1 and s.reserve[1].id == 7 and #s.farm == 1 and s.farm[1].id == 6 and s.farm[1].farm == 1)
   local m = s.party[2]
-  assert(m.nick == nil and s.party[1].nick == "Ba", "the name of its species is no nickname")
+  assert(m.nick == nil and not m.called, "the name of its species is no nickname")
+  assert(not s.party[1].nick and s.party[1].called == 4, "and that of another species is the one it had before")
   assert(m.level == 10 and m.exp == 600 and m.hp == 33 and m.sp == 12 and m.loyalty == 60 and m.aptitude == 20)
   assert(s.party[1].exp == 0, "at its limit")
   assert(m.stats.hp == 200 and m.stats.sp == 90 and m.stats.atk == 40 and #m.traits == 1 and m.traits[1] == 7)
@@ -316,6 +328,8 @@ for _, game in ipairs({ dwds, dawn, dusk }) do
       and s.owned[6]
       and not s.owned[5]
       and s.scan[4] == 85
+      and s.seen[4] == 9
+      and s.beaten[4] == 3
   )
   local f, g = s.farms[1], s.goods[1]
   assert(
@@ -323,6 +337,12 @@ for _, game in ipairs({ dwds, dawn, dusk }) do
   )
   if game == dwds then
     assert(f.spent == 35 and g.level == 2 and g.age == 6 and g.left == 5)
+    local d = s.deeds[1]
+    assert(#s.deeds == 1 and d.m == s.farm[1] and d.good == 1 and d.level == 1 and d.done and f.spurt[3] == 15)
+    local St = require("src.state")
+    local kept = (loadstring or load)(St.text(St.copy(s)))()
+    d = St.restore(kept, content(game)).deeds[1]
+    assert(d.m == kept.farm[1] and d.good == 1 and not d.who, "our own save keeps it too")
   else
     assert(g.level == 1 and f.memory == 24 and s.vars.quest == -1)
   end
@@ -423,13 +443,19 @@ for _, game in ipairs({ dwds, dawn, dusk }) do
     require("src.state").restore(a, c)
   end
   require("src.quests").met(a, c) -- the team counts as had, as in a save of the original
+  require("src.quests").best(a) -- and its levels
+  for _, list in ipairs({ a.party, a.reserve, a.farm }) do -- with the fix "names" they go by what they are now
+    for _, m in ipairs(list) do
+      m.called = nil
+    end
+  end
   local before = a.flags[300]
   local out, left = Sav.write(a, c, seven)
   assert(
     #out == 0x10000 and Sav.find(out) == game.id and a.flags[300] == before,
     "what the script of the place does is not kept"
   )
-  assert(#left == 1, table.concat(left, "; "))
+  assert(#left == 0, table.concat(left, "; "))
   assert(out:sub(1, at.size) == out:sub(at.copies[2] + 1, at.copies[2] + at.size) and Sav.slots(out, game.id)[1].ok)
   local b, lost = Sav.read(out, 1, c)
   assert(#lost == 0, lost[1])
@@ -479,7 +505,7 @@ for _, game in ipairs({ dwds, dawn, dusk }) do
     a.items[id] = 2
   end
   out, left = Sav.write(a, c, seven)
-  assert(#left == 4 and table.concat(left):find("Aab") and #Sav.read(out, 1, c).party == 2, table.concat(left, "; "))
+  assert(#left == 3 and table.concat(left):find("Aab") and #Sav.read(out, 1, c).party == 2, table.concat(left, "; "))
   a.map = 999
   assert(not pcall(Sav.write, a, c, seven), "in no place")
 end

@@ -49,6 +49,7 @@ function O:update(dt, hear)
 end
 
 function O:now() return self.list[1], 1, 0 end -- the view stays over the first one
+function O:aim() return self.list[1] end
 function O:look() return true, 0 end
 
 function O:whiteness()

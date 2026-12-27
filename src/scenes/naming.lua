@@ -2,6 +2,7 @@
 -- def = { title, max = letters, text = what stands there first, digits = only numbers, exact = all letters are needed,
 -- default = what the key "Default" of the original's keyboard writes, or a function that returns it; else the text that
 -- stands there first,
+-- ask = is asked at the end whether the name is right, as in World DS, Dawn and Dusk: true, or whose nickname it is,
 -- back = may be left without an answer, start = of a new game (its ground lies behind), done = function(text or nil) }
 local T = require("src.lang").text
 local utf8 = require("utf8")
@@ -11,8 +12,10 @@ local Scenes = require("src.core.scenes")
 local G = require("src.gfx")
 local App = require("src.app")
 local Skin = require("src.ui.skin")
+local Sound = require("src.sound")
 local Layout = require("src.ui.layout")
 local Keyboard = require("src.ui.keyboard")
+local Question = require("src.ui.question")
 local U = require("data.ui.naming")
 
 local N = { overlay = true }
@@ -54,12 +57,13 @@ end
 -- in the end.
 function N.digimon(m, done)
   local own, max = App.content.species[m.id].name, require("data.rules").names.digimon
-  local text = N.cut(m.nick or own, max)
+  local text = N.cut(m.nick or m.name or own, max)
   Scenes.push(N.new({
     title = T("begin.nickname", own),
     max = max,
     text = text,
     default = N.cut(own, max),
+    ask = own,
     back = true,
     done = function(name)
       if name and name ~= text then require("src.state").rename(App.content, m, name) end
@@ -112,7 +116,23 @@ function N:close(answer)
 end
 
 function N:finish()
-  if self:ready() then self:close(trim(self.text)) end
+  if not self:ready() then return end
+  local ask, name = self.def.ask, trim(self.text)
+  if ask and not self.page then -- Lost Evolution asks in its own way, or not
+    self.question = Question.new(ask == true and T("name.sure", name) or T("name.suredigimon", name, ask))
+    Input.typing = false
+  else
+    self:close(name)
+  end
+end
+
+-- What the player says to the question whether the name is right
+function N:answered(yes)
+  if yes == nil then return end
+  if yes == "move" then return Sound.answer("move") end
+  self.question, Input.typing = nil, true
+  Sound.answer(yes and "ok" or "back")
+  if yes then self:close(trim(self.text)) end
 end
 
 function N:press(key)
@@ -157,6 +177,7 @@ function N.label(key)
 end
 
 function N:pressed(a, isRepeat)
+  if self.question then return self:answered(self.question:pressed(a, isRepeat)) end
   local r = self.rows[self.row]
   if a ~= "finish" and a ~= "delete" then self.typing = false end
   if a == "left" then
@@ -193,6 +214,7 @@ function N:pressed(a, isRepeat)
 end
 
 function N:pointer(x, y)
+  if self.question then return self:answered(self.question:pointer(x, y)) end
   for _, k in ipairs(self.keys or {}) do
     if x >= k.x and x <= k.x + k.w and y >= k.y and y <= k.y + k.h then
       self.row, self.col = k.row, k.col
@@ -268,6 +290,7 @@ function N:draw()
       lg.printf(N.label(k), key.x, key.y + (last and 7 or 5), key.w, "center")
     end
   end
+  if self.question then return self.question:draw() end
   if touch then return end
   G.text(
     Input.named(

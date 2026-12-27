@@ -1,6 +1,7 @@
 -- Enemies that have digivolved: which forms lie ahead of a species, and an enemy in one of them. Used by mods.
 local Quests = require("src.quests")
 local Rules = require("data.rules")
+local Scale = require("data.scale")
 local St = require("src.state")
 local M = {}
 local STATS = { "hp", "sp", "atk", "def", "spirit", "spd" }
@@ -81,26 +82,95 @@ local function copy(t)
   return out
 end
 
--- The record of an enemy, as species[id].wild, with all stats times `share`
-function M.stronger(wild, share)
+-- Changes the rewards of a record that is a copy already. by: { exp, money, food = times as much }
+local function enrich(w, by)
+  local function more(n, share) return n > 0 and math.floor(n * share + 0.5) or n end
+  if w.exp then
+    local old = w.exp
+    w.exp, w.expTotal = {}, 0
+    for race, n in pairs(old) do
+      w.exp[race] = more(n, by.exp)
+      w.expTotal = w.expTotal + w.exp[race]
+    end
+  end
+  w.money = w.money and more(w.money, by.money)
+  w.food = w.food and more(w.food, by.food)
+end
+
+-- The record of an enemy, as species[id].wild, with all stats times `share`; rewards: EXP, money and food, too
+function M.stronger(wild, share, rewards)
   local w = copy(wild)
   for _, k in ipairs(STATS) do
     if w[k] and w[k] > 0 then w[k] = math.floor(w[k] * share + 0.5) end
   end
+  if rewards then enrich(w, { exp = share, money = share, food = share }) end
   return w
 end
 
--- The record of enemy `id` that has become `to`: skills, traits and resistances of the new form; level, EXP, money and
--- what it leaves stay. Its stats grow as much as one of the player's of that level would by the change, never less.
-function M.record(content, id, to)
-  local old, form = content.species[id].wild, content.species[to]
+-- What data/scale.lua says of this game; one that is not in it is taken for World DS
+local function scale(content) return Scale[content.game.id] or Scale.dwds end
+
+-- The record with its rewards for another level and stage: EXP, money, food, and in Dawn and Dusk the bits found in a
+-- place, w.bits times as many
+local function richer(content, w, was, is)
+  local rules = scale(content).rewards
+  local function share(key)
+    local r = rules[key]
+    if not r then return 1 end
+    local function worth(at) return (at.level * (r.a * at.level ^ r.p + 1) + (r.e or 0)) * (r.c and at.stage + r.c or 1) end
+    return worth(is) / worth(was)
+  end
+  enrich(w, { exp = share("exp"), money = share("money"), food = share("food") })
+  if rules.bits then w.bits = (w.bits or 1) * share("bits") end
+end
+
+-- The record of an enemy on a higher level, at most 99: stats and rewards rise as they do among the wild ones of the
+-- game. It needs nothing but the record, so it is good for bosses and parts of giants, too. A level that is not higher
+-- changes nothing.
+function M.level(content, wild, level)
+  local w, from = copy(wild), math.max(1, wild.level)
+  level = math.min(99, math.floor(level))
+  if level <= wild.level then return w end
+  for k, r in pairs(scale(content).stats) do
+    local function at(l) return 1 + r.a * l + r.b * l * l end
+    if w[k] and w[k] > 0 then w[k] = math.floor(w[k] * at(level) / at(from) + 0.5) end
+  end
+  if w.sp and w.sp > 0 then w.sp = math.floor(w.sp * level / from + 0.5) end
+  richer(content, w, { level = from, stage = 0 }, { level = level, stage = 0 })
+  w.level = level
+  return w
+end
+
+-- The lowest level at which anybody digivolves into this form, or nil
+function M.needs(content, to)
+  local least
+  for _, sp in pairs(content.species) do
+    for _, e in ipairs(sp.evolutions or {}) do
+      if e.target == to and e.level then least = math.min(least or e.level, e.level) end
+    end
+  end
+  return least
+end
+
+-- The record of enemy `id` that has become `to`: skills, traits and resistances of the new form; what it leaves stays.
+-- Its stats grow as much as one of the player's of that level would by the change, never less, and its rewards as the
+-- game gives more for a higher stage. level: it is raised to that first (M.level).
+function M.record(content, id, to, level)
+  local form, kind = content.species[to], M.kind(content, id)
   local own = form.wild
-  local w = copy(old)
-  local was = Rules.stats(content.species[M.kind(content, id)], old.level, content.growth)
-  local is = Rules.stats(form, old.level, content.growth)
+  local w = M.level(content, content.species[id].wild, level or 0)
+  local was, is =
+    Rules.stats(content.species[kind], w.level, content.growth), Rules.stats(form, w.level, content.growth)
   for _, k in ipairs(STATS) do
     if w[k] and w[k] > 0 then w[k] = math.floor(w[k] * math.max(1, is[k] / math.max(1, was[k])) + 0.5) end
   end
+  local at = math.max(1, w.level)
+  richer(
+    content,
+    w,
+    { level = at, stage = M.stage(content, kind) },
+    { level = at, stage = math.max(M.stage(content, kind), M.stage(content, to)) }
+  )
   w.species, w.race = to, form.race or form.base.race
   w.resist = own and own.resist or form.base.resist
   if own then
@@ -108,13 +178,15 @@ function M.record(content, id, to)
   else -- Lost Evolution: only its enemies have such records
     w.skills, w.weights, w.healSkill = {}, {}, nil
     for i, s in ipairs(form.base.skills) do
-      if i == 1 or (s.level or 0) <= old.level then w.skills[#w.skills + 1] = { id = s.id } end
+      if i == 1 or (s.level or 0) <= w.level then w.skills[#w.skills + 1] = { id = s.id } end
     end
   end
   return w
 end
 
--- The fighter: enemy `id` as `to`
-function M.wild(content, id, to, rng) return St.newWild(content, to, Rules.wildLevels, rng, M.record(content, id, to)) end
+-- The fighter: enemy `id` as `to`, raised to a level if one is given
+function M.wild(content, id, to, rng, level)
+  return St.newWild(content, to, Rules.wildLevels, rng, M.record(content, id, to, level))
+end
 
 return M

@@ -25,7 +25,7 @@ struct Bytes
 
 struct Wave
 {
-	int rate = 0, count = 0, loop = -1; // loop: its first sample, -1: none
+	int timer = 0, lead = 3, count = 0, loop = -1; // what the sound unit counts for a sample; what passes before the first; loop: its first sample, -1: none
 	std::vector<int16_t> samples; // one more than count: what follows the last one
 };
 
@@ -60,10 +60,12 @@ struct Voice
 	Instrument def;
 	int key, amp = -723 * 128, priority, velocity = 0, length = 0;
 	int attack, decay, sustain, release;
-	int sweep = 0, swept = 0, sweepLength = 0, lfoWait = 0;
-	double loud = 0, lfo = 0, step = 0;
+	int sweep = 0, swept = 0, sweepLength = 0, lfoWait = 0, lfo = 0, channel = 0, loud = 127 * 16;
+	int bend = 0, volume = 0, pan = 0, modType = 0, modDepth = 0, modSpeed = 0, modRange = 0, modDelay = 0; // what it took over from its track
+	double step = 0, lead = 0;
 	Stage stage = ATTACK;
 	bool done = false, timed = false, sweepBySong = false; // timed: it ends after `length` ticks
+	bool ended = false, closing = false; // the sample is over; it was at the last step
 	float left = 0, right = 0;
 	int place = 0; // in the wave, and
 	uint32_t part = 0; // how far on the way to the next sample, in 1 / 2^32
@@ -78,7 +80,7 @@ public:
 	struct Data
 	{
 		Bytes code, bank, waves[4]; // files SSEQ or SSAR, SBNK and SWAR
-		int start, base, volume; // as in src/rom/sdat.lua
+		int start, base, volume, important = 0; // as in src/rom/sdat.lua, the last is `channels` there
 	};
 	explicit Song(const Data &data);
 	// The next n samples, left and right in turns. Silence once it has ended.
@@ -94,6 +96,8 @@ private:
 	std::shared_ptr<Voice> note(Track &t, int key, int velocity, int length);
 	int channel(Kind kind, int priority) const;
 	bool shape(Voice &v);
+	void follow(Voice &v) const;
+	void releaseAll(const Track &t);
 	bool instrument(int program, int key, Instrument &out);
 	bool definition(size_t at, int kind, Instrument &out);
 	double random(double low, double high);

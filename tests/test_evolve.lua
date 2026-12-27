@@ -451,14 +451,12 @@ do
     t.farm[i] = {}
   end
   assert(E.refused(t, content, 2) == "full")
-  Quests.tally(t, content, 1, "met")
-  assert(Quests.tallied(t, 1) == 0 and Quests.tallied(t, 2) == 1, "only where a game counts, scan data means met")
-  game.counts = true
-  Quests.tally(t, content, 1, "met")
-  Quests.tally(t, content, 1, "won")
+  assert(Quests.tallied(t, 1) == 0 and Quests.tallied(t, 2) == 1, "scan data means met")
+  Quests.tally(t, content, "seen", 1)
+  Quests.tally(t, content, "beaten", 1)
   local met, won = Quests.tallied(t, 1)
   assert(met == 1 and won == 1)
-  game.counts, game.evolve = nil, was
+  game.evolve = was
 end
 
 -- Digimon Load: numbers of the original

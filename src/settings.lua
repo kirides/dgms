@@ -167,6 +167,8 @@ end
 
 function S.fix(game, id, on)
   Fixes.set(game, id, on)
+  local App = require("src.app")
+  if id == "names" and App.state then require("src.state").names(App.state, App.content) end
   S.save()
 end
 

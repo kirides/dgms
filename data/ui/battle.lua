@@ -154,15 +154,12 @@ return {
     stand = 0.5,
     leave = 0.7, -- they stand (where the scan needs the same screen), and spin out
     open = 0.2,
-    ready = 0.5,
-    settle = 0.25, -- the frame unfolds, gets ready, and waits a moment before it folds
-    -- one enemy after the other takes `each`, for every one more all are quicker, down to `least`. Shares of that time:
-    -- from `shape` on it is a white shape, at `found` its scan data stand, then it gets its colours
-    each = 1.5,
-    quicker = 0.25,
-    least = 0.8,
-    shape = 0.15,
-    found = 0.6,
+    clears = 0.5, -- the frame unfolds, and the light in it goes
+    away = 1.1, -- where the words have a screen of their own, they spin out so long after the scan has begun
+    -- the scan of each enemy in sixtieths of a second (game.scanning, measured in melonDS): from the frame to the first
+    -- sight, then from each sight on: a white shape, its scan data stand, it has its colours, the sight goes; the next
+    -- one comes after `each`, the cards so long after the last sight
+    scanning = { ready = 36, shape = 15, found = 36, colour = 84, gone = 96, each = 138, cards = 159 },
     roll = 0.06, -- how long one of the rolling numbers is shown
   },
 }

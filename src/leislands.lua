@@ -3,6 +3,7 @@
 -- have levels: f.type and f.music are the ones in use, f.terrains and f.tunes those the player owns.
 local Items = require("src.items")
 local F = require("src.farm")
+local Fixes = require("src.fixes")
 local Islands = require("src.islands")
 local Num = require("src.num")
 local Rules = require("data.rules")
@@ -87,11 +88,16 @@ local function deed(state, content, i, rng)
 end
 
 -- Somebody on one of the islands does something, nobody who works (0x02112094). The original forgets the islands behind
--- one without Digimon. Returns { m, farm, good = kind, outcome, changes }, or nil.
+-- one without Digimon (src/fixes.lua "islands"). Returns { m, farm, good = kind, outcome, changes }, or nil.
 function I.turn(state, content, _, rng)
   local islands, free = {}, {}
+  local all = Fixes.on(content.game, "islands")
   for i = 1, #state.farms do
-    if #F.digimon(state, i) > 0 then islands[#islands + 1] = i end
+    if #F.digimon(state, i) > 0 then
+      islands[#islands + 1] = i
+    elseif not all then
+      break
+    end
   end
   local i = islands[1] and islands[rng(#islands)]
   local kind = i and deed(state, content, i, rng)
@@ -146,7 +152,8 @@ function I.train(state, content, m, id, rng)
   local v = e.values[outcome]
   if v == 0 then return true, nil, 0, outcome end
   if e.what ~= "exp" then return true, Islands.apply(state, content, m, e, outcome)[1], 0, outcome end
-  if e.race == content.species[m.id].base.race then v = 2 * v end
+  local race = not Fixes.on(content.game, "training") and e.asked or e.race
+  if race == content.species[m.id].base.race then v = 2 * v end
   gain(m, v)
   return true, { what = "exp", race = "all", value = v }, 0, outcome
 end

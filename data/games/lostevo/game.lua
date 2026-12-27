@@ -101,7 +101,7 @@ return {
     lead = 742, -- this character is the first Digimon of the team
     body = { w = 16, h = 10 }, -- what stops the player
   },
-  counts = true, -- how often each species was met and beaten
+  countsWins = true, -- those defeated count when the battle is won
   ownStages = true, -- the stage is part of each species: 1 In-Training, 2 Rookie, 3 Champion, 4 Ultimate, 5 Mega, 6 Ultra
   -- The film behind a Digimon that changes its form, in the form of data/games/dawn/game.lua: always the second one
   -- (0x020F6430; the program names the first and never shows it). times: see src/scenes/evolve.lua, measured in melonDS.
@@ -194,7 +194,7 @@ return {
   start = require("data.games.lostevo.start"),
   friendship = { 5, 20 }, -- of a new Digimon (0x020B01F8)
   legend = { points = 127500, quests = 48 }, -- see src/leworld.lua
-  fixes = { { id = "legend" }, { id = "defence" } },
+  fixes = { { id = "legend" }, { id = "defence" }, { id = "training" }, { id = "islands" } },
   union = { rules = "src.lequests" },
   special = "src.leworld",
   lab = { tune = 0, menu = require("data.games.lostevo.digilab") },

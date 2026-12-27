@@ -718,13 +718,14 @@ local function choose(s, rows, areas)
   return ask({ type = "choice", options = rows, areas = areas, question = s.env.portName(0) }) or #rows - 1
 end
 on(119, function(s, _, a)
-  local ids, rows = {}, {}
+  local ids, rows, areas = {}, {}, { question = s.env.portName(0) }
   for i = 0, 2 do
     if s.env.flags[PORT.part + i] then
       ids[#ids + 1], rows[#rows + 1] = i, i == 0 and require("src.lang").text("gate.base") or s.env.portName(i)
+      areas[#areas + 1] = { part = i, name = rows[#rows] }
     end
   end
-  s.locals[a[1]] = ids[choose(s, rows) + 1] or -1
+  s.locals[a[1]] = ids[choose(s, rows, areas) + 1] or -1
 end)
 on(116, function(s, v, a)
   local f, ports, second = s.env.flags, s.env.ports, v(2) == 1

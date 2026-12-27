@@ -65,6 +65,7 @@ function M.base(rec, skillLevel)
     personalities = r:u8(0x27),
     statType = r:u8(0x2D),
     growth = r:u8(0x3C),
+    habitat = r:u8(0x39),
     listed = r:u8(0x3B) ~= 0,
   }
   for e = 1, ELEMENTS do

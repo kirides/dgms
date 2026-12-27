@@ -59,9 +59,32 @@ function M:go(i)
   Sound.menu("move")
 end
 
+-- The nearest port in a direction; what lies beside it counts double
+local function nearest(self, dx, dy)
+  local here, best, least = self.areas[self.cursor], nil, math.huge
+  for i, a in ipairs(self.areas) do
+    local x, y = a.x - here.x, a.y - here.y
+    local ahead, beside = x * dx + y * dy, math.abs(x * dy) + math.abs(y * dx)
+    if i ~= self.cursor and ahead > 0 and (beside <= 2 * ahead) and ahead + 2 * beside < least then
+      best, least = i, ahead + 2 * beside
+    end
+  end
+  return best
+end
+
+-- The next one from top to bottom, going round unless `stop`
+function M:next(by, stop)
+  local n = #self.order
+  for at, i in ipairs(self.order) do
+    if i == self.cursor then
+      return stop and self.order[at + by] or not stop and self.order[(at - 1 + by) % n + 1] or nil
+    end
+  end
+end
+
 -- Up and down always find the next port, if there is any
 function M:towards(dx, dy)
-  local i = WorldMap.towards(self, dx, dy)
+  local i = nearest(self, dx, dy)
   if i or dy == 0 then return i end
   return self:next(dy, true)
 end
@@ -93,8 +116,28 @@ function M:aim(l)
   return Layout.clamp(self.areas[self.cursor].y - 10 - h / 2, 0, math.max(0, screen().h - h))
 end
 
+function M:choose(a)
+  if a == "left" then
+    self:go(self:towards(-1, 0))
+  elseif a == "right" then
+    self:go(self:towards(1, 0))
+  elseif a == "up" then
+    self:go(self:towards(0, -1))
+  elseif a == "down" then
+    self:go(self:towards(0, 1))
+  elseif a == "tab_prev" then
+    self:go(self:next(-1))
+  elseif a == "tab_next" then
+    self:go(self:next(1))
+  elseif a == "secondary" then
+    return self:done(#self.areas)
+  elseif a == "primary" then
+    return self:done(self.cursor - 1)
+  end
+end
+
 function M:pressed(a)
-  local answer = WorldMap.pressed(self, a)
+  local answer = self:choose(a)
   if answer then Sound.menu(answer == #self.areas and "back" or "ok") end
   return answer
 end

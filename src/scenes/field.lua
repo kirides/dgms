@@ -25,6 +25,7 @@ local Farm = require("src.farm")
 local Evolve = require("src.evolve")
 local Sound = require("src.sound")
 local Layout = require("src.ui.layout")
+local Gaze = require("src.gaze")
 local Reuse = require("src.reuse")
 local Rest = require("src.rest")
 local Mods = require("src.mods")
@@ -89,6 +90,7 @@ function Field:scene(map, events)
     p = { x = map.w / 2, y = map.h / 2, hidden = true },
     raise = 0,
     raised = 0,
+    ahead = Gaze.still(),
     triggers = {},
     groups = {},
     objects = {},
@@ -113,6 +115,7 @@ function Field:load(index, x, y, trigger)
   self.groups = maps.script and {} or maps.groups(index, App.state.flags)
   self.p = { x = x, y = y }
   self.look, self.trail, self.beside, self.back = nil, nil, nil, map.back or map.info.back
+  self.glide, self.ahead = nil, Gaze.still()
   self.raise, self.raised = 0, 0
   self.objects, self.slots = {}, {}
   -- A script places people itself; without one, take what the map lists.
@@ -451,6 +454,7 @@ end
 
 -- Every battle takes a part of a farm day; the day itself ends back in the field.
 function Field:fought()
+  self.ahead = Gaze.still()
   local f = App.content.game.farm
   if f and f.battle then self.farm:notify(select(2, Farm.pass(App.state, App.content, f.battle))) end
 end
@@ -565,6 +569,7 @@ function Field:step()
   self.farm:notify(deed)
   if over then self:day() end
   local vx, vy = self:heading()
+  if not self.look then self:hurry(vx, vy) end
   if vx == 0 and vy == 0 then
     self.walking = false
     return false
@@ -662,23 +667,23 @@ function Field:makeRoom(o, h, need)
   if head + h * zoom / 2 > high / 2 then self.raise = math.max(0, math.ceil((need - head) / zoom)) end
 end
 
-local function axis(p, view, size)
-  if size <= view then return (size - view) / 2 end
-  return Layout.clamp(p - view / 2, 0, size - view)
-end
+local axis = Gaze.axis
 local function snap(v, fine) return math.floor(v * fine + 0.5) / fine end
+
+-- Where the view looks, see src/gaze.lua
+Field.middle, Field.corner, Field.hurry = Gaze.middle, Gaze.corner, Gaze.hurry
 
 -- Top left corner of the view in map pixels, and px of the view for one of the map; small maps are centred. goal: where
 -- it will be once it has made room for a balloon
 function Field:camera(goal)
   local w, h, zoom, fine = self:frame()
   local vw, vh = w / zoom, h / zoom
-  local c = self.look or self.p
-  local x = axis(c.x, vw, self.map.w)
+  local cx, cy = self:middle()
+  local x = axis(cx, vw, self.map.w)
   if self.beside then -- the player must not be behind that window
     x = math.min(x, self.p.x - (self.beside + U.upper.clear) / zoom)
   end
-  local y, raise = axis(c.y - U.lift, vh, self.map.h), goal and self.raise or self.raised
+  local y, raise = axis(cy, vh, self.map.h), goal and self.raise or self.raised
   if raise > 0 then y = math.max(math.min(y, 0), y - raise) end -- not beyond the upper edge of the map
   return snap(x, fine), snap(y, fine), zoom
 end
@@ -818,8 +823,8 @@ end
 -- Is it outside of what the DS would show? There it goes dark with the place: the sprites that a scene leaves lit are
 -- only those one sees there (128 to each side, less half a sprite).
 function Field:beyond(o)
-  local c = self.look or self.p
-  return math.abs(o.x - c.x) > 112 or math.abs(o.y - 24 - c.y) > 96
+  local x, y = self:middle()
+  return math.abs(o.x - x) > 112 or math.abs(o.y - 24 - y) > 96
 end
 
 -- Where someone is among the layers: "over" all of them, "between" the ground and the rest, or like the player (nil).

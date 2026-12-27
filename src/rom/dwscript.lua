@@ -351,7 +351,7 @@ both(0xC1, function(_, a, v, tell) tell("camera", v(1) + 128, v(2) + 96, pace(a,
 both(0xC3, function(_, a, v, tell) tell("camera", v(1), v(2), pace(a, 3), true) end)
 both(0xC5, function(_, _, _, _, top) ask({ type = "arrive", slot = "camera", top = top }) end)
 both(0x3F, function(_, a, v, tell) tell("glide", v(1), pace(a, 2)) end)
-both(0x41, function(_, _, v, tell) tell("center", v(1)) end)
+both(0x41, function(_, _, v, tell) tell("unfollow", v(1)) end)
 -- The first argument: 0 "!" and so on; 0x100 more = do not wait. Sprite 0xE2 for 70 ticks and sound 21 (0x020422AC).
 local function emote(s, _, v, tell)
   local n = v(1)

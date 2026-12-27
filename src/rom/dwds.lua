@@ -50,6 +50,7 @@ local function dmRecord(rec)
     trait = r:u8(0x27),
     support = r:u8(0x28),
     personalities = r:u8(0x26), -- bit mask; a new one gets one of them at random (0x020A2F3C)
+    habitat = r:u8(0x39), -- number of the place where the DigiDex says it lives
     listed = r:u8(0x3B) ~= 0, -- counted by the dex total at boot
   }
   for i = 0, 6 do

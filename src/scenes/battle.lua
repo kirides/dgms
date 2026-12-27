@@ -343,9 +343,6 @@ function Battle:advance()
   if #alive(self.enemies) == 0 then return self:win() end
   if #alive(self.party) == 0 then return self:lose() end
   if self.thrown then return self:comeIn() end
-  local chose = self.chose
-  if chose and chose.who == self.actor then self.did[chose.who] = chose.id end
-  self.chose = nil
   local a = self.law.next(self.units, rng)
   self.acting, self.actor = a, Combat.body(a) -- which part of a large boss acts, and the one that is shown for it
   if self:look().turn then self:look().turn(self) end
@@ -834,6 +831,12 @@ function Battle:refuses(id)
   return false
 end
 
+-- Does the look first let go what is on the screen? Then `act` comes later.
+function Battle:parts(act)
+  local parts = self:look().parts
+  return parts and parts(self, act)
+end
+
 function Battle:command(id)
   local a = self.actor
   if self:refuses(id) then
@@ -841,7 +844,11 @@ function Battle:command(id)
     Sound.answer("no")
     return
   end
-  self.chose = { who = a, id = id }
+  -- the last command of each one counts as soon as it is chosen (seen in Lost Evolution)
+  if not self:cannot(id) then
+    self.did[a] = id
+    if self:parts(function() self:command(id) end) then return end
+  end
   if id == "skill" and #self:skillList() > 0 then
     self.phase, self.cursor, self.message = "skills", self:firstSkill(), T("battle.whichskill")
   elseif id == "guard" and App.content.game.protect then
@@ -886,13 +893,9 @@ local function bestGear(all, key)
 end
 
 -- How a Digimon is before or after it grows
--- For the page of a new level: its own values, without what it wears (seen in World DS and Dawn; how Lost Evolution has
--- it was not looked at)
+-- For the page of a new level: its own values, without what it wears (seen in World DS, Dawn and Lost Evolution)
 local function snapshot(m)
-  local s = {}
-  for k, v in pairs(App.content.game.law and m.stats or require("src.state").baseStats(App.content, m)) do
-    s[k] = v
-  end
+  local s = St.baseStats(App.content, m)
   return { level = m.level, hp = m.hp, sp = m.sp, stats = s, aptitude = m.aptitude, loyalty = m.loyalty }
 end
 
@@ -1122,6 +1125,8 @@ function Battle:pressed(a, isRepeat)
   if isRepeat and self.phase ~= "bag" then return end -- holding a direction must not confirm the command it picked
   if self.opening then
     if a == "primary" or a == "secondary" then self.opening:skip() end
+  elseif self.parting then -- what was chosen is on its way, see Battle:parts
+    return
   elseif self.phase == "command" then
     self:look().pressed(self, a)
   elseif self.phase == "skills" then
@@ -1132,19 +1137,27 @@ function Battle:pressed(a, isRepeat)
       self.cursor = self.cursor % #list + 1
     elseif a == "primary" then
       if self:usable(list[self.cursor]) then
+        if self:parts(function() self:aim(list[self.cursor]) end) then return end
         self:aim(list[self.cursor])
       else
         self.message = T("battle.nomp")
       end
     elseif a == "secondary" then
+      if self:parts(function() self.phase = "command" end) then return end
       self.phase = "command"
     end
   elseif self.phase == "bag" then
     if a == "up" or a == "down" then
-      self.bag:move(a == "up" and -1 or 1)
+      local by = a == "up" and -1 or 1
+      if not self.bag:move(by) and App.content.game.bagTurns then -- on from the other end
+        self.bag.sel = by > 0 and 0 or #self.bag.rows + 1
+        self.bag:move(by)
+      end
     elseif a == "primary" then
+      if not self.bag:current().dim and self:parts(function() self:pickItem() end) then return end
       self:pickItem()
     elseif a == "secondary" then
+      if self:parts(function() self:leaveBag() end) then return end
       self:leaveBag()
     end
   elseif self.phase == "target" then

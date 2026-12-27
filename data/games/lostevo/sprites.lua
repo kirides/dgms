@@ -31,6 +31,7 @@ return {
     cards = 1789,
     back = 1807,
     more = 1779,
+    rows = 1778, -- a thing in the list of a battle, two animations for each colour
     up = 1766,
     down = 1767,
     cursor = 1765,

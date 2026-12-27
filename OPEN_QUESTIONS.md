@@ -3,7 +3,7 @@
 Points that analysis has not settled, each with what the engine assumes until the owner decides or checks.
 Add new ones at the top of their section. Move settled ones to the end with the answer.
 
-Count after round 21: 4 entries are for the owner. Settled by measuring in melonDS were music and effects, the view while walking and in battle, the
+Count after round 22: 4 entries are for the owner. Settled by measuring in melonDS were music and effects, the view while walking and in battle, the
 second scene of Dawn and Dusk, the DigiDex, the world map and the saves for the originals. Left is what is
 marked "Changed on purpose" or "Ours" below.
 
@@ -498,14 +498,21 @@ Different on purpose, or assumed:
   colours of the lists, "---" where there is nothing, the ground gets darker by a fixed amount while a skill plays; bars are 32 px with the colour of
   what is missing behind them, at least 1 px, digits of HP and MP stand 4 px apart. On cards World DS has short names ("MAngemon", at most 8 letters, 0x0211A688)
   and Lost Evolution its own ("WereGarurumonB"); under an enemy one aims at 64 px are seen of them. The page of a new level shows the values without what is worn
-  (World DS and Dawn; that of Lost Evolution was not looked at), and in Dawn and Dusk the sign of the stage. The descriptions of skills in Dawn and
+  (World DS, Dawn and Lost Evolution), and in Dawn and Dusk the sign of the stage. The descriptions of skills in Dawn and
   Dusk belonged to the skill nine numbers further on. The original shows a Digimon by the name it had when it was named, ours by that of its present species.
 - **Who acts several times in a row (Lost Evolution)** gets the words "ACTION CHAIN" and "START!!" and a red number on its card that counts what is left
   to do; for the next action the card comes from the left, and the order of turns stays as it is. Our rules did that already, the screen did not say so.
   Times are measured to 1/60 s with a wild one and with one of the team.
 - **The sign in the middle of the menu (Lost Evolution)** is the last command of that Digimon, whatever it was, not only "Auto"; it opens the same list or
   aiming again and does not repeat the skill. The four signs fly in together, 29/60 s after the card has landed; the one beside the chosen sign comes out from
-  behind it. *Not looked at:* the green label of "Item" there, and how the signs leave.
+  behind it. The label of each command stands there on the pixels of the original.
+- **Pages of a battle come and go (Lost Evolution)**, measured in steps of 1/60 s (round 22). Once something is chosen, the four signs fly out the way they
+  came, 16 px a step, and the one in the middle shrinks; 19 steps after that it happens, and after 37 the next page is there: cards of skills from above and
+  below, things from the right, the menu again the way it came. The last command counts as soon as it is chosen, even if one goes back. Things stand there in
+  up to nine rows whose colour tells what they do, and the list goes on at its other end; skills without enough MP have striped cards.
+- **Results of a battle (Lost Evolution)** (round 22): the battle gets dark, and the page appears while the EXP already run, a point every second tick. "LEVEL UP!"
+  comes again with each level and is gone after about a second; the figures go on cheering. *Ours:* the page names the skill that was learned.
+  *Not compared:* how the page for moving arrives, and the page "Relief Digimon" (change), which looks different from our list.
 - **Enemies move in battle.** The head file has three rows of pictures: standing, attacking, being hit, one tick is 1/60 s (0x021FDA1C). Both looks show them.
 - **Stripes on the ground:** the files `b_hani00` are the same byte for byte in all three games.
 - **Aiming on the classic and modern battle screen** follows Dawn: what a skill covers moves as a whole, stops at the edge and begins where the most

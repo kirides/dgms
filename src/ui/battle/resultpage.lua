@@ -30,6 +30,14 @@ local function digits(D, n, x, y, ink)
   end
 end
 
+-- The animation of one that gained a level so many ticks ago, and how far that is
+local function cheering(D, sp, r, since)
+  local pace = D.C.results.pace
+  local n = pace and pace.cheer or CHEER
+  if not since or not pace and since >= UP or not (sp.anims and sp.anims[n]) then return end
+  return n, pace and math.max(0, r.t - pace.after) or since
+end
+
 local function team(D, r, X, Y)
   local R = D.C.results
   glass(D, R.team, R.one and 0 or 4, X, Y)
@@ -41,11 +49,11 @@ local function team(D, r, X, Y)
     local walker = i <= 3 and App.content.species[m.id].walker
     local sp = walker and App.content.fieldSprite and App.content.fieldSprite(walker)
     if sp then
-      local cheers = since and since < UP and sp.anims and sp.anims[CHEER]
+      local cheer, cheers = cheering(D, sp, r, since)
       G.fieldSprite(
         sp,
-        cheers and CHEER or STAND,
-        cheers and since or r.t,
+        cheer or STAND,
+        cheer and cheers or r.t,
         x + 40,
         y,
         k.one.down and 0.5 or 1,
@@ -62,9 +70,11 @@ local function team(D, r, X, Y)
     end
   end
   for i, k in ipairs(r.team) do -- over all of them: it is as wide as two
-    if k.since and i <= 6 then
+    local pace, since = R.pace, k.since and r.t - k.since
+    if since and i <= 6 and not (pace and since >= pace.words) then
+      local up = pace and math.floor(since / pace.rise) or math.floor(8 * math.min(UP, since) / UP)
       local x, y = X + 8 + 80 * ((i - 1) % 3), Y + 72 + 64 * math.floor((i - 1) / 3)
-      D.part(D.C.levelUp, x + 8, y - (i <= 3 and 48 or 16) - math.floor(8 * math.min(UP, r.t - k.since) / UP))
+      D.part(D.C.levelUp, x + 8, y - (i <= 3 and 48 or 16) - up)
     end
   end
 end
@@ -161,8 +171,8 @@ local function grownLines(D, r, one, X, Y)
   D.part(R.more, X + 168, Y + 30, tick)
   local sp = kind.walker and App.content.fieldSprite and App.content.fieldSprite(kind.walker)
   if sp then
-    local cheers = r.t < UP and sp.anims and sp.anims[CHEER]
-    G.fieldSprite(sp, cheers and CHEER or STAND, r.t, X + 225, Y + 45, 1, nil, true)
+    local cheer, ticks = cheering(D, sp, r, 0)
+    G.fieldSprite(sp, cheer or STAND, ticks or r.t, X + 225, Y + 45, 1, nil, true)
   end
   local function value(s, key)
     if key == "friendship" then return s.loyalty and s.loyalty .. "%" end

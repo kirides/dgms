@@ -196,6 +196,7 @@ return {
   slots = { "weapon", "armor" }, -- what a Digimon can wear
   autoGear = true, -- the page for it can put on the strongest things and take everything off
   protect = true, -- "Guard", see C.protect in src/combat.lua
+  bagTurns = true, -- in a battle the list of things goes on at its other end
   autoAndChange = true, -- the commands "Auto" and "Change"
   starters = { "Agumon", "Gabumon", "Patamon" }, -- for tests
   starterLevel = 10,

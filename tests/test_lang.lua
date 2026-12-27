@@ -141,7 +141,7 @@ for path in list:lines() do
     if not en[id] and id:sub(-1) ~= "." then complain(path, "no such word: " .. id) end
   end
   for id in code:gmatch('"([%l]+%.[%w_.]+)"') do -- ids in tables
-    if groups[id:match("^[^.]+")] and not en[id] and not id:find("%.txt") and not path:find("lang%.lua") then
+    if groups[id:match("^[^.]+")] and not en[id] and not id:find("%.txt") and not id:find("%.bin$") and not path:find("lang%.lua") then
       complain(path, "no such word: " .. id)
     end
   end

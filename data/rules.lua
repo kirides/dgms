@@ -142,8 +142,13 @@ R.basicSkill = {
   crit = 3,
 }
 
--- Speed of a wild one is rolled when the battle starts: up to 10% more, or up to 4% from 100 on.
-function R.wildSpeed(spd, rng) return math.floor(spd * (99 + rng(spd < 100 and 11 or 5)) / 100) end
+-- Speed of a wild one is rolled when the battle starts: up to 10% more or less, or up to 4% from 100 on (World DS
+-- 0x0203CF40, Dawn 0x020820CC).
+function R.wildSpeed(spd, rng)
+  local by = rng(spd < 100 and 11 or 5) - 1
+  if rng(2) == 1 then by = -by end
+  return math.max(1, math.floor(spd * (100 + by) / 100))
+end
 
 -- Walking adds a group's step value to a counter; a battle starts at the limit (both from the ROM).
 -- It counts once per field step that moved the player, so 60 times a second (data/ui/field.lua tick), and the value is

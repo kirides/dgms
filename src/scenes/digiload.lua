@@ -236,14 +236,14 @@ function D.new()
       chosen = main,
       asks = true,
       last = FRIEND,
-      says = { 4, 5, arrow = o.arrow },
+      says = { sound = 4, box = 5, there = 7 },
     })
   end, {
     title = o.title,
     head = o.main,
     refused = refused(),
     last = FRIEND,
-    says = { 2, 3, arrow = o.arrow },
+    says = { sound = 2, box = 3, there = 5 },
     holds = o.holds,
   })
 end

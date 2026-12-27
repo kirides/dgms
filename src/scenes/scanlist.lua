@@ -230,7 +230,6 @@ end
 function L:lower()
   local look, own, o = self.look, self.look.own, self.look.scans
   Two.sheet(look.ground)
-  if self.bare then return end
   self.list:draw()
   for _, s in ipairs(o.signs) do
     Two.text(0, Page.text("lab", s.text), { x = s.x, y = o.signs.y, w = 48, ink = Page.inks.plain })
@@ -238,6 +237,7 @@ function L:lower()
   local c, state = o.count, App.state
   Two.sheet(c.sheet, c.x, c.y, c.part)
   Page.cells(#state.party + #state.reserve + #state.farm .. "/" .. Rules.partySize.all, c.right, c.y, Page.inks.plain)
+  if self.bare then return end
   if self.note then return self:refuse(self.note) end
   if self.question then
     local own = { Page.text("lab", o.ask.yes), Page.text("lab", o.ask.no) }

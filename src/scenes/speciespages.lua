@@ -58,7 +58,7 @@ function S:turn(page, steps)
   self.since = 0
   self:darken(steps, function()
     self.page, self.row, self.pushed = page, 1, nil
-    self:light(fade, self.look.stats.holds[page or "menu"])
+    self:light(fade, self.look.stats.holds[page or "back"])
   end, fade)
 end
 
@@ -71,7 +71,7 @@ end
 
 function S:leave()
   self:sound("no")
-  if self.page then return self:turn(nil, 1) end
+  if self.page then return self:turn(nil, 2) end
   if self.far then
     return self:darken(0, function() Scenes.pop() end)
   end

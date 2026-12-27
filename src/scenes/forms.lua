@@ -18,7 +18,8 @@ local MOST = 3 -- forms below each other
 local BEGINS, LOOKS, ASKS, ANSWERS = 28, 17, 17, 27
 local OPENS = 3 -- from a button until the menu is there
 local STAYS = 3 -- the upper screen is dark so long
-local GONE = 26 -- from "no" until the question is gone
+local MENU = 18 -- until the menu is gone
+local GONE = 28 -- from "no" until the question is gone
 
 function S.new(m, list)
   local self = Page.begin(S, { m = m, list = list, column = 2, row = 1 })
@@ -102,6 +103,7 @@ function S:open(form)
     },
     { text = Page.text("lab", o.close) },
   }, function() self.menu = nil end)
+  self.menu.shuts = MENU
 end
 
 -- What would become of its values: { { now, then }, ... } in the order of VALUES
@@ -123,6 +125,7 @@ function S:answer()
   local q = self.question
   self:sound("yes")
   if q.at == 2 then return self:unask() end
+  self:after(BEGINS, function() q.open = false end)
   self:darken(BEGINS, function()
     local from, name = self.m.id, self.m.name
     self.over, self.list.anew = true, true
@@ -271,17 +274,18 @@ function S:lower()
   Two.sprite(l.sprite, 0, self.t, x, y)
   Signs.name(
     form.unknown and Page.text("lab", 35) or form.now and self.m.name or App.content.species[form.id].name,
-    x + l.text.x,
-    y + l.text.y,
+    x + l.text[self.column],
+    y,
     80
   )
   local q = self.question
-  if q and q.open then
+  if q and not q.open then return end
+  if q then
     local own = { Page.text("lab", q.words.yes), Page.text("lab", q.words.no) }
     return self:box(Page.text("lab", q.words.text), look.question.answers, q.at, own)
   end
   if self.menu then return self.menu:draw() end
-  self:put(look.back)
+  self:put(look.look.back)
 end
 
 return S

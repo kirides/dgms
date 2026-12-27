@@ -21,8 +21,8 @@ local VALUES = { { 16, "atk" }, { 17, "def" }, { 18, "spd" }, { 19, "degree" }, 
 
 -- open(m, list) -> the page of a Digimon. o: what is different in another list than that of the forms: title = a sprite,
 -- head = a text, refused(m) -> why not, chosen = a Digimon that is chosen already and grey, asks = the page of a
--- Digimon comes over the list, holds = steps in the dark before that page, last = its last value, says = { steps until the
--- sounds of a refusal, arrow }
+-- Digimon comes over the list, holds = steps in the dark before that page, last = its last value, says = steps of a
+-- refusal
 function L.new(open, o)
   o = o or {}
   local self = Page.begin(L, { open = open, o = o, order = 1, by = 1 })
@@ -81,20 +81,25 @@ local function refused(own, m)
   end
 end
 
+-- Says why not, for as long as until a button
+function L:refuses(why)
+  local says = self.o.says or self.look.own.says
+  if says.sound then self:after(says.sound, function() self:sound("refused") end) end
+  self:after(says.box, function() self:sound("box") end)
+  self:opens(says.there, function() self.note = why end)
+end
+
 function L:ask()
   local row = self.list:current()
   if not row then return end
   self:sound("yes")
+  local why
   if self.o.refused then
-    self.note = self.o.refused(row.m)
+    why = self.o.refused(row.m)
   else
-    self.note = refused(self.look.own, row.m)
+    why = refused(self.look.own, row.m)
   end
-  if self.note then
-    local says = self.o.says or self.look.own.says
-    self:after(says[1], function() self:sound("refused") end)
-    return self:after(says[2], function() self:sound("box") end)
-  end
+  if why then return self:refuses(why) end
   if self.o.asks then return Scenes.push(self.open(row.m, self)) end
   self:darken(TURNS, function() Scenes.push(self.open(row.m, self):hold(self.o.holds or HOLDS)) end)
 end
@@ -116,7 +121,7 @@ function L:act(a)
   if self.note then
     if a == "primary" or a == "secondary" then
       self:sound("yes")
-      self.note = nil
+      self:opens(self.look.own.says.gone, function() self.note = nil end)
     end
   elseif self.sorting then
     self.sorting:act(a)
@@ -134,7 +139,7 @@ end
 function L:touch(x, y)
   local sort = self.look.own.sort
   if self.note then
-    self:act("primary")
+    self.closes = true -- when the stylus is lifted
   elseif self.sorting then
     self.sorting:touch(x, y)
   elseif Page.on(self.look.back, x, y) then
@@ -146,12 +151,25 @@ function L:touch(x, y)
   end
 end
 
+local up = L.up
+function L:up(x, y)
+  if not self.closes then return up(self, x, y) end
+  self.closes = nil
+  self:act("primary")
+end
+
 function L:row(row, y)
   local o, m, inks = self.look.own.row, row.m, Page.inks
-  local off = m == self.o.chosen
+  local own = self.look.own -- those that are refused are grey
+  local off = m == self.o.chosen or not self.o.refused and refused(own, m)
+  local sign = m.job and own.signs.job or m.favor and own.signs.favor
   Signs.name(m.name, o.name, y, o.signs - o.name, off and inks.off)
-  Signs.signs(m.id, o.signs, y + 16)
-  Signs.level(m.level, o.level, y + 8, false, off and inks.off)
+  if sign then
+    Signs.busy(sign, o.signs, y + 16)
+  else
+    Signs.signs(m.id, o.signs, y + 16)
+    Signs.level(m.level, o.level, y + 8, false, off and inks.off)
+  end
   Two.text(0, row.group, { x = o.group, y = y, w = 88, ink = off and inks.offRow or inks.row })
 end
 
@@ -197,7 +215,7 @@ function L:lower()
   Two.sheet(c.sheet, c.x, c.y, c.part)
   Page.cells(#self.list.rows .. "/" .. c.of, c.right, c.y, Page.inks.row)
   if self.asked then return end
-  if self.note then return self:refuse(self.note, self.o.says and self.o.says.arrow) end
+  if self.note then return self:refuse(self.note, self.look.refusal.arrow) end
   if self.sorting then return self.sorting:draw() end
   self:put(look.back)
   self:put(own.sort)

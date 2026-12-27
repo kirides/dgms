@@ -81,8 +81,11 @@ return {
     title = 27,
     head = 27,
     row = { name = 16, signs = 80, level = 120, group = 144 },
-    count = { sheet = 103, part = { 0, 22, 7, 2 }, x = 88, y = 168, right = 136, of = 40 },
-    says = { 2, 4 }, -- steps until the two sounds of a refusal
+    count = { sheet = 103, part = { 0, 22, 7, 3 }, x = 88, y = 168, right = 136, of = 40 },
+    -- a refusal: steps until its box makes its sound and is there, until it is gone; those that are refused have a sign
+    -- instead of stage, race and level
+    says = { box = 4, there = 6, gone = 6 },
+    signs = { favor = 31, job = 34 },
     naming = { tune = 6, hold = 15 }, -- steps in the dark before the page for a name
     sort = { sprite = 41, x = 256, y = 168, w = 104, title = 11, rows = { 12, 13, 14, 15 }, close = 16 },
     groups = { party = 3, bank = 4, team = 5 },
@@ -117,7 +120,7 @@ return {
       { x = 144, y = 48, first = { 1, 5 }, more = { 3, 7 }, dx = 16 },
     },
     shape = { 65 / 255, 130 / 255, 65 / 255 },
-    label = { sprite = 54, dx = -40, dy = 12, text = { x = 0, y = 0 } },
+    label = { sprite = 54, dx = -40, dy = 12, text = { 0, 0, 1 } },
     box = { sheet = 51, part = { 0, 17, 32, 20 }, y = 32 },
     name = { x = 16, y = 40 },
     stands = { x = 224, y = 52 },
@@ -158,7 +161,7 @@ return {
     sort = { title = 12, rows = { 13, 14, 15, 16 }, close = 17 },
     refused = { full = 18, plates = 19, scan = 20 },
     ask = { text = 21, yes = 22, no = 23 },
-    count = { sheet = 51, part = { 0, 60, 7, 2 }, x = 88, y = 168, right = 136 },
+    count = { sheet = 51, part = { 0, 60, 7, 3 }, x = 88, y = 168, right = 136 },
     ring = { sprite = 42, x = 200, y = 152 },
     stands = { x = 200, y = 152 },
     naming = { tune = 5, hold = 18 }, -- steps in the dark before the page for a name
@@ -167,7 +170,7 @@ return {
       tune = 4,
       light = 14,
       begins = 18,
-      star = { sprite = 59, x = 128, y = 96, at = 73 },
+      star = { sprite = 59, x = 128, y = 96, at = 75 },
       words = 133,
       leave = 280,
       pale = 367,
@@ -311,7 +314,7 @@ return {
     title = 106,
     turns = 4, -- steps in which it gets dark and light
     begins = 34, -- steps from a button to the dark
-    holds = { menu = 10, far = 13, strength = 10, skills = 9, traits = 7 }, -- steps in the dark before each page
+    holds = { menu = 10, back = 11, far = 13, strength = 10, skills = 9, traits = 7 }, -- steps in the dark before each page
     bars = 1746,
     menu = {
       line = { sheet = 57, part = { 0, 32, 32, 5 }, text = 111, x = 8, y = 8 },
@@ -396,7 +399,7 @@ return {
     range = { sprite = 1768, x = 1, y = 5, step = 6, rim = { 251, 81, 32 }, inside = { 251, 195, 0 } },
   },
   -- What stands in the middle where something is refused
-  refusal = { sheet = 20, part = { 0, 0, 32, 6 }, y = 72, text = 88 },
+  refusal = { sheet = 20, part = { 0, 0, 32, 6 }, y = 72, text = 88, arrow = { sprite = 16, x = 232, y = 96 } },
   -- The film while it changes (0x020F6430), in steps since it began
   change = {
     tune = 4,
@@ -406,10 +409,10 @@ return {
     shown = 151, -- has all its colours
     words = 228,
     leave = 375,
-    pale = 465, -- gets whiter, a 31st every so many steps
+    pale = 463, -- gets whiter, a 31st every so many steps
     new = 641,
     burst = 651,
-    fades = 653, -- the white goes, as fast
+    fades = 645, -- the white goes, as fast
     form = 797, -- the new one gets its colours, twice as fast
     over = 950,
     feet = 139,

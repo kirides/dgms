@@ -20,10 +20,13 @@ function D.signs(id, x, y, alone)
   if not alone then Two.sprite(s.level, 0, 0, x + 16, y) end
 end
 
+-- One wide sign instead of all of them, for one that is busy
+function D.busy(sign, x, y) Two.sprite(look().badges, sign, 0, x, y) end
+
 -- Two places, the right one for a single digit; close: the digits share an edge
 function D.level(n, x, y, close, ink)
   local tens, ones = math.floor(n / 10), n % 10
-  ink = ink or Page.inks.percent
+  ink = ink or Page.inks.place
   if tens > 0 then Two.text(1, tostring(tens), { x = close and x + 1 or x, y = y, ink = ink }) end
   Two.text(1, tostring(ones), { x = x + 6, y = y, ink = ink })
 end

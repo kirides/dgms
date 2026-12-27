@@ -10,6 +10,7 @@ local Icons = require("src.ui.icons")
 local lg = love.graphics
 local M = {}
 local Frames = require("data.games.frames")
+local Typed = require("src.typed")
 local TITLES, CHEER, STAND = Frames.titles, Frames.walker.cheer, Frames.walker.stand
 local UP = 30 -- ticks the words take to rise and they cheer
 local STATS = { "atk", "def", "spirit", "spd" }
@@ -52,7 +53,7 @@ local function team(D, r, X, Y)
       local cheer, cheers = cheering(D, sp, r, since)
       G.fieldSprite(sp, cheer or STAND, cheer and cheers or r.t, x + 40, y, k.one.down and 0.5 or 1, nil, true)
     end
-    D.light(D.name, m.name, x + 8, y, "left", 72)
+    D.light(D.name, Typed.mon(App.content, m), x + 8, y, "left", 72)
     digits(D, k.level, x + 24, y + 16)
     if k.need > 0 then
       digits(D, k.need, x + 72, y + 24)
@@ -153,7 +154,7 @@ local function grownLines(D, r, one, X, Y)
   local R, a, b, m = D.C.results, one.before, one.after, one.m
   local kind = App.content.species[m.id]
   window(D, R.window, X, Y)
-  D.name(m.name, X + 16, Y + 40, "left", 92)
+  D.name(Typed.mon(App.content, m), X + 16, Y + 40, "left", 92)
   D.part(R.badges, X + 112, Y + 41, R.stages + (kind.base and kind.base.stage or 0))
   D.part(R.badges, X + 128, Y + 41, D.C.raceSigns[kind.race])
   D.part(R.levelSign, X + 126, Y + 36)

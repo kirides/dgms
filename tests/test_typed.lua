@@ -1,0 +1,100 @@
+-- Typed names in Lost Evolution: what was typed has wide letters, what is left of the suggestion has not. No ROM needed.
+package.path = "./?.lua;" .. package.path
+package.loaded["src.core.view"] = package.loaded["src.core.view"] or { w = 640, h = 360 }
+package.loaded["src.gfx"] = package.loaded["src.gfx"] or {}
+require("tests.utf8stub")
+local App, St, Typed = require("src.app"), require("src.state"), require("src.typed")
+local Naming = require("src.scenes.naming")
+local Scenes = require("src.core.scenes")
+local B = Typed.broad
+local species = {
+  [0] = { name = "Agumon" },
+  { name = "Koromon" },
+  { name = "Lilimon" },
+  { name = "MegaKabuterimon (Red)", short = "MKabuterimonR" },
+}
+local content = {
+  species = species,
+  game = {
+    id = "lostevo",
+    playerName = "Shuu",
+    heroNames = { girl = "Kizuna" },
+    start = require("data.games.lostevo.start"),
+    maps = { hero = { girlFlag = 9, boy = 1, girl = 2 } },
+  },
+}
+
+-- as in the original's memory: "Agumon11111" with five wide ones, "Shuu1Y", "1JLY"
+local m = { id = 0, name = "Agumon" }
+assert(Typed.mon(content, m) == "Agumon", "nobody typed it")
+St.rename(content, m, "Agumon11", 6)
+assert(Typed.mon(content, m) == "Agumon" .. B("11") and m.name == "Agumon11" and m.kept == 6)
+St.rename(content, m, "Agumon11", 0)
+assert(Typed.mon(content, m) == B("Agumon11"), "typed anew, letter by letter")
+m.kept = nil -- a save from before they were counted
+assert(Typed.mon(content, m) == "Agumon" .. B("11"))
+St.rename(content, m, "Agumon", 0)
+assert(not m.nick and not m.kept)
+m.id = 1
+St.rename(content, m, "Agumon", 6) -- it keeps its name in a new form
+assert(m.nick == "Agumon" and Typed.mon(content, m) == "Agumon", "nobody typed that one either")
+m = { id = 3, name = "MegaKabuterimon (Red)" }
+assert(Typed.mon(content, m) == "MKabuterimonR" and Typed.kept(content, m) == 13)
+St.rename(content, m, "MKabuterimonR", 13)
+assert(not m.nick and m.name == "MegaKabuterimon (Red)", "its own name is no nickname")
+local other = { species = species, game = { id = "dawn", playerName = "Hero" } }
+assert(Typed.mon(other, { id = 0, name = "J1", nick = "J1" }) == "J1", "only one game has two kinds")
+
+-- the player, and the names suggested to both
+local state = { flags = {} }
+assert(Typed.player(content, state) == "Shuu")
+state.flags[9] = true
+assert(Typed.player(content, state) == "Kizuna")
+state.name = "Kizu7"
+assert(Typed.player(content, state) == "Kizu" .. B("7"))
+state.nameKept = 0
+assert(Typed.player(content, state) == B("Kizu7"))
+
+-- other fonts get them back, but no letters that are wide in a text of the game
+local wide = B("Kizu7")
+assert(Typed.plain("Hey, " .. wide .. "!\n" .. wide .. "?") == "Hey, Kizu7!\nKizu7?")
+assert(Typed.plain("\239\188\168\239\188\176") == "\239\188\168\239\188\176" and Typed.plain(nil) == nil)
+
+-- the keyboard counts the letters that are left
+local was, wasState = App.content, App.state
+App.content, App.state = content, { flags = {} }
+content.battleParts = {}
+local n = Naming.new({ max = 8, text = "Lilimon", default = "Lilimon" })
+assert(n.kept == 7)
+n:delete()
+n:add("n")
+assert(n.text == "Lilimon" and n.kept == 6, "the same word, but its end is typed")
+for _ = 1, 9 do
+  n:add("1")
+end
+assert(n.text == "Lilimon1111" and not n:room(), "16 bytes: 6 and 5 times 2")
+n:clear()
+for _ = 1, 9 do
+  n:add("1")
+end
+assert(n.text == "11111111")
+n:clear()
+n:add("L")
+assert(n.kept == 0)
+n:default()
+assert(n.kept == 7)
+local New = require("src.scenes.newgame")
+for i, name in ipairs({ "Shuu", "Kizuna" }) do
+  local page = New.new(function() end)
+  page.sel = i
+  page:choose()
+  local keys = Scenes.top()
+  assert(keys.text == name and keys.def.default == name and keys.kept == #name, "it is there from the beginning")
+  keys:delete()
+  keys:add("7")
+  keys:add("7")
+  keys:close(keys.text)
+  assert(App.state.name == name:sub(1, -2) .. "77" and App.state.nameKept == #name - 1)
+end
+App.content, App.state = was, wasState
+print("ok")

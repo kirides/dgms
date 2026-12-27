@@ -10,6 +10,7 @@ local List = require("src.ui.pagelist")
 local Menu = require("src.ui.pagemenu")
 local Order = require("src.ui.digimonorder")
 local Signs = require("src.ui.digimonsigns")
+local Typed = require("src.typed")
 
 local L = Page.kind()
 List.stylus(L)
@@ -42,7 +43,7 @@ end
 local function group(own, m, from)
   if from ~= "farm" then return Page.text("group", own.groups.party), 0 end
   if m.away then return Page.text("group", own.groups.team), 98 end
-  if m.farm then return Farm.name(App.state, App.content, m.farm), m.farm end
+  if m.farm then return Typed.farm(App.content, App.state, m.farm), m.farm end
   return Page.text("group", own.groups.bank), 99
 end
 
@@ -177,7 +178,7 @@ function L:row(row, y)
   local own = self.look.own -- those that are refused are grey
   local off = m == self.o.chosen or not self.o.refused and refused(own, m)
   local sign = m.job and own.signs.job or m.favor and own.signs.favor
-  Signs.name(m.name, o.name, y, o.signs - o.name, off and inks.off)
+  Signs.name(Typed.mon(App.content, m), o.name, y, o.signs - o.name, off and inks.off)
   if sign then
     Signs.busy(sign, o.signs, y + 16)
   else
@@ -196,7 +197,7 @@ function L:upper()
     local m = row.m
     Signs.stand(m.id, self.t, u.stands.x, u.stands.y)
     Two.sheet(u.sheet, u.x, u.y, u.part)
-    Signs.name(m.name, u.name.x, u.name.y, 64)
+    Signs.name(Typed.mon(App.content, m), u.name.x, u.name.y, 64)
     Signs.signs(m.id, u.signs.x, u.signs.y)
     Signs.level(m.level, u.level.x, u.level.y, true)
     for i, k in ipairs({ "hp", "sp" }) do

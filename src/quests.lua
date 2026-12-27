@@ -2,6 +2,7 @@
 -- One can be accepted at a time. The story flags keep what is known, accepted and done; the Digimon that asked has
 -- m.favor.
 local Items = require("src.items")
+local Typed = require("src.typed")
 local Q = {}
 
 local function cfg(content) return content.game.quests end
@@ -333,7 +334,7 @@ function Q.talk(state, content, m, host)
     end,
     meets = function(quest) return (Q.meets(state, content, content.quests[quest], m)) end,
   })
-  if s then s.inserts[0] = m.name end
+  if s then s.inserts[0] = Typed.mon(content, m) end
   return s
 end
 

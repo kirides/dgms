@@ -54,7 +54,15 @@ Different on purpose, or assumed:
   and the view goes from place to place under it. Laid over the original's and corrected, also with a Warp plate: nothing differs before,
   while and after it is set but the moment the colours of the ground change. Mistakes of the original kept: each screen has the background of
   the other, and frames lie 1 px lower or further right where the view begins before the ground (0x0210B2D0, 0x020A9970).
-  Not compared: letters of typed names (J, L, Y and digits are wider there) outside the keyboard and its question.
+- **Typed names of Lost Evolution** (`src/typed.lua`), measured in melonDS (2026-12-27). The keyboard stores wide letters (Shift-JIS), what is left of
+  the suggested name stays narrow, and every page prints them like that: the lists of the DigiLab, DigiLoad, battles and what people say to
+  the player. Names there are equal to the original's in every pixel. The pages of the forms and the film show the species instead. The
+  keyboard holds "Shuu" for a boy and "Kizuna" for a girl from the beginning. A letter shows only as many columns as its font says.
+  A name has room for 16 bytes (the player's 10), of which a typed letter takes two and one of the suggestion a single one. Long species have
+  their short name there ("MKabuterimonR"). *Not done:* after a suggestion with an odd number of letters the original takes no further
+  letter at all, and "DEL" first clears empty places behind it.
+  Not compared: typed names of islands, the credits and the gallery, which use the same letters. Ours: "no" to the question about the player's name goes
+  back to boy or girl, in the original to the title, and that question begins on "no" there.
 - **Repairing Bug Plates** (`src/restore.lua`, `src/scenes/restore.lua`, `src/scenes/platelist.lua`). Rules, tools, plates, times and pictures are
   read from the code (overlay 0, 0x02256xxx to 0x02260xxx) and from BPDATA, BPLAYER and P2D_DATA; the order of the pages, positions, movements and
   effects were measured in melonDS (2026-12-27). With the same strokes 227 sounds of the six tools come within a sixtieth of a second of the

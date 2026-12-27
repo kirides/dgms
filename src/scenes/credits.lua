@@ -14,6 +14,7 @@ local Layout = require("src.ui.layout")
 local RomText = require("src.ui.romtext")
 local St = require("src.state")
 local Num = require("src.num")
+local Typed = require("src.typed")
 local lg = love and love.graphics
 local C = {}
 C.__index = C
@@ -57,7 +58,7 @@ function C:marchers()
           sprite = content.species[m.id].walker,
           walk = m.egg and 0 or P.walk,
           cheer = m.egg and 0 or P.cheer,
-          name = m.name,
+          name = Typed.mon(content, m),
         }
       end
     end

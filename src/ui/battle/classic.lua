@@ -28,6 +28,7 @@ local Sound = require("src.sound")
 local Ahead = require("src.rom.battlemap").ahead
 local Layout = require("src.ui.layout")
 local Frames = require("data.games.frames")
+local Typed = require("src.typed")
 local M = {}
 local lg = love.graphics
 
@@ -677,7 +678,7 @@ end
 local ROOM = 92
 local function brief(m)
   local s = App.content.species[m.id]
-  return s and s.short and m.name == s.name and s.short or m.name
+  return s and s.short and m.name == s.name and s.short or Typed.mon(App.content, m)
 end
 local function called(m, x, y, w) name(brief(m), x, y, "right", w + (C.named or 0), C.named and ROOM) end
 
@@ -760,7 +761,7 @@ end
 -- One of the team: name, race, level, HP and MP, 112 x 32; wide: digits as far apart as in a text
 local function plate(m, x, y, t, wide)
   local shift, down = C.plate or 0, wide and 0 or 1
-  name(m.name, x + 16, y + 16 + down, "left", 70)
+  name(Typed.mon(App.content, m), x + 16, y + 16 + down, "left", 70)
   local stages = wide and C.results.stages
   if stages then part(stages[1], x + 80, y + 16, stages[2] + Evolve.stage(App.content, m.id)) end
   sign(m, x + 88, y + 16 + down, t)
@@ -792,7 +793,7 @@ end
 -- less there are only the name and the HP
 local function slim(m, x, y, w, t)
   local all = w >= 98
-  name(m.name, x, y + 16, "left", all and 64 or w)
+  name(Typed.mon(App.content, m), x, y + 16, "left", all and 64 or w)
   View.scissor(x, y + 34, 50, 22) -- of the sprite with all the signs
   part(C.bars, x, y + 9)
   if all then

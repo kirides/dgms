@@ -36,7 +36,8 @@ that needs no other game), `run` (the module) and
 use the same one, each finds what those before it did.
 
 Two things are there for all mods: `src/seed.lua` makes choices by chance that stay the same for a whole playthrough, and
-`src/grown.lua` turns an enemy into a later form of its line.
+`src/grown.lua` turns an enemy into a later form of its line or puts it on a higher level; what it gives then follows the rules of
+the game in `data/scale.lua`.
 
 ## Saves
 
@@ -53,7 +54,9 @@ ones both games have (number there = number here), `balance.lua` how strength, s
 ## growth
 
 "Natural Growth" for all games: in random encounters one of the enemies can have digivolved. The tamer rank says how often
-and up to which stage (`mod.lua`), the seed of the playthrough into which form. `tests/test_growth.lua` checks it.
+and up to which stage, the seed of the playthrough into which form. It is at most 5 levels below the mean of the team, which
+lifts it up to level 60 or to what its form asks for. EXP, bits and food rise with it. Numbers: `mod.lua`.
+`tests/test_growth.lua` checks it.
 
 ## rematch
 

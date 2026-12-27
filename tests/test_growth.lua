@@ -52,7 +52,7 @@ local function battles(n, state, ids, wild)
       if m.id ~= ids[i] then
         changed = changed + 1
         into[m.id] = (into[m.id] or 0) + 1
-        assert(m.wild.money == ids[i] and m.wild.exp[0] == ids[i] and m.level == 5, "it leaves what it left before")
+        assert(m.wild.money >= ids[i] and m.wild.exp[0] >= ids[i] and m.level == 5, "without a team it keeps its level")
       end
     end
     assert(#enemies == #ids and changed <= 1, "only one of them")
@@ -93,6 +93,24 @@ for seed = 1, 40 do
   forms[only(select(2, battles(200, { seed = seed, rank = 1 }, { 2 })))] = true
 end
 assert(forms[3] and forms[4], "another playthrough, another form")
+
+-- its level: at most 5 below the mean of the team, up to 60 or what the form asks for
+local function grown(...)
+  local team = {}
+  for i, l in ipairs({ ... }) do
+    team[i] = { level = l }
+  end
+  for _ = 1, 500 do
+    local enemies = { { id = 5 } }
+    Mods.tell(content, "enemies", { seed = 1, rank = 5, party = team }, content, {}, enemies, math.random)
+    if enemies[1].id ~= 5 then return enemies[1] end
+  end
+end
+assert(grown(8).level == 5 and grown(20, 30, 40).level == 25 and grown(65).level == 60 and grown(90).level == 60)
+content.species[5].evolutions[1].level = 72
+assert(grown(65).level == 60 and grown(75).level == 70 and grown(90).level == 72)
+content.species[5].evolutions[1].level = 1
+assert(grown(60).hp > grown(30).hp and grown(60).wild.exp[0] > grown(30).wild.exp[0])
 
 -- battles of the story, giants and bosses stay as they are
 assert(battles(500, { seed = 1, rank = 5 }, { 1, 2 }, { fixed = true }) == 0)

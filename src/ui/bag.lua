@@ -91,8 +91,9 @@ function Bag:repair(id)
   local by = content.restoration
   local hand = by and not by.instant and by.plates[id]
   if hand and Special.cleanable(App.state, content, id) then
-    return Scenes.push(require("src.scenes.restore").new(id, function(percent)
+    return Scenes.push(require("src.scenes.restore").new(id, function(percent, points)
       local ok, what, better = Special.repaired(App.state, content, id, percent)
+      Items.points(App.state, points)
       self.note = ok and T(better and "bag.better" or "bag.cleaned", content.items[what].name) or T("bag.broken")
       self:refresh()
     end))

@@ -13,19 +13,30 @@ local Layout = require("src.ui.layout")
 local Items = require("src.items")
 local Rules = require("src.restore")
 local Picture = require("src.restorepicture")
+local Fieldsprites = require("src.rom.fieldsprites")
 
 local S = {}
 S.__index = S
 local BOX_W, BOX_H = 224, 176 -- the field and a rim, in px of the original; the field begins at 4, 8
 local FIELD_X, FIELD_Y = 4, 8
-local VIRUS_X, VIRUS_Y = -16, -8 -- the middle of the screen of the original is that of the field
-local OPENS = { 44, 16 } -- steps of their movement 0: before one is seen, and until it is open
+local UPPER_W, UPPER_H = 256, 192 -- the upper screen of the original, shown beside the field
+local OPENS = { 44, 16 } -- steps of the first movement of a virus: before one is seen, and until it is open
+local HEART, TIME, CLOCK = { 72, 58 }, { 160, 1 }, { 228, 12, 24 } -- places there; the clock from its last digit on
+local HEARTS = { { 0.6, 0 }, { 0.3, 1 }, { 0, 3 } } -- above this share of its strength the heart has this movement
+local GONE = 5 -- the one of a broken plate
+local TOOL_H = 38 -- a button of a tool and the gap below it
 local PANEL = 172 -- px of the view beside it, at least
 local MOST = 6 -- steps in one picture: a slow device gets more time instead of jumps
 local SLOW, QUICK, SPEEDUP = 42, 150, 0.45 -- px a second of the cross, at first and after so many seconds
 local HURRY = 10 -- seconds: from there on each one is heard
-local STEPS = { { 2 / 3, { 0.45, 1, 0.6 } }, { 1 / 3, { 1, 0.9, 0.3 } }, { 0, { 1, 0.4, 0.3 } } }
-local HP_WORDS = { "restore.crystals", "restore.holes", "restore.dust" }
+local STEPS = { 2 / 3, 1 / 3 } -- shares of the time: above them clock and viruses are blue, then yellow, then red
+local MISSED = {
+  { "crystals", "restore.missed.crystals" },
+  { "holes", "restore.missed.holes" },
+  { "putty", "restore.missed.putty" },
+  { "dust", "restore.missed.dust" },
+}
+local LEFT_WORDS = { "restore.crystals", "restore.holes", "restore.dust" }
 
 local function shuffled(n)
   local list = {}
@@ -37,7 +48,7 @@ local function shuffled(n)
   return list
 end
 
--- id: the Bug Plate; done(percent): it is over; percent 0: the plate broke
+-- id: the Bug Plate; done(percent, points): it is over; percent 0: the plate broke
 function S.new(id, done)
   local content = App.content
   local data = content.restoration
@@ -170,6 +181,7 @@ function S:finish()
   self:silence()
   self.state, self.over = "end", 0
   self.percent = g.result == "broken" and 0 or g:percent()
+  self.points = self.percent > 0 and g:points(self.data.times) or 0
   Sound.answer(self.percent > 0 and "ok" or "no")
 end
 
@@ -234,9 +246,8 @@ function S:update(dt)
   self:paint()
   if g.result == "phase" then
     self:silence()
-    self.wait = true
     g:clean()
-    self:note(T("restore.phase"))
+    self.state, self.over = "between", 0 -- the clock stands still until the player goes on
     Sound.answer("ok")
   elseif g.result then
     self:finish()
@@ -270,7 +281,7 @@ end
 function S:leave(percent)
   self:silence()
   Scenes.pop()
-  self.done(percent)
+  self.done(percent, percent > 0 and self.points or 0)
 end
 
 function S:choose(kind)
@@ -297,7 +308,9 @@ end
 
 function S:pressed(a, isRepeat)
   if isRepeat then return end
-  if self.state == "ready" then
+  if self.state == "between" then
+    if self.over > 0.4 and (a == "primary" or a == "secondary") then self:start() end
+  elseif self.state == "ready" then
     if a == "primary" then
       self:start()
     elseif a == "secondary" or a == "menu" then -- nothing has happened yet
@@ -327,7 +340,7 @@ function S:pointer(x, y)
   for _, r in ipairs(self.rects or {}) do
     if Layout.holds(r, x, y) then return r.act() end
   end
-  if self.state == "ready" or self.state == "end" then return self:pressed("primary") end
+  if self.state ~= "play" and self.state ~= "pause" then return self:pressed("primary") end
   -- a mouse is reported as it goes down, a finger as it goes up, when it has struck already
   if self.state == "play" and not self.worked and onField(self:toField(x, y)) then
     self.x, self.y = self:toField(x, y)
@@ -353,22 +366,6 @@ function S:drawField()
   for _, b in ipairs(self.bits) do
     if splinter then G.fieldSprite(splinter, b.anim, b.t, FIELD_X + b.x, FIELD_Y + b.y) end
   end
-  local virus = App.content.menuSprite(look.virus and look.sprites.virus)
-  if virus and self.state ~= "ready" and g.result ~= "done" then
-    for i = 1, self:covered() do
-      local n = self.order[i]
-      local since = g.all - g.ticks - g.all * i / #self.order
-      -- it opens once, then the eye stays: movement 0 begins with nothing
-      local opens = since < OPENS[2]
-      G.fieldSprite(
-        virus,
-        opens and 0 or 1,
-        opens and OPENS[1] + since or 0,
-        8 * look.virus[2 * n - 1] + VIRUS_X,
-        8 * look.virus[2 * n] + VIRUS_Y
-      )
-    end
-  end
   if self.state == "play" and Input.device ~= "touch" then
     local x, y = FIELD_X + self.x, FIELD_Y + self.y
     for i, c in ipairs({ { 0, 0, 0 }, { 1, 1, 1 } }) do
@@ -386,11 +383,10 @@ function S:drawField()
   return ox + BOX_W * k, oy, k
 end
 
-function S:tint(share)
-  for i, s in ipairs(STEPS) do
-    if share >= s[1] then return s[2], i end
-  end
-  return STEPS[3][2], 3
+-- The colour of clock and viruses: 0 blue, 1 yellow, 2 red
+function S:hue()
+  local share = self.game.ticks / self.game.all
+  return share > STEPS[1] and 0 or share > STEPS[2] and 1 or 2
 end
 
 function S:button(x, y, w, h, act) self.rects[#self.rects + 1] = { x, y, w, h, act = act } end
@@ -399,7 +395,7 @@ function S:drawTools(x, y, w)
   local lg, look, g = love.graphics, self.data.look, self.game
   local panel = App.content.menuSprite(look.sprites.panel)
   local kinds = g:kinds()
-  local step = 40
+  local step = TOOL_H
   for i, kind in ipairs(kinds) do
     local id, by = self.from[kind], y + (i - 1) * step
     local on = kind == g.kind
@@ -425,62 +421,85 @@ function S:drawTools(x, y, w)
   return y + #kinds * step
 end
 
--- The heart of the plate, after the upper screen of the original
-function S:drawHeart(x, y)
-  local look, g = self.data.look, self.game
-  local heart, frame = App.content.menuSprite(look.sprites.hearts), App.content.menuSprite(look.sprites.heart)
-  if not heart or not frame then return end
-  local share = g.hp / g.most
-  local _, colour = self:tint(share)
-  local lg = love.graphics
-  lg.setColor(1, 1, 1)
-  G.frame(frame, 0, x, y, 0.75)
-  local w, h = heart.w * 0.75, heart.h * 0.75
-  local hx, hy = x + (frame.w * 0.75 - w) / 2, y + (frame.h * 0.75 - h) / 2 - 1
-  local cut = h * (1 - share)
-  if share > 0 then
-    View.scissor(hx, hy + cut, w, h - cut + 1)
-    G.frame(heart, colour - 1, hx, hy, 0.75)
-    View.scissor()
+-- What the upper screen of the original shows: the heart of the plate, the clock, and the viruses that come around them
+-- while time passes. Its circuit board is only hinted at.
+function S:drawUpper(x, y, k)
+  local lg, look, g, content = love.graphics, self.data.look, self.game, App.content
+  local sprites, hue = look.sprites, self:hue()
+  local heart, frame = content.menuSprite(sprites.hearts), content.menuSprite(sprites.heart)
+  local digits, virus = content.menuSprite(sprites.seconds), content.menuSprite(sprites.virus)
+  lg.push()
+  lg.translate(x, y)
+  lg.scale(k)
+  lg.setColor(0.05, 0.08, 0.06)
+  lg.rectangle("fill", 0, 0, UPPER_W, UPPER_H)
+  lg.setColor(0.03, 0.36, 0.05)
+  for i = 0, 5 do
+    local d = 14 * i
+    lg.line(0, 30 + d, 24, 30 + d, 44, 50 + d / 2, 128, 50 + d / 2)
+    lg.line(UPPER_W, 162 - d, 232, 162 - d, 212, 142 - d / 2, 128, 142 - d / 2)
   end
-  return frame.w * 0.75, frame.h * 0.75
+  lg.setColor(0.35, 0.7, 0.83)
+  lg.rectangle("line", 0.5, 0.5, UPPER_W - 1, UPPER_H - 1)
+  if frame and heart then
+    G.frame(frame, 0, HEART[1], HEART[2])
+    local share, anim = g.hp / g.most, GONE
+    for i = #HEARTS, 1, -1 do
+      if share > HEARTS[i][1] then anim = HEARTS[i][2] end
+    end
+    local shown = Fieldsprites.at(heart, anim, self.t * 60)
+    local dx, dy = (frame.w - heart.w) / 2, (frame.h - heart.h) / 2 - 2
+    if shown then G.frame(heart, shown.frame, HEART[1] + math.floor(dx), HEART[2] + math.floor(dy)) end
+  end
+  if virus and self.state ~= "ready" and self.state ~= "end" then
+    self.viruses = self.viruses or {}
+    self.viruses[hue] = self.viruses[hue] or self.data.coloured(virus, sprites.virus, hue)
+    for i = 1, self:covered() do
+      local n = self.order[i]
+      local since = g.all - g.ticks - g.all * i / #self.order
+      local opens = since < OPENS[2] -- once; then the eye stays
+      G.fieldSprite(
+        self.viruses[hue],
+        opens and 0 or 1,
+        opens and OPENS[1] + since or 0,
+        8 * look.virus[2 * n - 1],
+        8 * look.virus[2 * n]
+      )
+    end
+  end
+  local word = content.menuSprite(sprites.time)
+  if word then G.frame(word, 0, TIME[1], TIME[2]) end
+  local seconds, at = math.max(0, g:seconds()), CLOCK[1]
+  repeat
+    if digits then G.frame(digits, seconds % 10 + 10 * hue, at, CLOCK[2]) end
+    seconds, at = math.floor(seconds / 10), at - CLOCK[3]
+  until seconds == 0
+  lg.pop()
 end
 
 function S:drawPanel(right)
-  local lg, g, W, H = love.graphics, self.game, View.w, View.h
+  local g, W, H = self.game, View.w, View.h
   local x = math.max(right + 8, W - PANEL)
   local w, y = W - x - 8, 8
   local touch = Input.touchMode
   local name = App.content.items[self.id].name
   local text, font = Layout.fit(name, w - (touch and 46 or 0), App.fonts.normal, App.fonts.small, App.fonts.tiny)
   Skin.fancy(text, x, y + 2, Skin.colours.gold, font)
-  y = y + (touch and 44 or 24)
-  local left = math.max(0, g:seconds())
-  local tint = self:tint(g.ticks / g.all)
-  local hw, hh = self:drawHeart(x, y)
-  local tx = x + (hw or 0) + 6
-  G.text(T("restore.time"), tx, y + 4, { 0.75, 0.85, 0.95 }, App.fonts.small)
-  G.text(("%d:%02d"):format(math.floor(left / 60), left % 60), tx, y + 18, tint, App.fonts.big)
-  local bw = W - 8 - tx
-  lg.setColor(0, 0, 0, 0.6)
-  lg.rectangle("fill", tx, y + 44, bw, 7)
-  lg.setColor(tint)
-  lg.rectangle("fill", tx, y + 44, math.max(0, bw * g.ticks / g.all), 7)
-  y = y + math.max(hh or 0, 54) + 8
-  y = self:drawTools(x, y, w) + 4
-  local last = g.crystals[#g.crystals]
-  local counts = { g.phase ~= 2 and last and last.left or 0, g.holes.left + (g.wet or 0), g.dust.left }
-  if g.phase == 2 then counts[2] = g.holes.left + g.wet - self:both() end
+  y = y + (touch and 38 or 22)
+  local below = 3 * TOOL_H + (touch and 20 or 46) -- the tools, what is left, and the buttons
+  local k = math.min(w / UPPER_W, (H - y - below - 8) / UPPER_H)
+  self:drawUpper(x + math.floor((w - UPPER_W * k) / 2), y, k)
+  y = self:drawTools(x, y + math.ceil(UPPER_H * k) + 8, w) + 1
+  local last, line = g.crystals[#g.crystals], {}
+  local counts = { g.phase ~= 2 and last and last.left or 0, g.holes.left + g.wet - self:both(), g.dust.left }
   for i, n in ipairs(counts) do
-    if i > 1 or last then
-      G.text(T(HP_WORDS[i], n), x, y, n > 0 and { 1, 1, 1 } or { 0.45, 1, 0.6 }, App.fonts.small)
-      y = y + 13
-    end
+    if i > 1 or last and g.phase ~= 2 then line[#line + 1] = T(LEFT_WORDS[i], n) end
   end
+  text, font = Layout.fit(table.concat(line, "   "), w, App.fonts.small, App.fonts.tiny)
   if self.said and self.t - self.saidAt < 3 then
-    lg.setFont(App.fonts.small)
-    lg.setColor(1, 0.9, 0.4)
-    lg.printf(self.said, x, y + 2, w)
+    G.text(self.said, x, y, { 1, 0.9, 0.4 }, App.fonts.small)
+  else
+    G.text(text, x, y, nil, font)
   end
   if touch then
     Skin.cross()
@@ -539,6 +558,10 @@ function S:draw()
     self:drawBox(T("restore.title"), how .. "\n" .. T("restore.how.time", math.ceil(g.all / 60)), {
       { T("restore.start"), function() self:start() end },
     })
+  elseif self.state == "between" then
+    self:drawBox(T("restore.phase"), T("restore.how.clean"), {
+      { T("restore.goon"), function() self:pressed("primary") end },
+    })
   elseif self.state == "pause" then
     self:drawBox(T("restore.paused"), T("restore.giveup.text"), {
       { T("restore.goon"), function() self:goOn() end },
@@ -548,6 +571,14 @@ function S:draw()
     local broken = self.percent < 1
     local text = broken and T(g.result == "late" and "restore.nothing" or "restore.broken")
       or T(g.result == "done" and "restore.done" or "restore.late", self.percent)
+    if not broken then
+      local m, missed = g:missed(), {}
+      for _, it in ipairs(MISSED) do
+        if m[it[1]] > 0 then missed[#missed + 1] = T(it[2], m[it[1]]) end
+      end
+      if #missed > 0 then text = text .. "\n" .. table.concat(missed, ", "):gsub("^%l", string.upper) end
+      text = text .. "\n" .. T("restore.points", self.points)
+    end
     self:drawBox(T(broken and "restore.lost" or "restore.finished"), text, {
       { T("restore.ok"), function() self:leave(self.percent) end },
     })

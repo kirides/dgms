@@ -407,15 +407,18 @@ function R:work()
   self.busy = nil
 end
 
--- The laser reaches only its own cell, and at once (0x02257728)
+-- The laser reaches only its own cell: a layer in each step, also where there is none (0x02257728). Returns whether that
+-- was the last one
+local THROUGH = 4
 function R:burn()
-  for _, l in ipairs(self:layers()) do
-    if l.kind == "holes" then
-      self:dent()
-    else
-      self:chip(l)
-    end
+  local w = self.busy
+  w.at = (w.at or 0) + 1
+  if w.at == THROUGH then
+    self:dent()
+  elseif self.crystals[w.at] then
+    self:chip(self.crystals[w.at])
   end
+  return w.at == THROUGH
 end
 
 -- The tools: p = their numbers from game.restoration.tools ------------------------------------------------------------
@@ -699,6 +702,18 @@ function R:look()
   return self.phase ~= 2 and "phase" or nil
 end
 
+-- What is not done yet and what the player broke, for the page at the end
+function R:missed()
+  local last = self.crystals[#self.crystals]
+  return { crystals = last and last.left or 0, holes = self.holes.left, putty = self.wet, dust = self.dust.left }
+end
+
+-- Tamer points for it: the percent and the seconds that are left, as many as the original's clock could show
+function R:points(times)
+  if self.hp < 1 then return 0 end
+  return self:percent() + math.floor(math.max(0, self:seconds()) / (times or 1))
+end
+
 function R:step(px, py, held)
   self.heard = {}
   if self.result then return end
@@ -707,8 +722,7 @@ function R:step(px, py, held)
   self.ticks = self.ticks - 1
   if self.busy then
     if self.busy.burn then
-      self:burn()
-      self.busy = nil
+      if self:burn() then self.busy = nil end
     else
       self:work()
     end

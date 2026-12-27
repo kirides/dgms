@@ -8,6 +8,8 @@
 -- colours: at the left what is seen, from column 192 on the shapes of a cell, five beside each other.
 local Bytes = require("src.rom.bytes")
 local lepak = require("src.rom.lepak")
+local nitro = require("src.rom.nitro")
+local floor = math.floor
 local M = {}
 local SIZE, W, H = 0x74, 256, 128
 
@@ -15,7 +17,7 @@ function M.load(rom, cfg)
   local file = rom.files[cfg.data]
   local b = Bytes.new(rom.r:slice(file[1], file[2]))
   local marks, plates = lepak.open(rom.r, rom.files[cfg.marks][1]), {}
-  for i = 0, math.floor(b.n / SIZE) - 1 do
+  for i = 0, floor(b.n / SIZE) - 1 do
     local at = SIZE * i
     local flags = b:u32(at)
     local p = {
@@ -26,7 +28,7 @@ function M.load(rom, cfg)
       seconds = b:u32(at + 28),
       depth = b:u32(at + 32),
       damage = b:u32(at + 36),
-      holes = math.floor(flags / 2) % 2 == 1,
+      holes = floor(flags / 2) % 2 == 1,
       crystals = {},
     }
     for k = 0, 3 do
@@ -68,9 +70,24 @@ function M.load(rom, cfg)
     local palette = {}
     for i = 0, colours - 1 do
       local c = s:u16(at + 2 * i)
-      palette[i] = { c % 32 * 255 / 31, math.floor(c / 32) % 32 * 255 / 31, math.floor(c / 1024) % 32 * 255 / 31 }
+      palette[i] = { c % 32 * 255 / 31, floor(c / 32) % 32 * 255 / 31, floor(c / 1024) % 32 * 255 / 31 }
     end
     return { w = W, h = H, index = s:str((part(1)), W * H), palette = palette }
+  end
+
+  -- Sprite n in the colours of another row of its palette, rows from 0 on (the viruses: blue, yellow, red)
+  function out.coloured(sprite, n, row)
+    if row == 0 or not sprite or not sprite.rgba then return sprite end
+    local palette, to = nitro.palette(rom.pak("SPR_NCLR").read(n)), {}
+    local function word(c)
+      return string.char(floor(c[1] * 255 + 0.5), floor(c[2] * 255 + 0.5), floor(c[3] * 255 + 0.5), 255)
+    end
+    for i = 2, 16 do
+      if palette[16 * row + i] then to[word(palette[i])] = word(palette[16 * row + i]) end
+    end
+    local copy = setmetatable({}, { __index = sprite })
+    copy.rgba = sprite.rgba:gsub("....", to)
+    return copy
   end
   return out
 end

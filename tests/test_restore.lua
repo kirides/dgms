@@ -125,6 +125,11 @@ do
   local g = new(1)
   hold(g, 8, 7, 80)
   assert(g.crystals[1].clear[at(8, 7)] and not g.crystals[1].clear[at(9, 7)] and g.crystals[1].gone == 1)
+  g = new(1)
+  hold(g, 14, 11, 100)
+  assert(g.hp == 40, "it feels nothing for a while after a hole")
+  hold(g, 14, 11, 40)
+  assert(g.hp == 30)
 end
 
 -- a plate that is hit too often breaks
@@ -166,6 +171,9 @@ do
     hold(g, c[1] + 2, c[2] + 2, 200, 2)
   end
   assert(g.result == "done" and g:percent() == 100 and g.hp == 50)
+  local missed = g:missed()
+  assert(missed.crystals + missed.holes + missed.putty + missed.dust == 0)
+  assert(g:points() == 100 + g:seconds() and g:points(10) == 100 + floor(g:seconds() / 10))
 end
 
 -- putty: drawn to others only as far as it goes, held still it runs all around

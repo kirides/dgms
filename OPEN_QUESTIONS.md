@@ -46,10 +46,13 @@ Different on purpose, or assumed:
 - **Plates** count as set into their tree as soon as one owns them; in the DigiLab one can look at the trees (see Settled). A Bug Plate is
   repaired from the bag, wherever one is.
 - **Repairing Bug Plates** (`src/restore.lua`, `src/scenes/restore.lua`). Rules, tools, plates, time and pictures are read from the code
-  (overlay 0, 0x02256xxx to 0x02260xxx) and from BPDATA, BPLAYER and P2D_DATA. Ours: the place of heart, time and tools beside the plate, the
-  words, pause and giving up, and that the tool trembles by itself when a controller holds file or cleaner. Not taken over: the best
+  (overlay 0, 0x02256xxx to 0x02260xxx) and from BPDATA, BPLAYER and P2D_DATA. Compared with melonDS stroke by stroke on two plates (2026-12-27): hammer, pick, putty, file and cleaner act alike in each step, and so does the laser
+  since a burn takes four steps; in one of four long runs one cell of crystal had 136 left instead of 137, the cause is not known. Ours: it
+  is begun in the bag instead of the DigiLab; the upper screen (heart, clock, viruses) stands beside the plate in a small frame, without its
+  picture of a circuit board and Terriermon's comments; the arrow that puts the tools at the left; the page with the result; pause and giving
+  up; and that the tool trembles by itself when a controller holds file or cleaner. Not taken over: the best
   percentage is kept (`state.vars.repaired`) but does not change how many Techniques the Digimon can learn (in the original from 50, 80 and
-  100 %), no points for percent and seconds left, no "Auto Repairing" of plates one has repaired before. Its sounds were not compared by ear.
+  100 %), no "Auto Repairing" of plates one has repaired before. Its sounds were not compared by ear.
 - **DigiPort:** the choice of the part of the world is a plain list; the original has three pictures for it (sprites 156 to 159).
 - **Work on the farm.** Assumed: a Digimon stays at its workshop until it is called away, and what it makes is decided when the day ends. The
   original's program mixes up machine and water Digimon when it doubles the EXP of a training; here its texts count.

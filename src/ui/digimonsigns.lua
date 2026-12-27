@@ -67,14 +67,10 @@ end
 
 -- The signs of what species id is strong against from x, y on, and 16 px below what it is weak against
 function D.elements(id, o)
-  local resist, signs = App.content.species[id].base.resist or {}, App.content.game.classic.elements
-  local at = { 0, 0 }
-  for i = 1, #signs do
-    local r = resist[i] or 500
-    local k = r > 500 and 1 or r < 500 and 2
-    if k then
-      Two.sprite(signs[i], 0, 0, o.x + 16 * at[k], o.y + 16 * (k - 1))
-      at[k] = at[k] + 1
+  local signs = App.content.game.classic.elements
+  for row, elements in ipairs(App.content.species[id].base.against or {}) do
+    for i, e in ipairs(elements) do
+      Two.sprite(signs[e], 0, 0, o.x + 16 * (i - 1), o.y + 16 * (row - 1))
     end
   end
 end

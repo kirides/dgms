@@ -64,8 +64,8 @@ function S:upper()
     or 0
   white = math.floor(white * 31 / 2) * 2 / 31
   for _, from in ipairs(o.flashes) do
-    local k = math.floor((since - from) / 2)
-    if k >= 0 and k <= 2 then white = k == 1 and 1 or 0.5 end
+    local k = since - from
+    if k >= 0 and k <= 4 then white = k >= 1 and k <= 3 and 1 or 0.5 end
   end
   love.graphics.setColor(1, 1, 1, white)
   love.graphics.rectangle("fill", 0, 0, Two.W, Two.H)

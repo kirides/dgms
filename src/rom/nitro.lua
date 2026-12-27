@@ -366,6 +366,25 @@ function M.mirrored(kind, a, at)
   return (type(a) == "string" and Bytes.new(a) or a):u32(at + 4) >= 0x80000000
 end
 
+-- An s32 with 12 bits behind the point
+local function fixed(a, at)
+  local v = a:u32(at)
+  return (v >= 0x80000000 and v - 0x100000000 or v) / 4096
+end
+
+-- Adds to a picture of an animation how it is turned (clockwise, radians), how large it is and how far beside its place,
+-- if that is not as usual: turn, sx, sy, dx, dy
+function M.shifted(kind, a, at, to)
+  local x = kind == 1 and 12 or 4
+  if kind ~= 1 and kind ~= 2 then return end
+  local dx, dy, turn, sx, sy = a:s16(at + x), a:s16(at + x + 2), 0, 1, 1
+  if kind == 1 then
+    turn, sx, sy = a:u16(at + 2), math.abs(fixed(a, at + 4)), fixed(a, at + 8)
+  end
+  if dx == 0 and dy == 0 and turn == 0 and sx == 1 and sy == 1 then return end
+  to.dx, to.dy, to.turn, to.sx, to.sy = dx, dy, turn * math.pi / 32768, sx, sy
+end
+
 -- The parts of all cells, each different one only once. pieces[w]: rgba of all that are w px wide, below each other;
 -- list[n]: what cell n is made of, the hindmost first, six numbers each: w, h and first line of the piece, x and y from
 -- the corner x0, y0, and how it is turned (1 mirrored, 2 upside down, 3 both); false for an empty one
@@ -470,6 +489,7 @@ function M.animated(cg, pl, ce, an)
         frame = a:u16(what),
         ticks = a:u16(first + 8 * f + 4),
       }
+      M.shifted(kind, a, what, list[#list])
     end
     out.anims[i] = list
   end

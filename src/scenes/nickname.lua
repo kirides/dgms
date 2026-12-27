@@ -51,6 +51,7 @@ function S:answer()
     return
   end
   if self.name ~= self.keys.def.text then St.rename(App.content, self.m, self.name) end
+  self:after(ENDS, function() self.bare = true end)
   self:darken(ENDS, function()
     Input.typing = false
     Scenes.pop()
@@ -136,12 +137,15 @@ function S:lower()
   local look, o, inks = self.look, self.look.nickname, Page.inks
   if self.question then
     Two.sheet(look.ground)
+    if self.bare then return end
     local own = { Page.text("own", o.yes), Page.text("own", o.no) }
     return self:box(Page.text("own", o.sure, self.name), look.question.answers, self.question, own)
   end
   local keys = self.keys
   local key, small = keys.rows[keys.row][keys.col], keys.page == "small"
   Two.sheet(App.content.game.start.keyboard[keys.page])
+  love.graphics.setColor(1, 1, 1)
+  love.graphics.rectangle("fill", o.name.x, o.name.y, o.name.w, 16)
   Two.text(4, Page.text("own", o.title), { x = 64, y = 8, w = 128, align = "center", ink = inks.question })
   Two.text(0, keys.text, { x = o.name.x, y = o.name.y, ink = inks.answer })
   -- the lines below are for letters of one width, the one that is missing is where the next letter comes

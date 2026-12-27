@@ -815,6 +815,13 @@ do
   end
   assert(nitro.mirrored and nitro.mirrored(1, u16(3, 0, 0xF000, 0xFFFF, 0x1000, 0), 0))
   assert(not nitro.mirrored(1, u16(3, 0, 0x1000, 0, 0x1000, 0), 0) and not nitro.mirrored(0, u16(3), 0))
+  local f, B = {}, require("src.rom.bytes")
+  nitro.shifted(1, B.new(u16(3, 0x4000, 0xF800, 0xFFFF, 0x800, 0, 0xFFFE, 5)), 0, f)
+  assert(math.abs(f.turn - math.pi / 2) < 1e-9 and f.sx == 0.5 and f.sy == 0.5 and f.dx == -2 and f.dy == 5)
+  f = {}
+  nitro.shifted(1, B.new(u16(3, 0, 0xF000, 0xFFFF, 0x1000, 0, 0, 0)), 0, f)
+  nitro.shifted(2, B.new(u16(3, 0, 0, 0)), 0, f)
+  assert(next(f) == nil, "only mirrored")
 end
 -- The page of the forms: one step back and one on; what lacks a plate is only a shape and comes last
 do

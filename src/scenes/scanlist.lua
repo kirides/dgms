@@ -15,7 +15,7 @@ local Signs = require("src.ui.digimonsigns")
 
 local L = Page.kind()
 List.stylus(L)
-local RETURNS = 10 -- steps in the dark when one is back
+local RETURNS = 12 -- steps in the dark when one is back
 local BOX = 4 -- steps from a button until a box makes its sound
 local BEGINS = 28 -- steps from "yes" to the dark
 
@@ -24,7 +24,7 @@ local function scan(r) return -r.scan end
 local ORDERS = {
   { scan, race },
   { function(r) return r.number end },
-  { function(r) return r.name end, scan },
+  { scan, race }, -- by name: all English ones count as equal
   { race, scan },
 }
 
@@ -63,7 +63,7 @@ end
 function L:resume()
   Page.enter(self)
   Sound.music(App.content.game.lab.tune)
-  self.question = nil
+  self.question, self.bare = nil, nil
   self:refresh()
   self:light(nil, RETURNS)
 end
@@ -99,6 +99,7 @@ function L:answer()
   end
   self:sound("yes")
   local row = self.list:current()
+  self:after(BEGINS, function() self.bare = true end)
   self:darken(BEGINS, function()
     local m = Evolve.convert(App.state, App.content, row.id)
     local function page() self:page(m.id, m) end
@@ -229,6 +230,7 @@ end
 function L:lower()
   local look, own, o = self.look, self.look.own, self.look.scans
   Two.sheet(look.ground)
+  if self.bare then return end
   self.list:draw()
   for _, s in ipairs(o.signs) do
     Two.text(0, Page.text("lab", s.text), { x = s.x, y = o.signs.y, w = 48, ink = Page.inks.plain })

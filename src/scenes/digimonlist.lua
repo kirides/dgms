@@ -16,7 +16,7 @@ List.stylus(L)
 local NAME = 4 -- the order by name, which changes nothing in the original
 -- Steps from a button to the dark, in the dark before the next page, in the dark when one is back,
 -- and when a Digimon was changed
-local TURNS, HOLDS, RETURNS, ANEW = 5, 12, 10, 11
+local TURNS, HOLDS, RETURNS, ANEW = 5, 13, 11, 12
 local VALUES = { { 16, "atk" }, { 17, "def" }, { 18, "spd" }, { 19, "degree" }, { 20, "aptitude" } } -- texts of `view`
 
 -- open(m, list) -> the page of a Digimon. o: what is different in another list than that of the forms: title = a sprite,

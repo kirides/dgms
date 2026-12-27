@@ -388,6 +388,16 @@ local function single(sp, im, n, f, x, y, alpha)
   end
 end
 
+-- Picture `image` of a sprite, or what f shows, as f has it
+local function show(sp, im, image, f, x, y, alpha)
+  if im.single then return single(sp, im, image and image < sp.count and image or f.frame, f, x, y, alpha) end
+  local n = image and im.quads[image] and image or f.frame
+  if im.quads[n] then
+    love.graphics.setColor(G.shade, G.shade, G.shade, alpha or 1)
+    love.graphics.draw(im.image, im.quads[n], x - f.ax + (f.flip and sp.w or 0), y - f.ay, 0, f.flip and -1 or 1, 1)
+  end
+end
+
 -- Draw a decoded field sprite (src/rom/fieldsprites.lua) with its feet at (x, y), `ticks` sixtieths of a second into an
 -- animation. image: this one instead of what the animation shows; bare: no shadow
 function G.fieldSprite(sp, anim, ticks, x, y, alpha, image, bare)
@@ -406,12 +416,16 @@ function G.fieldSprite(sp, anim, ticks, x, y, alpha, image, bare)
     end
     images[sp] = im
   end
-  if im.single then return single(sp, im, image and image < sp.count and image or f.frame, f, x, y, alpha) end
-  local n = image and im.quads[image] and image or f.frame
-  if im.quads[n] then
-    love.graphics.setColor(G.shade, G.shade, G.shade, alpha or 1)
-    love.graphics.draw(im.image, im.quads[n], x - f.ax + (f.flip and sp.w or 0), y - f.ay, 0, f.flip and -1 or 1, 1)
+  if f.turn and not image then -- turned, larger or smaller, or beside its place
+    local lg = love.graphics
+    lg.push()
+    lg.translate(x + f.dx, y + f.dy)
+    lg.rotate(f.turn)
+    lg.scale(f.sx, f.sy)
+    show(sp, im, f.frame, f, 0, 0, alpha)
+    return lg.pop()
   end
+  show(sp, im, image, f, x, y, alpha)
 end
 
 -- Picture n of a sprite, its upper left corner at x, y

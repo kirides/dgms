@@ -12,7 +12,8 @@ local Two = require("src.ui.twoscreens")
 
 local P = {}
 P.__index = P
-local FADE, DARK = 16, 17 -- steps in which a page gets light, and dark
+local FADE = 16 -- steps in which a page gets light, or dark
+local DARK = FADE + 1 -- the first of them changes nothing yet when it gets dark
 local LATE = 4 -- steps from a button to the dark, unless a page says how many
 local HOLD = 8 -- steps in which a page stays dark before it gets light
 local MOST = 6 -- steps in one picture
@@ -68,16 +69,15 @@ local function dawns(self)
 end
 -- Gets dark after so many steps (nil: as usual), then f()
 function P:darken(steps, f, fade)
-  steps, fade = steps or LATE, fade or DARK
+  steps = steps or LATE
+  if not fade then
+    steps, fade = steps + 1, FADE
+  end
   local function sets()
     self.to, self.fade = 1, fade
   end
   self.busy = true
-  if steps == 0 then
-    sets()
-  else
-    self:after(steps, sets)
-  end
+  self:after(steps, sets)
   self:after(steps + fade, f)
 end
 
@@ -86,7 +86,7 @@ end
 function P:swap(f, done, steps, hold)
   local light = steps + DARK + hold
   self.busy = true
-  self:after(steps, function() self.veilTo = 1 end)
+  self:after(steps + 1, function() self.veilTo = 1 end)
   self:after(steps + DARK, f)
   self:after(light, function() self.veilTo = 0 end)
   self:after(light + FADE, function()
@@ -112,7 +112,7 @@ function P:update(dt)
     self.rest, self.t = self.rest - 1, self.t + 1
     dawns(self)
     self.dark = near(self.dark, self.to, 1 / self.fade)
-    self.veil = near(self.veil, self.veilTo, 1 / (self.veilTo == 1 and DARK or FADE))
+    self.veil = near(self.veil, self.veilTo, 1 / FADE)
     for i = #self.events, 1, -1 do
       if self.events[i].at <= self.t then table.remove(self.events, i).f() end
     end

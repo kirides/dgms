@@ -48,7 +48,7 @@ function S:resume()
     return Scenes.pop()
   end
   self:enter()
-  self:light(nil, 15, 14)
+  self:light(nil, 16, 14)
 end
 
 function S:chosen() return self.columns[self.column][self.row] end

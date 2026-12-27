@@ -83,7 +83,7 @@ return {
     row = { name = 16, signs = 80, level = 120, group = 144 },
     count = { sheet = 103, part = { 0, 22, 7, 2 }, x = 88, y = 168, right = 136, of = 40 },
     says = { 2, 4 }, -- steps until the two sounds of a refusal
-    naming = { tune = 6, hold = 14 }, -- steps in the dark before the page for a name
+    naming = { tune = 6, hold = 15 }, -- steps in the dark before the page for a name
     sort = { sprite = 41, x = 256, y = 168, w = 104, title = 11, rows = { 12, 13, 14, 15 }, close = 16 },
     groups = { party = 3, bank = 4, team = 5 },
     -- those that cannot change, by a mark they have: a DigiEgg, one of a quest, one with a task (0x020F57E8). There is a
@@ -97,7 +97,7 @@ return {
       name = { x = 16, y = 56 },
       signs = { x = 80, y = 72 },
       level = { x = 119, y = 62 },
-      bars = { { x = 26, y = 72 }, { x = 82, y = 72 } },
+      bars = { { x = 24, y = 72 }, { x = 80, y = 72 } },
       numbers = { { x = 37, y = 80 }, { x = 93, y = 80 } },
       values = { x = 16, numbers = 80, y = 88 },
       stands = { x = 200, y = 152 },
@@ -161,20 +161,20 @@ return {
     count = { sheet = 51, part = { 0, 60, 7, 2 }, x = 88, y = 168, right = 136 },
     ring = { sprite = 42, x = 200, y = 152 },
     stands = { x = 200, y = 152 },
-    naming = { tune = 5, hold = 17 }, -- steps in the dark before the page for a name
+    naming = { tune = 5, hold = 18 }, -- steps in the dark before the page for a name
     elements = { x = 88, y = 152 }, -- the signs of its attributes; below them those of its weaknesses
     film = {
       tune = 4,
-      light = 13,
+      light = 14,
       begins = 18,
       star = { sprite = 59, x = 128, y = 96, at = 73 },
       words = 133,
       leave = 280,
-      pale = 369,
+      pale = 367,
       new = 547,
       burst = 553,
-      fades = 557,
-      form = 701,
+      fades = 549,
+      form = 699,
       over = 854,
       feet = 139,
     },
@@ -184,9 +184,9 @@ return {
       dx = 56,
       dy = 8,
       percent = { sprite = 121, y = 18, x = { 136, 116, 96 }, sign = 11, signX = 156 },
-      -- after the button: twice white for a moment, half of it in the first and last two steps, then slowly and back; the
+      -- after the button: twice white for a moment, half of it in the first and the last step, then slowly and back; the
       -- number counts down meanwhile
-      flashes = { 57, 65 },
+      flashes = { 58, 66 },
       slow = { 72, 132, 192 },
     },
   },
@@ -236,7 +236,7 @@ return {
     },
     says = { text = 66 },
     arrow = { sprite = 16, x = 232, y = 88 },
-    holds = 10, -- steps in the dark before the second list
+    holds = 11, -- steps in the dark before the second list
   },
   -- A species as the DigiDex shows it (from its tree): what is known of it, its scan data. Texts of `view`
   gallery = {
@@ -272,8 +272,8 @@ return {
       about = { x = 16, y = 128 },
       dark = 2,
       fade = 4,
-      opens = 12,
-      shuts = 14,
+      opens = 13,
+      shuts = 15,
     },
     -- the better the DigiPlates are repaired, the more one is told: how far the text goes, in sixths, by percent; from
     -- how many percent on the habitat, how often it was met and how often it was beaten is known
@@ -311,7 +311,7 @@ return {
     title = 106,
     turns = 4, -- steps in which it gets dark and light
     begins = 34, -- steps from a button to the dark
-    holds = { menu = 10, far = 12, strength = 10, skills = 9, traits = 7 }, -- steps in the dark before each page
+    holds = { menu = 10, far = 13, strength = 10, skills = 9, traits = 7 }, -- steps in the dark before each page
     bars = 1746,
     menu = {
       line = { sheet = 57, part = { 0, 32, 32, 5 }, text = 111, x = 8, y = 8 },
@@ -421,7 +421,7 @@ return {
     ring = { sprite = 42, x = 128, y = 152 },
     stands = { x = 128, y = 152 },
     title = 1, -- these texts are in the file `own`
-    name = { x = 80, y = 32 },
+    name = { x = 80, y = 32, w = 96 },
     marks = { sprite = 3006, now = 0, other = 1, x = 80, y = 32, w = 8 },
     pages = { sprite = 3004, y = 32, 56, 176 },
     letters = { sprite = 3007, x = 16, y = 72, sign = 1, cases = { x = 40, y = 120, capitals = 4, small = 5 } },
@@ -438,7 +438,7 @@ return {
     stage = 24, -- the movement of the first stage
     level = 45,
     bars = 57,
-    inside = { x = 14, y = 2, w = 32 },
+    inside = { x = 16, y = 2, w = 32 },
     -- stylua: ignore
     fill = {
       { { 40, 251, 154 }, { 251, 243, 243 }, { 170, 251, 211 }, { 40, 251, 154 } },

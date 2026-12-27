@@ -7,7 +7,7 @@ local Two = require("src.ui.twoscreens")
 local Page = require("src.ui.page")
 
 local L = Page.kind()
-local OPENS, HOLDS, SHUTS = 33, 11, 25 -- steps from a button to the dark, how long it stays; from "no" until the question is gone
+local OPENS, HOLDS, SHUTS = 32, 12, 25 -- steps from a button to the dark, how long it stays; from "no" until the question is gone
 
 function L.new(done)
   local self = Page.begin(L, { done = done, at = 1 })

@@ -412,17 +412,20 @@ local function readTraits(rom)
 end
 
 -- What is strong and weak against whom goes by family and type: 6 x s8, both, then two elements it withstands and two
--- that it does not. As the other games have it: 500 is usual, more withstands (src/lecombat.lua asks only for that).
+-- that it does not (`against`, in this order). As the other games have it: 500 is usual, more withstands (src/lecombat.lua asks only for that).
 local STRONG, WEAK = 750, 250
 local function readResistances(rom)
   local main, at, out = rom.main, rom.at, {}
   for i = 0, at.elementCount - 1 do
-    local from, r = at.elements + 6 * i, {}
+    local from, r, against = at.elements + 6 * i, {}, { {}, {} }
     for k = 2, 5 do
       local e = main:s8(from + k)
-      if e >= 0 then r[e + 1] = k < 4 and STRONG or WEAK end
+      if e >= 0 then
+        r[e + 1] = k < 4 and STRONG or WEAK
+        table.insert(against[k < 4 and 1 or 2], e + 1)
+      end
     end
-    out[main:s8(from) .. "/" .. main:s8(from + 1)] = r
+    out[main:s8(from) .. "/" .. main:s8(from + 1)] = { r, against }
   end
   return out
 end
@@ -435,7 +438,10 @@ local function readSpecies(rom, skills)
   for i = 0, game.speciesCount - 1 do
     local look, from = rom.look(i), at.base + 56 * i
     local own = base(main, from)
-    own.resist = resist[own.race .. "/" .. own.type] or own.resist
+    local kind = resist[own.race .. "/" .. own.type]
+    if kind then
+      own.resist, own.against = kind[1], kind[2]
+    end
     for k, percent in ipairs(LEARNED) do -- the first at once, the others on the level the skill itself names
       local id = main:s16(from + 28 + 2 * k)
       if skills[id] then

@@ -24,6 +24,7 @@ local Sound = require("src.sound")
 local Cast = require("src.ui.cast")
 local ItemText = require("src.ui.itemtext")
 local Opening = require("src.ui.battle.opening")
+local Relief = require("src.ui.battle.relief")
 local Gauge = require("src.ui.battle.gauge")
 local View = require("src.core.view")
 local Layout = require("data.ui.battle")
@@ -33,7 +34,7 @@ Battle.__index = Battle
 Battle.law = Combat -- the rules, unless the game has its own
 local rng = love.math.random
 -- phases in which the player chooses
-local CHOICE = { command = true, skills = true, bag = true, target = true, move = true }
+local CHOICE = { command = true, skills = true, bag = true, target = true, move = true, relief = true }
 
 local function pickWeighted(slots)
   local total = 0
@@ -364,9 +365,6 @@ function Battle:advance()
   if #alive(self.enemies) == 0 then return self:win() end
   if #alive(self.party) == 0 then return self:lose() end
   if self.thrown then return self:comeIn() end
-  local chose = self.chose
-  if chose and chose.who == self.actor then self.did[chose.who] = chose.id end
-  self.chose = nil
   local a = self.law.next(self.units, rng)
   self.acting, self.actor = a, Combat.body(a) -- which part of a large boss acts, and the one that is shown for it
   if self:look().turn then self:look().turn(self) end
@@ -691,7 +689,13 @@ function Battle:comeIn()
   self.phase, self.waitT = "wait", self:look().pause or 0.75
 end
 
+-- The page for it in the original look, else a list.
 function Battle:openReserve(message)
+  if self:look().reliefs and self:look().reliefs() then
+    self.relief = Relief.new(self.party, App.state.reserve, self.actor.place)
+    self.phase, self.swapped, self.message = "relief", nil, nil
+    return
+  end
   self.leaves, self.swapped = nil, message ~= nil
   if #self.party == 1 and not message then return self:openRelief(self.party[1]) end
   local rows, at = { message and { label = T("battle.changedone"), done = true } }, 1
@@ -727,6 +731,44 @@ function Battle:pickChange(row)
     self.actor, self.acting = m, m
   end
   self:openReserve(text)
+end
+
+function Battle:onRelief(a)
+  local r = self.relief
+  if a == "primary" then
+    local old, m = r:pick()
+    if not old then return end
+    if m.hp <= 0 then
+      self.message = T("battle.useless")
+      return Sound.answer("no")
+    end
+    local waits, to = 0, old.place
+    for i, w in ipairs(App.state.reserve) do
+      if w == m then waits = i + Relief.FIRST[2] - 1 end
+    end
+    self:flies(
+      { { m = old, from = { 1, to }, to = { 2, waits } }, { m = m, from = { 2, waits }, to = { 1, to } } },
+      function()
+        self:swapIn(old, m)
+        if old == self.actor then
+          self.actor, self.acting = m, m
+        end
+        r.picked, self.swapped = nil, true
+      end
+    )
+  elseif a == "secondary" or a == "menu" then
+    if not r:back() then self:leaveRelief() end
+  else
+    r:move(a)
+  end
+end
+
+function Battle:leaveRelief()
+  if self:parts(function() self:leaveRelief() end) then return end
+  self.relief = nil
+  if not self.swapped then return self:menu() end
+  self.swapped = nil
+  self:wait(self:look().pause or 0.5)
 end
 
 -- Back from the list: of the items to the commands, of a change one step, and after a change the turn is over.
@@ -903,6 +945,16 @@ end
 -- Moving takes no time: the menu is there again afterwards.
 function Battle:move(place)
   self.cursor = place
+  if App.content.game.moveEmpty then
+    local was = self.actor.place
+    if not self:free(place) then return end
+    return self:flies({ { m = self.actor, from = { 1, was }, to = { 1, place } } }, function()
+      self.law.move(self.units, self.actor, place)
+      St.arrange(self.party)
+      Sound.word("up")
+      self.cursor = was
+    end)
+  end
   if self.law.move(self.units, self.actor, place) then
     St.arrange(self.party)
     Sound.word("up")
@@ -928,6 +980,33 @@ function Battle:refuses(id)
   return false
 end
 
+-- Does the look first let go what is on the screen? Then `act` comes later.
+function Battle:parts(act)
+  local parts = self:look().parts
+  return parts and parts(self, act)
+end
+
+-- Lets cards fly to their new places if the look shows that; `act` follows.
+function Battle:flies(cards, act)
+  local fly = self:look().fly
+  if not (fly and fly(self, cards, act)) then act() end
+end
+
+-- Does nobody of the team stand there?
+function Battle:free(place)
+  for _, m in ipairs(self.party) do
+    if m.place == place then return false end
+  end
+  return true
+end
+
+-- The next free place from `from` on, that way; nil: none
+function Battle:nextFree(from, by)
+  for i = from + by, by > 0 and 5 or 1, by do
+    if self:free(i) then return i end
+  end
+end
+
 function Battle:command(id)
   local a = self.actor
   if self:refuses(id) then
@@ -935,7 +1014,11 @@ function Battle:command(id)
     Sound.answer("no")
     return
   end
-  self.chose = { who = a, id = id }
+  -- the last command of each one counts as soon as it is chosen (seen in Lost Evolution)
+  if not self:cannot(id) then
+    self.did[a] = id
+    if self:parts(function() self:command(id) end) then return end
+  end
   if id == "skill" and #self:skillList() > 0 then
     self.phase, self.cursor, self.message = "skills", self:firstSkill(), T("battle.whichskill")
   elseif id == "guard" and App.content.game.protect then
@@ -945,7 +1028,8 @@ function Battle:command(id)
       if m == a then self.cursor = i end
     end
   elseif id == "move" then
-    self.phase, self.cursor, self.message = "move", a.place, T("battle.where")
+    self.phase, self.cursor, self.message =
+      "move", App.content.game.moveEmpty and self:nextFree(6, -1) or a.place, T("battle.where")
   elseif id == "run" and self.fixed then
     self.message = T("battle.norun")
     self.last = { words = self.message }
@@ -980,13 +1064,9 @@ local function bestGear(all, key)
 end
 
 -- How a Digimon is before or after it grows
--- For the page of a new level: its own values, without what it wears (seen in World DS and Dawn; how Lost Evolution has
--- it was not looked at)
+-- For the page of a new level: its own values, without what it wears (seen in World DS, Dawn and Lost Evolution)
 local function snapshot(m)
-  local s = {}
-  for k, v in pairs(App.content.game.law and m.stats or require("src.state").baseStats(App.content, m)) do
-    s[k] = v
-  end
+  local s = St.baseStats(App.content, m)
   return { level = m.level, hp = m.hp, sp = m.sp, stats = s, aptitude = m.aptitude, loyalty = m.loyalty }
 end
 
@@ -1221,6 +1301,8 @@ function Battle:pressed(a, isRepeat)
   if isRepeat and self.phase ~= "bag" then return end -- holding a direction must not confirm the command it picked
   if self.opening then
     if a == "primary" or a == "secondary" then self.opening:skip() end
+  elseif self.parting or self.flight then -- what was chosen is on its way, see Battle:parts and Battle:flies
+    return
   elseif self.phase == "command" then
     self:look().pressed(self, a)
   elseif self.phase == "skills" then
@@ -1231,19 +1313,27 @@ function Battle:pressed(a, isRepeat)
       self.cursor = self.cursor % #list + 1
     elseif a == "primary" then
       if self:usable(list[self.cursor]) then
+        if self:parts(function() self:aim(list[self.cursor]) end) then return end
         self:aim(list[self.cursor])
       else
         self.message = T("battle.nomp")
       end
     elseif a == "secondary" then
+      if self:parts(function() self.phase = "command" end) then return end
       self.phase = "command"
     end
   elseif self.phase == "bag" then
     if a == "up" or a == "down" then
-      self.bag:move(a == "up" and -1 or 1)
+      local by = a == "up" and -1 or 1
+      if not self.bag:move(by) and App.content.game.bagTurns then -- on from the other end
+        self.bag.sel = by > 0 and 0 or #self.bag.rows + 1
+        self.bag:move(by)
+      end
     elseif a == "primary" then
+      if not self.bag:current().dim and self:parts(function() self:pickItem() end) then return end
       self:pickItem()
     elseif a == "secondary" then
+      if self:parts(function() self:leaveBag() end) then return end
       self:leaveBag()
     end
   elseif self.phase == "target" then
@@ -1266,15 +1356,20 @@ function Battle:pressed(a, isRepeat)
       self.phase, self.protecting = self.item and "bag" or "command", nil
     end
   elseif self.phase == "move" then
+    local empty = App.content.game.moveEmpty
     if a == "left" then
-      self.cursor = math.max(1, self.cursor - 1)
+      self.cursor = empty and (self:nextFree(self.cursor, -1) or self.cursor) or math.max(1, self.cursor - 1)
     elseif a == "right" then
-      self.cursor = math.min(5, self.cursor + 1)
+      self.cursor = empty and (self:nextFree(self.cursor, 1) or self.cursor) or math.min(5, self.cursor + 1)
     elseif a == "primary" and self.cursor ~= self.actor.place then
       self:move(self.cursor)
     elseif a == "primary" or a == "secondary" or a == "menu" then
+      if self:parts(function() self:menu() end) then return end
       self:menu()
     end
+  elseif self.phase == "relief" then
+    if not (self:look().reliefs and self:look().reliefs()) then return self:openReserve() end -- the look was changed
+    self:onRelief(a)
   elseif self.phase == "cast" and a == "primary" then
     self.castDone()
   elseif self.phase == "results" and (a == "primary" or a == "secondary") then

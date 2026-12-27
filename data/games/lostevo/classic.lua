@@ -35,16 +35,16 @@ return {
       id = "middle",
       128,
       96,
-      frame = 2,
+      anim = 2,
       after = true,
       labels = { -- by the command that stands there
         skill = { B.labelRight, 2, 17, -38, 26, -27 },
         auto = { B.labelRight, 2, 17, -38, 26, -27 },
         guard = { B.labelRight, 3, 17, -38, 26, -27 },
         run = { B.labelRight, 3, 17, -38, 26, -27 },
-        move = { B.labelUp, 3, -56, -57, 26, -27 },
-        change = { B.labelUp, 3, -56, -57, 26, -27 },
-        item = { B.labelUp, 2, -56, -57, 26, -27 },
+        move = { B.labelUp, 3, -56, -57, 26, -45 },
+        change = { B.labelUp, 3, -56, -57, 26, -45 },
+        item = { B.labelUp, 2, -56, -57, 26, -45 },
       },
     },
     cross = {
@@ -73,12 +73,37 @@ return {
     up = B.more,
     down = B.more + 1,
   },
-  back = { B.back, 191, 161 },
-  bagBack = { B.back, 191, 100 },
-  moveBack = { B.back, 191, 62 },
+  back = { B.back, 190, 160 },
+  bagBack = { B.back, 191, 100 }, -- of the list of those who wait
+  moveBack = { B.back, 190, 160, touch = -52 }, -- touch: for a finger so far from the upper edge, below 0 from the lower one
+  ownUp = 88, -- the own cards from the lower edge while somebody moves
+  -- "Change": y of the cards of the team and of those who wait, the frame, and the empty card in other colours
+  relief = {
+    front = 16,
+    wait = 112,
+    frame = { B.relief, 24, 136 },
+    back = { B.back, 190, 160, touch = 58 },
+    empty = {
+      [0x1010] = { 0, 0, 0 },
+      [0x1008] = { 8, 40, 89 },
+      [0x0031] = { 0, 186, 251 },
+    },
+  },
   buttonHeight = 16,
+  -- the things: rows in the colour of what they do, two animations of the sprite each; x, y of the first one, how many
+  -- are seen, where the arrows are
+  rows = {
+    sprite = B.rows,
+    x = 48,
+    y = 8,
+    step = 16,
+    most = 9,
+    colours = { hp = 0, sp = 1, full = 2, exp = 4, other = 3 },
+    up = { B.more, 120, 0 },
+    down = { B.more + 1, 120, 160 },
+  },
   windows = { skills = { B.skills, 0 }, items = { B.items, 0 }, side = B.side, note = { B.note, 0, 4, 128, 24 } },
-  describe = { B.items, 28, 46 }, -- what a skill does, over the upper screen
+  describe = { B.items, 28, 47 }, -- what a skill does, over the upper screen
   up = B.up,
   down = B.down,
   cursor = B.cursor,
@@ -96,6 +121,7 @@ return {
   noCard = B.noCard,
   chain = { word = B.chain, start = B.start, times = B.times }, -- who acts several times in a row
   support = S.signs.support,
+  lends = { { 16, -16 }, { -16, 48 } }, -- where its words stand on a card: to the right, to the left
   race = S.signs.race,
   raceSigns = S.badges.races,
   badges = S.badges,
@@ -139,7 +165,7 @@ return {
   miss = S.words.miss,
   critical = S.words.critical,
   levelUp = S.words.levelUp,
-  marks = { tiles = P.mark },
+  marks = { tiles = P.mark, pulse = { from = 6, to = 16, half = 60 } }, -- of 16; ticks from one to the other
   effects = S.words,
   results = {
     team = P.team,
@@ -154,6 +180,21 @@ return {
     stages = S.badges.stages,
     levelSign = S.badges.level,
     skipAt = { 176, -4 },
+    -- src/ui/battle/results.lua; bright: ticks for each of 16 steps from black; the words of a new level: how long they
+    -- are seen and how many ticks they take for a px. The figures go on
+    -- cheering, with that animation, which begins some ticks after the page.
+    pace = {
+      wait = 0,
+      every = 2,
+      dark = 15,
+      black = 12,
+      late = true,
+      bright = 2,
+      words = 62,
+      rise = 4,
+      cheer = 100,
+      after = 6,
+    },
     one = true, -- EXP in one sum, a page of its own for a new level
     ink = { { 1, 1, 1 }, { 0.12, 0.42, 0.6 } },
   },

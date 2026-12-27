@@ -96,7 +96,122 @@ end
 -- step), how long the sign in the middle grows and the one beside the chosen one comes out
 local CROSS = { there = 49, by = 16, grows = 15, out = 16 }
 local function crossTime(self)
+  local going = self.parting
+  if going and going.phase == "command" then return -math.floor(going.t) end
   return self.phase == "command" and self.turned and self.turned - held(self) - CROSS.there or math.huge
+end
+
+-- What the player looks at in Lost Evolution goes the way it came once something is chosen, and what follows comes:
+-- after how many steps that happens, when the new page is there and shows its words, px in each step; the box with what
+-- something does comes later and faster (measured in melonDS)
+local PAGE = { there = 18, words = 20, by = 16, note = 27, noteBy = 32 }
+-- For each page: over = steps until what was chosen happens, there = the page is in its place, menu = the menu is when one
+-- comes back from it, card = and the card of who acts
+local PAGES = {
+  command = { over = 19 },
+  skills = { over = 19, there = 18 },
+  bag = { over = 19, there = 18 },
+  move = { over = 22, there = 33, foes = 20, menu = 24, card = 19 },
+  relief = { over = 26, there = 37, menu = 21, card = 16 },
+}
+-- Cards fly 4 px a step, 48 px out of their row and into the other one; a page and its cards come and go 8 px a step
+local FLY = { by = 4, out = 12, cards = 8 }
+-- Is it on its way? Else it leaves, and `act` follows. Answers whether the choice has to wait.
+function M.parts(self, act)
+  C = App.content.game.classic
+  if not C.menu.cross or self.released or self.changes or not PAGES[self.phase] then return false end
+  if self.parting or self.phase ~= "command" and (self.came or 0) < PAGES[self.phase].there then return true end
+  self.parting = { phase = self.phase, who = self.actor, t = 0, act = act }
+  return true
+end
+local function parting(self, dt)
+  local going = self.parting
+  if not going then return end
+  if going.phase ~= self.phase or going.who ~= self.actor then -- the time was over before
+    self.parting = nil
+    return
+  end
+  going.t = going.t + dt * Slide.step
+  if going.t < PAGES[going.phase].over then return end
+  self.parting, self.released = nil, true
+  going.act()
+  self.released = nil
+end
+-- A new page: when it came. The menu begins with what was chosen last.
+local function paged(self, dt)
+  if not C.menu.cross then return end
+  if self.phase == self.page then
+    self.came = (self.came or math.huge) + dt * Slide.step
+    return
+  end
+  local from = self.page
+  self.page, self.came, self.rest, self.cardAt = self.phase, 0, nil, nil
+  if self.phase ~= "command" or not PAGES[from] and from ~= "target" then return end
+  local page = PAGES[from] or {}
+  self.turned, self.cardAt = held(self) + CROSS.there - (page.menu or PAGE.there), page.card
+  if self.did[self.actor] then self.choice = M.rests end
+end
+-- How far a page still is from its place, or already gone; whether its words are seen
+local function slid(self)
+  if not C.menu.cross or self.changes then return 0, true end
+  if self.parting then return math.floor(self.parting.t) * PAGE.by, false end
+  local came = self.came or math.huge
+  return math.max(0, PAGE.there - math.floor(math.min(came, 99))) * PAGE.by, came >= PAGE.words
+end
+-- How far the cards of a page still are from their row, or already gone: the own ones (and those who wait), the enemies
+local function rowsAway(self)
+  local page, going = PAGES[self.phase], self.parting
+  if not C.menu.cross then return 0, 0 end
+  if going then
+    local t = math.floor(going.t)
+    return math.max(0, t - 3) * FLY.cards, math.max(0, t - 16) * FLY.cards
+  end
+  local came = math.floor(math.min(self.came or 99, 99))
+  return math.max(0, page.there - came) * FLY.cards, math.max(0, (page.foes or 0) - came) * FLY.cards
+end
+function M.reliefs() return App.content.game.classic.relief ~= nil end
+-- cards: { m, from = { row, place }, to = { row, place } }; `act` follows when they are there
+function M.fly(self, cards, act)
+  C = App.content.game.classic
+  if not C.menu.cross then return false end
+  local far = math.abs(cards[1].to[2] - cards[1].from[2])
+  self.flight = { cards = cards, act = act, t = 0, phase = self.phase, over = (2 + far) * FLY.out }
+  return true
+end
+local function flying(self, dt)
+  local f = self.flight
+  if f and f.phase ~= self.phase then
+    self.flight, f = nil, nil
+  end -- the time was over before
+  if f then
+    f.t = f.t + dt * Slide.step
+    if f.t < f.over then return end
+    self.flight, self.rest = nil, 1
+    f.act()
+  elseif self.phase == "move" or self.phase == "relief" then
+    if self.rest then
+      self.rest = self.rest + dt * Slide.step
+    elseif not C.menu.cross then
+      self.rest = 3
+    elseif (self.came or 99) >= PAGES[self.phase].there then
+      self.rest = 0
+    end
+  end
+end
+-- Where a card is that flies, from its old place: to the right, down
+local function flown(self, c)
+  local s, far = math.floor(self.flight.t), c.to[2] - c.from[2]
+  local across = math.abs(far) * FLY.out
+  local x = Layout.clamp(s - FLY.out, 0, across) * FLY.by * (far < 0 and -1 or 1)
+  local out = math.min(s, FLY.out)
+  local on = Layout.clamp(s - FLY.out - across, 0, FLY.out)
+  if c.from[1] == c.to[1] then return x, (on - out) * FLY.by end -- up and down again
+  return x, (out + on) * FLY.by * (c.to[1] > c.from[1] and 1 or -1)
+end
+-- Are the signs of the support seen, and what is chosen?
+local function rested(self)
+  local rest = not self.parting and not self.flight and self.rest or 0
+  return rest >= 2, rest >= 3 or self.flight ~= nil
 end
 function M.screens() return wide() and 1 or 2 end
 M.rests = "middle" -- where the menu begins once somebody has done something
@@ -218,14 +333,15 @@ local function under(z, x, y) return z[1] + (x - z[1]) / z[3], z[2] + (y - z[2])
 
 local quads = setmetatable({}, { __mode = "k" })
 -- Picture `frame` of a menu sprite; x, y: where the upper left corner of its whole field goes.
-local function part(id, x, y, frame, alpha)
+local function part(id, x, y, frame, alpha, colours)
   local sp = App.content.menuSprite(id)
   if not sp then return end
-  local q = quads[sp]
+  local key = colours or sp -- one of its own for other colours
+  local q = quads[key]
   if not q then
     -- an empty row below each picture, so that none shows an edge of the next one in a window of an odd size
     local sheet = Sprites.sheet(sp)
-    local other = C.recolour and C.recolour[id] -- { [first two bytes of a colour] = another colour }
+    local other = colours or C.recolour and C.recolour[id] -- { [first two bytes of a colour] = another colour }
     local rgba = other
         and sheet:gsub("....", function(c)
           local o = other[c:byte(1) * 256 + c:byte(2)]
@@ -242,7 +358,7 @@ local function part(id, x, y, frame, alpha)
     for i = 0, sp.count - 1 do
       q[i] = lg.newQuad(0, i * (sp.h + 1), sp.w, sp.h, sp.w, (sp.h + 1) * sp.count)
     end
-    quads[sp] = q
+    quads[key] = q
   end
   if q[frame or 0] then
     lg.setColor(1, 1, 1, alpha or 1)
@@ -613,12 +729,19 @@ local function described(self, at)
   if not words then return end
   local d, s = C.describe, at.screen
   local x, y = s.x + d[2], s.y + d[3]
+  local came, far = self.came or math.huge, 0
+  if self.parting then
+    far = math.floor(self.parting.t)
+  elseif not self.changes and came < PAGE.note then
+    far = PAGE.note - math.floor(came)
+  end
   if wide() then
     x, y = at.low.x + math.floor((at.low.w - 200) / 2), at.info.y + 34
   end
-  part(d[1], x, y)
+  part(d[1], x + far * PAGE.noteBy, y)
+  if far > 0 or self.parting then return end
   for i, l in ipairs(T.wrap(P.font(C.fonts.text), words, 188)) do
-    if i <= 3 then text(l, x + 6, y + 8 + (i - 1) * 14) end
+    if i <= 3 then text(l, x + 4, y + 9 + (i - 1) * 16) end
   end
 end
 
@@ -824,7 +947,13 @@ function M.goal(self, at)
     local on = self.opening:aim()
     if on and on.enemy then return over(self, at, { [on.place] = true }, room), stay, near end
   end
-  if self.phase == "command" or self.phase == "skills" or self.phase == "bag" or self.phase == "move" then
+  if
+    self.phase == "command"
+    or self.phase == "skills"
+    or self.phase == "bag"
+    or self.phase == "move"
+    or self.phase == "relief"
+  then
     return nil, self.up or stay, near, room
   end
   local target = self.phase == "target" and self.targets[self.cursor]
@@ -875,8 +1004,9 @@ end
 local function cardsUp(self)
   local own, foe = false, false
   local target = self.phase == "target" and self.targets[self.cursor]
-  if target and not target.enemy or self.phase == "move" then own = true end
-  if self.phase == "move" then foe = true end
+  local moves = self.phase == "move" and not C.menu.cross
+  if target and not target.enemy or moves then own = true end
+  if moves then foe = true end
   if self.phase == "cast" and self.castOn[1] and not self.castOn[1].enemy then own = true end
   for _, f in ipairs(self.fx) do
     if f.t < M.life - SLIDE then
@@ -898,6 +1028,7 @@ function M.ease(d)
 end
 
 function M.update(self, dt)
+  C = App.content.game.classic
   if self.turned and not self.opening then
     local from = self.turned
     self.turned = from + dt * Slide.step
@@ -905,6 +1036,13 @@ function M.update(self, dt)
     if n > 0 and not self.linked then Sound.opening("card") end
     if opens then Sound.opening("menu") end
   end
+  parting(self, dt)
+  paged(self, dt)
+  flying(self, dt)
+  local picked = self.phase == "bag" and self.bag.sel or self.phase == "skills" and self.cursor or self.choice
+  local moves = self.parting or self.came and self.came < PAGE.there
+  self.picked = picked == self.wasPicked and not moves and (self.picked or 0) + dt * Slide.step or 0
+  self.wasPicked = picked
   self.beside = self.choice == self.wasChoice and (self.beside or math.huge) + dt * Slide.step or 0
   self.wasChoice = self.choice
   local own, foe = cardsUp(self)
@@ -959,18 +1097,23 @@ end
 local function cardX(at, i) return at.low.x + math.floor((at.low.w - 5 * PLACE) / 2) + (i - 1) * PLACE end
 -- One's own are 8 px higher when somebody moves: there the words of the support are under them.
 local function cardY(self, at, enemy)
+  if C.ownUp and self.phase == "move" then return enemy and at.low.y or at.low.y + at.low.h - C.ownUp end
   return enemy and at.low.y or at.low.y + at.low.h - ((self.raised or self.phase == "move") and 64 or 56)
 end
 
 -- How far the cards of a side still are from there: the enemies come from above, one's own from below
 local function away(self, enemy)
+  if self.phase == "move" and C.menu.cross then
+    local own, foe = rowsAway(self)
+    return enemy and -foe or own
+  end
   local k = 1 - (self.cards and self.cards[enemy and 2 or 1] or 0)
   return math.floor(k * 64 + 0.5) * (enemy and -1 or 1)
 end
 
 -- The red card over place i of one's own side: over a card its colours mix with it, beside the card they stand as they
 -- are.
-local function mark(at, i, y)
+local function mark(at, i, y, t)
   local p = P.panel(C.marks.tiles, C.marks.colours)
   if not p then return end
   local image = G.picture(p)
@@ -985,7 +1128,12 @@ local function mark(at, i, y)
     lg.setColor(0, 0, 0, 0.25)
     lg.draw(image, q, x, y)
     lg.setBlendMode("add")
-    lg.setColor(1, 1, 1, 0.62)
+    local pulse, k = C.marks.pulse, 0.62
+    if pulse then
+      local way = math.abs(t * 60 % (2 * pulse.half) - pulse.half) / pulse.half
+      k = math.floor(pulse.from + (pulse.to - pulse.from) * way) / 16
+    end
+    lg.setColor(1, 1, 1, k)
     lg.draw(image, q, x, y)
     lg.setBlendMode("alpha")
     View.scissor(at.low.x, at.low.y, at.low.w, at.low.h)
@@ -1006,30 +1154,40 @@ local function placeCards(self, at, enemy, marked)
   View.scissor(at.low.x, at.low.y, at.low.w, at.low.h)
   local marks = {}
   for i = 1, 5 do
-    if marked and marked[i] then marks[#marks + 1] = mark(at, i, y - 8) end
+    if marked and marked[i] then marks[#marks + 1] = mark(at, i, y - 8, self.t) end
   end
   for _, m in ipairs(marks) do
     m()
   end
   local side, taken = enemy and self.enemies or self.party, {}
+  local fly = not enemy and self.flight and self.flight.cards[1]
+  local function where(m)
+    local first, n = span(m)
+    if not fly or fly.m ~= m then return first, n, cardX(at, first), y end
+    local dx, dy = flown(self, fly)
+    return first, n, cardX(at, first) + dx, y + dy
+  end
   for _, m in ipairs(side) do
     local first, n = span(m)
     for i = first, first + n - 1 do
-      taken[i] = true
+      taken[i] = not (fly and fly.m == m)
     end
-    local x, middle = cardX(at, first), math.floor((n - 1) * PLACE / 2)
+  end
+  for i = 1, 5 do
+    if not taken[i] then part(C.noCard, cardX(at, i), y) end
+  end
+  for _, m in ipairs(side) do
+    local _, n, x, y = where(m)
+    local middle = math.floor((n - 1) * PLACE / 2)
     part(enemy and C.placeCard.enemy[n] or C.placeCard.party, x, y - 16)
     face(m, x + middle + 16, y)
     sign(m, x + middle, y + 8, self.t)
     rank(m.level, x + middle + 6, y + 24)
   end
-  for i = 1, 5 do
-    if not taken[i] then part(C.noCard, cardX(at, i), y) end
-  end
   for _, m in ipairs(side) do -- the ends of the bars lie over the card beside them
-    local first, n = span(m)
-    hp(m, cardX(at, first) + 16, y + 34, n * PLACE - 16)
-    if not enemy then mp(m, cardX(at, first) + 16, y + 42, 32) end
+    local _, n, x, y = where(m)
+    hp(m, x + 16, y + 34, n * PLACE - 16)
+    if not enemy then mp(m, x + 16, y + 42, 32) end
   end
   for _, m in ipairs(marks) do
     m(true)
@@ -1219,6 +1377,12 @@ local function chain(self, x, y, t)
 end
 
 local function actorCard(self, at)
+  if self.cardAt and self.phase == "command" then -- it comes back from the left
+    local far = math.max(0, self.cardAt - math.floor(self.came or 99)) * FLY.cards
+    if far > 128 then return end
+    lg.push()
+    lg.translate(-far, 0)
+  end
   local x, y, m, shift = at.low.x, at.low.y + at.low.h - 72, self.actor, C.actor or {}
   y = y + (shift.down or 0)
   local t = (self.phase == "command" or m.enemy) and self.turned or math.huge
@@ -1248,6 +1412,7 @@ local function actorCard(self, at)
   level(m, x, y + 43 - up)
   called(m, x + 22, y + 40, 64)
   if chained(self) then chain(self, x, y, t) end
+  if self.cardAt and self.phase == "command" then lg.pop() end
   View.scissor()
 end
 
@@ -1261,7 +1426,20 @@ end
 -- The cross of signs: those one can go to from the chosen one, and always the first four. In the middle stands once more
 -- what this one did last; its menu begins there.
 local function meant(self, b) return b.after and self.did[self.actor] or b.command or b.id end
+-- Animation n of a menu sprite after t ticks
+local function played(id, x, y, n, t)
+  local a = (App.content.menuSprite(id) or {}).anims
+  a = a and a[n]
+  local at, frame = a and math.floor(t or 0) % a.length or 0, 0
+  for _, f in ipairs(a or {}) do
+    frame, at = f.frame, at - f.ticks
+    if at < 0 then break end
+  end
+  part(id, x, y, frame)
+end
+
 local function shownSign(self, b)
+  if b.beside and self.parting then return false, false end
   local on = self.choice or C.menu[1].id
   if b.after and not self.did[self.actor] then return false, false end
   return b.id == on or not b.beside or b.beside == on, b.id == on
@@ -1291,11 +1469,11 @@ local function cross(self, at)
       lg.push()
       lg.translate(x, y)
       lg.scale(grown)
-      part(is.sprite, -16, -16, (b.frame or 0) + (on and math.floor(self.t * 4) % 2 or 0))
+      played(is.sprite, -16, -16, (b.anim or 0) + (on and 1 or 0), self.picked)
       if self:cannot(meant(self, b)) then part(C.menu.never, -16, -16) end
       lg.pop()
     end
-    if on and t >= 0 then
+    if on and t >= 0 and not self.parting then
       local l = b.labels and b.labels[is.id] or b.label
       part(l[1], x + l[3], y + l[4], l[2])
       text(W(is.word or "battle." .. is.id), x + l[5], y + l[6], nil, "center", 76)
@@ -1330,15 +1508,27 @@ local function buttonAt(at, b)
   local x, y = at.low.x + at.low.w - 256 + b[2], at.low.y + b[3]
   if not touch() then return x, y, buttonZoom(at) end
   if b == C.bagBack then return x, y + at.low.h - 192 - 7, listZoom(at, true) end -- the list is higher there
-  if b[3] >= 96 then y = at.low.y + 6 end
+  if b.touch then
+    y = at.low.y + (b.touch < 0 and at.low.h + b.touch or b.touch) / buttonZoom(at)[3]
+  elseif b[3] >= 96 then
+    y = at.low.y + 6
+  end
   return x, y, buttonZoom(at)
 end
 
-local function buttons(at, ...)
+-- aside: px to the right
+-- A button that comes from below with the cards, still so far away
+local function rising(at, b, down)
+  View.scissor(at.low.x, at.low.y, at.low.w, at.low.h)
+  local x, y, z = buttonAt(at, b)
+  zoomed(z, part, b[1], x, y + down)
+  View.scissor()
+end
+local function buttons(at, aside, ...)
   View.scissor(at.low.x, at.low.y, at.low.w, at.low.h)
   for _, b in pairs({ ... }) do -- there may be no "Okay"
     local x, y, z = buttonAt(at, b)
-    zoomed(z, part, b[1], x, y)
+    zoomed(z, part, b[1], x + aside, y)
   end
   View.scissor()
 end
@@ -1365,21 +1555,71 @@ end
 
 local function drawCards(self, at)
   local x, y, first, n, sel = M.cards(self, at)
+  local far, words = slid(self)
   View.scissor(at.low.x, at.low.y, at.low.w, at.low.h)
-  for i = first, math.min(n, first + 1) do
-    local s, yy, on = self:skillList()[i], y + (i - first) * C.cards.step, i == sel
+  for i = first, math.min(n, first + 1) do -- the upper one comes from above, the lower one from below
+    local s, yy, on = self:skillList()[i], y + (i - first) * C.cards.step + (i == first and -far or far), i == sel
     local e = s.effects and s.effects[1]
     local able = self:usable(s)
-    part(C.cards.sprites[s.element] or C.cards.sprites[0], x, yy, on and 2 or 0)
+    -- with stripes if its MP are not enough
+    played(C.cards.sprites[s.element] or C.cards.sprites[0], x, yy, (able and 0 or 2) + (on and 1 or 0), self.picked)
     if C.elements[s.element] then part(C.elements[s.element], x + 98, yy + 3) end
-    text(s.name, x + 14, yy + 12, not able and C.text.dim or nil)
+    if words then text(s.name, x + 14, yy + 12) end
     reach(s, x + 16, yy + 29)
     part(C.words.values, x + 48, yy + 28)
     number(e and e.value or 0, x + 62, yy + 30, "right", 18)
     number(Combat.cost(self.actor, s), x + 94, yy + 30, "right", 18)
   end
-  if first > 1 then part(C.cards.up, x + 52, y - 10) end
-  if first + 1 < n then part(C.cards.down, x + 52, y + 2 * C.cards.step - 4) end
+  if first > 1 and words then played(C.cards.up, x + 52, y - 10, 1, self.t * 60) end
+  if first + 1 < n and words then played(C.cards.down, x + 52, y + 2 * C.cards.step - 4, 1, self.t * 60) end
+  View.scissor()
+end
+
+-- The things of Lost Evolution. Answers the x and y of the first row, which one that is, how many are seen, how many
+-- there are.
+function M.rows(self, at)
+  local R, n, sel = C.rows, #self.bag.rows, self.bag.sel
+  local room = math.floor((at.low.h / cardZoom(at)[3] - 48) / R.step)
+  local seen = math.min(n, R.most, math.max(3, room))
+  local first = math.max(1, math.min(Layout.clamp(self.first or 1, sel - seen + 1, sel), n - seen + 1))
+  self.first = first
+  local x = math.floor((at.low.w - 256) / 2) + R.x
+  if touch() then -- beside the larger "Back"
+    local z, back = cardZoom(at), buttonZoom(at)
+    local free = at.low.w - (256 - C.back[2]) * back[3]
+    local over = (x + 149 - at.low.w / 2) * z[3] + at.low.w / 2 - free
+    x = x - math.max(0, math.ceil(over / z[3]))
+  end
+  return at.low.x + x, at.low.y + R.y, first, seen, n
+end
+
+local function drawRows(self, at)
+  local R, far = C.rows, slid(self)
+  local x, y, first, seen, n = M.rows(self, at)
+  local function row(i)
+    local r, yy, on = self.bag.rows[i], y + (i - first) * R.step, i == self.bag.sel
+    local it = App.content.items[r.id]
+    local colour = it and R.colours[it.effect] or R.colours.other
+    played(R.sprite, x + far, yy, 2 * colour + (on and 1 or 0), self.picked)
+    local count, style = (r.right or ""):gsub("%D", ""), r.dim and C.text.dim or nil
+    text(r.label or r.title, x + far + 16, yy + 8, style)
+    text("x", x + far + 120, yy + 8, style)
+    for k = 1, #count do -- each digit has 8 px there
+      text(count:sub(k, k), x + far + (#count < 2 and 129 or 119 + 8 * k), yy + 8, style)
+    end
+  end
+  View.scissor(at.low.x, at.low.y, at.low.w, at.low.h)
+  for i = first, first + seen - 1 do
+    if i ~= self.bag.sel then row(i) end
+  end
+  row(self.bag.sel) -- its frame lies over the others
+  if far == 0 then
+    local left = x - R.x
+    if first > 1 then played(R.up[1], left + R.up[2], at.low.y + R.up[3], 1, self.t * 60) end
+    if first + seen <= n then
+      played(R.down[1], left + R.down[2], y + seen * R.step + R.down[3] - R.y - R.most * R.step, 1, self.t * 60)
+    end
+  end
   View.scissor()
 end
 
@@ -1438,16 +1678,19 @@ end
 
 local LENDS = { "atk", "def", "spirit", "spd" }
 -- What each one gives to those beside it: over the card to the right, under it to the left, as in the original.
-local function support(self, at)
+local function lend(self, id, x, y, n) played(id, x, y, n, self.rest) end -- its arrow grows, in all games
+local LENT = { { 12, -17 }, { -8, 45 } } -- where the words of the support stand on a card: to the right, to the left
+local function support(self, at, y)
+  local right, left = unpack(C.lends or LENT)
   for _, m in ipairs(self.party) do
     for _, stat in ipairs(LENDS) do
       if m.hp > 0 and m.lends and m.lends[stat] then
         for _, o in ipairs(self.party) do
           if o.place == m.place + 1 and o.hp > 0 then
-            part(C.support[stat], cardX(at, m.place) + 12, cardY(self, at) - 17, 2)
+            lend(self, C.support[stat], cardX(at, m.place) + right[1], y + right[2], 0)
           end
           if o.place == m.place - 1 and o.hp > 0 then
-            part(C.support[stat], cardX(at, m.place) - 8, cardY(self, at) + 45, 6)
+            lend(self, C.support[stat], cardX(at, m.place) + left[1], y + left[2], 1)
           end
         end
         break
@@ -1534,9 +1777,85 @@ function M.drawOpening(self, at)
 end
 
 -- The pages of a won battle (src/ui/battle/results.lua)
-M.results = Results.new
+function M.results(gain) return Results.new(gain, App.content.game.classic.results.pace) end
 local D =
   { part = part, panel = panel, text = text, name = name, number = rank, plate = plate, box = box, light = light }
+
+local function dark(by)
+  if by <= 0 then return end
+  View.scissor()
+  lg.setColor(0, 0, 0, by)
+  lg.rectangle("fill", 0, 0, View.w, View.h)
+  lg.setColor(1, 1, 1)
+end
+
+-- The card of who acts goes to the left when its cards come (Lost Evolution)
+local function leaves(self, at)
+  local left = (math.floor(self.came or 99) + 2) * FLY.cards
+  if not C.menu.cross or self.parting or left > 128 then return end
+  lg.push()
+  lg.translate(-left, 0)
+  actorCard(self, at)
+  lg.pop()
+end
+
+-- "Change" in Lost Evolution: the team above, those who wait below (src/ui/battle/relief.lua)
+local function reliefY(at, row)
+  if row == 1 then return at.low.y + C.relief.front end
+  return at.low.y + at.low.h - 192 + C.relief.wait
+end
+local function relief(self, at)
+  local r, down = self.relief, (rowsAway(self))
+  local lends, chosen = rested(self)
+  View.scissor(at.low.x, at.low.y, at.low.w, at.low.h)
+  local frame, marks, cards, flight = C.relief.frame, {}, {}, self.flight
+  part(frame[1], cardX(at, 1) - 8 + frame[2], at.low.y + at.low.h - 192 + frame[3] + down)
+  for row = 1, 2 do
+    local y = reliefY(at, row) + down
+    for i = r.FIRST[row], r.LAST do
+      local m, x, yy = r:who(row, i), cardX(at, i), y
+      local on = r.row == row and r.col == i or r.picked and r.picked.row == row and r.picked.col == i
+      if chosen and on then marks[#marks + 1] = mark(at, i, y - 8, self.t) end
+      for _, c in ipairs(m and flight and flight.cards or {}) do
+        if c.m == m then
+          local dx, dy = flown(self, c)
+          x, yy = x + dx, yy + dy
+        end
+      end
+      if not m or yy ~= y or x ~= cardX(at, i) then cards[#cards + 1] = { x = cardX(at, i), y = y } end
+      if m then cards[#cards + 1] = { m = m, x = x, y = yy, last = yy ~= y } end
+    end
+  end
+  for _, m in ipairs(marks) do
+    m()
+  end
+  for pass = 1, 2 do -- those that fly are over the others
+    for _, c in ipairs(cards) do
+      if (pass == 2) == (c.last or false) then
+        if c.m then
+          part(C.placeCard.party, c.x, c.y - 16)
+          face(c.m, c.x + 16, c.y)
+          sign(c.m, c.x, c.y + 8, self.t)
+          rank(c.m.level, c.x + 6, c.y + 24)
+        else
+          part(C.noCard, c.x, c.y, 0, 1, C.relief.empty)
+        end
+      end
+    end
+    for _, c in ipairs(cards) do -- the ends of the bars lie over the card beside them
+      if c.m and (pass == 2) == (c.last or false) then
+        hp(c.m, c.x + 16, c.y + 34, 32)
+        mp(c.m, c.x + 16, c.y + 42, 32)
+      end
+    end
+  end
+  for _, m in ipairs(marks) do
+    m(true)
+  end
+  View.scissor(at.low.x, at.low.y, at.low.w, at.low.h)
+  if lends then support(self, at, reliefY(at, 1)) end
+  rising(at, C.relief.back, down)
+end
 
 function M.draw(self)
   C, P = App.content.game.classic, App.content.battleParts
@@ -1544,7 +1863,7 @@ function M.draw(self)
   local at = layout()
   lg.setLineWidth(1)
   lg.setLineStyle("rough")
-  if self.phase == "results" then
+  if self.phase == "results" and self.pages.t >= 0 then
     D.C = C
     if not wide() then M.drawField(self, at) end
     View.scissor()
@@ -1555,6 +1874,8 @@ function M.draw(self)
       View.scissor()
     end
     ResultPage.draw(D, self.pages, at, wide())
+    local pace = C.results.pace
+    if pace then dark(1 - (math.floor(self.pages.t / pace.bright) + 1) / 16) end
     return lg.setLineStyle("smooth")
   end
   M.drawUpper(self, at)
@@ -1578,12 +1899,13 @@ function M.draw(self)
     if up[2] > 0 then placeCards(self, at, true) end
     self.cast:draw(places, 1, { at.low.x, at.low.y, at.low.w, at.low.h })
   end
+  local rows = phase == "bag" and C.rows and not self.changes
   if phase == "command" or phase == "skills" or phase == "bag" then
     -- for a finger the list may need the place of the card; whose turn it is stands at "NEXT DIGIMON", too
     local covered = phase == "skills"
       and touch()
       and at.low.w < (C.cards and 208 + 128 * cardZoom(at)[3] or 104 + 176 * listZoom(at)[3])
-    if phase ~= "bag" and not covered then actorCard(self, at) end
+    if (phase ~= "bag" or rows) and not covered then actorCard(self, at) end
     if C.menu.cross then
       if phase == "command" then menu(self, at) end
     elseif phase == "command" or not touch() then -- the larger list has no room beside it
@@ -1591,11 +1913,15 @@ function M.draw(self)
     end
     if phase == "skills" and C.cards then
       zoomed(cardZoom(at), drawCards, self, at)
+    elseif rows then
+      zoomed(cardZoom(at), drawRows, self, at)
     elseif phase ~= "command" then
       zoomed(listZoom(at, phase == "bag"), drawList, self, at)
       View.scissor()
     end
-    if phase ~= "command" and C.menu.cross then buttons(at, phase == "bag" and C.bagBack or C.back) end
+    if phase ~= "command" and C.menu.cross then
+      buttons(at, (slid(self)), phase == "bag" and not rows and C.bagBack or C.back)
+    end
   elseif own then
     local target = self.targets[self.cursor]
     placeCards(
@@ -1604,14 +1930,19 @@ function M.draw(self)
       false,
       self.protecting and { [target.place] = true } or covered(self.party, self.item or self.skill, target)
     )
-    buttons(at, C.confirm, C.back)
+    buttons(at, 0, C.confirm, C.back)
   elseif phase == "target" then
-    buttons(at, C.confirm, C.back)
+    buttons(at, 0, C.confirm, C.back)
   elseif phase == "move" then
     placeCards(self, at, true)
-    placeCards(self, at, false, { [self.cursor] = true })
-    support(self, at)
-    buttons(at, C.moveBack)
+    local lends, marks = rested(self)
+    placeCards(self, at, false, marks and { [self.cursor] = true })
+    if lends then support(self, at, cardY(self, at)) end
+    rising(at, C.moveBack, (rowsAway(self)))
+    leaves(self, at)
+  elseif phase == "relief" and C.relief then
+    relief(self, at)
+    leaves(self, at)
   elseif phase == "enemy" and self.actor.enemy then
     actorCard(self, at)
   elseif phase ~= "cast" and phase ~= "leave" then
@@ -1629,6 +1960,9 @@ function M.draw(self)
     message(self, at)
   elseif self.notice then
     message(self, at, { self.notice })
+  elseif phase == "results" then
+    local pace = C.results.pace
+    dark(math.min(1, (self.pages.t + pace.dark + pace.black) / pace.dark))
   end
   View.scissor()
   lg.setLineStyle("smooth")
@@ -1639,7 +1973,7 @@ end
 function M.pressed(self, a)
   C = App.content.game.classic
   local cross = C.menu.cross
-  if cross and crossTime(self) < 0 then return end -- not there yet
+  if cross and (self.parting or crossTime(self) < 0) then return end -- not there yet, or gone
   if cross and a ~= "primary" then
     local from = self.choice or "skill"
     self.choice = self.did[self.actor] and cross.after[from] and cross.after[from][a]
@@ -1683,6 +2017,7 @@ function M.pointer(self, x, y)
   local at = layout()
   local phase = self.phase
   if phase == "results" then return self:pressed("primary") end
+  if self.parting or self.flight then return end
   local function on(b)
     local bx, by, z = buttonAt(at, b)
     local px, py = under(z, x, y)
@@ -1720,6 +2055,22 @@ function M.pointer(self, x, y)
       return self:pressed("up")
     elseif inside(cx, cy + 2 * C.cards.step - 4, 128, 24) then
       return self:pressed("down")
+    end
+    self:pressed("secondary")
+  elseif phase == "bag" and C.rows and not self.changes then
+    if on(C.back) then return self:pressed("secondary") end
+    local rx, ry, first, seen, n = M.rows(self, at)
+    x, y = under(cardZoom(at), x, y)
+    ry = ry + 8 -- the empty edge of the sprite
+    if inside(rx + 11, ry, 138, seen * C.rows.step) then
+      local i = first + math.floor((y - ry) / C.rows.step)
+      if i == self.bag.sel then return self:pressed("primary") end
+      return M.scroll(self, i)
+    end
+    if inside(rx + 11, ry - 20, 138, 20) then
+      return first > 1 and M.scroll(self, first - 1)
+    elseif inside(rx + 11, ry + seen * C.rows.step, 138, 20) then
+      return first + seen <= n and M.scroll(self, first + seen)
     end
     self:pressed("secondary")
   elseif phase == "skills" or phase == "bag" then
@@ -1772,9 +2123,21 @@ function M.pointer(self, x, y)
       end
     end
   elseif phase == "move" then
-    if on(C.moveBack) then return self:menu() end
+    if on(C.moveBack) then return self:pressed("secondary") end
     for i = 1, 5 do
       if inside(cardX(at, i), cardY(self, at), PLACE, 48) then return self:move(i) end
+    end
+  elseif phase == "relief" and C.relief then
+    if on(C.relief.back) then return self:pressed("secondary") end
+    local r = self.relief
+    for row = 1, 2 do
+      for i = r.FIRST[row], r.LAST do
+        if inside(cardX(at, i), reliefY(at, row), PLACE, 48) and r:who(row, i) then
+          if r.picked and row == r.picked.row then r:back() end -- another one of the same row
+          r.row, r.col = row, i
+          return self:pressed("primary")
+        end
+      end
     end
   else
     self:pressed("primary")

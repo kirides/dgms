@@ -25,4 +25,23 @@ for _ = 1, 200 do
   r:update(1 / 60)
 end
 assert(r.left == 0 and r.team[1].level == 7 and r.team[1].need == 20 and r:next() == "page")
+-- Lost Evolution: it runs with the page, a point every other tick, and a level is there with the point after
+local pace = require("data.games.lostevo.classic").results.pace
+r = Results.new({ total = 40, exp = { [0] = 40 }, team = { a, b, c, d } }, pace)
+assert(not r:runs() and r:next() == nil, "the battle gets dark first")
+for _ = 1, pace.dark + pace.black do
+  assert(r.left == 40 and not r:update(1 / 60))
+end
+assert(r:runs())
+for _ = 1, 20 do
+  assert(not r:update(1 / 60))
+end
+assert(r.left == 30 and r.team[1].need == 0 and r.team[1].level == 5)
+r:update(1 / 60)
+assert(r:update(1 / 60) and r.team[1].level == 6 and r.team[1].need == 19)
+assert(r:next() == "count" and r.left == 0 and r.team[1].level == 7 and r.team[1].need == 20)
+-- a level reached with the very last point is there, too
+r = Results.new({ total = 10, exp = {}, team = { a } }, pace)
+r:update((pace.dark + pace.black + 20) / 60 + 0.001)
+assert(r.left == 0 and r.team[1].level == 6 and r.team[1].need == 20)
 print("results tests passed")

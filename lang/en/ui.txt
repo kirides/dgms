@@ -204,6 +204,7 @@ slots.deleted = Deleted. It is still among the backups.
 slots.notdeleted = Could not delete it.
 slots.new = +  New game, import or restore
 slots.games = < Games
+slots.seed = Seed {1}
 slots.hint = Up, down: choose a save.  Right: more actions.
 saves.foreign = This is not a save of this engine.
 saves.damaged = The save is damaged.

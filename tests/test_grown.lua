@@ -16,7 +16,13 @@ for n = 1, 5 do
 end
 assert(Seed.pick(one, {}, "x") == nil and Seed.pick(one, { "a" }, "x") == "a")
 local fresh = {}
-assert(Seed.of(fresh) == fresh.seed and Seed.of(fresh) == fresh.seed and fresh.seed >= 1)
+assert(Seed.of(fresh) == fresh.seed and Seed.of(fresh) == fresh.seed and Seed.valid(fresh.seed))
+-- an old save has none: always the same one out of its data, also when those are damaged
+local old = { name = "A", time = 5, party = { { id = 3, exp = 10 } } }
+assert(Seed.saved(old) == Seed.saved(old) and Seed.valid(Seed.saved(old)))
+assert(Seed.saved(old) ~= Seed.saved({ name = "B", time = 5, party = { { id = 3, exp = 10 } } }))
+assert(Seed.saved({ seed = 65535 }) == 65535 and Seed.valid(Seed.saved({ seed = "x", party = { 1 }, name = {} })))
+assert(Seed.text(0) == "0000" and Seed.text(48879) == "BEEF")
 
 local function species(id, stage, hp, evolutions, more)
   local sp = {

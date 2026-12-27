@@ -27,6 +27,7 @@ is up to the mod.
   `add.thing` returns the one that is there if another mod has brought it. Never give a number a new meaning: saves hold it.
   10000 to 10999 are the numbers of Dawn and Dusk plus 10000, for species and for skills. A mod with Digimon from another
   game uses those for what Dawn has too, and a new range for the rest (Lost Evolution: 11000 on).
+- An item that a mod brings (`add.item`) has a number from 10000 on, too: 10000 is Repel. No game has one of its own there.
 - Pictures, effects and texts stay in the guest, the game a mod takes from. `add.guest()` returns its content and its bank;
   a number of there plus the bank is the number here (`from`, `walker`, `sprite`).
 - Don't rely on another mod being on. One that comes later in `init.lua` finds what the earlier ones brought.
@@ -44,6 +45,7 @@ the game in `data/scale.lua`.
 
 A Digimon whose mod is off (or whose game is not imported) waits in the save and comes back when the mod is on again; so do
 forms that another Digimon had earlier. A save with such Digimon can't be exported as .sav for the original game.
+An item of a mod that is off stays in the bag unseen until the mod is on again. A .sav leaves items of mods out.
 
 ## dawndusk
 
@@ -64,6 +66,12 @@ option also from the bag. It only changes `content.restoration` (`times`, `insta
 and up to which stage, the seed of the playthrough into which form. It is at most 5 levels below the mean of the team, which
 lifts it up to level 60 or to what its form asks for. EXP, bits and food rise with it. Numbers: `mod.lua`.
 `tests/test_growth.lua` checks it.
+
+## repel
+
+"Repel" for all games: an item that stops random encounters for a while. Every shop with things to use sells it. `state.repel` in the
+save counts the steps that are left; only walking uses them up. Battles that a script starts by itself still come.
+`tests/test_repel.lua` checks it without a ROM.
 
 ## rematch
 

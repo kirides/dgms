@@ -60,7 +60,8 @@ function Bag:refresh()
   self.list:set(Text.bag(st, App.content, nil, nil, function(id, it)
     if it.plate then return false end
     if it.category ~= "use" then return true end
-    if it.effect == "gate" then return not self:canGate() end
+    local deed = self:deed(id)
+    if deed then return not deed.can(st) end
     for _, m in ipairs(everyone()) do
       if Items.helps(it, m) then return false end
     end
@@ -69,7 +70,29 @@ function Bag:refresh()
 end
 
 function Bag:canGate() return self.field ~= nil and self.field:canGate() end
-local function isGate(row) return row and App.content.items[row.id].effect == "gate" end
+
+-- What an item does that is used on nobody: { ask, can, go } as add.item in src/mods.lua says it; nil for all others
+function Bag:deed(id)
+  local it = App.content.items[id]
+  if it.effect ~= "gate" then return it.deed end
+  self.gate = self.gate
+    or {
+      ask = "bag.gate",
+      can = function() return self:canGate(), T(App.content.game.gate and "bag.town" or "bag.useless") end,
+    }
+  return self.gate
+end
+
+function Bag:act(row, deed)
+  self.aiming = false
+  if deed == self.gate then
+    Scenes.pop()
+    return self.field:gate(row.id)
+  end
+  Items.remove(App.state, row.id)
+  self.note = deed.go(App.state)
+  self:refresh()
+end
 
 local function reached(it, m) return Items.reach(App.state, it, m) end
 
@@ -84,11 +107,10 @@ end
 
 function Bag:pressed(a)
   local row = self.list:current()
-  if self.aiming and isGate(row) then -- nobody to choose, only yes or no
+  local deed = row and self:deed(row.id)
+  if self.aiming and deed then -- nobody to choose, only yes or no
     if a == "primary" then
-      self.aiming = false
-      Scenes.pop()
-      self.field:gate(row.id)
+      self:act(row, deed)
     elseif a == "secondary" or a == "menu" then
       self.aiming = false
     end
@@ -113,12 +135,9 @@ function Bag:pressed(a)
     return true
   end
   if a == "primary" then
-    if isGate(row) then
-      if self:canGate() then
-        self.aiming, self.note = true, nil
-      else
-        self.note = T(App.content.game.gate and "bag.town" or "bag.useless")
-      end
+    if deed then
+      local can, why = deed.can(App.state)
+      self.aiming, self.note = can, not can and why or nil
     elseif row and App.content.items[row.id].category == "use" and #everyone() > 0 then
       self.aiming, self.note, self.who = true, nil, math.min(self.who, #everyone())
     elseif row and App.content.items[row.id].plate then
@@ -155,9 +174,8 @@ end
 
 function Bag:hint()
   local row = self.list:current()
-  if self.aiming and isGate(row) then
-    return T("bag.gate") .. "\n" .. Skin.keys("primary", "use", "secondary", "back")
-  end
+  local deed = row and self:deed(row.id)
+  if self.aiming and deed then return T(deed.ask) .. "\n" .. Skin.keys("primary", "use", "secondary", "back") end
   if self.aiming then return T("bag.who") .. "\n" .. Skin.keys("primary", "use", "secondary", "back") end
   return row and App.content.items[row.id].category == "use" and T("bag.select") .. "\n" .. Skin.keys("primary", "use")
     or T("bag.select")
@@ -173,7 +191,7 @@ function Bag:draw(x, y, w, h)
     return
   end
   local it = App.content.items[row.id]
-  local use, all = it.category == "use" and it.effect ~= "gate", everyone()
+  local use, all = it.category == "use" and not self:deed(row.id), everyone()
   local pair = h < 262 and #all > 3 and x + w - dx > 320 -- on a phone two beside each other
   local step = (pair or use and x + w - dx < 320 and h >= 114 + #all * 39) and 39 or 30
   local rows = use and (pair and math.ceil(#all / 2) or #all) * step or 0

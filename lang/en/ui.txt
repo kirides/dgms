@@ -1050,6 +1050,8 @@ mod.dawndusk.lines = Use Dusk/Dawn evolution lines
 mod.dawndusk.lines.text = Off: all digivolutions of World DS stay, those of Dawn and Dusk are added.\n\nOn: Digimon that both games have digivolve as in Dawn and Dusk instead. Forms that have no line of their own there keep the one of World DS.
 mod.dawndusk.wild = New Digimon live in the wild
 mod.dawndusk.wild.text = Some of the new ones have no earlier form, like Moonmon, Sunmon or Kokuwamon.\n\nOn: they appear in the wild now and then, 3 to 4 battles in 100.\nOff: only what your Digimon can digivolve into can be had.
+mod.growth = Natural Growth
+mod.growth.text = Now and then, one of the Digimon in a random encounter has digivolved. How often and how far depends on your tamer rank: up to Rookie as a Normal Tamer, Champion from Bronze, Ultimate from Silver and Mega from Gold on.\n\nEach playthrough has its own forms. A digivolved one is stronger, but gives the same EXP and items. Story battles stay as they are.
 mod.condition.speed = Speed >= {1}
 
 # the performance overlay (src/perf.lua)

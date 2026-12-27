@@ -1,0 +1,109 @@
+-- The mod "growth" with made-up species: luajit tests/test_growth.lua
+package.path = "./?.lua;" .. package.path
+local Mods, Grown = require("src.mods"), require("src.grown")
+local mod = require("data.mods.growth.mod")
+
+-- 1 (In-Training) > 2 (Rookie) > 3, 4 (Champion) > 5 (Ultimate) > 6 (Mega); 7 stays a Rookie, 8 is a boss
+local gains = {}
+for _, k in ipairs({ "hp", "sp", "atk", "def", "spirit", "spd" }) do
+  gains[k] = { range = 1, min = 10 }
+end
+local function species(id, stage, evolutions, boss)
+  local sp = { id = id, name = "S" .. id, stage = stage, sprite = id, walker = id, evolutions = {}, boss = boss }
+  sp.base = { level = 1, statType = 0, hp = 50 * id, sp = 9, atk = 9, def = 9, spirit = 9, spd = 9, race = 1 }
+  for i, t in ipairs(evolutions) do
+    sp.evolutions[i] = { target = t, level = 1, needs = {} }
+  end
+  sp.wild = { level = 5, hp = 100, sp = 9, atk = 9, def = 9, spirit = 9, spd = 9, exp = { [0] = id }, money = id }
+  sp.wild.skills, sp.wild.weights, sp.wild.traits, sp.wild.resist = { { id = 1 } }, { 1 }, {}, {}
+  return sp
+end
+local content = {
+  game = { id = "dwds" },
+  count = 9,
+  growth = { gains = { [0] = gains } },
+  skills = { { name = "Bite", sp = 0, kind = 0 } },
+  species = {
+    [0] = species(0, 0, {}),
+    species(1, 0, { 2 }),
+    species(2, 1, { 3, 4 }),
+    species(3, 2, { 5 }),
+    species(4, 2, { 5 }),
+    species(5, 3, { 6 }),
+    species(6, 4, {}),
+    species(7, 1, {}),
+    species(8, 1, { 3 }, true),
+  },
+}
+Mods.all = { mod }
+
+math.randomseed(1)
+-- n battles against these species: how many had one that digivolved, and { [species] = how often } of the new ones
+local function battles(n, state, ids, wild)
+  local grown, into = 0, {}
+  for _ = 1, n do
+    local enemies = {}
+    for i, id in ipairs(ids) do
+      enemies[i] = { id = id }
+    end
+    Mods.tell(content, "enemies", state, content, wild or {}, enemies, math.random)
+    local changed = 0
+    for i, m in ipairs(enemies) do
+      if m.id ~= ids[i] then
+        changed = changed + 1
+        into[m.id] = (into[m.id] or 0) + 1
+        assert(m.wild.money == ids[i] and m.wild.exp[0] == ids[i] and m.level == 5, "it leaves what it left before")
+      end
+    end
+    assert(#enemies == #ids and changed <= 1, "only one of them")
+    grown = grown + changed
+  end
+  return grown, into
+end
+local function only(into) -- the one form there is
+  local id = next(into)
+  assert(id and not next(into, id), "always the same form in one playthrough")
+  return id
+end
+local function apply(on)
+  Mods.values = { growth = on }
+  Mods.undo(content)
+  Mods.apply(content)
+  assert(not content.modError, content.modError)
+end
+
+apply(false)
+assert(battles(500, { seed = 1 }, { 1, 2, 3 }) == 0, "off")
+apply(true)
+assert(#Mods.list({ id = "lostevo" }) == 1 and #Mods.list({ id = "dawn" }) == 1)
+
+-- the rank says how often and how far
+for rank = 0, 5 do
+  local n, into = battles(4000, { seed = 77, rank = rank }, { 1 })
+  assert(math.abs(n / 40 - mod.chance[rank]) < 2.5, "how often: " .. n)
+  assert(Grown.stage(content, only(into)) == mod.stage[rank], "how far")
+end
+assert(only(select(2, battles(500, { seed = 1 }, { 1, 2 }))) == 2, "a Normal Tamer meets no Champions")
+assert(battles(500, { seed = 1 }, { 2, 7 }) == 0, "nobody can")
+assert(only(select(2, battles(500, { seed = 1, rank = 5 }, { 6, 3 }))) == 6, "the one that can, whatever its place")
+
+-- the seed says which one
+local forms = {}
+for seed = 1, 40 do
+  forms[only(select(2, battles(200, { seed = seed, rank = 1 }, { 2 })))] = true
+end
+assert(forms[3] and forms[4], "another playthrough, another form")
+
+-- battles of the story, giants and bosses stay as they are
+assert(battles(500, { seed = 1, rank = 5 }, { 1, 2 }, { fixed = true }) == 0)
+assert(battles(500, { seed = 1, rank = 5 }, { 8 }) == 0)
+content.species[8].of = 2 -- a record of its own, but an ordinary one: grows like its species
+assert(only(select(2, battles(500, { seed = 1, rank = 5 }, { 8 }))) == 6)
+for _ = 1, 200 do
+  local enemies = { { id = 2, parts = {} } }
+  Mods.tell(content, "enemies", { seed = 1, rank = 5 }, content, {}, enemies, math.random)
+  assert(enemies[1].id == 2)
+end
+apply(false)
+assert(not content.hooks, "nothing of it stays")
+print("ok")

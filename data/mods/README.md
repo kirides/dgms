@@ -49,3 +49,8 @@ The Digimon, digivolutions and skills of Dawn and Dusk that World DS does not ha
 ones both games have (number there = number here), `balance.lua` how strength, skills and conditions are converted.
 `tests/check_mods.lua` checks it with real ROMs (`DWDS_ROM`, `DAWN_ROM`; `MODS_LIST=1` lists all lines),
 `tests/test_mods.lua` the mod layer without one.
+
+## growth
+
+"Natural Growth" for all games: in random encounters one of the enemies can have digivolved. The tamer rank says how often
+and up to which stage (`mod.lua`), the seed of the playthrough into which form. `tests/test_growth.lua` checks it.

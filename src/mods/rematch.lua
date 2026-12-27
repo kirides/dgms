@@ -193,13 +193,19 @@ return function(add)
     if not b then return end
     local n, to = wins(state, b), form(state, b)
     local share = mod.stronger ^ (n + 1)
-    local function strong(id, record) return Grown.stronger(record or content.species[id].wild, share) end
+    local more = mod.levels * (n + 1)
+    local function strong(id, record)
+      local own = content.species[id].wild
+      return Grown.stronger(record or Grown.level(content, own, own.level + more), share, true)
+    end
     for i, m in ipairs(enemies) do
       for place, part in pairs(m.parts or {}) do
         m.parts[place] = St.newWild(content, part.id, Rules.wildLevels, rng, strong(part.id))
       end
       if m.id == b.species and to ~= b.species then
-        enemies[i] = St.newWild(content, to, Rules.wildLevels, rng, strong(to, Grown.record(content, m.id, to)))
+        -- at least on the level at which one can get this form
+        local level = math.max(content.species[m.id].wild.level + more, Grown.needs(content, to) or 0)
+        enemies[i] = St.newWild(content, to, Rules.wildLevels, rng, strong(to, Grown.record(content, m.id, to, level)))
       else
         enemies[i] = St.newWild(content, m.id, Rules.wildLevels, rng, strong(m.id))
       end

@@ -667,39 +667,48 @@ local function over(self, at, places, room)
 end
 
 -- Where the view of the picture should be, x and y, and how many frames the way takes: over what is shown or aimed at
--- (5), always 60 down; over the middle of the enemy that acts or of all who are hit (22). nil: it wanders to and fro,
--- half a pixel a frame, as high as it was before (Dawn 0x0222B6C0, 0x02229804, 0x02233AF0, 0x02230CA8, 0x02243B44;
+-- (5, in World DS 10), always 60 down; over the middle of the enemy that acts or of all who are hit (22). nil: it
+-- wanders to and fro, half a pixel a frame, as high as it was before. In Lost Evolution a whole pixel, and each way
+-- slows down at its end (M.ease), over the place, not the middle of a figure (Dawn 0x0222B6C0, 0x02229804, 0x02233AF0, 0x02230CA8, 0x02243B44;
 -- followed in melonDS).
 function M.goal(self, at)
+  local near = App.content.game.classic.near or 5
   local p = picture(self)
   local room, low = (p and p.w or 472) - at.low.w, deep(self, at)
   local stay = math.min(low, 60)
   if self.opening then
     local on = self.opening:now() or self.opening.list[self.t > self.opening.at.close and #self.opening.list or 1]
-    if on and on.enemy then return over(self, at, { [on.place] = true }, room), stay, 5 end
+    if on and on.enemy then return over(self, at, { [on.place] = true }, room), stay, near end
   end
   if self.phase == "command" or self.phase == "skills" or self.phase == "bag" or self.phase == "move" then
-    return nil, self.up or stay, 5, room
+    return nil, self.up or stay, near, room
   end
   local target = self.phase == "target" and self.targets[self.cursor]
   if target and target.enemy then
     local what = self.item or self.skill
-    return over(self, at, what and Combat.covers(what, target) or { [target.place] = true }, room), self.tilt or stay, 5
+    return over(self, at, what and Combat.covers(what, target) or { [target.place] = true }, room), self.tilt or stay, near
   end
   local hit = self.phase == "cast" and (self.castPlace and { self.castPlace } or self.castOn)
   if hit and not (hit[1] and hit[1].enemy) then hit = self.actor.enemy and { self.actor } or nil end
   if not hit and self.phase == "enemy" then hit = { self.actor } end
+  if hit and App.content.game.classic.ease then
+    local places = {}
+    for _, e in ipairs(hit) do
+      places[e.place] = true
+    end
+    return over(self, at, places, room), stay, near
+  end
   if hit then
     local x, y = 0, 0
     for _, e in ipairs(hit) do
       local s, fig = M.spot(self, e), App.content.sprite and App.content.sprite(Combat.body(e).id)
-      local near = fig and fig.middle or { 0, 60 + 96 - s[2] }
-      x, y = x + s[1] + near[1], y + s[2] + near[2]
+      local mid = fig and fig.middle or { 0, 60 + 96 - s[2] }
+      x, y = x + s[1] + mid[1], y + s[2] + mid[2]
     end
     return Layout.clamp(x / #hit - at.low.w / 2, 0, room), Layout.clamp(y / #hit - 96, 0, low), 22
   end
   local way = self.way -- a way that has begun is gone to its end
-  return way and way.x or self.camera or room / 2, way and way.y or self.up or stay, 5
+  return way and way.x or self.camera or room / 2, way and way.y or self.up or stay, near
 end
 
 -- The place of an enemy in the picture. The figure of a large one is drawn from the place of the part with the HP,
@@ -735,6 +744,13 @@ local function cardsUp(self)
   return own, foe
 end
 
+-- A frame's step on the way of the view in Lost Evolution, d px before the end (measured in melonDS)
+function M.ease(d)
+  local far = math.abs(d)
+  local step = far > 32 and 16 or far > 16 and 8 or far > 8 and 4 or far > 4 and 2 or 1
+  return d < 0 and math.max(d, -step) or math.min(d, step)
+end
+
 function M.update(self, dt)
   if self.turned and not self.opening then
     local from = self.turned
@@ -762,13 +778,21 @@ function M.update(self, dt)
     self.camera, self.up = x or room / 2, y
   end
   if not x then
-    self.camera = self.camera + (self.back and -30 or 30) * dt
+    local by = App.content.game.classic.wander or 30
+    self.camera = self.camera + (self.back and -by or by) * dt
     if self.camera >= room then
       self.camera, self.back = room, true
     elseif self.camera <= 0 then
       self.camera, self.back = 0, false
     end
     x = self.camera
+  end
+  if App.content.game.classic.ease then
+    self.up, self.eased = y, room and 0 or (self.eased or 0) + dt * 60
+    while self.eased >= 1 do
+      self.camera, self.eased = self.camera + M.ease(x - self.camera), self.eased - 1
+    end
+    return
   end
   local way = self.way
   if not way or way.y ~= y or (room and way.x) or (not room and way.x ~= x) then

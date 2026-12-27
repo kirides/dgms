@@ -92,7 +92,8 @@ end
 nitro.sprite = plain
 
 local tall = { x = -40, y = -150, w = 80, h = 160, middle = { 4, -64 } }
-App.content = { species = {}, sprite = function(id) return id == 1 and tall or nil end }
+App.content = {
+  game = { classic = {} }, species = {}, sprite = function(id) return id == 1 and tall or nil end }
 local at, foe = { low = { x = 0, y = 0, w = 256, h = 192 } }, { id = 1, enemy = true, place = 2, parts = { [3] = {} } }
 local b = { phase = "target", targets = { foe }, cursor = 1, actor = { id = 9 } }
 local x, y, frames = Classic.goal(b, at)
@@ -120,4 +121,12 @@ local _, up, _, room = Classic.goal(b, at)
 assert(Classic.goal(b, at) == nil and up == 60 and room == 472 - 256, "wanders")
 b.up = 44
 assert(select(2, Classic.goal(b, at)) == 44, "as high as it was before")
+local x, n = 195, 0
+while x ~= 104 do
+  x, n = x + Classic.ease(104 - x), n + 1
+end
+assert(n == 12 and Classic.ease(20) == 8 and Classic.ease(-3) == -1, "the view slows down as in Lost Evolution")
+App.content.game.classic.near = 10
+b.phase, b.way = "wait", nil
+assert(select(3, Classic.goal(b, at)) == 10, "World DS takes ten frames")
 print("ok")

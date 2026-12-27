@@ -4,6 +4,7 @@
 --   Heal.state(data, content)   changes data; returns { what was wrong, ... }
 local Num = require("src.num")
 local T = require("src.lang").text
+local Mods = require("src.mods")
 local H = {}
 local MOST = 2 ^ 31
 
@@ -208,7 +209,12 @@ function H.state(data, content)
   case:only(data, "owned", "state", isFlag)
   case:only(data, "met", "state", isFlag)
   local items = content.items
-  case:only(data, "items", "state", function(v, k) return whole(v) and v >= 0 and (not items or items[k] ~= nil) end)
+  -- an item that is not known may be one of a mod: it stays in the bag unseen until the mod is on again
+  local function item(v, k)
+    return whole(v) and v >= 0 and (not items or items[k] ~= nil or whole(k) and k >= Mods.FIRST)
+  end
+  case:only(data, "items", "state", item)
+  case:number(data, "repel", "state", 1)
   case:kind(data, "vars", "table", "state")
   case:kind(data, "eggs", "table", "state")
   local best = case:kind(data, "best", "table", "state")

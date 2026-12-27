@@ -214,12 +214,24 @@ local function tools(content, mod, set)
     return true
   end
 
+  -- Item `id` for the bag, a record as in src/rom/items.lua. Its words are mod.<id of the mod>.item and .item.text, in
+  -- the language that is on. it.deed = { ask, can, go }: used on nobody in particular, only after a yes (src/ui/bag.lua)
+  --   ask: id of the question; can(state) -> true, or false and why not; go(state) does it and returns what to say
+  function add.item(id, it)
+    local words = { name = "mod." .. mod.id .. ".item", text = "mod." .. mod.id .. ".item.text" }
+    it.id = id
+    return add.thing("items", id, function()
+      return setmetatable(it, { __index = function(_, k) return words[k] and T(words[k]) end })
+    end)
+  end
+
   -- Have f called at a point of the game, with what M.tell gets there; after those of the mods before:
   --   enemies(state, content, wild, enemies, rng)   a battle begins. `enemies` are fighters (St.newWild), and others may
   --     be put into the list: src/grown.lua makes them. wild: the group or story battle; wild.fixed = of the story,
   --     wild.mod = what a mod gave to Events:battle
   --   day(state, content)   a day has passed on the farms
   --   place(state, content, field)   the player can walk about in a place: after arriving, and after each talk or scene
+  --   walk(state, content, field)   the player has walked for a step, 60 a second; true: no random encounter comes of it
   --   areas(state, content, areas)   the travel gate opens; areas[i] = { k, name, ... }, `boss` shows a banner
   function add.hook(name, f)
     local hooks, list = {}, {}
@@ -238,11 +250,14 @@ local function tools(content, mod, set)
   return add
 end
 
--- Calls what the mods that are on have for this point of the game
+-- Calls what the mods that are on have for this point of the game; all of them, also when one returns true. Returns
+-- whether one did.
 function M.tell(content, name, ...)
+  local yes = false
   for _, f in ipairs(content.hooks and content.hooks[name] or {}) do
-    f(...)
+    if f(...) then yes = true end
   end
+  return yes
 end
 
 function M.undo(content)

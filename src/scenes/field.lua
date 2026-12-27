@@ -598,6 +598,7 @@ function Field:step()
     if self.p.x == ox and self.p.y == oy then self.target = nil end
     return false
   end
+  if Mods.tell(App.content, "walk", App.state, App.content, self) then return false end
   return self:encounter()
 end
 

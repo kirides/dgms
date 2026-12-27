@@ -69,7 +69,17 @@ end
 
 -- Who acts several times in a row (Lost Evolution, measured in melonDS, in steps): the words, then the number of what is
 -- left to do on its card; the menu and what a wild one does wait for it so long
-local CHAIN = { word = 28, start = 79, shown = 50, number = 132, wait = 140, goes = 24, linkedNumber = 11, linkedGoes = 26, linkedWait = 20 }
+local CHAIN = {
+  word = 28,
+  start = 79,
+  shown = 50,
+  number = 132,
+  wait = 140,
+  goes = 24,
+  linkedNumber = 11,
+  linkedGoes = 26,
+  linkedWait = 20,
+}
 local function chained(self)
   local left = (self.acting and self.acting.ahead or 0) + 1
   return C.chain and (self.linked or left > 1) and left or nil
@@ -1182,7 +1192,12 @@ local function chain(self, x, y, t)
   if t < 0 then return end
   local goes = self.linked and CHAIN.linkedGoes or CHAIN.goes
   local size = (t < 5 or t >= goes) and 0 or t >= 7 and t < 15 and 2 or 1
-  part(C.chain.times[math.min(left, #C.chain.times)], x + math.max(8, 38 - 3 * math.max(0, math.floor(t) - goes)) - 16, y + 16, size)
+  part(
+    C.chain.times[math.min(left, #C.chain.times)],
+    x + math.max(8, 38 - 3 * math.max(0, math.floor(t) - goes)) - 16,
+    y + 16,
+    size
+  )
 end
 
 local function actorCard(self, at)
@@ -1502,7 +1517,8 @@ end
 
 -- The pages of a won battle (src/ui/battle/results.lua)
 M.results = Results.new
-local D = { part = part, panel = panel, text = text, name = name, number = rank, plate = plate, box = box, light = light }
+local D =
+  { part = part, panel = panel, text = text, name = name, number = rank, plate = plate, box = box, light = light }
 
 function M.draw(self)
   C, P = App.content.game.classic, App.content.battleParts
@@ -1611,7 +1627,9 @@ function M.pressed(self, a)
     self.choice = self.did[self.actor] and cross.after[from] and cross.after[from][a]
       or cross[from] and cross[from][a]
       or self.choice
-    if self.choice ~= from then self.beside, self.wasChoice = 0, self.choice end
+    if self.choice ~= from then
+      self.beside, self.wasChoice = 0, self.choice
+    end
     return
   end
   local n, i = #App.content.game.classic.menu, 1

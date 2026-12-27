@@ -169,7 +169,18 @@ return {
     -- src/ui/battle/results.lua; bright: ticks for each of 16 steps from black; the words of a new level: how long they
     -- are seen and how many ticks they take for a px. The figures go on
     -- cheering, with that animation, which begins some ticks after the page.
-    pace = { wait = 0, every = 2, dark = 15, black = 12, late = true, bright = 2, words = 62, rise = 4, cheer = 100, after = 6 },
+    pace = {
+      wait = 0,
+      every = 2,
+      dark = 15,
+      black = 12,
+      late = true,
+      bright = 2,
+      words = 62,
+      rise = 4,
+      cheer = 100,
+      after = 6,
+    },
     one = true, -- EXP in one sum, a page of its own for a new level
     ink = { { 1, 1, 1 }, { 0.12, 0.42, 0.6 } },
   },

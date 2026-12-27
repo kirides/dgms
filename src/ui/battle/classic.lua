@@ -1727,7 +1727,9 @@ function M.draw(self)
       zoomed(listZoom(at, phase == "bag"), drawList, self, at)
       View.scissor()
     end
-    if phase ~= "command" and C.menu.cross then buttons(at, (slid(self)), phase == "bag" and not rows and C.bagBack or C.back) end
+    if phase ~= "command" and C.menu.cross then
+      buttons(at, (slid(self)), phase == "bag" and not rows and C.bagBack or C.back)
+    end
   elseif own then
     local target = self.targets[self.cursor]
     placeCards(

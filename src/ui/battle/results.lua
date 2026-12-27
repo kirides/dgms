@@ -16,7 +16,8 @@ local WAIT, STEP = 60, 60 -- ticks before it runs, ticks in a second
 function R.new(gain, pace)
   pace = pace or { wait = WAIT, every = 1 }
   local before = (pace.dark or 0) + (pace.black or 0)
-  local self = setmetatable({ gain = gain, left = gain.total, pace = pace, t = -before, team = {}, page = 0, pages = {} }, R)
+  local self =
+    setmetatable({ gain = gain, left = gain.total, pace = pace, t = -before, team = {}, page = 0, pages = {} }, R)
   for i, one in ipairs(gain.team) do
     self.team[i] = { one = one, level = one.level, need = one.need, gained = 0 }
     if #one.levels > 0 then self.pages[#self.pages + 1] = one end
@@ -56,7 +57,9 @@ function R:update(dt)
   local before, up = math.floor(self.t), false
   self.t = self.t + dt * STEP
   for t = before + 1, math.floor(self.t) do
-    if t > self.pace.wait and (t - self.pace.wait) % self.pace.every == 0 and self.left > 0 then up = point(self) or up end
+    if t > self.pace.wait and (t - self.pace.wait) % self.pace.every == 0 and self.left > 0 then
+      up = point(self) or up
+    end
   end
   return up
 end

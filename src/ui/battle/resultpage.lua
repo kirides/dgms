@@ -50,16 +50,7 @@ local function team(D, r, X, Y)
     local sp = walker and App.content.fieldSprite and App.content.fieldSprite(walker)
     if sp then
       local cheer, cheers = cheering(D, sp, r, since)
-      G.fieldSprite(
-        sp,
-        cheer or STAND,
-        cheer and cheers or r.t,
-        x + 40,
-        y,
-        k.one.down and 0.5 or 1,
-        nil,
-        true
-      )
+      G.fieldSprite(sp, cheer or STAND, cheer and cheers or r.t, x + 40, y, k.one.down and 0.5 or 1, nil, true)
     end
     D.light(D.name, m.name, x + 8, y, "left", 72)
     digits(D, k.level, x + 24, y + 16)

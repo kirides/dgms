@@ -2,7 +2,6 @@
 -- that are left of the name it suggested stay narrow, and the fonts of the game have other pictures for both. Every page
 -- with a font of the game shows them like that; other fonts get them back with plain(). In the state they are narrow:
 -- `kept` of a Digimon and `nameKept` of the player are how many letters were left of the suggestion.
-local utf8 = require("utf8")
 local M = {}
 local made = {} -- [name with wide letters] = the same with narrow ones
 
@@ -29,19 +28,19 @@ function M.common(text, own)
   while n < #text and text:byte(n + 1) == own:byte(n + 1) do
     n = n + 1
   end
-  return utf8.len(text:sub(1, n)) or n
+  return require("utf8").len(text:sub(1, n)) or n
 end
 
 -- Is there room for another letter? The game counts bytes, of which a typed letter takes two and one that is left of
 -- the suggestion a single one: "Agumon11111" is as long as a name of eight typed letters.
 function M.room(text, kept, max)
-  local n = utf8.len(text) or #text
+  local n = require("utf8").len(text) or #text
   return 2 * n - kept + 2 <= 2 * max
 end
 
 -- A name of which the first `kept` letters are not typed
 function M.letters(text, kept)
-  local at = utf8.offset(text, kept + 1) or #text + 1
+  local at = require("utf8").offset(text, kept + 1) or #text + 1
   local out = text:sub(1, at - 1) .. M.broad(text:sub(at))
   if out ~= text then made[out] = text end
   return out
@@ -52,7 +51,7 @@ function M.kept(content, m)
   local own = content.species[m.called or m.id]
   if not m.nick then
     local name = m.name and M.unnamed(content, m) or own.name
-    return utf8.len(name) or #name
+    return require("utf8").len(name) or #name
   end
   return m.kept or M.common(m.nick, own and own.name or "")
 end

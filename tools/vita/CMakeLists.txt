@@ -5,11 +5,12 @@ project(love_vita C CXX)
 set(LOVE_DIR "" CACHE PATH "checkout of love-vita")
 set(VITAGL_DIR "" CACHE PATH "checkout of vitaGL")
 set(VGX_DIR "" CACHE PATH "checkout of VitaGX: LÖVE draws with it and not with vitaGL, see vgx/")
+set(VCG_DIR "" CACHE PATH "tools of VitaGX: its shader compiler takes the place of Sony's")
 set(ENGINE_ID "" CACHE STRING "which engine this is, see engine.sh")
 set(S ${LOVE_DIR}/src)
 set(CMAKE_CXX_STANDARD 11)
 # The same source gives the same bytes, in whatever folder it is (docs/reproducible.md)
-add_compile_options(-ffile-prefix-map=${LOVE_DIR}=love -ffile-prefix-map=${VITAGL_DIR}=vitaGL -ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=vita
+add_compile_options(-ffile-prefix-map=${LOVE_DIR}=love $<$<BOOL:${VITAGL_DIR}>:-ffile-prefix-map=${VITAGL_DIR}=vitaGL> -ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=vita
   -ffile-prefix-map=${VITASDK}=vitasdk)
 set(CMAKE_CXX_EXTENSIONS ON)
 
@@ -31,7 +32,23 @@ target_compile_definitions(vitagl_cached PRIVATE SKIP_ERROR_HANDLING HAVE_SHADER
 target_compile_options(vitagl_cached PRIVATE -w -O3 -ffast-math -mtune=cortex-a9 -mfpu=neon -mfp16-format=ieee
   $<$<COMPILE_LANGUAGE:C>:-Wno-incompatible-pointer-types>)
 
-set(DRAWS vitagl_cached vitashark SceShaccCgExt SceShaccCg_stub mathneon)
+# What compiles the shaders of vitaGL: Sony's compiler, which has to be on the console, or vcg with the same functions
+set(SHADERS vitashark SceShaccCgExt SceShaccCg_stub)
+if(VCG_DIR)
+  set(V ${VCG_DIR}/vcg)
+  set(G ${VCG_DIR}/gxptool)
+  add_library(vcg STATIC ${V}/libvcgshark.c ${V}/libvcg.c ${V}/pp.c ${V}/parse.c ${V}/gen.c ${G}/mem.c ${G}/gxp.c ${G}/usse.c ${G}/gxptext.c
+    ${G}/shortform.c)
+  target_compile_options(vcg PRIVATE -O2 -std=gnu11 -w -ffile-prefix-map=${VCG_DIR}=vcg)
+  set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/vita.cpp APPEND PROPERTY COMPILE_DEFINITIONS OWN_SHADERS)
+  set(SHADERS vcg)
+  # The shaders that come compiled with the engine
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/shaders.bin)
+    set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/shaders.cpp PROPERTIES
+      COMPILE_DEFINITIONS "SHADERS_FILE=\"${CMAKE_CURRENT_SOURCE_DIR}/shaders.bin\"" OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shaders.bin)
+  endif()
+endif()
+set(DRAWS vitagl_cached ${SHADERS} mathneon)
 else()
 # Only the parts of VitaGX that vgx/ needs, and its shader compiler. SDL calls some functions of vitaGL: vgx/device.cpp has them.
 set(V ${VGX_DIR}/tools/vcg)
@@ -50,6 +67,7 @@ list(FILTER SRC EXCLUDE REGEX "/graphics/opengl/")
 list(FILTER LIBS EXCLUDE REGEX "/libraries/glad/")
 file(GLOB VGX ${CMAKE_CURRENT_SOURCE_DIR}/vgx/*.cpp)
 list(APPEND PORT ${VGX})
+list(FILTER PORT EXCLUDE REGEX "/shaders\\.cpp$") # those of vitaGL
 set(DRAWS vgx)
 add_compile_definitions(VITA_VGX)
 add_link_options(-Wl,--wrap=sceGxmPadHeartbeat -Wl,--wrap=_exit)

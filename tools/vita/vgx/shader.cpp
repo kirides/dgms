@@ -10,6 +10,9 @@ extern "C"
 #include "libvcg.h"
 }
 
+// ShaderStage.cpp asks which shaders come compiled (shaders.cpp): with VitaGX none do
+bool vita_knowsShader(const char *, size_t) { return false; }
+
 namespace love
 {
 namespace graphics
@@ -59,8 +62,9 @@ static const char VERTEX[] = R"(
 uniform float4x4 Transform;
 uniform float4 Color;
 void main(float2 VertexPosition, float2 VertexTexCoord, float4 VertexColor,
-	out float4 position : POSITION, out float2 uv : TEXCOORD0, out float4 color : TEXCOORD1)
+	out float4 position : POSITION, out float2 uv : TEXCOORD0, out float4 color : TEXCOORD1, out float size : PSIZE)
 {
+	size = 1.0; // of points: without it the chip takes what is left over from before
 	position = mul(float4(VertexPosition, 0.0, 1.0), Transform);
 	uv = VertexTexCoord;
 	color = VertexColor * Color;

@@ -61,6 +61,15 @@ function R.about()
         return ("processor %d MHz, graphics %d MHz"):format(select(10, require("vita.memory")()))
       end,
     },
+    {
+      "shaders",
+      function()
+        if love._os ~= "Vita" then return nil end
+        local P = require("vita.power")
+        if not P.shaderCount then return P.shaders end -- what compiles them; nil in older engines
+        return ("%s, %d compiled before, %d others"):format(P.shaders, P.shaderCount())
+      end,
+    },
     { "graphics", function() return table.concat({ love.graphics.getRendererInfo() }, ", ") end },
     {
       "window",

@@ -82,6 +82,20 @@ static int battery(lua_State *L)
 	return 5;
 }
 
+#ifndef VITA_VGX
+void vita_shaderCount(int &built, int &others); // shaders.cpp
+
+// shaderCount() -> how many come compiled with the engine, how many others were asked for
+static int shaderCount(lua_State *L)
+{
+	int built, others;
+	vita_shaderCount(built, others);
+	lua_pushinteger(L, built);
+	lua_pushinteger(L, others);
+	return 2;
+}
+#endif
+
 extern "C" int luaopen_vita_power(lua_State *L)
 {
 	lua_newtable(L);
@@ -89,15 +103,31 @@ extern "C" int luaopen_vita_power(lua_State *L)
 	lua_setfield(L, -2, "clocks");
 	lua_pushcfunction(L, battery);
 	lua_setfield(L, -2, "battery");
+#if defined(OWN_SHADERS) || defined(VITA_VGX)
+	lua_pushliteral(L, "vcg");
+#else
+	lua_pushliteral(L, "libshacccg");
+#endif
+	lua_setfield(L, -2, "shaders"); // what compiles them
+#ifndef VITA_VGX
+	lua_pushcfunction(L, shaderCount);
+	lua_setfield(L, -2, "shaderCount");
+#endif
 	return 1;
 }
 
-// vitaGL cannot draw anything without Sony's shader compiler, and would end the app without a word.
+#ifdef VITA_VGX
+bool vita_canDraw() { return true; } // VitaGX has its own compiler
+#elif defined(OWN_SHADERS)
+extern "C" void vglSetShaderCachePath(const char *path);
 bool vita_canDraw()
 {
-#ifdef VITA_VGX
-	return true; // VitaGX has its own
-#endif
+	vglSetShaderCachePath("ux0:data/shader_cache/DGWD00001-vcg"); // those that Sony's compiler made stay apart
+	return true;
+}
+#else
+bool vita_canDraw()
+{
 	SceIoStat info;
 	if (sceIoGetstat("ur0:/data/libshacccg.suprx", &info) >= 0 || sceIoGetstat("ur0:/data/external/libshacccg.suprx", &info) >= 0)
 		return true;
@@ -105,6 +135,7 @@ bool vita_canDraw()
 		"This app needs the shader compiler of the console at ur0:/data/libshacccg.suprx.", nullptr);
 	return false;
 }
+#endif
 
 // LuaJIT frees its memory for compiled code with the function for ordinary memory. The 16 MB an app may have for code would stay counted as
 // used, and after some rounds of throwing old code away the compiler would be off. (-Wl,--wrap in CMakeLists.txt puts these in between.)

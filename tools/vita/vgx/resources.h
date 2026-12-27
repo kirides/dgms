@@ -85,7 +85,7 @@ public:
 	Canvas(const Settings &settings);
 	virtual ~Canvas();
 	ptrdiff_t getHandle() const override { return (ptrdiff_t) &picture; }
-	ptrdiff_t getRenderTargetHandle() const override { return (ptrdiff_t) target; }
+	ptrdiff_t getRenderTargetHandle() const override { return (ptrdiff_t) device.getTarget(&target); }
 	void setFilter(const Texture::Filter &f) override;
 	bool setWrap(const Texture::Wrap &w) override;
 	bool setMipmapSharpness(float) override { return false; }
@@ -95,7 +95,7 @@ public:
 
 private:
 	Picture picture;
-	vgxRenderTarget *target;
+	mutable Device::Target target;
 };
 
 } // vgx

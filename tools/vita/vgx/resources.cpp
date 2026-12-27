@@ -284,19 +284,14 @@ Canvas::Canvas(const Settings &settings)
 	format = PIXELFORMAT_RGBA8;
 	initQuad();
 	picture.texture = device.newTexture(pixelWidth, pixelHeight, SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR, VGX_TEX_LINEAR); // empty
-	target = device.newTarget(picture.texture);
-	if (!target)
-	{
-		device.drop(picture.texture);
-		throw love::Exception("Cannot create Canvas: the graphics chip has no more targets.");
-	}
+	target.texture = picture.texture;
 	apply(picture.texture, filter, wrap);
 	setGraphicsMemorySize((int64) picture.texture->stride * pixelHeight);
 }
 
 Canvas::~Canvas()
 {
-	device.drop(picture.texture, target);
+	device.drop(target);
 }
 
 void Canvas::setFilter(const Texture::Filter &f)

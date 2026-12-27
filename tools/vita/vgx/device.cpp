@@ -26,7 +26,8 @@ bool Device::start(SceGxmMultisampleMode msaa)
 		return false;
 	vgxSetDepthTest(0, SCE_GXM_DEPTH_FUNC_ALWAYS);
 	vgxSetDepthWrite(0);
-	idle = newTarget(newTexture(32, 32, SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR, VGX_TEX_LINEAR));
+	idleTarget.texture = newTexture(32, 32, SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR, VGX_TEX_LINEAR);
+	vgxRenderTargetCreateFromTexture(&idle, idleTarget.texture, 0);
 	wanted = vgxGetScreen();
 	return running = true;
 }
@@ -130,15 +131,42 @@ vgxTexture *Device::newTexture(int w, int h, SceGxmTextureFormat format, vgxTexL
 	throw love::Exception("Out of graphics memory for a picture of %d x %d.", w, h);
 }
 
-vgxRenderTarget *Device::newTarget(vgxTexture *t)
+vgxRenderTarget *Device::getTarget(Target *t)
 {
-	vgxRenderTarget *target = nullptr;
-	if (vgxRenderTargetCreateFromTexture(&target, t, 0) < 0 && running)
+	for (size_t i = targets.size(); i-- > 0;)
+		if (targets[i] == t)
+			targets.erase(targets.begin() + i);
+	while (!t->vgx)
 	{
-		sync(); // there are 48 at most
-		vgxRenderTargetCreateFromTexture(&target, t, 0);
+		if (targets.size() < MOST && vgxRenderTargetCreateFromTexture(&t->vgx, t->texture, 0) >= 0)
+			break;
+		t->vgx = nullptr;
+		if (targets.empty())
+			throw love::Exception("The graphics chip has no target for a picture of %d x %d.", t->texture->width, t->texture->height);
+		// Its picture stays in the texture
+		Target *oldest = targets.front();
+		if (busy(oldest->used) || opened == oldest->vgx || wanted == oldest->vgx)
+		{
+			setTarget(nullptr); // the caller sets another right after this
+			sync();
+		}
+		vgxRenderTargetDelete(oldest->vgx);
+		oldest->vgx = nullptr;
+		targets.erase(targets.begin());
 	}
-	return target;
+	targets.push_back(t);
+	t->used = now;
+	return t->vgx;
+}
+
+void Device::drop(Target &t)
+{
+	for (size_t i = targets.size(); i-- > 0;)
+		if (targets[i] == &t)
+			targets.erase(targets.begin() + i);
+	if (t.vgx && wanted == t.vgx)
+		setTarget(nullptr);
+	drop(t.texture, t.vgx);
 }
 
 } // vgx

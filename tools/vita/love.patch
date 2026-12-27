@@ -124,6 +124,50 @@ index 593759c..31c97fe 100644
  	if (strcmp(LOVE_VERSION_STRING, love_version()) != 0)
  	{
  		printf("Version mismatch detected!\nLOVE binary is version %s\n"
+diff --git a/src/modules/graphics/Shader.cpp b/src/modules/graphics/Shader.cpp
+index 54a6ab6..d6389df 100644
+--- a/src/modules/graphics/Shader.cpp
++++ b/src/modules/graphics/Shader.cpp
+@@ -128,6 +128,12 @@ void Shader::checkMainTexture(Texture *tex) const
+ 
+ bool Shader::validate(ShaderStage *vertex, ShaderStage *pixel, std::string &err)
+ {
++#ifdef __vita__
++	// One that comes compiled has not been read by glslang (ShaderStage.cpp)
++	if ((vertex != nullptr && vertex->getGLSLangShader() == nullptr) || (pixel != nullptr && pixel->getGLSLangShader() == nullptr))
++		return true;
++#endif
++
+ 	glslang::TProgram program;
+ 
+ 	if (vertex != nullptr)
+diff --git a/src/modules/graphics/ShaderStage.cpp b/src/modules/graphics/ShaderStage.cpp
+index 24ef452..96df670 100644
+--- a/src/modules/graphics/ShaderStage.cpp
++++ b/src/modules/graphics/ShaderStage.cpp
+@@ -131,6 +131,10 @@ static const TBuiltInResource defaultTBuiltInResource = {
+ 	}
+ };
+ 
++#ifdef __vita__
++bool vita_knowsShader(const char *source, size_t length); // tools/vita/shaders.cpp
++#endif
++
+ namespace love
+ {
+ namespace graphics
+@@ -150,6 +154,11 @@ ShaderStage::ShaderStage(Graphics *gfx, StageType stage, const std::string &glsl
+ 	else
+ 		throw love::Exception("Cannot compile shader stage: unknown stage type.");
+ 
++#ifdef __vita__
++	if (vita_knowsShader(glsl.c_str(), glsl.length()))
++		return;
++#endif
++
+ 	glslangShader = new glslang::TShader(glslangStage);
+ 
+ 	bool supportsGLSL3 = gfx->getCapabilities().features[Graphics::FEATURE_GLSL3];
 diff --git a/src/modules/graphics/opengl/OpenGL.cpp b/src/modules/graphics/opengl/OpenGL.cpp
 index 6bf80f3..1f2d8c2 100644
 --- a/src/modules/graphics/opengl/OpenGL.cpp

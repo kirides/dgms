@@ -104,7 +104,7 @@ do
   assert(vm.locals[3] == 2, "the number of the port, not of the row")
   assert(flags[330] and not flags[332], "one has been there")
   assert(
-    r.type == "choice" and #r.options == 3 and r.options[2] == "port 2" and not r.areas,
+    r.type == "choice" and #r.options == 3 and r.options[2] == "port 2" and r.areas[2].part == 2,
     "the base and one continent"
   )
   vm:resume(2) -- back
@@ -464,6 +464,22 @@ do
   one = I.turn(st, content, 1, rolls(1, 5, 71, 1, 1))
   assert(one.good == 1 and one.m == b, "who works does nothing else")
   a.job, st.goods[1].farm = nil, 1
+  -- behind an island without Digimon, and training for two races mixed up: src/fixes.lua "islands", "training"
+  local Fixes, game = require("src.fixes"), content.game
+  content.game = setmetatable({ id = "x", fixes = { { id = "islands" }, { id = "training" } } }, { __index = game })
+  local farms, train = st.farms, I.trainings
+  st.farms, a.farm, b.farm, st.goods[1].farm = { farms[1], farms[1] }, 2, 2, 2
+  local effect = { what = "exp", race = own, asked = own + 1, weights = { 0, 0, 100, 0 }, values = { 0, 0, 10, 0 } }
+  I.trainings = function() return { { id = 1, effect = effect } } end
+  local roll = function() return 1 end
+  cfg.trainings_a_day, cfg.trained = 5, 2
+  assert(I.turn(st, content, 1, roll).farm == 2 and select(2, I.train(st, content, b, 1, roll)).value == 20)
+  Fixes.set(content.game, "islands", false)
+  Fixes.set(content.game, "training", false)
+  assert(not I.turn(st, content, 1, roll) and select(2, I.train(st, content, b, 1, roll)).value == 10, "as it was")
+  Fixes.off, content.game, st.farms, I.trainings = {}, game, farms, train
+  a.farm, b.farm, st.goods[1].farm, a.gained, b.gained, b.trained, st.deeds, b.loyalty =
+    1, 1, 1, nil, nil, nil, nil, nil
   -- its clock: every period a turn, however long the player was away
   cfg.day, cfg.period = 40, 10
   assert(not I.pass(st, content, 25, function() return 1 end) and #st.deeds == 2 and st.dayTime == 25)
@@ -595,7 +611,9 @@ do -- what a victory gives: traits first, then what they wear; who fell counts f
 end
 do -- "Auto": the cheapest attack it has the MP for, a best friend the strongest; without any it guards
   local L, C = require("src.lecombat"), require("src.combat")
-  local function skill(id, sp, power) return { id = id, sp = sp, targets = 4, effects = { { type = 1, value = power } } } end
+  local function skill(id, sp, power)
+    return { id = id, sp = sp, targets = 4, effects = { { type = 1, value = power } } }
+  end
   local cheap, strong, dear = skill(1, 3, 10), skill(2, 9, 60), skill(3, 99, 90)
   local a = { hp = 9, sp = 20, loyalty = 50, place = 3, stats = { hp = 9 }, skills = { strong, cheap, dear } }
   local foe = { enemy = true, hp = 50, place = 2, stats = { hp = 50 } }

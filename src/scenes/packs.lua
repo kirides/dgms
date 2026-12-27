@@ -34,8 +34,8 @@ function P:take()
   self:nickname(team, 1)
 end
 
--- A nickname for each. The name of the species stands there, as far as it fits; left like that, the Digimon keeps the
--- whole name (the original then calls it by the short one).
+-- A nickname for each. The name of the species stands there, as far as it fits; left like that, the Digimon is called
+-- after its species, with the fix "names" by its whole name.
 function P:nickname(team, i)
   local m = team[i]
   if not m then return self.done() end
@@ -45,6 +45,7 @@ function P:nickname(team, i)
     title = T("begin.nickname", own),
     max = max,
     text = short,
+    ask = own,
     back = true,
     done = function(name)
       if name and name ~= short then St.rename(App.content, m, name) end

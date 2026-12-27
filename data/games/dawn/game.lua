@@ -13,6 +13,7 @@ return {
     { id = "gear", item = 191 },
     { id = "ko", skills = { 235, 374 } },
     { id = "resist", skills = { 134, 137 } },
+    { id = "names", species = { 153, 222 } },
   },
   offline = require("data.games.dawn.offline"),
   title = "Digimon World Dawn",
@@ -34,6 +35,7 @@ return {
     -- second place and rectangle }
     areas = 0x0211BE44,
     questFlags = 0x0211CCD8, -- the places of a new game: u16 flags up to 0xFFFF
+    byName = { 0x020F0778, 397 }, -- the species by their names, for the DigiDex: u32 each
     placeNames = 0x020F0DAC, -- 76 names of places
     placeOfMap = 0x02100F4C, -- one byte per place: its name
     peopleNames = 0x02112998, -- everyone who can speak, by number
@@ -49,6 +51,9 @@ return {
     en = { dir = "en", size = 108 }, -- wild enemy record, one per species, level included
     sk = { dir = "sk", size = 112 }, -- digivolutions
   },
+  -- The DigiDex: the first places have the picture of their area on the page with the scan data, all others this one
+  -- (0x022A0A40)
+  dex = { areas = 21, none = 401, places = 76 },
   texts = { items = 10, dex = 24, maps = 34, skills = 131 }, -- files of dat/MSG.PAK; 100 species each from this one on
   charset = require("data.games.dawn.charset"),
   save = require("data.games.dawn.save"),
@@ -64,6 +69,7 @@ return {
   -- (0x0204BFA4); words: table 0x02254832 in overlay 2; title: the script with the opening pictures plays it (place 0).
   sounds = {
     file = "dat/snd/sound_data.sdat",
+    fade = 16, -- pictures until another tune begins
     battle = 16,
     win = 32,
     winWild = 32,
@@ -209,6 +215,7 @@ return {
   -- parts of the original battle screens
   classic = require("data.games.dawn.classic")(Sprites),
   skillFx = true, -- dat/wz and dat/bgeff, see src/rom/skillfx.lua
+  bareFarm = true, -- on an island nobody wears anything (0x020CD630)
   eggs = require("data.games.dawn.eggs"),
   lab = { overlay = 8, tune = 28, change = 31, dna = { 0x0228CE60, 1119 }, armor = { 0x0228CBA0, 16 } },
   befriendedCondition = 22,

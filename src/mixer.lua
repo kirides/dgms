@@ -13,8 +13,21 @@ function M.new(archive, song, ahead, most)
   local bank, waves = archive.files(song.bank)
   if not bank then return nil end
   local w = waves
-  local ok, job =
-    pcall(native, song.code.s, song.start, song.base, song.volume, bank, w[1], w[2], w[3], w[4], ahead, most)
+  local ok, job = pcall(
+    native,
+    song.code.s,
+    song.start,
+    song.base,
+    song.volume,
+    bank,
+    w[1],
+    w[2],
+    w[3],
+    w[4],
+    ahead,
+    most,
+    song.channels
+  )
   if not ok then return nil end -- no thread for it
   return setmetatable({ job = job, blocks = true, done = false }, M)
 end

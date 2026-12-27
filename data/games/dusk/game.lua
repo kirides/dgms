@@ -21,6 +21,7 @@ return copy(dawn, {
     dawn.fixes[3],
     dawn.fixes[4],
     dawn.fixes[5],
+    dawn.fixes[6],
   },
   title = "Digimon World Dusk",
   tint = { 0.47, 0.50, 0.55 },
@@ -37,6 +38,7 @@ return copy(dawn, {
     lift = 0x0211C544, -- the towns of Dusk; those of Dawn follow behind (0x020E0264 names this one)
     areas = 0x0211BFE8,
     questFlags = 0x0211CE7C,
+    byName = { 0x020F0874, 397 },
     placeNames = 0x020F0EA8,
     placeOfMap = 0x02101048,
     peopleNames = 0x02112A94,
@@ -100,6 +102,7 @@ return copy(dawn, {
   talk = require("data.games.dawn.talk"), -- speech balloons
   classic = require("data.games.dusk.classic"),
   skillFx = true,
+  bareFarm = true,
   eggs = copy(dawn.eggs, { table = 0x02101440 }),
   lab = copy(dawn.lab, { dna = { 0x0228D040, 1119 }, armor = { 0x0228CD80, 16 } }),
   evolve = copy(e, {

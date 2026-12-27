@@ -1,5 +1,5 @@
 // The synthesizer of synth.cpp on a thread of its own, for src/mixer.lua:
-//   job = require("dgms.synth")(code, start, base, volume, bank, wave1, wave2, wave3, wave4, ahead, most)
+//   job = require("dgms.synth")(code, start, base, volume, bank, wave1, wave2, wave3, wave4, ahead, most, important)
 //     files as strings, a wave can be false; ahead: how many blocks it keeps ready, most: how many it makes in all, 0: until the song ends
 //   job:take(pointer) -> true and copies the next 1024 samples there, or false: none is ready
 //   job:ready([count, ms]) -> blocks that are ready, whether these are the last, voices. Waits up to ms for count blocks.
@@ -146,13 +146,14 @@ int create(lua_State *L)
 	synth::Song::Data d;
 	synth::Bytes *files[] = {&d.code, &d.bank, &d.waves[0], &d.waves[1], &d.waves[2], &d.waves[3]};
 	static const int from[] = {1, 5, 6, 7, 8, 9};
-	lua_settop(L, 11);
+	lua_settop(L, 12);
 	for (int i = 0; i < 6; i++)
 		if (i < 2 || lua_toboolean(L, from[i]))
 			files[i]->data = (const uint8_t *) luaL_checklstring(L, from[i], &files[i]->size);
 	d.start = luaL_checkinteger(L, 2);
 	d.base = luaL_checkinteger(L, 3);
 	d.volume = luaL_checkinteger(L, 4);
+	d.important = luaL_optinteger(L, 12, 0);
 	int ahead = luaL_checkinteger(L, 10), most = luaL_optinteger(L, 11, 0);
 	if (!running)
 		running = threads::start(work, "synthesizer");

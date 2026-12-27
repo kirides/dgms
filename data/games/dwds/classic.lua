@@ -3,6 +3,7 @@
 local S = require("data.games.dwds.sprites")
 local B = S.battle
 return {
+  near = 10, -- frames until the view is over what one aims at (0x0223D334), five in the others
   title = { B.title, 176, -8 }, -- "Battle Menu": sprite, x, y on the lower screen
   menu = { -- from top to bottom; the chosen one comes 16 pixels further in
     { id = "skill", sprite = B.skill },

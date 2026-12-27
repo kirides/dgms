@@ -244,6 +244,7 @@ local function become(state, content, m, id, percent, made, floor)
   end
   local before, base = St.baseStats(content, m), content.species[id].base
   m.wants = nil
+  if not m.nick then m.called = m.called or m.id end -- the name it has in the original, see src/state.lua
   m.id, m.level, m.exp, m.extra, m.stress, m.equip = id, base.level, 0, nil, 0, nil -- it takes off what it wears
   m.resistOwn = nil -- and has the resistances of its new form
   local usual = St.baseStats(content, m)
@@ -471,6 +472,11 @@ end
 
 function E.addScan(state, content, id, n)
   state.scan[id] = math.max(0, math.min(cfg(content) and cfg(content).maxScan or 100, (state.scan[id] or 0) + n))
+  -- whoever has all its data counts as befriended (World DS 0x020A04C0, Dawn 0x02033B88)
+  if content.game.dex and state.scan[id] >= 100 then
+    state.owned = state.owned or {}
+    state.owned[id] = true
+  end
   Quests.refresh(state, content)
   return state.scan[id]
 end

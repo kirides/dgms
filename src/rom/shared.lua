@@ -5,6 +5,8 @@ local Cache = require("src.cache")
 local Disk = require("src.diskcache")
 local nds = require("src.rom.nds")
 local lz = require("src.rom.lz")
+local Bytes = require("src.rom.bytes")
+local Words = require("src.rom.words")
 local M = {}
 
 function M.open(bytes, game)
@@ -78,9 +80,36 @@ local function skinColours(game)
   })
 end
 
+-- What the DigiDex knows besides the species: content.habitats[n] = { name, picture = number of a menu sprite }, and
+-- the place of each species in the order of the names, species.byName.
+local function dex(rom, content)
+  local cfg, at, r = rom.game.dex, rom.game.arm9, rom.r
+  for i = 0, at.byName[2] - 1 do
+    local sp = content.species[r:u32(rom.a9(at.byName[1]) + 4 * i)]
+    if sp then sp.byName = i end
+  end
+  local own, base
+  if cfg.overlay then
+    own, base = rom.overlay(cfg.overlay)
+    own = Bytes.new(own)
+  end
+  content.habitats = {}
+  for k = 0, cfg.places - 1 do
+    local place = { picture = cfg.none }
+    if own then
+      place.picture = own:u16(cfg.pictures - base + 2 * k)
+    elseif k < cfg.areas then
+      place.picture = r:u16(rom.a9(at.areas) + 24 * k + 6)
+    end
+    Words.put(place, "name", rom.entry(at.placeNames, k), "place/" .. k .. "/name")
+    content.habitats[k] = place
+  end
+end
+
 -- Pictures and sounds that are only read when they are needed. content.menuSprite must be there already.
 function M.pictures(rom, content)
   local game = rom.game
+  if game.dex then dex(rom, content) end
   local function dat(name) return rom.unpacked("dat/" .. name) end
 
   -- the bubbles over people's heads, see `emotes` in data/games/frames.lua

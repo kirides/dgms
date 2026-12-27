@@ -13,6 +13,8 @@ end
 
 local function key(game, id) return game.id .. "." .. id end
 
+function F.has(game, id) return find(game, id) ~= nil end
+
 -- Is it put right? No in a game that has no such mistake.
 function F.on(game, id) return find(game, id) ~= nil and not F.off[key(game, id)] end
 function F.set(game, id, on) F.off[key(game, id)] = not on or nil end

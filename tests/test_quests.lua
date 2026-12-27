@@ -163,6 +163,26 @@ do
   assert(Q.met(st, c) == 3 and st.flags[1001] and not st.flags[1004])
 end
 
+-- what is counted: bosses count as one of their kind, and there is an end
+do
+  local c = { game = { save = { met = 1000 }, quests = { count = 2, flags = { done = 10 } } }, quests = {}, count = 4 }
+  c.species = { [0] = { name = "A" }, { name = "B" }, { name = "C" }, { name = "B, the boss", of = 1, listed = false } }
+  for i = 0, 2 do
+    c.species[i].id, c.species[i].listed = i, true
+  end
+  local st = { flags = { [10] = true }, scan = {}, owned = { [2] = true }, party = { { id = 2, level = 7 } }, met = {} }
+  Q.tally(st, c, "seen", 3)
+  Q.tally(st, c, "seen", 1)
+  for _ = 1, 1001 do
+    Q.tally(st, c, "beaten", 0)
+  end
+  assert(st.seen[1] == 2 and not st.seen[3] and st.beaten[0] == 999)
+  Q.struck(st, 40)
+  Q.struck(st, 12)
+  local r = Q.record(st, c)
+  assert(r.dex == 333 and r.quests == 500 and r.beaten == 999 and r.damage == 40 and r.level == 7)
+end
+
 -- the DigiDex: who is in it, who is named, who was had
 do
   local c = {

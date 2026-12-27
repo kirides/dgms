@@ -10,6 +10,7 @@ return {
     { id = "routes", species = { 242, 71 } },
     { id = "heal", species = { 247, 274 } },
     { id = "ko", skills = { 196, 65 } },
+    { id = "names", species = { 67, 193 } },
   },
   offline = require("data.games.dwds.offline"),
   title = "Digimon World DS",
@@ -26,6 +27,7 @@ return {
     skillTable = 0x02113698,
     skillCount = 435, -- 24 bytes each
     skillNames = 0x0211CBD0, -- u32 offsets to skill names
+    byName = { 0x0210C6A4, 399 }, -- the species by their names, for the DigiDex: u32 each
     placeNames = 0x0210B014, -- u32 offsets to 31 area names ("Data Forest", ...)
     fieldSprites = 0x02107F34, -- per field sprite 4 x u16: file numbers of its tiles, animation, palette, outline
     -- 3 x u16 per sprite: file numbers in dat/spr; u32 pointers to palette names
@@ -73,6 +75,7 @@ return {
   -- own tune.
   sounds = {
     file = "dat/SND/sound_data.sdat",
+    fade = 16, -- pictures until another tune begins
     battle = 16,
     win = 34,
     winWild = 30,
@@ -122,6 +125,8 @@ return {
       return p
     end)(),
   },
+  -- The DigiDex: a u16 for each place, its picture on the page with the scan data (0x0229BE94)
+  dex = { overlay = 6, pictures = 0x0229F36C, places = 31 },
   battlefields = "dat/BTMAP", -- pictures behind battles, see src/rom/battlemap.lua
   shadows = Sprites.field.shadows,
   -- src/rom/icons.lua
@@ -176,6 +181,8 @@ return {
   elements = { [0] = "None", "Dark", "Holy", "Energy", "Fire", "Thunder", "Water", "Wind" }, -- of skills
   charset = require("data.games.dwds.charset"),
   items = require("data.games.dwds.items"),
+  -- the scan at the start of a battle, see data/ui/battle.lua
+  scanning = { ready = 48, shape = 17, found = 78, colour = 128, gone = 144, each = 193, cards = 216 },
   shops = require("data.games.dwds.shops"),
   quests = require("data.games.dwds.quests"),
   evolve = require("data.games.dwds.evolve"),

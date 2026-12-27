@@ -27,6 +27,7 @@ local Rules = require("data.rules")
 local Num = require("src.num")
 
 local BUBBLE = 70 -- ticks that a bubble stays over a head
+local SCREEN = require("data.ui.field").screen
 local STILL = 150 -- so long the window stays over a picture in which nothing moves
 
 local E = {}
@@ -346,29 +347,42 @@ end
 
 -- What happens in one sixtieth of a second, in parts ---------------------------------------------------------------
 
+local function less(v, by) return v * (v - by) > 0 and v - by or 0 end
+local function glides(self, m)
+  local r = m.rest
+  r.x, r.y = less(r.x, m.dx), less(r.y, m.dy)
+  if r.x == 0 and r.y == 0 then
+    self.moves.camera, self.field.glide = nil, nil
+  end
+end
+
 -- People and the view go where a script sent them
 function E:moveAll()
   for key, m in pairs(self.moves) do
-    local o = m.who
-    if m.goal then
-      m.x, m.y = m.goal.x, m.goal.y
-    end
-    local dx, dy = m.x - o.x, m.y - o.y
-    if key ~= "camera" and (dx ~= 0 or dy ~= 0) and not o.fixed then
-      self:face(key, self.field.direction(dx, dy, m.straight))
-    end
-    local far = m.straight and math.sqrt(dx * dx + dy * dy) or math.max(math.abs(dx), math.abs(dy))
-    if self:talking(key) then
-      o.walking = false
-    elseif far <= m.speed then
-      o.x, o.y, o.walking = m.x, m.y, false
-      self.moves[key] = nil
-      if m.goal then self:center(m.slot) end
-    elseif m.straight then
-      o.x, o.y, o.walking = o.x + dx * m.speed / far, o.y + dy * m.speed / far, true
+    if m.rest then
+      glides(self, m)
     else
-      o.x, o.y, o.walking = Num.toward(o.x, m.x, m.speed), Num.toward(o.y, m.y, m.speed), true
+      self:toGoal(key, m)
     end
+  end
+end
+
+function E:toGoal(key, m)
+  local o = m.who
+  local dx, dy = m.x - o.x, m.y - o.y
+  if key ~= "camera" and (dx ~= 0 or dy ~= 0) and not o.fixed then
+    self:face(key, self.field.direction(dx, dy, m.straight))
+  end
+  local far = m.straight and math.sqrt(dx * dx + dy * dy) or math.max(math.abs(dx), math.abs(dy))
+  if self:talking(key) then
+    o.walking = false
+  elseif far <= m.speed then
+    o.x, o.y, o.walking = m.x, m.y, false
+    self.moves[key] = nil
+  elseif m.straight then
+    o.x, o.y, o.walking = o.x + dx * m.speed / far, o.y + dy * m.speed / far, true
+  else
+    o.x, o.y, o.walking = Num.toward(o.x, m.x, m.speed), Num.toward(o.y, m.y, m.speed), true
   end
 end
 
@@ -454,8 +468,15 @@ function E:tick()
     if upper.still > STILL then upper = nil end
   end
   if self.window then self.window:tick(upper) end
+  local f = self.field
+  local o = f.look or f.p
+  local x, y = o.x, o.y
   self:walkRoutes()
   self:moveAll()
+  if self.busy or f.look then
+    local goes = o == (f.look or f.p) and o.walking
+    f:hurry(goes and o.x - x or 0, goes and o.y - y or 0)
+  end
   self:tickLooks()
   self:tickEffects()
   self:tickSlides()
@@ -569,16 +590,21 @@ end
 
 -- The view leaves the person it follows and becomes a point of its own.
 local function point(f)
-  local at = f.look or f.p
-  f.look = { x = at.x, y = at.y }
+  local x, y = f:corner()
+  f.look, f.glide = { x = x + SCREEN.w / 2, y = y + SCREEN.h / 2, free = true }, nil
 end
 
+-- What is left of the way gets shorter by the same amount each step, however the one it goes to moves (0x020C2440).
+-- The game divides by the distance from the corner of the view instead of its centre, so it is slower than `speed`.
 function E:glide(slot, speed)
-  local o = who(self, slot)
+  local f, o = self.field, who(self, slot)
   if not o then return end
   if not speed then return self:center(slot) end
-  point(self.field)
-  self.moves.camera = { who = self.field.look, goal = o, slot = slot, speed = speed, straight = true }
+  local x, y = f:corner()
+  local far = math.max(1, math.floor(math.sqrt((o.x - x) ^ 2 + (o.y - y - SCREEN.h / 2) ^ 2)))
+  self:center(slot)
+  f.glide = { x = o.x - SCREEN.w / 2 - x, y = o.y - SCREEN.h / 2 - y }
+  self.moves.camera = { rest = f.glide, dx = f.glide.x * speed / far, dy = f.glide.y * speed / far }
 end
 
 function E:camera(x, y, speed, relative)
@@ -594,8 +620,17 @@ function E:camera(x, y, speed, relative)
   end
 end
 
+-- It no longer follows that person and stays where it is, also when it was still on its way there
+function E:unfollow(slot)
+  local f = self.field
+  if (f.look or f.p) == who(self, slot) then
+    self.moves.camera = nil
+    point(f)
+  end
+end
+
 function E:center(slot)
-  self.moves.camera, self.field.look = nil, slot ~= 0 and who(self, slot) or nil
+  self.moves.camera, self.field.glide, self.field.look = nil, nil, slot ~= 0 and who(self, slot) or nil
 end
 
 function E:music(n)

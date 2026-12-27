@@ -22,6 +22,7 @@ nobody compared.
 - **Comparing with the originals.** A round of comparisons in melonDS is done, see "Compared with the running originals" under Settled.
   Most scenes and Dusk's battles on the screen were not part of it. Sound: after the fix for lost notes the owner said it is ok; that was about the music in general,
   no tune or effect was checked by itself. That was done in round 20 by measuring, see "Music and sounds" under Settled.
+
 ## Digimon Story: Lost Evolution (2026-12-24, first version)
 
 An automatic player has gone from the start of free play to the ending and on into the time after it. Its team was level 60 and its enemies

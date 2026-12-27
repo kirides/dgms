@@ -28,7 +28,7 @@
 --   route(slot, forever, steps) with steps { type = "walk", x, y, speed, straight }, { type = "wait", ticks }, { type =
 --     "face", dir }
 --   depth(slot, n: more is in front) backdrop(r, g, b)
---   camera(x, y, speed, relative) glide(slot, speed) center(slot) emote(slot, 0 "!", 1 "..." or 2 a drop) fade(out)
+--   camera(x, y, speed, relative) glide(slot, speed) center(slot) unfollow(slot) emote(slot, 0 "!", 1 "..." or 2 a drop) fade(out)
 --     sound(n, nil = stop the last one) music(n or nil) item(id, name) heal() join(species)
 --   panel(n): a picture of a whole DS screen on the upper one; blacken("back" or "people", step, ticks): the colours of
 --     the place or of the sprites go down to black, by `step` of 32 every so many ticks
@@ -473,9 +473,10 @@ on(0x4F, function(s, _, v) ask({ type = "arrive", slot = v(1), route = true }) e
 on(0xD1, function(s, a, v) s:tell("camera", v(1) + 128, v(2) + 96, pace(a, 3)) end) -- given is the corner of the view
 on(0xD3, function(s, a, v) s:tell("camera", v(1), v(2), pace(a, 3), true) end)
 on(0xD5, function() ask({ type = "arrive", slot = "camera" }) end)
-on(0x48, function(s, a, v) s:tell("glide", v(1), pace(a, 2)) end)
-on(0x4B, function(s, _, v) s:tell("center", v(1)) end)
-on(0x49, function(s, _, v) s:tell("center", v(1)) end)
+-- The view follows someone, at once or gliding there; 0x4B: no longer, it stays where it just is (0x020C2440, 0x020C23C8).
+-- 0x48 and 0x4A do the same on the upper screen.
+on(0x49, function(s, a, v) s:tell("glide", v(1), pace(a, 2)) end)
+on(0x4B, function(s, _, v) s:tell("unfollow", v(1)) end)
 on(0xF2, function(s, _, v) -- where someone stands
   local x, y = s:tell("at", v(1))
   if x then

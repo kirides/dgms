@@ -7,7 +7,10 @@ return {
   speed = 2, -- map pixels per step (120 per second); a diagonal moves 2 across and 1 down
   body = { w = 6, h = 5 }, -- half the size of the box that collides, centred on the feet (12 x 10 pixels)
   raise = 0.15, -- share of the way per step when the view makes room for a balloon
-  lift = 15, -- the view is centred this far above the feet, as in the original
+  -- The view runs ahead of the one it follows, by a pixel each step he walks: so far to the sides, up and down. The same
+  -- in all four games (World DS 0x021FCB90, Dawn 0x02201BA0, Lost Evolution 0x020A6344).
+  ahead = { side = 30, up = 15, down = 0 },
+  screen = { w = 256, h = 192 }, -- what the DS shows: where a scene moves the view, it counts from there
   reach = { x = 8, y = 5 }, -- how far around the box of a person one can speak to them, in map pixels
   -- steps between the player and the first Digimon behind, and between the Digimon: 20 pixels in the original (melonDS)
   follow = 10,

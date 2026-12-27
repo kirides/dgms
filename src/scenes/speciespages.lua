@@ -12,8 +12,9 @@ local Signs = require("src.ui.digimonsigns")
 local S = Page.kind()
 local NOTHING = "--" -- for what only a Digimon has
 
-function S.new(id)
-  local self = Page.begin(S, { id = id, at = 1, row = 1, since = 0 })
+-- far: it is reached from the forms, not from the gallery
+function S.new(id, far)
+  local self = Page.begin(S, { id = id, far = far, at = 1, row = 1, since = 0 })
   local content = App.content
   local base = content.species[id].base
   self.stats = St.baseStats(content, { id = id, level = base.level })
@@ -26,7 +27,7 @@ function S.new(id)
     self.traits[i] = content.traits[t]
   end
   local o = self.look.stats
-  return self:hold(o.holds.menu, o.turns)
+  return self:hold(far and o.holds.far or o.holds.menu, o.turns)
 end
 
 function S:move() self.since = self.since + 1 end
@@ -71,6 +72,9 @@ end
 function S:leave()
   self:sound("no")
   if self.page then return self:turn(nil, 1) end
+  if self.far then
+    return self:darken(0, function() Scenes.pop() end)
+  end
   self:darken(1, function() Scenes.pop() end, self.look.stats.turns)
 end
 
@@ -81,7 +85,7 @@ function S:step(by)
   if to == self[what] or n == 0 then return end
   self[what], self.since = to, 0
   if not self.page then return self:sound("move") end
-  self:after(1, function() self:sound("move") end)
+  self:after(2, function() self:sound("move") end)
 end
 
 function S:act(a)

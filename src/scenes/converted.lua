@@ -39,7 +39,7 @@ function S:act(a)
   end
   self:darken(2, function()
     local o = self.look.scans.naming
-    Scenes.push(require("src.scenes.nickname").new(self.m, self.look.scans.title, self.page):opens(o))
+    Scenes.push(require("src.scenes.nickname").new(self.m, self.look.scans.title, self.page):rises(o))
   end)
 end
 
@@ -75,12 +75,10 @@ function S:lower()
   local c, t = self.look.scans.film, self.t
   self.film:draw(t, function(white)
     if t < c.star.at then return end
-    Two.sprite(c.star.sprite, 0, t - c.star.at, c.star.x, c.star.y)
-    if white > 0 then
-      love.graphics.setColor(1, 1, 1, white)
-      love.graphics.rectangle("fill", 0, 24, Two.W, 144)
-    end
-  end, function(white) Signs.stand(self.m.id, t, 128, c.feet, white) end)
+    local function star() Two.sprite(c.star.sprite, 0, t - c.star.at, c.star.x, c.star.y) end
+    star()
+    if white > 0 then Two.pale(star, white, "add") end
+  end, function(white) Signs.stand(self.m.id, t, 128, c.feet, white, "lighten") end)
   self.film:words(App.content.filmText("hatching"), self.film.look.y.above, -1, t - c.words, t - c.leave, 1)
   self.film:ending("born", self.m, t, self.ended)
 end

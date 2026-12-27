@@ -73,6 +73,23 @@ function T.sheet(n, x, y, part, alpha)
   love.graphics.draw(image, quads[part], x, y)
 end
 
+-- What draw() draws gets whiter by v (0 to 1), as the original does it: "add" puts it on top of every colour, "lighten"
+-- is the least that each colour has
+local paler
+function T.pale(draw, v, how)
+  local lg = love.graphics
+  paler = paler
+    or lg.newShader(
+      "extern number v; vec4 effect(vec4 c, Image t, vec2 uv, vec2 p) { float a = Texel(t, uv).a * c.a; return vec4(vec3(v * a), a); }"
+    )
+  paler:send("v", v)
+  lg.setShader(paler)
+  lg.setBlendMode(how, "premultiplied")
+  draw()
+  lg.setBlendMode("alpha")
+  lg.setShader()
+end
+
 -- The ground whose colours run through it, t steps after it began
 function T.waves(t)
   local parts = App.content.battleParts

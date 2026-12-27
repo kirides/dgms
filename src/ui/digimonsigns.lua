@@ -20,8 +20,13 @@ function D.signs(id, x, y, alone)
   if not alone then Two.sprite(s.level, 0, 0, x + 16, y) end
 end
 
--- Two places, the right one for a single digit
-function D.level(n, x, y) Two.text(1, ("%2d"):format(n), { x = x, y = y, ink = Page.inks.percent }) end
+-- Two places, the right one for a single digit; close: the digits share an edge
+function D.level(n, x, y, close, ink)
+  local tens, ones = math.floor(n / 10), n % 10
+  ink = ink or Page.inks.percent
+  if tens > 0 then Two.text(1, tostring(tens), { x = close and x + 1 or x, y = y, ink = ink }) end
+  Two.text(1, tostring(ones), { x = x + 6, y = y, ink = ink })
+end
 
 -- What is full of a bar of HP (i = 1) or MP (2)
 function D.fill(i, now, most, x, y)
@@ -74,17 +79,17 @@ function D.elements(id, o)
   end
 end
 
--- The large picture of a species as it stands, its feet at x, y; pale: how much of it is white
-function D.stand(id, t, x, y, pale)
+-- The large picture of a species as it stands, its feet at x, y; pale, how: whiter (Two.pale)
+function D.stand(id, t, x, y, pale, how)
   local sp = App.content.sprite(id)
   if not sp then return end
   local image, dx, dy = G.pose(App.content, id, { "stand", t })
-  local function draw(alpha)
-    love.graphics.setColor(1, 1, 1, alpha)
+  local function draw()
+    love.graphics.setColor(1, 1, 1)
     love.graphics.draw(image, x + sp.x + dx, y + sp.y + dy)
   end
-  draw(1)
-  if (pale or 0) > 0 then G.filled({ 1, 1, 1 }, draw, pale) end
+  draw()
+  if (pale or 0) > 0 then Two.pale(draw, pale, how) end
 end
 
 return D

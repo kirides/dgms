@@ -4,7 +4,7 @@
 local Scenes = require("src.core.scenes")
 local App = require("src.app")
 local G = require("src.gfx")
-local Sound = require("src.sound")
+local St = require("src.state")
 local Evolve = require("src.evolve")
 local Two = require("src.ui.twoscreens")
 local Page = require("src.ui.page")
@@ -14,10 +14,14 @@ local Compare = require("src.ui.compare")
 
 local S = Page.kind()
 local MOST = 3 -- forms below each other
-local BEGINS = 28 -- steps from "yes" to the dark
+-- Steps from a button to the dark: "yes", the page of a species, only the upper screen for the question and after it
+local BEGINS, LOOKS, ASKS, ANSWERS = 28, 17, 17, 27
+local OPENS = 3 -- from a button until the menu is there
+local STAYS = 3 -- the upper screen is dark so long
+local GONE = 26 -- from "no" until the question is gone
 
-function S.new(m)
-  local self = Page.begin(S, { m = m, column = 2, row = 1 })
+function S.new(m, list)
+  local self = Page.begin(S, { m = m, list = list, column = 2, row = 1 })
   local state, content = App.state, App.content
   self.columns = {
     Evolve.earlier(state, content, m),
@@ -44,7 +48,7 @@ function S:resume()
     return Scenes.pop()
   end
   self:enter()
-  self:light()
+  self:light(nil, 15, 14)
 end
 
 function S:chosen() return self.columns[self.column][self.row] end
@@ -68,16 +72,20 @@ function S:move()
 end
 
 function S:ask()
-  local form, o = self:chosen(), self.look.forms.menu
+  local form = self:chosen()
   if form.now or form.unknown then return end
-  self:sound("yes")
+  self:opens(OPENS, function() self:open(form) end)
+end
+
+function S:open(form)
+  local o = self.look.forms.menu
   self.menu = Menu.new(self, App.content.species[form.id].name, {
     {
       text = Page.text("lab", o.look),
       act = function()
-        self:darken(nil, function()
+        self:darken(LOOKS, function()
           self.menu = nil
-          Scenes.push(require("src.scenes.speciespages").new(form.id))
+          Scenes.push(require("src.scenes.speciespages").new(form.id, true))
         end)
       end,
     },
@@ -85,8 +93,11 @@ function S:ask()
       text = Page.text("lab", form.back and o.down or o.up),
       grey = not form.ok,
       act = function()
-        self.menu = nil
-        self:swap(function() self:compare(form) end)
+        self:after(ASKS, function() self.menu = nil end)
+        self:swap(function() self:compare(form) end, function()
+          self:sound("box")
+          self.question.open = true
+        end, ASKS, STAYS)
       end,
     },
     { text = Page.text("lab", o.close) },
@@ -102,32 +113,38 @@ function S:compare(form)
     { form = form, names = names, ids = { m.id, form.id }, rows = rows, at = 2, words = form.back and o.down or o.up }
 end
 
+-- Back to the forms: the question goes, then the upper screen changes
+function S:unask()
+  self:after(GONE, function() self.question.open = false end)
+  self:swap(function() self.question = nil end, nil, ANSWERS, STAYS)
+end
+
 function S:answer()
   local q = self.question
   self:sound("yes")
-  if q.at == 2 then
-    return self:swap(function() self.question = nil end)
-  end
+  if q.at == 2 then return self:unask() end
   self:darken(BEGINS, function()
-    local from = self.m.id
-    self.over = true
+    local from, name = self.m.id, self.m.name
+    self.over, self.list.anew = true, true
     if q.form.back then
       Evolve.back(App.state, App.content, self.m, q.form.id)
     else
       Evolve.turn(App.state, App.content, self.m, q.form.id)
     end
+    St.rename(App.content, self.m, name) -- it keeps the name it had
     Scenes.push(require("src.scenes.newform").new(self.m, from, q.form.back, function() self:upper() end))
   end)
 end
 
 function S:pick(i)
+  if i == self.question.at then return end
   self.question.at = i
-  self:sound("move")
+  self:after(2, function() self:sound("move") end)
 end
 
 function S:leave()
   self:sound("no")
-  self:darken(nil, function() Scenes.pop() end)
+  self:darken(2, function() Scenes.pop() end)
 end
 
 local STEP = { left = { -1, 0 }, right = { 1, 0 }, up = { 0, -1 }, down = { 0, 1 } }
@@ -137,10 +154,10 @@ function S:act(a)
     self.menu:act(a)
   elseif q then
     if a == "primary" then return self:answer() end
-    if d and d[2] ~= 0 then return self:pick(3 - q.at) end
+    if d and d[2] ~= 0 then return self:pick(d[2] < 0 and 1 or 2) end
     if a == "secondary" then
       self:sound("no")
-      self:swap(function() self.question = nil end)
+      self:unask()
     end
   elseif d then
     self:go(self.column + d[1], d[2] ~= 0 and self.row + d[2] or 1)
@@ -176,7 +193,7 @@ function S:asked(form)
   local o, inks = self.look.forms, Page.inks
   Signs.name(App.content.species[form.id].name, o.name.x, o.name.y, 64)
   Signs.signs(form.id, o.icons.x, o.icons.y)
-  Signs.level(App.content.species[form.id].base.level or 1, o.level.x, o.level.y)
+  Signs.level(App.content.species[form.id].base.level or 1, o.level.x, o.level.y, true)
   local i, text = 0, App.content.gallery.text(form.id)
   for line in (text .. "\n"):gmatch("(.-)\n") do
     i = i + 1
@@ -259,7 +276,7 @@ function S:lower()
     80
   )
   local q = self.question
-  if q then
+  if q and q.open then
     local own = { Page.text("lab", q.words.yes), Page.text("lab", q.words.no) }
     return self:box(Page.text("lab", q.words.text), look.question.answers, q.at, own)
   end

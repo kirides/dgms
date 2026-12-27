@@ -478,16 +478,17 @@ do
   local n = E.loaded(content, a, b)
   assert(n.hp == 8093 and n.sp == 7916 and n.atk == 215 and n.def == 620 and n.spd == 334)
   assert(n.degreeMost == 115, "the same species is alike in all three")
-  local t = { party = { a }, reserve = { b }, farm = {} }
+  local t = { party = { a }, reserve = {}, farm = { b } }
   a.degreeMost = 250
   assert(E.loadRefused(t, a) == nil and E.loadRefused(t, b, a) == nil)
+  assert(E.loadRefused({ party = { a }, reserve = { b }, farm = {} }, b, a) == "party", "all five are the party")
   assert(E.loadRefused(t, a, a) == "same" and E.loadRefused(t, a, b) == "party")
   b.loyalty = 99
   assert(E.loadRefused(t, b, a) == "friend")
   b.favor = true
   assert(E.loadRefused(t, b, a) == "favor", "the last reason counts")
   E.load(t, content, a, b)
-  assert(#t.reserve == 0 and a.degreeMost == 255 and St.baseStats(content, a).hp == 8093 and a.hp == a.stats.hp)
+  assert(#t.farm == 0 and a.degreeMost == 255 and St.baseStats(content, a).hp == 8093 and a.hp == a.stats.hp)
   assert(E.loadRefused(t, a) == "few")
   game.evolve = was
 end

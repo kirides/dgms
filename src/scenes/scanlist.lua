@@ -15,8 +15,9 @@ local Signs = require("src.ui.digimonsigns")
 
 local L = Page.kind()
 List.stylus(L)
-local BOX = 3 -- steps from a button until a box makes its sound
-local BEGINS = 29 -- steps from "yes" to the dark
+local RETURNS = 10 -- steps in the dark when one is back
+local BOX = 4 -- steps from a button until a box makes its sound
+local BEGINS = 28 -- steps from "yes" to the dark
 
 local function race(r) return App.content.species[r.id].race or 99 end
 local function scan(r) return -r.scan end
@@ -64,7 +65,7 @@ function L:resume()
   Sound.music(App.content.game.lab.tune)
   self.question = nil
   self:refresh()
-  self:light()
+  self:light(nil, RETURNS)
 end
 
 function L:move()
@@ -74,7 +75,7 @@ end
 
 function L:leave()
   self:sound("no")
-  self:darken(nil, function() Scenes.pop() end)
+  self:darken(5, function() Scenes.pop() end)
 end
 
 function L:ask()
@@ -82,7 +83,7 @@ function L:ask()
   if not row then return end
   self:sound("yes")
   if row.why then
-    self:after(1, function() self:sound("refused") end)
+    self:after(2, function() self:sound("refused") end)
     self.note = Page.text("lab", self.look.scans.refused[row.why])
   else
     self.question = 1 -- "Yes"
@@ -106,19 +107,15 @@ function L:answer()
 end
 
 function L:sort()
-  local o, rows = self.look.scans.sort, {}
-  for i, text in ipairs(o.rows) do
-    rows[i] = {
-      text = Page.text("lab", text),
-      act = function()
-        self.order, self.sorting = i, nil
-        self:refresh(true)
-      end,
-    }
-  end
-  rows[#rows + 1] = { text = Page.text("lab", o.close) }
-  self.sorting = Menu.new(self, Page.text("lab", o.title), rows, function() self.sorting = nil end, self.order)
-  self.sorting.ends = true
+  local o = self.look.scans.sort
+  self:opens(6, function()
+    self.sorting = Menu.sorts(self, "lab", o, self.order, function(i)
+      self.sorting = nil
+      if not i then return end
+      self.order = i
+      self:refresh(true)
+    end)
+  end)
 end
 
 function L:act(a)
@@ -183,7 +180,8 @@ function L:row(row, y)
   Two.text(0, Page.wide(("%3d%%"):format(row.scan)), { x = o.rate, y = y, ink = ink })
 end
 
--- The box with the values of a species at the level it begins with. m: those of one that is there; dx, dy: how far from its place in the list
+-- The box with the values of a species at the level it begins with. m: those of one that is there; dx, dy: how
+-- far from its place in the list
 local VALUES = { { 16, "atk" }, { 17, "def" }, { 18, "spd" }, { 19, "degree" }, { 20, "aptitude" } } -- texts of `view`
 function L:about(id, dx, dy, made, m)
   local u, sp, inks = self.look.own.upper, App.content.species[id], Page.inks
@@ -191,7 +189,7 @@ function L:about(id, dx, dy, made, m)
   Two.sheet(u.sheet, u.x + dx, u.y + dy, u.part)
   Signs.name(sp.name, u.name.x + dx, u.name.y + dy, 64)
   Signs.signs(id, u.signs.x + dx, u.signs.y + dy)
-  Signs.level(sp.base.level, u.level.x + dx, u.level.y + dy)
+  Signs.level(sp.base.level, u.level.x + dx, u.level.y + dy, true)
   for i, k in ipairs({ "hp", "sp" }) do
     Signs.bar(i, 1, 1, u.bars[i].x + dx, u.bars[i].y + dy)
     Signs.small(s[k], s[k], u.numbers[i].x + dx, u.numbers[i].y + dy)
@@ -200,7 +198,7 @@ function L:about(id, dx, dy, made, m)
   for i, o in ipairs(made and VALUES or { VALUES[1], VALUES[2], VALUES[3], { 25 }, { 26 } }) do
     local y, k = v.y + 16 * (i - 1) + dy, o[2]
     Two.text(0, Page.text("view", o[1]), { x = v.x + dx, y = y, w = 56, ink = inks.value })
-    local x = self.look.scans.values + dx
+    local x = self.look.own.upper.values.numbers + dx
     if k == "degree" and not m then
       Two.text(0, Page.wide("---/---"), { x = x, y = y, ink = inks.plain })
     elseif k then
@@ -235,7 +233,7 @@ function L:lower()
   for _, s in ipairs(o.signs) do
     Two.text(0, Page.text("lab", s.text), { x = s.x, y = o.signs.y, w = 48, ink = Page.inks.plain })
   end
-  local c, state = own.count, App.state
+  local c, state = o.count, App.state
   Two.sheet(c.sheet, c.x, c.y, c.part)
   Page.cells(#state.party + #state.reserve + #state.farm .. "/" .. Rules.partySize.all, c.right, c.y, Page.inks.plain)
   if self.note then return self:refuse(self.note) end

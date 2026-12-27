@@ -35,7 +35,14 @@ function C.draw(rows, t)
     Two.sprite(c.arrow.sprite, 0, t, c.arrow.x, y)
     local inksOf = { inks.plain, r.new > r.now and inks.higher or r.new < r.now and inks.lower or inks.plain }
     for k, n in ipairs({ r.now, r.new }) do
-      Page.places(n, c.values[k], y, inksOf[k], r.of and r.of[k])
+      local x, of = c.values[k], r.of and r.of[k]
+      if of and k == 2 then -- how many it can be stands for itself
+        Page.places(n, x, y, inksOf[k])
+        local ink = of > r.of[1] and inks.higher or inks.plain
+        Two.text(0, Page.wide(("/%3d"):format(of)), { x = x + 24, y = y, ink = ink })
+      else
+        Page.places(n, x, y, inksOf[k], of)
+      end
     end
   end
 end

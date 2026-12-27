@@ -81,7 +81,9 @@ return {
     title = 27,
     head = 27,
     row = { name = 16, signs = 80, level = 120, group = 144 },
-    count = { sheet = 51, part = { 0, 60, 7, 2 }, x = 88, y = 168, right = 136, of = 40 },
+    count = { sheet = 103, part = { 0, 22, 7, 2 }, x = 88, y = 168, right = 136, of = 40 },
+    says = { 2, 4 }, -- steps until the two sounds of a refusal
+    naming = { tune = 6, hold = 14 }, -- steps in the dark before the page for a name
     sort = { sprite = 41, x = 256, y = 168, w = 104, title = 11, rows = { 12, 13, 14, 15 }, close = 16 },
     groups = { party = 3, bank = 4, team = 5 },
     -- those that cannot change, by a mark they have: a DigiEgg, one of a quest, one with a task (0x020F57E8). There is a
@@ -97,8 +99,8 @@ return {
       level = { x = 119, y = 62 },
       bars = { { x = 26, y = 72 }, { x = 82, y = 72 } },
       numbers = { { x = 37, y = 80 }, { x = 93, y = 80 } },
-      values = { x = 16, right = 136, y = 88 },
-      stands = { x = 200, y = 160 },
+      values = { x = 16, numbers = 80, y = 88 },
+      stands = { x = 200, y = 152 },
     },
   },
   -- The forms next to the present one (0x020F3B34): one step back, itself, one step on, up to three below each other.
@@ -115,12 +117,12 @@ return {
       { x = 144, y = 48, first = { 1, 5 }, more = { 3, 7 }, dx = 16 },
     },
     shape = { 65 / 255, 130 / 255, 65 / 255 },
-    label = { sprite = 54, dx = -40, dy = 12, text = { x = 1, y = 0 } },
+    label = { sprite = 54, dx = -40, dy = 12, text = { x = 0, y = 0 } },
     box = { sheet = 51, part = { 0, 17, 32, 20 }, y = 32 },
     name = { x = 16, y = 40 },
     stands = { x = 224, y = 52 },
     icons = { x = 80, y = 56 },
-    level = { x = 118, y = 46 },
+    level = { x = 119, y = 46 },
     verdict = { sprite = 51, x = 168, y = 32 },
     asks = { x = 16, title = 34, font = 6, y = 72, first = 88 },
     menu = { look = 36, up = 37, down = 38, close = 17 },
@@ -156,10 +158,10 @@ return {
     sort = { title = 12, rows = { 13, 14, 15, 16 }, close = 17 },
     refused = { full = 18, plates = 19, scan = 20 },
     ask = { text = 21, yes = 22, no = 23 },
-    values = 80, -- where the numbers in the box begin
+    count = { sheet = 51, part = { 0, 60, 7, 2 }, x = 88, y = 168, right = 136 },
     ring = { sprite = 42, x = 200, y = 152 },
     stands = { x = 200, y = 152 },
-    naming = { tune = 4, hold = 17 }, -- steps in the dark before the page for a name
+    naming = { tune = 5, hold = 17 }, -- steps in the dark before the page for a name
     elements = { x = 88, y = 152 }, -- the signs of its attributes; below them those of its weaknesses
     film = {
       tune = 4,
@@ -168,11 +170,11 @@ return {
       star = { sprite = 59, x = 128, y = 96, at = 73 },
       words = 133,
       leave = 280,
-      pale = 366,
+      pale = 369,
       new = 547,
       burst = 553,
-      fades = 553, -- a 31st every so many steps
-      form = { 700, 783 },
+      fades = 557,
+      form = 701,
       over = 854,
       feet = 139,
     },
@@ -195,7 +197,14 @@ return {
     main = 56,
     sub = 57,
     refused = { friend = 67, egg = 68, favor = 69, job = 71, few = 55, party = 59, same = 58 },
-    asks = { { text = 60, yes = 61, no = 62 }, { text = 63, yes = 64, no = 65 }, wait = 8, gone = 26, back = 37 },
+    asks = {
+      { text = 60, yes = 61, no = 62 },
+      { text = 63, yes = 64, no = 65 },
+      opens = 4,
+      holds = 3,
+      gone = 26,
+      back = 27,
+    },
     icons = { x = 80, y = 56 },
     level = { x = 120, y = 46 },
     walks = { x = 224, y = 52 },
@@ -203,6 +212,7 @@ return {
     rows = {
       sheet = 51,
       part = { 0, 43, 32, 4 },
+      plain = { 8, 8, 240, 16, 24, 0, 17 },
       { y = 32, text = 72 },
       { y = 80, text = 73 },
       word = { x = 8, y = 8 },
@@ -215,16 +225,18 @@ return {
     ready = { sheet = 51, part = { 0, 63, 30, 3 }, x = 8, y = 120 },
     bar = { sheet = 51, part = { 8, 59, 24, 3 }, x = 32, y = 152, w = 192, h = 24 },
     times = {
-      dark = 30,
+      dark = 28,
       light = 54,
-      sound = 113,
+      sound = 114,
       runs = 116,
-      complete = 314,
-      flash = 315, -- white twice, 4 steps each way
-      says = 393,
+      complete = 315,
+      flash = 316, -- white twice, 4 steps each way
+      says = 395,
       ends = 7,
     },
-    says = { text = 66, arrow = { sprite = 16, x = 232, y = 88 } },
+    says = { text = 66 },
+    arrow = { sprite = 16, x = 232, y = 88 },
+    holds = 10, -- steps in the dark before the second list
   },
   -- A species as the DigiDex shows it (from its tree): what is known of it, its scan data. Texts of `view`
   gallery = {
@@ -282,7 +294,7 @@ return {
     title = 106,
     turns = 4, -- steps in which it gets dark and light
     begins = 34, -- steps from a button to the dark
-    holds = { menu = 10, strength = 10, skills = 9, traits = 7 }, -- steps in the dark before each page
+    holds = { menu = 10, far = 12, strength = 10, skills = 9, traits = 7 }, -- steps in the dark before each page
     bars = 1746,
     menu = {
       line = { sheet = 57, part = { 0, 32, 32, 5 }, text = 111, x = 8, y = 8 },
@@ -377,32 +389,20 @@ return {
     shown = 151, -- has all its colours
     words = 228,
     leave = 375,
-    pale = 462, -- gets whiter, a 31st every so many steps
+    pale = 465, -- gets whiter, a 31st every so many steps
     new = 641,
     burst = 651,
-    -- the white goes: { step, how much of 31 }
-    clear = {
-      { 657, 28 },
-      { 675, 25 },
-      { 693, 22 },
-      { 717, 20 },
-      { 741, 18 },
-      { 762, 13 },
-      { 777, 8 },
-      { 795, 4 },
-      { 819, 1 },
-      { 831, 0 },
-    },
-    form = { 801, 891 },
+    fades = 653, -- the white goes, as fast
+    form = 797, -- the new one gets its colours, twice as fast
     over = 950,
     feet = 139,
-    ends = 126, -- from the button to the dark
+    ends = 125, -- from the button to the dark
   },
   -- A name for the new form
   nickname = {
     ground = 107,
     ring = { sprite = 42, x = 128, y = 152 },
-    stands = { x = 128, y = 160 },
+    stands = { x = 128, y = 152 },
     title = 1, -- these texts are in the file `own`
     name = { x = 80, y = 32 },
     marks = { sprite = 3006, now = 0, other = 1, x = 80, y = 32, w = 8 },

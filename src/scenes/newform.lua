@@ -20,10 +20,8 @@ function S.new(m, from, back, upper)
   self:after(c.tune, function() Sound.music(films.tune) end)
   self:after(c.light, function() self.to = 0 end)
   self:after(c.words, function() Sound.effect(films.effect) end)
-  self:after(c.over, function()
-    Sound.effect(films.effect)
-    self.busy = false
-  end)
+  self:after(c.over, function() Sound.effect(films.effect) end)
+  self:after(c.over + #self.film.look.come, function() self.busy = false end)
   return self
 end
 
@@ -35,11 +33,10 @@ end
 function S:act(a)
   if a ~= "primary" then return end
   local c = self.look.change
-  self:sound("yes")
   self.ended = self.t
   self:darken(c.ends, function()
-    Sound.music(App.content.game.lab.tune)
-    Scenes.push(require("src.scenes.nickname").new(self.m, self.look.own.title))
+    local own = self.look.own
+    Scenes.push(require("src.scenes.nickname").new(self.m, own.title):rises(own.naming))
   end)
 end
 
@@ -49,8 +46,9 @@ function S:lower()
   local c, content, t = self.look.change, App.content, self.t
   self.film:draw(t, function(white)
     if t < c.shape then return end
-    Signs.stand(self.from, t, 128, c.feet, math.max(white, 1 - self.film.part(t, c.shape, c.shown)))
-  end, function(white) Signs.stand(self.m.id, t, 128, c.feet, white) end)
+    if white > 0 then return Signs.stand(self.from, t, 128, c.feet, white, "add") end
+    Signs.stand(self.from, t, 128, c.feet, 1 - self.film.part(t, c.shape, c.shown), "lighten")
+  end, function(white) Signs.stand(self.m.id, t, 128, c.feet, white, "lighten") end)
   self.film:words(content.filmText(self.say, self.name), self.film.look.y.below, -1, t - c.words, t - c.leave, 1)
   self.film:ending("newform", self.m, t, self.ended)
 end

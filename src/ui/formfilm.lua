@@ -16,16 +16,15 @@ end
 -- From `from` to `to`, how far, 0 to 1
 function F.part(t, from, to) return math.max(0, math.min(1, (t - from) / (to - from))) end
 
--- How white it is at step t, of 31
+-- How white it is at step t, of 31: up, and after the burst down again
 function F:white(t)
-  local c, n = self.times, 30
-  if t < c.new then return math.max(0, math.min(30, 1 + math.floor((t - c.pale) / self.look.every))) end
-  if c.fades then return math.max(0, n - math.floor((t - c.fades) / self.look.every)) end
-  for _, s in ipairs(c.clear) do
-    if t >= s[1] then n = s[2] end
-  end
-  return n
+  local c, every = self.times, self.look.every
+  local v = t < c.new and 1 + math.floor((t - c.pale) / every) or 31 - math.floor((t - c.fades) / every)
+  return math.max(0, math.min(31, v))
 end
+
+-- The same of the new form, which gets its colours faster
+function F:form(t) return math.max(0, math.min(31, 31 - 2 * math.floor((t - self.times.form) / self.look.every))) end
 
 function F:picture(k)
   if self.k ~= k then
@@ -49,12 +48,15 @@ function F:draw(t, old, new)
   local k = Film.at(self.film, math.max(0, t - c.begins), c.burst - c.begins)
   lg.setColor(1, 1, 1)
   lg.draw(self:picture(k), 0, films.y)
-  lg.setColor(1, 1, 1, white)
+  -- whiter by so much, and back: as white at least (as Two.pale)
+  lg.setColor(white, white, white)
+  lg.setBlendMode(t < c.new and "add" or "lighten", "premultiplied")
   lg.rectangle("fill", 0, films.y, Two.W, films.h)
+  lg.setBlendMode("alpha")
   if t < c.new then
     old(white)
   else
-    new(1 - F.part(t, c.form[1], c.form[2]))
+    new(self:form(t) / 31)
   end
   lg.setColor(0, 0, 0)
   lg.rectangle("fill", 0, 0, Two.W, films.y)

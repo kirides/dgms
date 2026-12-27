@@ -13,14 +13,19 @@ local Signs = require("src.ui.digimonsigns")
 
 local L = Page.kind()
 List.stylus(L)
+local NAME = 4 -- the order by name, which changes nothing in the original
+-- Steps from a button to the dark, in the dark before the next page, in the dark when one is back,
+-- and when a Digimon was changed
+local TURNS, HOLDS, RETURNS, ANEW = 5, 12, 10, 11
 local VALUES = { { 16, "atk" }, { 17, "def" }, { 18, "spd" }, { 19, "degree" }, { 20, "aptitude" } } -- texts of `view`
 
 -- open(m, list) -> the page of a Digimon. o: what is different in another list than that of the forms: title = a sprite,
 -- head = a text, refused(m) -> why not, chosen = a Digimon that is chosen already and grey, asks = the page of a
--- Digimon comes over the list
+-- Digimon comes over the list, holds = steps in the dark before that page, last = its last value, says = { steps until the
+-- sounds of a refusal, arrow }
 function L.new(open, o)
   o = o or {}
-  local self = Page.begin(L, { open = open, o = o, order = 1 })
+  local self = Page.begin(L, { open = open, o = o, order = 1, by = 1 })
   self.list = List.new(self, o.head or self.look.own.head)
   self.list.sign = self.look.list.sign.group
   self.list.paint = function(row, y) self:row(row, y) end
@@ -45,7 +50,7 @@ function L:refresh(first)
       rows[#rows + 1] = row
     end
   end
-  Order.at = self.order
+  Order.at = self.by
   Order.sort(rows)
   self.list:set(rows, first)
 end
@@ -55,8 +60,8 @@ function L:resume()
   if self.over then return Scenes.pop() end
   Sound.music(App.content.game.lab.tune)
   self:refresh(self.anew)
+  self:light(nil, self.anew and ANEW or RETURNS)
   self.anew = nil
-  self:light()
 end
 
 function L:move()
@@ -66,7 +71,7 @@ end
 
 function L:leave()
   self:sound("no")
-  self:darken(nil, function() Scenes.pop() end)
+  self:darken(TURNS, function() Scenes.pop() end)
 end
 
 -- What the list of the forms says
@@ -85,29 +90,34 @@ function L:ask()
   else
     self.note = refused(self.look.own, row.m)
   end
-  if self.note then return end
+  if self.note then
+    local says = self.o.says or self.look.own.says
+    self:after(says[1], function() self:sound("refused") end)
+    return self:after(says[2], function() self:sound("box") end)
+  end
   if self.o.asks then return Scenes.push(self.open(row.m, self)) end
-  self:darken(nil, function() Scenes.push(self.open(row.m, self)) end)
+  self:darken(TURNS, function() Scenes.push(self.open(row.m, self):hold(self.o.holds or HOLDS)) end)
 end
 
 function L:sort()
-  local o, rows = self.look.own.sort, {}
-  for i, text in ipairs(o.rows) do
-    rows[i] = {
-      text = Page.text("group", text),
-      act = function()
-        self.order, self.sorting = i, nil
-        self:refresh(true)
-      end,
-    }
-  end
-  rows[#rows + 1] = { text = Page.text("group", o.close) }
-  self.sorting = Menu.new(self, Page.text("group", o.title), rows, function() self.sorting = nil end, self.order)
+  local o = self.look.own.sort
+  self:opens(5, function()
+    self.sorting = Menu.sorts(self, "group", o, self.order, function(i)
+      self.sorting = nil
+      if not i then return end
+      self.order = i
+      if i ~= NAME then self.by = i end
+      self:refresh(true)
+    end)
+  end)
 end
 
 function L:act(a)
   if self.note then
-    if a == "primary" or a == "secondary" then self.note = nil end
+    if a == "primary" or a == "secondary" then
+      self:sound("yes")
+      self.note = nil
+    end
   elseif self.sorting then
     self.sorting:act(a)
   elseif self.list:act(a) then
@@ -124,7 +134,7 @@ end
 function L:touch(x, y)
   local sort = self.look.own.sort
   if self.note then
-    self.note = nil
+    self:act("primary")
   elseif self.sorting then
     self.sorting:touch(x, y)
   elseif Page.on(self.look.back, x, y) then
@@ -141,7 +151,7 @@ function L:row(row, y)
   local off = m == self.o.chosen
   Signs.name(m.name, o.name, y, o.signs - o.name, off and inks.off)
   Signs.signs(m.id, o.signs, y + 16)
-  Signs.level(m.level, o.level, y + 8)
+  Signs.level(m.level, o.level, y + 8, false, off and inks.off)
   Two.text(0, row.group, { x = o.group, y = y, w = 88, ink = off and inks.offRow or inks.row })
 end
 
@@ -152,28 +162,29 @@ function L:upper()
   local row = self.list.shown
   if row then
     local m = row.m
+    Signs.stand(m.id, self.t, u.stands.x, u.stands.y)
     Two.sheet(u.sheet, u.x, u.y, u.part)
     Signs.name(m.name, u.name.x, u.name.y, 64)
     Signs.signs(m.id, u.signs.x, u.signs.y)
-    Signs.level(m.level, u.level.x, u.level.y)
+    Signs.level(m.level, u.level.x, u.level.y, true)
     for i, k in ipairs({ "hp", "sp" }) do
       local bar, at, now, most = u.bars[i], u.numbers[i], m[k], m.stats[k]
       Signs.bar(i, now, most, bar.x, bar.y)
       Signs.small(now, most, at.x, at.y)
     end
     for i, v in ipairs(VALUES) do
+      if i == #VALUES then v = self.o.last or v end
       local at = u.values
       local y = at.y + 16 * (i - 1)
       local n = m[v[2]] or m.stats[v[2]] or 0
       Two.text(0, Page.text("view", v[1]), { x = at.x, y = y, w = 56, ink = inks.value })
-      Page.cells(
-        v[2] == "degree" and n .. "/" .. (m.degreeMost or App.content.game.evolve.degrees) or n,
-        at.right,
-        y,
-        inks.plain
-      )
+      local most = v[2] == "degree" and (m.degreeMost or App.content.game.evolve.degrees) or nil
+      if v[2] == "loyalty" then
+        Two.text(0, Page.wide(("%3d%%"):format(n)), { x = at.numbers, y = y, ink = inks.plain })
+      else
+        Page.places(n, at.numbers, y, inks.plain, most)
+      end
     end
-    Signs.stand(m.id, self.t, u.stands.x, u.stands.y)
   end
   Two.sprite(self.o.title or o.title, 0, self.t, 0, 0)
 end
@@ -186,7 +197,7 @@ function L:lower()
   Two.sheet(c.sheet, c.x, c.y, c.part)
   Page.cells(#self.list.rows .. "/" .. c.of, c.right, c.y, Page.inks.row)
   if self.asked then return end
-  if self.note then return self:refuse(self.note) end
+  if self.note then return self:refuse(self.note, self.o.says and self.o.says.arrow) end
   if self.sorting then return self.sorting:draw() end
   self:put(look.back)
   self:put(own.sort)

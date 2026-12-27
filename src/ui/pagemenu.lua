@@ -6,6 +6,7 @@ local Page = require("src.ui.page")
 local M = {}
 M.__index = M
 local SHUTS = 16 -- steps from the last button until it is gone
+local SORTS = 19 -- the same of one that sorts
 
 -- Red and green of the chosen row, in 32nds: one after the other, two steps each
 -- stylua: ignore
@@ -16,30 +17,42 @@ local BLINK = {
   { 3, 14 }, { 1, 14 }, { 0, 14 },
 }
 
--- rows: { text, grey = cannot be chosen, act = what happens then; without it the menu only goes away }. gone() is called
--- when the menu has gone away; at: which row is chosen first. ends: up and
--- down stop there.
+-- rows: { text, grey = cannot be chosen, act = what happens then; without it the menu only goes away }. gone(i) is called
+-- when the menu has gone away, i: the row that was chosen; at: which one is chosen first. ends: up and down stop there,
+-- shuts: so many steps until it is gone.
 function M.new(page, title, rows, gone, at)
   page:sound("box")
   return setmetatable({ page = page, title = title, rows = rows, gone = gone, at = at or 1, t = 0 }, M)
 end
 
+-- The menu for the order of a list. o: numbers of its texts in `file`; chosen(i): the order is another one, or nil
+function M.sorts(page, file, o, at, chosen)
+  local rows = {}
+  for i, text in ipairs(o.rows) do
+    rows[i] = { text = Page.text(file, text) }
+  end
+  rows[#rows + 1] = { text = Page.text(file, o.close) }
+  local self = M.new(page, Page.text(file, o.title), rows, function(i) chosen(i and i <= #o.rows and i or nil) end, at)
+  self.ends, self.shuts = true, SORTS
+  return self
+end
+
 function M:move() self.t = self.t + 1 end
 
-function M:shut(name)
+function M:shut(name, i)
   local page = self.page
   page:sound(name)
   page.busy = true
-  page:after(SHUTS, function()
+  page:after(self.shuts or SHUTS, function()
     page.busy = false
-    self.gone()
+    self.gone(i)
   end)
 end
 
 function M:decide()
   local row = self.rows[self.at]
   if row.grey then return self.page:sound("no") end
-  if not row.act then return self:shut("yes") end
+  if not row.act then return self:shut("yes", self.at) end
   self.page:sound("yes")
   row.act()
 end

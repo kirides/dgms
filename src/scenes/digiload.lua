@@ -25,13 +25,14 @@ local function both(text, main, sub) return App.content.restoration.text("lab", 
 
 -- The bar that gets full ----------------------------------------------------------------------------------------------
 local Run = Page.kind()
+local DARK = 17 -- steps in which a page gets dark
 
 -- upper(): draws what stays on the upper screen; done(): it was changed
 function Run.new(main, sub, upper, done)
   local self = Page.begin(Run, { main = main, sub = sub, above = upper, done = done })
   self:await()
   local c = look().times
-  self.t = c.dark + 16
+  self.t = c.dark + DARK
   local function at(step, f) self:after(step - self.t, f) end
   at(c.light, function() self.to = 0 end)
   at(c.sound, function() self:sound("loads") end)
@@ -56,25 +57,32 @@ end
 function Run:touch() self:act("primary") end
 function Run:upper() self.above() end
 
--- How far the bar is, 0 to 1, and how white what is full
+-- How far the bar is, 0 to 1: a hundredth every other step; and how white what is full, and in which way (Two.pale)
 function Run:far()
   local c = look().times
-  return math.max(0, math.min(1, (self.t - c.runs) / (c.complete - c.runs)))
+  if self.t >= c.complete then return 1 end
+  return math.max(0, math.floor((self.t - c.runs) / 2) / 100)
 end
 function Run:white()
   local p = self.t - look().times.flash
   if p <= 0 or p >= 16 then return 0 end
   p = p % 8
-  return (p <= 4 and p or 8 - p) / 4
+  if p > 0 and p <= 4 then return math.min(31, 8 * p) / 31, "add" end
+  return p == 0 and 0 or (8 * (8 - p) - 1) / 31, "lighten"
 end
 
 local function put(o, x, y, alpha) Two.sheet(o.sheet, x or o.x, y or o.y, o.part, alpha) end
 
--- m in its bar; gone: how much of it, white: how much of its picture
-function Run:row(i, m, gone, white)
+-- m in its bar; gone: how much of it; white, how: its picture
+function Run:row(i, m, gone, white, how)
   local o = look().rows
   local y = o[i].y
-  put(o, 0, y)
+  local function bar(alpha)
+    put(o, 0, y, alpha)
+    local p = o.plain
+    Page.fill(p[1], y + p[2], p[3], p[4], p[5], p[6], p[7], alpha)
+  end
+  bar()
   if gone < 1 then
     Signs.name(m.name, o.name.x, y + o.name.y, 64)
     Signs.signs(m.id, o.signs.x, y + o.signs.y)
@@ -83,38 +91,35 @@ function Run:row(i, m, gone, white)
       Two.sprite(App.content.species[m.id].walker, 5, self.t, o.walks.x, y + o.walks.y, nil, alpha)
     end
     walks()
-    if white > 0 then G.filled({ 1, 1, 1 }, walks, white) end
-    if gone > 0 then put(o, 0, y, gone) end
+    if white > 0 then Two.pale(walks, white, how) end
+    if gone > 0 then bar(gone) end
   end
   Two.text(0, Page.text("lab", o[i].text), { x = o.word.x, y = y + o.word.y, w = 80, ink = Page.inks.plain })
 end
 
 -- What is full of the bar comes in from the left
-function Run:bar(far, alpha)
+function Run:bar(far)
   local b, lg = look().bar, love.graphics
   local w = math.floor(b.w * far)
   if w == 0 then return end
   local image = G.picture(App.content.battleParts.panel(b.sheet))
   self.quad = self.quad or lg.newQuad(0, 0, 1, 1, image:getDimensions())
   self.quad:setViewport(8 * b.part[1] + b.w - w, 8 * b.part[2], w, b.h, image:getDimensions())
-  lg.setColor(1, 1, 1, alpha or 1)
+  lg.setColor(1, 1, 1)
   lg.draw(image, self.quad, b.x, b.y)
 end
 
 function Run:lower()
   local o = look()
-  local far, white = self:far(), self:white()
+  local far, white, how = self:far(), self:white()
   Two.sheet(self.look.ground)
-  self:row(1, self.main, 0, white)
+  self:row(1, self.main, 0, white, how)
   self:row(2, self.sub, math.floor(16 * far) / 16, 0)
   put(o.box)
   if far == 1 then put(o.ready) end
   self:bar(far)
-  if white > 0 then G.filled({ 1, 1, 1 }, function(alpha) self:bar(far, alpha) end, white) end
-  if self.says then
-    self:refuse(both(o.says.text, self.main, self.sub))
-    self:put(o.says.arrow)
-  end
+  if white > 0 then Two.pale(function() self:bar(far) end, white, how) end
+  if self.says then self:refuse(both(o.says.text, self.main, self.sub), o.arrow) end
 end
 
 -- The questions, over the list -----------------------------------------------------------------------------------------
@@ -126,10 +131,8 @@ function Ask.new(list, main, sub, done)
   self.dark, self.to = 0, 0 -- it is light already
   list.asked = true
   self.rows = Compare.rows(main, Evolve.loaded(App.content, main, sub))
-  self:swap(function() self.compares = true end, function()
-    self.busy = true
-    self:after(look().asks.wait, function() self:ask(1) end)
-  end)
+  local o = look().asks
+  self:swap(function() self.compares = true end, function() self:ask(1) end, o.opens, o.holds)
   return self
 end
 
@@ -142,14 +145,11 @@ end
 function Ask:leave()
   local o = look().asks
   self.busy = true
-  self:after(o.gone, function()
-    self.at = nil
-    self:swap(function() self.compares = false end)
-  end)
-  self:after(o.gone + o.back, function()
+  self:after(o.gone, function() self.at = nil end)
+  self:swap(function() self.compares = false end, function()
     self.list.asked = nil
     Scenes.pop()
-  end)
+  end, o.back, o.holds)
 end
 
 function Ask:answer()
@@ -159,7 +159,7 @@ function Ask:answer()
   if self.at == 1 then
     self.busy = true
     self:after(o.asks.gone, function() self.at = nil end)
-    return self:after(o.asks.gone + 1, function() self:ask(2) end)
+    return self:after(o.asks.gone + 2, function() self:ask(2) end)
   end
   self:darken(o.times.dark, function()
     Scenes.push(Run.new(self.main, self.sub, function() self:upper() end, function()
@@ -175,15 +175,16 @@ function Ask:resume()
 end
 
 function Ask:pick(i)
+  if i == self.chosen then return end
   self.chosen = i
-  self:sound("move")
+  self:after(2, function() self:sound("move") end)
 end
 
 function Ask:act(a)
   if a == "primary" then
     self:answer()
   elseif a == "up" or a == "down" then
-    self:pick(3 - self.chosen)
+    self:pick(a == "up" and 1 or 2)
   elseif a == "secondary" then
     self:sound("no")
     self:leave()
@@ -219,6 +220,7 @@ function Ask:lower()
 end
 
 local D = {}
+local FRIEND = { 21, "loyalty" } -- a text of `view` and the value
 
 function D.new()
   local o = look()
@@ -227,8 +229,23 @@ function D.new()
       return Ask.new(second, main, sub, function()
         second.over, first.anew = true, true
       end)
-    end, { title = o.title, head = o.sub, refused = refused(main), chosen = main, asks = true })
-  end, { title = o.title, head = o.main, refused = refused() })
+    end, {
+      title = o.title,
+      head = o.sub,
+      refused = refused(main),
+      chosen = main,
+      asks = true,
+      last = FRIEND,
+      says = { 4, 5, arrow = o.arrow },
+    })
+  end, {
+    title = o.title,
+    head = o.main,
+    refused = refused(),
+    last = FRIEND,
+    says = { 2, 3, arrow = o.arrow },
+    holds = o.holds,
+  })
 end
 
 return D

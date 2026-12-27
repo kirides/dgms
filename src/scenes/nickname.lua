@@ -34,7 +34,7 @@ function S.new(m, title, page)
 end
 
 -- Stays dark so many steps until the tune begins and until it gets light
-function S:opens(o)
+function S:rises(o)
   self:after(o.tune, function() Sound.music(App.content.game.lab.tune) end)
   return self:hold(o.hold)
 end

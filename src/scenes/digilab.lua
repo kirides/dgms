@@ -83,10 +83,7 @@ function L:act(a)
   local d = STEP[a]
   if self.question then
     if a == "primary" then return self:answer() end
-    if d and d[2] ~= 0 then
-      self.question = 3 - self.question
-      self:sound("move")
-    end
+    if d and d[2] ~= 0 then self:other(a) end
   elseif d then
     local across = self.look.buttons.across
     local down = #self.look.buttons / across

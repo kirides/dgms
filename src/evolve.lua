@@ -610,8 +610,10 @@ function E.loadRefused(state, m, main)
   if m.job then why = "job" end
   if #state.party + #state.reserve + #state.farm < 2 then why = "few" end
   if main then
-    for _, p in ipairs(state.party) do
-      if p == m then why = "party" end
+    for _, l in ipairs({ state.party, state.reserve }) do
+      for _, p in ipairs(l) do
+        if p == m then why = "party" end
+      end
     end
     if m == main then why = "same" end
   end

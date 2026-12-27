@@ -12,7 +12,7 @@ local Two = require("src.ui.twoscreens")
 
 local P = {}
 P.__index = P
-local FADE = 16
+local FADE, DARK = 16, 17 -- steps in which a page gets light, and dark
 local LATE = 4 -- steps from a button to the dark, unless a page says how many
 local HOLD = 8 -- steps in which a page stays dark before it gets light
 local MOST = 6 -- steps in one picture
@@ -39,12 +39,14 @@ function P:sound(name) Sound.effect(self.look.sounds[name]) end
 
 function P:after(steps, f) self.events[#self.events + 1] = { at = self.t + steps, f = f } end
 
--- Gets light; nothing can be done until then. fade: in how many steps, hold: after how many
-function P:light(fade, hold)
+-- Gets light; nothing can be done until then. fade: in how many steps, hold: after how many; upper: the upper screen is
+-- there at once after so many
+function P:light(fade, hold, upper)
   if self.dark == 0 then
     self.busy = false
     return
   end
+  self.upperAt = upper and self.t + upper
   self.busy, self.dawn = true, { at = self.t + (hold or HOLD), fade = fade or FADE }
 end
 -- The page that was just made stays dark for so many steps, and may get light in others than usual
@@ -60,28 +62,45 @@ local function dawns(self)
   local d = self.dawn
   if not d or self.t < d.at then return end
   self.to, self.fade, self.dawn = 0, d.fade, nil
-  self:after(d.fade, function() self.busy = false end)
+  self:after(d.fade, function()
+    self.busy, self.upperAt = false, nil
+  end)
 end
 -- Gets dark after so many steps (nil: as usual), then f()
 function P:darken(steps, f, fade)
-  steps, fade = steps or LATE, fade or FADE
-  self.busy = true
-  self:after(steps, function()
+  steps, fade = steps or LATE, fade or DARK
+  local function sets()
     self.to, self.fade = 1, fade
-  end)
+  end
+  self.busy = true
+  if steps == 0 then
+    sets()
+  else
+    self:after(steps, sets)
+  end
   self:after(steps + fade, f)
 end
 
--- Only the upper screen gets dark, f(), and light again, then done()
-function P:swap(f, done)
-  self.busy, self.veilTo = true, 1
-  self:after(FADE, function()
-    self.veilTo = 0
-    f()
-  end)
-  self:after(2 * FADE, function()
+-- Only the upper screen gets dark, f(), and light again, then done(). steps: from the button to the dark, hold: so long
+-- it stays
+function P:swap(f, done, steps, hold)
+  local light = steps + DARK + hold
+  self.busy = true
+  self:after(steps, function() self.veilTo = 1 end)
+  self:after(steps + DARK, f)
+  self:after(light, function() self.veilTo = 0 end)
+  self:after(light + FADE, function()
     self.busy = false
     if done then done() end
+  end)
+end
+
+-- What a button opens comes some steps later
+function P:opens(steps, f)
+  self.busy = true
+  self:after(steps, function()
+    self.busy = false
+    f()
   end)
 end
 
@@ -93,7 +112,7 @@ function P:update(dt)
     self.rest, self.t = self.rest - 1, self.t + 1
     dawns(self)
     self.dark = near(self.dark, self.to, 1 / self.fade)
-    self.veil = near(self.veil, self.veilTo, 1 / FADE)
+    self.veil = near(self.veil, self.veilTo, 1 / (self.veilTo == 1 and DARK or FADE))
     for i = #self.events, 1, -1 do
       if self.events[i].at <= self.t then table.remove(self.events, i).f() end
     end
@@ -116,7 +135,8 @@ end
 function P:draw()
   Skin.background(self.t / 60)
   local upper, lower = Two.place()
-  Two.draw(upper, math.max(self.dark, self.veil), function() self:upper() end)
+  local dark = self.upperAt and self.t >= self.upperAt and 0 or self.dark
+  Two.draw(upper, math.max(dark, self.veil), function() self:upper() end)
   Two.draw(lower, self.dark, function() self:lower() end)
 end
 
@@ -142,7 +162,7 @@ P.inks = {
   head = shaded({ 65, 65, 65 }, { 65, 65, 65 }, { 251, 251, 251 }),
   value = ink(165, 247, 255, 0, 16, 255), -- names of the values
   higher = ink(25, 255, 255, 8, 165, 165), -- a value that rises, one that falls
-  lower = ink(255, 132, 123, 115, 41, 41),
+  lower = ink(255, 32, 32, 164, 8, 16),
   question = ink(90, 90, 90),
   answer = ink(58, 66, 74, 123, 156, 173),
   -- letters that change from line to line: the edge first
@@ -172,8 +192,8 @@ P.inks = {
 }
 
 -- r, g, b in 31sts
-function P.fill(x, y, w, h, r, g, b)
-  love.graphics.setColor(r / 31, g / 31, b / 31)
+function P.fill(x, y, w, h, r, g, b, alpha)
+  love.graphics.setColor(r / 31, g / 31, b / 31, alpha or 1)
   love.graphics.rectangle("fill", x, y, w, h)
 end
 
@@ -201,13 +221,14 @@ function P.cells(s, x, y, ink)
   end
 end
 
--- Why something is not possible, in the middle
-function P:refuse(words)
+-- Why something is not possible, in the middle; arrow: a sprite with a place, if a button is asked for
+function P:refuse(words, arrow)
   local o = self.look.refusal
   local more
   words, more = words:gsub("\n", " \n") -- where a line of the original goes on
   Two.sheet(o.sheet, 0, o.y, o.part)
   Two.text(0, words, { x = 32, y = o.text - 8 * more, w = 192, align = "center", ink = P.inks.answer })
+  if arrow then self:put(arrow) end
 end
 
 -- A number in three places from x on, and of how many; what is empty is narrower than a digit
@@ -241,7 +262,7 @@ function P:other(a)
   local to = a == "up" and 1 or 2
   if to == self.question then return end
   self.question = to
-  self:sound("move")
+  self:after(2, function() self:sound("move") end)
 end
 
 -- Which answer of a box the stylus is on

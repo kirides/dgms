@@ -519,7 +519,9 @@ local function addSprites(rom, content)
     local row, first, count, by = tostring(colours):match("^(%d+),(%d+),(%d+),(%d+)$")
     local pal = pak("SPR_NCLR").read(tonumber(row or colours))
     if row then pal = nitro.turned(pal, tonumber(first), tonumber(count), tonumber(by)) end
-    return pak("SPR_NCGR").read(n), pal, cells, pak("SPR_NANR").read(n)
+    local flat = rom.game.flatSprites[n]
+    local tiles = flat and nitro.intoTiles(pak("SPR_NCBR").read(flat), cells) or pak("SPR_NCGR").read(n)
+    return tiles, pal, cells, pak("SPR_NANR").read(n)
   end, rom.keep)
   content.fieldSprite = Shared.kept(function(n)
     local sp = content.menuSprite(n)

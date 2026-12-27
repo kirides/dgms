@@ -49,7 +49,9 @@ Different on purpose, or assumed:
 ## Not found in the ROM yet
 
 - **Start of a battle.** Order and times come from two recordings of the first game (`opening` in `data/ui/battle.lua`): flash, words, one scan
-  after the other. *Changed on purpose:* on one screen the scan waits for the words, several enemies are scanned faster, and it can be skipped.
+  after the other. How long each part of the scan takes was measured in melonDS by its sounds with one to five enemies: 193 sixtieths of a second for each in
+  World DS, 138 in Dawn and Dusk, however many there are; ours does the same. *Changed on purpose:* on one screen the scan waits for the words,
+  and it can be skipped.
   The scan frame is drawn by the engine. Heard in melonDS (World DS, one wild enemy): effects 35 flash, 39 frame open, 41 while the number rolls,
   42 it stands; the old tune fades out from 0.3 s, that of the battle begins when the white is gone. In the code Dawn and Dusk use the same numbers
   at the same steps. Scan data are added when the number stands, not after the victory; seen in World DS (+25 at that moment, kept after running
@@ -443,7 +445,7 @@ Different on purpose, or assumed:
   once the day is over and nobody has answered; ours does so while the report of the last day is unread.
 - **Result of a deed on the farm.** The picture w_qa01 of each game, green in the first, orange in Dawn and Dusk (both seen in melonDS, Dusk's read from the
   ROM), no portrait. It comes in from the left in 8 steps, stays 120 and leaves to the right in 8 (Dawn 0x0202C294, the same in the first game,
-  0x020AC884). *Changed on purpose:* ours stays longer, so that it can be read, and grows when a text has more than three lines.
+  0x020AC884). Ours does the same; *ours:* it grows when a text has more than three lines.
 - **Beginning of Dawn.** Compared with melonDS: boy or girl, name, team, then a nickname for each Digimon, the middle one first. After every
   name typed World DS, Dawn and Dusk ask whether it is right, with "No" chosen; so does ours. A Digimon whose suggested name is kept has its whole
   name or its first eight letters, see "names" under "Fixes".

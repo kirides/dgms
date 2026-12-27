@@ -181,6 +181,8 @@ return {
   elements = { [0] = "None", "Dark", "Holy", "Energy", "Fire", "Thunder", "Water", "Wind" }, -- of skills
   charset = require("data.games.dwds.charset"),
   items = require("data.games.dwds.items"),
+  -- the scan at the start of a battle, see data/ui/battle.lua
+  scanning = { ready = 48, shape = 17, found = 78, colour = 128, gone = 144, each = 193, cards = 216 },
   shops = require("data.games.dwds.shops"),
   quests = require("data.games.dwds.quests"),
   evolve = require("data.games.dwds.evolve"),

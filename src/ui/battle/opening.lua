@@ -33,6 +33,12 @@ function O.new(enemies, percent, both, warning, cards)
     o.list[i] = m
   end
   table.sort(o.list, function(a, b) return a.place < b.place end)
+  local game = App.content and App.content.game
+  local pace = game and game.scanning or U.scanning
+  o.pace = {}
+  for _, k in ipairs({ "shape", "found", "colour", "gone" }) do
+    o.pace[k] = pace[k] / pace.each
+  end
   local at = {}
   at.flash = U.still
   at.white = at.flash + U.flash
@@ -40,11 +46,11 @@ function O.new(enemies, percent, both, warning, cards)
   at.tune = at.battle + U.clear
   at.land = at.battle + U.spin
   at.frame = both and at.land or at.land + U.stand
-  at.leave = both and at.frame + U.open + U.ready or at.frame - U.leave * 0.5
-  at.scan = at.frame + U.open + U.ready
-  at.each = math.max(U.least, U.each - (#o.list - 1) * U.quicker)
-  at.close = at.scan + at.each * #o.list + U.settle
-  at.cards = at.close + U.open
+  at.scan = at.frame + pace.ready / 60
+  at.leave = both and at.scan + U.away or at.frame - U.leave * 0.5
+  at.each = pace.each / 60
+  at.cards = at.scan + at.each * (#o.list - 1) + pace.cards / 60
+  at.close = at.cards - U.open
   at.over = at.cards + (cards and cards[#cards] / 60 or 0)
   o.at = at
   -- What can be heard: names of game.sounds.opening and when
@@ -59,8 +65,8 @@ function O.new(enemies, percent, both, warning, cards)
   for i = 1, #o.list do
     local from = at.scan + (i - 1) * at.each
     cues[#cues + 1] = { from, "sight" }
-    cues[#cues + 1] = { from + U.shape * at.each, "scan" }
-    cues[#cues + 1] = { from + U.found * at.each, "found", o.list[i] }
+    cues[#cues + 1] = { from + o.pace.shape * at.each, "scan" }
+    cues[#cues + 1] = { from + o.pace.found * at.each, "found", o.list[i] }
   end
   for _, t in ipairs(cards or {}) do
     cues[#cues + 1] = { at.cards + t / 60, "card" }
@@ -108,12 +114,19 @@ function O:update(dt, hear)
   return self.t >= self.at.over
 end
 
--- The enemy that is scanned now, its number and how far that is, 0 to 1
+-- The enemy that is scanned now, its number and how far that is, 0 to 1; nobody between two of them
 function O:now()
   local k = (self.t - self.at.scan) / self.at.each
   local i = math.floor(k) + 1
-  if k < 0 or not self.list[i] then return nil end
+  if k < 0 or not self.list[i] or k - i + 1 >= self.pace.gone then return nil end
   return self.list[i], i, k - i + 1
+end
+
+-- The one the view goes to: after each scan already the next
+function O:aim()
+  local k = (self.t - self.at.scan) / self.at.each
+  local i = math.floor(k + 1 - self.pace.gone) + 1
+  return self.list[Layout.clamp(i, 1, math.max(1, #self.list))]
 end
 
 -- How an enemy looks: is it there, and how much of it is still white
@@ -121,7 +134,7 @@ function O:look(m)
   for i, e in ipairs(self.list) do
     if e == m then
       local k = (self.t - self.at.scan) / self.at.each - i + 1
-      return k >= U.shape, 1 - clamp((k - U.found) / (1 - U.found))
+      return k >= self.pace.shape, 1 - clamp((k - self.pace.found) / (self.pace.colour - self.pace.found))
     end
   end
   return true, 0
@@ -222,7 +235,7 @@ end
 -- The frame for a field of W x H px, everything in it at its place
 function O:frame(W, H, bright)
   local m, i, k = self:now()
-  local stands = k and k >= U.found
+  local stands = k and k >= self.pace.found
   local found = stands and self.found[m]
   local fine = Scan.fine(found) -- enough to convert it, as in the original
   local tiny, small, normal = App.fonts.tiny, App.fonts.small, App.fonts.normal
@@ -323,11 +336,11 @@ function O:sight(x, y, r)
     local px, py = x + math.cos(b) * r * 0.3, y + math.sin(b) * r * 0.3
     lg.polygon("fill", px - s, py - s, px + s, py - s, px, py + s)
   end
-  if k > U.shape then
+  if k > self.pace.shape then
     set(GREEN)
     lg.line(x - r * 1.1, y - r * 0.3, x - r * 0.4, y - r * 0.3, x + r * 0.4, y + r * 0.35, x + r * 1.5, y + r * 0.35)
   end
-  if k >= U.found then word(T("battle.scanok"), x + r * 0.7, y + r * 0.42, 80, "left", App.fonts.small, CYAN) end
+  if k >= self.pace.found then word(T("battle.scanok"), x + r * 0.7, y + r * 0.42, 80, "left", App.fonts.small, CYAN) end
 end
 
 -- The frame out of the parts of the game, at whole pixels of the window. It opens from the middle: its two halves move
@@ -336,7 +349,7 @@ function O:original(x, y, w, h, enemies, middle, write, open, bright)
   local m, _, k = self:now()
   local S = Scan.size(w, h)
   local W, H = w / S, h / S
-  local shape, stands = k and k >= U.shape, k and k >= U.found
+  local shape, stands = k and k >= self.pace.shape, k and k >= self.pace.found
   local state = {
     t = self.t,
     number = shape and not stands and self.number or nil,
@@ -378,7 +391,7 @@ function O:original(x, y, w, h, enemies, middle, write, open, bright)
     Scan.sight(
       mx,
       my,
-      k < U.found and k / U.found * line or line + (k - U.found) / (1 - U.found) * (1 - line),
+      k < self.pace.found and k / self.pace.found * line or line + (k - self.pace.found) / (self.pace.gone - self.pace.found) * (1 - line),
       math.max(1, math.floor(r / 38 * pixel + 0.5)) / pixel
     )
   end
@@ -394,7 +407,7 @@ function O:scan(x, y, w, h, enemies, middle, scale, write)
   local open = math.min(clamp((t - at.frame) / U.open), 1 - clamp((t - at.close) / U.open))
   if open <= 0 then return enemies() end
   local bright =
-    math.max(1 - clamp((t - at.frame - U.open - U.ready * 0.5) / (U.ready * 0.5)), clamp((t - at.close + 0.2) / 0.2))
+    math.max(1 - clamp((t - at.frame - U.open - U.clears * 0.5) / (U.clears * 0.5)), clamp((t - at.close + 0.2) / 0.2))
   if Scan.ready() then return self:original(x, y, w, h, enemies, middle, write, open, bright) end
   View.scissor(x, y + h / 2 * (1 - open), w, h * open)
   lg.push()

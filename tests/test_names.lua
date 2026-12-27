@@ -1,5 +1,6 @@
 -- What a Digimon without a nickname is called after a change of its form (src/state.lua, fix "names")
 package.path = "./?.lua;" .. package.path
+require("tests.utf8stub")
 local St = require("src.state")
 local Fixes = require("src.fixes")
 local content = {

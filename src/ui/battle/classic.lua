@@ -677,7 +677,7 @@ function M.goal(self, at)
   local room, low = (p and p.w or 472) - at.low.w, deep(self, at)
   local stay = math.min(low, 60)
   if self.opening then
-    local on = self.opening:now() or self.opening.list[self.t > self.opening.at.close and #self.opening.list or 1]
+    local on = self.opening:aim()
     if on and on.enemy then return over(self, at, { [on.place] = true }, room), stay, near end
   end
   if self.phase == "command" or self.phase == "skills" or self.phase == "bag" or self.phase == "move" then

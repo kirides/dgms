@@ -47,11 +47,11 @@ return {
     size = 172,
     fade = 30,
     patience = 20, -- so many frames of a scene pass before the view makes way for it
-    stay = 200,
+    stay = 120,
     longest = 900, -- how long the result of a deed is shown, and a deed at most
     -- the box with the result (0x02286D18): the picture `panel` of the game, its part pic = { x, y, w, h } stands at
     -- `at`; in a higher box the row `cut` is repeated. It moves `speed` px per step for `come` steps on its way in and
-    -- out (the original stays 120 steps, ours longer). x, y, w, h, round, edge, fill: the box without that picture.
+    -- out (0x0202C294). x, y, w, h, round, edge, fill: the box without that picture.
     -- text: where, how wide, px from line to line, { letter, edge }; Dawn and Dusk have their own in farm.screen.result
     result = {
       panel = "w_qa01",

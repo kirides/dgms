@@ -11,6 +11,7 @@ local Parts = require("src.ui.parts")
 local Layout = require("src.ui.layout")
 local Theme = require("src.ui.theme")
 local Digimon = require("src.ui.digimonpage")
+local DexPage = require("src.ui.dexpage")
 local Route = require("src.ui.routepage")
 local List = require("src.ui.list")
 local App = require("src.app")
@@ -56,6 +57,7 @@ function Menu.new(place, field)
     system = require("src.ui.systempage").new(),
   }
   self.dex = List.new(nil, true)
+  self.dexOrder, self.dexPage = 1, 1 -- of src/ui/dexpage.lua, in the games that have it
   self.eggs = App.content.gallery and require("src.ui.eggpage").new() -- the second page of the DigiDex
   return self
 end
@@ -64,6 +66,7 @@ end
 function Menu:fillDex()
   local gallery, met, had = Quests.gallery(App.state, App.content)
   local rows, known = {}, {}
+  if App.content.habitats then DexPage.sort(gallery, self.dexOrder, App.state, App.content) end
   for i, g in ipairs(gallery) do
     local scan = App.state.scan[g.id] or 0
     known[g.id] = g.met
@@ -96,6 +99,19 @@ function Menu:open()
   if page and page.refresh then page:refresh() end
   if TABS[self.tab] == "digidex" then self:fillDex() end
   self.way, self.gallery = nil, false
+end
+
+-- The next order of the DigiDex; as in the original it begins at the top again
+function Menu:turnOrder(by)
+  self.dexOrder = (self.dexOrder - 1 + by) % #DexPage.ORDERS + 1
+  self:fillDex()
+  self.dex.sel, self.dex.top, self.dex.free = 1, 0, nil
+  Sound.answer("turn")
+end
+
+function Menu:turnPage(to)
+  self.dexPage = (to - 1) % #DexPage.PAGES + 1
+  Sound.answer("turn")
 end
 
 -- Turns between the DigiDex and the gallery of the DigiEggs.
@@ -184,6 +200,10 @@ function Menu:pressed(a, isRepeat)
   if self.gallery and self.eggs:pressed(a) then return end
   if self.eggs and TABS[self.tab] == "digidex" and (a == "primary" or a == "left" or a == "right") then
     return self:turnDex()
+  end
+  if App.content.habitats and TABS[self.tab] == "digidex" then
+    if a == "left" or a == "right" then return self:turnOrder(a == "left" and -1 or 1) end
+    if a == "primary" then return isRepeat or self:turnPage(self.dexPage + 1) end
   end
   if a == "secondary" then
     self:back()
@@ -354,7 +374,13 @@ function Menu:pointer(x, y)
   if page then return page:pointer(x, y) end
   if self.gallery then return self.eggs:pointer(x, y) end
   if self.tab > 1 then
-    if self.turnRect and Layout.holds(self.turnRect, x, y) then return self:turnDex() end
+    if self.turnRect and Layout.holds(self.turnRect, x, y) then
+      if self.eggs then return self:turnDex() end
+      return self:turnOrder(1)
+    end
+    for i, r in ipairs(self.pageRects or {}) do
+      if on(r) then return self:turnPage(i) end
+    end
     return self.dex:click(x, y)
   end
   for i, r in ipairs(self.subRects or {}) do
@@ -633,12 +659,21 @@ function Menu:draw()
   end
   if self.gallery then return self.eggs:draw(x, y, w, h) end
   local lw, row = math.max(150, math.floor(w * 0.3)), self.dex:current()
-  if self.eggs then
+  local more = App.content.habitats
+  if self.eggs or more then
     self.turnRect = { x, y + h - 24, lw, 24 }
-    Skin.button(T("eggs.title"), x, y + h - 24, lw, false)
+    Skin.button(more and T("digidex.sort", T(DexPage.ORDERS[self.dexOrder])) or T("eggs.title"), x, y + h - 24, lw, false)
   end
-  self.dex:draw(x, y, lw, h - (self.eggs and 30 or 0))
-  if row then
+  self.dex:draw(x, y, lw, h - ((self.eggs or more) and 30 or 0))
+  if more then
+    self.pageRects = DexPage.tabs(self.dexPage, x + lw + 12, y, w - lw - 12, 22)
+    y, h = y + 28, h - 28
+  end
+  if more and self.dexPage == 3 then
+    DexPage.tamer(x + lw + 12, y, w - lw - 12, h)
+  elseif more and row and self.dexPage == 2 then
+    DexPage.scan(row.id, x + lw + 12, y, w - lw - 12, h, self.known)
+  elseif row then
     Digimon.species(row.id, x + lw + 12, y, w - lw - 12, h, self.known)
   else
     G.text(T("nothing"), x + 8, y + 8, nil, App.fonts.normal)

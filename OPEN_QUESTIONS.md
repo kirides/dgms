@@ -164,8 +164,8 @@ Different on purpose, or assumed:
 - **Saves for the originals** (`src/savout.lua`): the originals do not run the script of the place after loading, they take the people, exits and
   wild groups from the save. So our script of the place is run on a copy of the state and what it puts there is written. Exports of all three games
   were loaded in an emulator (DeSmuME): menus, farm, talk, wild battles, exits and saving again work; melonDS itself was not tried yet.
-  *Ours:* the people of the place stand still until it is entered again. *Left out:* how often each Digimon was met and defeated (we only count
-  scans). What does not fit is told before the export.
+  *Ours:* the people of the place stand still until it is entered again. How often each Digimon was met and defeated and the most damage at once
+  go along as well. What does not fit is told before the export.
 - **Farm islands in Dawn and Dusk:** tables, prices, food, growth, EXP, the outcome of goods and trainings (five a day) and the turns of the
   Digimon (every 7680 field steps one of the island on the Digivice, a battle counts as 3840) follow the program (addresses in
   `src/islands.lua` and `src/rom/dwfarm.lua`); a day and the goods looked at agree in melonDS (see Settled). The island on the Digivice is drawn anew whenever
@@ -530,7 +530,13 @@ Different on purpose, or assumed:
   the DigiEggs of battles never are. The number shown is the place among those. One that was neither met (a flag set when a battle with it
   begins) nor had keeps its row as a line of dashes without a number; a dot marks those the player had. The number of those met
   counts bosses without a row, too (World DS 0x020A0F58; the owner's save: 51 of 239 with 50 named, in the original and in ours). *Ours:* a later form that was not met is a shadow without a name; what it
-  takes stays readable. *Left out:* sorting by name, stage and scan data, where it is found and how often it was met and defeated.
+  takes stays readable. The rest was seen in melonDS and read (round 20): four orders, by number, by name (a table, World DS 0x0210C6A4, Dawn
+  0x020F0778), by species and by scan data. In the first two the dashes keep their places, in the others they come last. The page with the scan
+  data shows the habitat (byte 0x39 of the record) with a picture, who befriended it, and how often it was met and defeated: met counts when a
+  battle begins, defeated when one goes down, both up to 999 and also when one runs away afterwards. Whoever has 100 % of the scan data of a species
+  counts as having befriended it (World DS 0x020A04C0, Dawn 0x02033B88), also for a digivolution in Dawn that asks for it. "Tamer Info"
+  counts the DigiDex and the quests in tenths of a percent (in Dawn and Dusk without those of the other city), all defeated, the most
+  damage of one hit and the highest level. *Ours:* its page is the third one of the DigiDex, without the number of friends, which needs a second console.
 - **The opening of World DS** (decided 2026-12-24): the school's computer room plays as in the original (melonDS), by the game's own script (script 0,
   0x4116 to 0x4692, then place 15), after gender and name. The computer's screen, the upper one of the DS, stands in the window of the upper
   scenes, at the left. Start does not skip it there, so nothing does here; the texts go on one by one.

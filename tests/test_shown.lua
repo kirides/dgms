@@ -12,7 +12,7 @@ local Items, Cast = require("src.items"), require("src.ui.cast")
 App.content, App.state = { game = {} }, {}
 local look = {}
 local function battle()
-  return setmetatable({ fx = {}, look = function() return look end }, Battle)
+  return setmetatable({ fx = {}, enemies = {}, look = function() return look end }, Battle)
 end
 local a, b = { name = "A", hp = 50, sp = 5, stats = { hp = 100 } }, { name = "B", hp = 0, sp = 5, stats = { hp = 100 } }
 

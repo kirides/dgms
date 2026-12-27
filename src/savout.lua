@@ -255,6 +255,7 @@ local function writePlayer(w)
   local best = Quests.best(state)
   put(at.best, best.level, 2)
   put(at.best + 2, best.owned, 2)
+  put(at.best + 4, best.damage or 0, 2)
 end
 
 -- The eggs laid so far, see src/sav.lua
@@ -293,10 +294,10 @@ local function writeFlags(w)
   end
   for id = 0, math.min(w.content.count, at.scan.count) - 1 do
     local scan = clamp(state.scan[id] or 0, 0, 1023)
-    local met = at.met and flags[at.met + id] or scan > 0
-    put(at.scan.at + 4 * id, met and scan * 2 ^ 20 + 1 or 0, 4)
+    local seen = clamp(state.seen and state.seen[id] or 0, 0, 999)
+    local beaten = clamp(state.beaten and state.beaten[id] or 0, 0, 999)
+    put(at.scan.at + 4 * id, scan * 2 ^ 20 + beaten * 1024 + seen, 4)
   end
-  w.left[#w.left + 1] = T("sav.out.counts")
 end
 
 -- Four skills of its own, then those of the things it wears, and the numbers of these things

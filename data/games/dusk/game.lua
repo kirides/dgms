@@ -37,6 +37,7 @@ return copy(dawn, {
     lift = 0x0211C544, -- the towns of Dusk; those of Dawn follow behind (0x020E0264 names this one)
     areas = 0x0211BFE8,
     questFlags = 0x0211CE7C,
+    byName = { 0x020F0874, 397 },
     placeNames = 0x020F0EA8,
     placeOfMap = 0x02101048,
     peopleNames = 0x02112A94,

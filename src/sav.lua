@@ -175,6 +175,7 @@ local function readPlayer(f)
   if at.farmDays then s.farmDays = math.max(0, r:u16(at.farmDays) - 1) end
   if at.matches then s.matches = r:u16(at.matches) end
   if at.quest then s.vars.quest = r:s16(at.quest) end
+  s.best = { level = r:s16(at.best), owned = r:s16(at.best + 2), damage = r:s16(at.best + 4) }
 end
 
 -- The eggs laid so far, 8 bytes per kind: bits of the forms that hatched, how many, both parents of the biggest, its
@@ -220,8 +221,11 @@ local function readFlags(f)
   end
   for i = 0, f.content.count - 1 do
     if s.flags[at.owned + i] then s.owned[i] = true end
-    local scanned = i < at.scan.count and math.floor(r:u32(at.scan.at + 4 * i) / 2 ^ 20) % 1024 or 0
+    local known = i < at.scan.count and r:u32(at.scan.at + 4 * i) or 0 -- met, defeated and scanned, ten bits each
+    local scanned = math.floor(known / 2 ^ 20) % 1024
     if scanned > 0 then s.scan[i] = scanned end
+    if known % 1024 > 0 then s.seen[i] = known % 1024 end
+    if math.floor(known / 1024) % 1024 > 0 then s.beaten[i] = math.floor(known / 1024) % 1024 end
   end
 end
 
@@ -505,7 +509,7 @@ function Sav.read(bytes, slot, content)
   local r, ok = copy(bytes, at, slot)
   assert(r and ok, T("sav.damaged"))
   local s = { vars = {} }
-  for _, k in ipairs({ "party", "reserve", "farm", "scan", "owned", "flags", "items", "farms", "goods" }) do
+  for _, k in ipairs({ "party", "reserve", "farm", "scan", "seen", "beaten", "owned", "flags", "items", "farms", "goods" }) do
     s[k] = {}
   end
   local left, said = {}, {}

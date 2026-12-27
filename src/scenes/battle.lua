@@ -130,6 +130,7 @@ function Battle.new(wild, done, tune, background)
   for _, m in ipairs(self.enemies) do
     m.boss = wild.fixed and #self.enemies == 1 -- alone in a battle of the story, see src/ui/battle/modern.lua
     Quests.meet(App.state, App.content, m.id)
+    Quests.tally(App.state, App.content, "seen", m.id)
     for place, part in pairs(m.parts or {}) do
       part.main, part.enemy, part.place = m, true, place
     end
@@ -429,7 +430,9 @@ function Battle:show(results)
       word = word or "miss"
     end
     if r.down then down = m end
+    if r.damage and m.enemy then Quests.struck(App.state, r.damage) end
   end
+  self:fallen()
   -- a look with `turns` shows one thing after the other over somebody: { until a number of damage is gone, a number, a
   -- word } in seconds
   local turns, taken = self:look().turns, {}
@@ -772,6 +775,15 @@ function Battle:flee(a)
   else
     self.message = T("battle.stuck")
     self:wait(0.6)
+  end
+end
+
+-- Whoever went down counts as defeated, also when one runs away afterwards
+function Battle:fallen()
+  for _, m in ipairs(self.enemies) do
+    local down = m.hp <= 0 and not m.fled
+    if down and not m.counted then Quests.tally(App.state, App.content, "beaten", m.id) end
+    m.counted = down or nil
   end
 end
 

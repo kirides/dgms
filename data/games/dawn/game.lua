@@ -34,6 +34,7 @@ return {
     -- second place and rectangle }
     areas = 0x0211BE44,
     questFlags = 0x0211CCD8, -- the places of a new game: u16 flags up to 0xFFFF
+    byName = { 0x020F0778, 397 }, -- the species by their names, for the DigiDex: u32 each
     placeNames = 0x020F0DAC, -- 76 names of places
     placeOfMap = 0x02100F4C, -- one byte per place: its name
     peopleNames = 0x02112998, -- everyone who can speak, by number
@@ -49,6 +50,9 @@ return {
     en = { dir = "en", size = 108 }, -- wild enemy record, one per species, level included
     sk = { dir = "sk", size = 112 }, -- digivolutions
   },
+  -- The DigiDex: the first places have the picture of their area on the page with the scan data, all others this one
+  -- (0x022A0A40)
+  dex = { areas = 21, none = 401, places = 76 },
   texts = { items = 10, dex = 24, maps = 34, skills = 131 }, -- files of dat/MSG.PAK; 100 species each from this one on
   charset = require("data.games.dawn.charset"),
   save = require("data.games.dawn.save"),

@@ -533,6 +533,8 @@ end
 function St.copy(s)
   local copy = {
     scan = s.scan,
+    seen = s.seen, -- how many of each species were met and defeated
+    beaten = s.beaten,
     owned = s.owned,
     met = s.met, -- those met without a flag of the original, see src/quests.lua
     map = s.map,

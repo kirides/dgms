@@ -327,6 +327,8 @@ for _, game in ipairs({ dwds, dawn, dusk }) do
       and s.owned[6]
       and not s.owned[5]
       and s.scan[4] == 85
+      and s.seen[4] == 9
+      and s.beaten[4] == 3
   )
   local f, g = s.farms[1], s.goods[1]
   assert(
@@ -440,13 +442,14 @@ for _, game in ipairs({ dwds, dawn, dusk }) do
     require("src.state").restore(a, c)
   end
   require("src.quests").met(a, c) -- the team counts as had, as in a save of the original
+  require("src.quests").best(a) -- and its levels
   local before = a.flags[300]
   local out, left = Sav.write(a, c, seven)
   assert(
     #out == 0x10000 and Sav.find(out) == game.id and a.flags[300] == before,
     "what the script of the place does is not kept"
   )
-  assert(#left == 1, table.concat(left, "; "))
+  assert(#left == 0, table.concat(left, "; "))
   assert(out:sub(1, at.size) == out:sub(at.copies[2] + 1, at.copies[2] + at.size) and Sav.slots(out, game.id)[1].ok)
   local b, lost = Sav.read(out, 1, c)
   assert(#lost == 0, lost[1])
@@ -496,7 +499,7 @@ for _, game in ipairs({ dwds, dawn, dusk }) do
     a.items[id] = 2
   end
   out, left = Sav.write(a, c, seven)
-  assert(#left == 4 and table.concat(left):find("Aab") and #Sav.read(out, 1, c).party == 2, table.concat(left, "; "))
+  assert(#left == 3 and table.concat(left):find("Aab") and #Sav.read(out, 1, c).party == 2, table.concat(left, "; "))
   a.map = 999
   assert(not pcall(Sav.write, a, c, seven), "in no place")
 end

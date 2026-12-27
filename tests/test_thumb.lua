@@ -21,6 +21,7 @@ local b = setmetatable({
   rules = {},
   phase = "command",
   fx = {},
+  did = {},
   look = function() return require("src.ui.battle.modern") end,
 }, Battle)
 b.use = function(self, a, s, target)

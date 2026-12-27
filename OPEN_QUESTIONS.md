@@ -3,7 +3,7 @@
 Points that analysis has not settled, each with what the engine assumes until the owner decides or checks.
 Add new ones at the top of their section. Move settled ones to the end with the answer.
 
-Count after round 21: 4 entries are for the owner. Settled by measuring in melonDS were music and effects, the view while walking and in battle, the
+Count after round 23: 4 entries are for the owner. Settled by measuring in melonDS were music and effects, the view while walking and in battle, the
 second scene of Dawn and Dusk, the DigiDex, the world map and the saves for the originals. Left is what is
 marked "Changed on purpose" or "Ours" below.
 
@@ -350,7 +350,7 @@ Different on purpose, or assumed:
       once, after everybody has acted; the order at equal speed; skills that throw one out of the fight were missing; HP and MP drained are
       half of the damage; skills that drain cause no counter and no stagger; "Auto" chose by chance; the last one standing of both sides
       cannot be knocked out at once.
-    - *Left as they are:* only living Digimon come in from the reserve; the traits for finding items (35 to 37) do nothing, as in the original;
+    - *Left as they are:* the traits for finding items (35 to 37) do nothing, as in the original;
       its page of a victory hides the names of evolution plates one does not know, ours shows them.
     - *Seen:* one screen of 248 places: 246 are the same in every px; two of Thriller Ruins (2361, 2370) have a hole of one px, light green in the
       original and black in ours. The standing figures of 304 wild Digimon; Kimeramon differs in 4 black px. Everybody and everything on the maps
@@ -509,14 +509,32 @@ Different on purpose, or assumed:
   colours of the lists, "---" where there is nothing, the ground gets darker by a fixed amount while a skill plays; bars are 32 px with the colour of
   what is missing behind them, at least 1 px, digits of HP and MP stand 4 px apart. On cards World DS has short names ("MAngemon", at most 8 letters, 0x0211A688)
   and Lost Evolution its own ("WereGarurumonB"); under an enemy one aims at 64 px are seen of them. The page of a new level shows the values without what is worn
-  (World DS and Dawn; that of Lost Evolution was not looked at), and in Dawn and Dusk the sign of the stage. The descriptions of skills in Dawn and
+  (World DS, Dawn and Lost Evolution), and in Dawn and Dusk the sign of the stage. The descriptions of skills in Dawn and
   Dusk belonged to the skill nine numbers further on. The original shows a Digimon by the name it had when it was named, ours by that of its present species.
 - **Who acts several times in a row (Lost Evolution)** gets the words "ACTION CHAIN" and "START!!" and a red number on its card that counts what is left
   to do; for the next action the card comes from the left, and the order of turns stays as it is. Our rules did that already, the screen did not say so.
   Times are measured to 1/60 s with a wild one and with one of the team.
 - **The sign in the middle of the menu (Lost Evolution)** is the last command of that Digimon, whatever it was, not only "Auto"; it opens the same list or
   aiming again and does not repeat the skill. The four signs fly in together, 29/60 s after the card has landed; the one beside the chosen sign comes out from
-  behind it. *Not looked at:* the green label of "Item" there, and how the signs leave.
+  behind it. The label of each command stands there on the pixels of the original.
+- **Pages of a battle come and go (Lost Evolution)**, measured in steps of 1/60 s (round 22). Once something is chosen, the four signs fly out the way they
+  came, 16 px a step, and the one in the middle shrinks; 19 steps after that it happens, and after 37 the next page is there: cards of skills from above and
+  below, things from the right, the menu again the way it came. The last command counts as soon as it is chosen, even if one goes back. Things stand there in
+  up to nine rows whose colour tells what they do, and the list goes on at its other end; skills without enough MP have striped cards.
+- **Results of a battle (Lost Evolution)** (round 22): the battle gets dark, and the page appears while the EXP already run, a point every second tick. "LEVEL UP!"
+  comes again with each level and is gone after about a second; the figures go on cheering. *Ours:* the page names the skill that was learned.
+- **Moving and changing (Lost Evolution)**, measured in steps of 1/60 s (round 22). The enemies' cards come from above and the own ones from below, 8 px a step, while
+  the card of who acts goes to the left. The cursor goes only to empty places and begins at the last of them; nobody trades places. The card flies up,
+  across and down, 4 px a step, and the cursor is then where it came from. The red mark there pulses once in two seconds; the arrows of "Support" grow, in the other games as well.
+  "Change" shows the team above and "ReliefDigimon" below: one picks somebody in either row, then somebody in the other one, and the two cards cross; Back ends it, and
+  the turn is over once somebody changed. A fallen one may come in as well, but as long as nobody in front stands "Back" does nothing (0x0224BD54); the
+  command needs somebody in the reserve who stands (0x02250A04), and for one that was thrown out anybody comes, fallen or not (0x0225E4A8). The modern look keeps its list.
+- **Pages of a battle in World DS and Dawn** (round 23), measured in steps of 1/60 s: the tables `pace` in `data/games/*/classic.lua` say when title, buttons, card, list
+  and the two rows leave and arrive, 8 px a step. The button one pressed blinks twice. For moving, the cursor begins at the first empty place, goes only to empty
+  ones, and is at the first one again after each move; a touch on somebody does nothing. The card flies 48 px up and down in 16 steps each and 4 px a step across.
+  Half of the ground shows through the empty places there, but nothing of the plants in front; the chosen one is red instead of blue and does not
+  pulse. "Back" from aiming leads to the skills or things again, in Lost Evolution as well. *Not measured:* the list of things in Dawn (ours takes the
+  times of World DS) and Dusk (those of Dawn). *Ours:* World DS stands still for some steps while it loads the cards for a thing; that is left out.
 - **Enemies move in battle.** The head file has three rows of pictures: standing, attacking, being hit, one tick is 1/60 s (0x021FDA1C). Both looks show them.
 - **Stripes on the ground:** the files `b_hani00` are the same byte for byte in all three games.
 - **Aiming on the classic and modern battle screen** follows Dawn: what a skill covers moves as a whole, stops at the edge and begins where the most
@@ -532,8 +550,8 @@ Different on purpose, or assumed:
   movement are ours.
 - **"The Legendary Tamer"** (decided 2026-12-23), the last main quest of Dawn and Dusk, wants the player to have used wireless communication once, which
   nobody can here. This counts as met.
-- **Move and Defend.** Seen in melonDS (Dawn): moving to another of the five places is free, any number of times, and the turn goes on; whoever
-  stands there trades places. Defend protects one place of the own side, costs the turn and lasts until the protector acts again; damage
+- **Move and Defend.** Seen in melonDS (Dawn): moving to another of the five places is free, any number of times, and the turn goes on; only
+  empty places can be chosen. Defend protects one place of the own side, costs the turn and lasts until the protector acts again; damage
   there is halved except for critical hits (0x02249138, 0x02249CC8). Moving is just as free in Digimon World DS (seen in melonDS as well).
 - **Damage in Dawn.** Compared with melonDS in a fight against one Megadramon (started with the commands of a script), with 16 skills of all
   eight elements and changed stats of the enemy: 48 hits, all as our formula says, with the bonuses for the own element (115 %, 5 % more

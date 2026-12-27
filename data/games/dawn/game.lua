@@ -196,6 +196,7 @@ return {
   battlefieldChanges = { back = 1, front = 0, [12] = 2, [13] = 2, [14] = 2, [45] = 3 },
   statusStays = true, -- see src/combat.lua
   changes = require("data.games.dawn.changes"),
+  moveEmpty = "first", -- one moves only to places where nobody stands, the cursor begins at the first one
   protect = true, -- "Guard" protects any place of the own side, see C.protect in src/combat.lua
   shadows = Sprites.field.shadows,
   -- src/rom/icons.lua

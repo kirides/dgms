@@ -179,7 +179,9 @@ function M.fly(self, cards, act)
 end
 local function flying(self, dt)
   local f = self.flight
-  if f and f.phase ~= self.phase then self.flight, f = nil, nil end -- the time was over before
+  if f and f.phase ~= self.phase then
+    self.flight, f = nil, nil
+  end -- the time was over before
   if f then
     f.t = f.t + dt * Slide.step
     if f.t < f.over then return end
@@ -937,7 +939,13 @@ function M.goal(self, at)
     local on = self.opening:aim()
     if on and on.enemy then return over(self, at, { [on.place] = true }, room), stay, near end
   end
-  if self.phase == "command" or self.phase == "skills" or self.phase == "bag" or self.phase == "move" or self.phase == "relief" then
+  if
+    self.phase == "command"
+    or self.phase == "skills"
+    or self.phase == "bag"
+    or self.phase == "move"
+    or self.phase == "relief"
+  then
     return nil, self.up or stay, near, room
   end
   local target = self.phase == "target" and self.targets[self.cursor]
@@ -1799,18 +1807,14 @@ local function relief(self, at)
     for i = r.FIRST[row], r.LAST do
       local m, x, yy = r:who(row, i), cardX(at, i), y
       local on = r.row == row and r.col == i or r.picked and r.picked.row == row and r.picked.col == i
-      if chosen and on then
-        marks[#marks + 1] = mark(at, i, y - 8, self.t)
-      end
+      if chosen and on then marks[#marks + 1] = mark(at, i, y - 8, self.t) end
       for _, c in ipairs(m and flight and flight.cards or {}) do
         if c.m == m then
           local dx, dy = flown(self, c)
           x, yy = x + dx, yy + dy
         end
       end
-      if not m or yy ~= y or x ~= cardX(at, i) then
-        cards[#cards + 1] = { x = cardX(at, i), y = y }
-      end
+      if not m or yy ~= y or x ~= cardX(at, i) then cards[#cards + 1] = { x = cardX(at, i), y = y } end
       if m then cards[#cards + 1] = { m = m, x = x, y = yy, last = yy ~= y } end
     end
   end

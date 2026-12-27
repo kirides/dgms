@@ -63,10 +63,12 @@ assert(b.phase == "wait" and not b.parting)
 App.content.game.moveEmpty = true
 package.loaded["src.state"].arrange = function() end
 b = new()
-b.law = { move = function(_, m, place)
-  m.place = place
-  return true
-end }
+b.law = {
+  move = function(_, m, place)
+    m.place = place
+    return true
+  end,
+}
 steps(b, 60)
 b:command("move")
 steps(b, 20)

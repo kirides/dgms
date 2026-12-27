@@ -6,9 +6,7 @@ R.__index = R
 R.FIRST, R.LAST = { 1, 3 }, 5 -- the places of the two rows
 
 -- at: the place in the upper row where it begins
-function R.new(party, reserve, at)
-  return setmetatable({ party = party, reserve = reserve, row = 1, col = at }, R)
-end
+function R.new(party, reserve, at) return setmetatable({ party = party, reserve = reserve, row = 1, col = at }, R) end
 
 -- Who stands there?
 function R:who(row, col)

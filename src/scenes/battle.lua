@@ -683,13 +683,16 @@ function Battle:onRelief(a)
     for i, w in ipairs(App.state.reserve) do
       if w == m then waits = i + Relief.FIRST[2] - 1 end
     end
-    self:flies({ { m = old, from = { 1, to }, to = { 2, waits } }, { m = m, from = { 2, waits }, to = { 1, to } } }, function()
-      self:swapIn(old, m)
-      if old == self.actor then
-        self.actor, self.acting = m, m
+    self:flies(
+      { { m = old, from = { 1, to }, to = { 2, waits } }, { m = m, from = { 2, waits }, to = { 1, to } } },
+      function()
+        self:swapIn(old, m)
+        if old == self.actor then
+          self.actor, self.acting = m, m
+        end
+        r.picked, self.swapped = nil, true
       end
-      r.picked, self.swapped = nil, true
-    end)
+    )
   elseif a == "secondary" or a == "menu" then
     if not r:back() then self:leaveRelief() end
   else
@@ -953,7 +956,8 @@ function Battle:command(id)
       if m == a then self.cursor = i end
     end
   elseif id == "move" then
-    self.phase, self.cursor, self.message = "move", App.content.game.moveEmpty and self:nextFree(6, -1) or a.place, T("battle.where")
+    self.phase, self.cursor, self.message =
+      "move", App.content.game.moveEmpty and self:nextFree(6, -1) or a.place, T("battle.where")
   elseif id == "run" and self.fixed then
     self.message = T("battle.norun")
     self.last = { words = self.message }

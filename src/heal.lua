@@ -197,6 +197,7 @@ function H.state(data, content)
   for _, k in ipairs({ "money", "food", "points", "rank", "farmDays", "shown", "newFarm", "matches", "saved" }) do
     case:number(data, k, "state", 0, nil, true)
   end
+  case:number(data, "seed", "state", 1, 2 ^ 31 - 2)
   case:number(data, "time", "state", 0, nil, true)
   case:number(data, "dayTime", "state", 0, nil, true)
   case:kind(data, "name", "string", "state")

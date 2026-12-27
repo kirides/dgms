@@ -119,7 +119,7 @@ function P:refresh()
   for _, mod in ipairs(App.content.demo and {} or Mods.list(game)) do -- on or off as a whole: only in the launcher
     if Mods.on(mod) and Mods.source(mod) then
       rows[#rows + 1] = { title = T("system.mod", Mods.title(mod)) }
-      for _, o in ipairs(mod.options) do
+      for _, o in ipairs(mod.options or {}) do
         local id, on = "mod." .. mod.id .. "." .. o.id, Mods.option(mod, o)
         rows[#rows + 1] = {
           label = T(id),

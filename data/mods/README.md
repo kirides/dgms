@@ -12,7 +12,8 @@ Players switch mods on in the launcher under the saves of a game ("Mods"); the o
 | `src/mods.lua` | The mod layer: applying, taking back, guests, saves |
 | `lang/<code>/ui.txt` | Its words: `mod.<id>`, `mod.<id>.text`, for each option `mod.<id>.<option>` and `.text` |
 
-`mod.lua` returns `id`, `game` (which game it is for), `from` (one of these has to be imported), `run` (the module) and
+`mod.lua` returns `id`, `game` (which game it is for, or a list of games), `from` (one of these has to be imported; leave it out for a mod
+that needs no other game), `run` (the module) and
 `options` (`{ id, on }`). The rest is up to the mod.
 
 ## Rules, so that mods can be combined
@@ -28,6 +29,14 @@ Players switch mods on in the launcher under the saves of a game ("Mods"); the o
 - Pictures, effects and texts stay in the guest, the game a mod takes from. `add.guest()` returns its content and its bank;
   a number of there plus the bank is the number here (`from`, `walker`, `sprite`).
 - Don't rely on another mod being on. One that comes later in `init.lua` finds what the earlier ones brought.
+
+## Taking part in the game
+
+`add.hook(name, f)` has `f` called at a point of the game; the points are listed at `add.hook` in `src/mods.lua`. Several mods can
+use the same one, each finds what those before it did.
+
+Two things are there for all mods: `src/seed.lua` makes choices by chance that stay the same for a whole playthrough, and
+`src/grown.lua` turns an enemy into a later form of its line.
 
 ## Saves
 

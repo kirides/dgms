@@ -4,6 +4,7 @@ local Items = require("src.items")
 local Lang = require("src.lang")
 local Log = require("src.log")
 local Mods = require("src.mods")
+local Seed = require("src.seed")
 local named
 local St = {}
 local function Farm() return require("src.farm") end -- it needs this module, too
@@ -49,8 +50,10 @@ end
 
 -- A wild Digimon: level and stats are fixed per species in the ROM. `levels` is only for demo data.
 -- In Dawn and Dusk most have traits, which count like those of the player's own (overlay 2, 0x0222A16C to 0x0222A410).
-function St.newWild(content, id, levels, rng)
+-- own: a record of its own instead of that of its species, kept as m.wild (src/grown.lua)
+function St.newWild(content, id, levels, rng, own)
   local sp = content.species[id]
+  if own then sp = setmetatable({ wild = own }, { __index = sp }) end
   if not sp.wild then return St.newMon(content, id, rng(levels[1], levels[2])) end
   local s, traits = Rules.wildStats(sp), sp.wild.traits or {}
   local g = traits[1] and Items.bonus(content, { traits = traits }) or nil
@@ -75,6 +78,7 @@ function St.newWild(content, id, levels, rng)
     resist = resistance(content, sp.wild.resist, g and g.resist or {}),
     weights = sp.wild.weights,
     healSkill = content.skills and content.skills[sp.wild.healSkill],
+    wild = own,
   }
 end
 
@@ -169,6 +173,7 @@ function St.new(content, quick, level)
     map = nil,
     pos = nil,
   }
+  Seed.of(s)
   constants(s, content)
   local story = not quick and not content.demo and content.game.maps and content.game.maps.story
   if story then
@@ -503,6 +508,7 @@ function St.copy(s)
     newFarm = s.newFarm,
     best = s.best,
     place = s.place,
+    seed = s.seed, -- src/seed.lua
     away = s.away, -- those of a mod that is off (src/mods.lua)
     saved = os.time(),
   } -- for the list of saves: where one is, and when it was written
@@ -572,6 +578,7 @@ function St.restore(data, content)
   local wrong = require("src.heal").state(data, content)
   if #wrong > 0 then Log.warn("save", "%d things could not be: %s", #wrong, table.concat(wrong, " "):sub(1, 400)) end
   Mods.fit(data, content)
+  Seed.of(data)
   -- Rules may have changed since the save, so keep HP within the current maximum.
   for _, l in ipairs({ "party", "reserve", "farm" }) do
     data[l] = data[l] or {}

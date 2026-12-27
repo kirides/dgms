@@ -137,7 +137,7 @@ function S:showMod(mod, sel)
     rows[#rows + 1] = { label = T("launch.importrom"), act = function() t:askRom() end }
   elseif self.content and self.content.modError then
     text = text .. T("mods.failed", self.content.modError)
-  else
+  elseif mod.from then
     text = text .. T("mods.off")
   end
   t:ask(Mods.title(mod), text, rows)

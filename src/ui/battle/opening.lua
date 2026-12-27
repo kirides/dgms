@@ -340,7 +340,9 @@ function O:sight(x, y, r)
     set(GREEN)
     lg.line(x - r * 1.1, y - r * 0.3, x - r * 0.4, y - r * 0.3, x + r * 0.4, y + r * 0.35, x + r * 1.5, y + r * 0.35)
   end
-  if k >= self.pace.found then word(T("battle.scanok"), x + r * 0.7, y + r * 0.42, 80, "left", App.fonts.small, CYAN) end
+  if k >= self.pace.found then
+    word(T("battle.scanok"), x + r * 0.7, y + r * 0.42, 80, "left", App.fonts.small, CYAN)
+  end
 end
 
 -- The frame out of the parts of the game, at whole pixels of the window. It opens from the middle: its two halves move
@@ -391,7 +393,8 @@ function O:original(x, y, w, h, enemies, middle, write, open, bright)
     Scan.sight(
       mx,
       my,
-      k < self.pace.found and k / self.pace.found * line or line + (k - self.pace.found) / (self.pace.gone - self.pace.found) * (1 - line),
+      k < self.pace.found and k / self.pace.found * line
+        or line + (k - self.pace.found) / (self.pace.gone - self.pace.found) * (1 - line),
       math.max(1, math.floor(r / 38 * pixel + 0.5)) / pixel
     )
   end

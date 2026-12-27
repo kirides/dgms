@@ -226,12 +226,7 @@ function M:draw()
   local goal = self.areas.goal
   if goal then put(g.quest.sprite, g.quest.anim, goal.x, goal.y) end
   local at = self.lit or { self.x, self.y }
-  put(
-    g.cursor.sprite,
-    self.cursor and g.cursor.there or g.cursor.way,
-    math.floor(at[1] + 0.5),
-    math.floor(at[2] + 0.5)
-  )
+  put(g.cursor.sprite, self.cursor and g.cursor.there or g.cursor.way, math.floor(at[1] + 0.5), math.floor(at[2] + 0.5))
   lg.pop()
   lg.push()
   lg.translate(left, 0)
@@ -301,7 +296,12 @@ function M:draw()
   lg.translate(sx, sy + size / 2)
   lg.scale(z)
   for k = 0, g.species.count - 1 do
-    put(g.species.sprite, math.floor((area and area.species or 0) / 2 ^ k) % 2 == 1 and k or g.species.none, 8 + k * U.icon, 8)
+    put(
+      g.species.sprite,
+      math.floor((area and area.species or 0) / 2 ^ k) % 2 == 1 and k or g.species.none,
+      8 + k * U.icon,
+      8
+    )
   end
   lg.pop()
   if sx + g.species.count * U.icon * z + hw + 2 * m <= View.w then

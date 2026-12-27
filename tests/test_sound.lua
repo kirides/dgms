@@ -273,7 +273,8 @@ do
     sound = { newSoundData = data },
     audio = { newSource = source, newQueueableSource = source },
   }
-  local def = { kind = "sample", wave = ring, base = 60, attack = 127, decay = 127, sustain = 127, release = 127, pan = 64 }
+  local def =
+    { kind = "sample", wave = ring, base = 60, attack = 127, decay = 127, sustain = 127, release = 127, pan = 64 }
   local asked = {}
   local function long(priority)
     local code = Bytes.new(b(60, 127, 90, 0x94, 0, 0, 0))

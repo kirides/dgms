@@ -139,7 +139,9 @@ function M.load(a9, code, base, cfg, name, items, spriteOf)
       Lang.follow(t, "name", item, "name")
       -- The program gives twice the EXP of "machine" goods to water Digimon and the other way round; its texts and the
       -- same goods left alone say what is meant: `race`, and `asked` is what it does (src/fixes.lua "training").
-      if t.effect.race then t.effect.race, t.effect.asked = deed(a9, at).race, t.effect.race end
+      if t.effect.race then
+        t.effect.race, t.effect.asked = deed(a9, at).race, t.effect.race
+      end
     end
     farm.goods[item.id] = {
       workshop = use == 1 and farm.workshops and n or nil,

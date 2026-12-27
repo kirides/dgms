@@ -662,7 +662,13 @@ function Menu:draw()
   local more = App.content.habitats
   if self.eggs or more then
     self.turnRect = { x, y + h - 24, lw, 24 }
-    Skin.button(more and T("digidex.sort", T(DexPage.ORDERS[self.dexOrder])) or T("eggs.title"), x, y + h - 24, lw, false)
+    Skin.button(
+      more and T("digidex.sort", T(DexPage.ORDERS[self.dexOrder])) or T("eggs.title"),
+      x,
+      y + h - 24,
+      lw,
+      false
+    )
   end
   self.dex:draw(x, y, lw, h - ((self.eggs or more) and 30 or 0))
   if more then

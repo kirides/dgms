@@ -77,7 +77,8 @@ do
     for t = 0, last do
       local n = 0
       local sp = { x = 0, y = 0, picture = function(i) n = i end }
-      sp.poses = { stand = { { 0, 2 }, { 1, 2 }, ticks = 4, even = even }, attack = { { 3, 3 }, ticks = 3, even = even } }
+      sp.poses =
+        { stand = { { 0, 2 }, { 1, 2 }, ticks = 4, even = even }, attack = { { 3, 3 }, ticks = 3, even = even } }
       G.pose({ sprite = function() return sp end }, 1, { name, t })
       seen[#seen + 1] = n
     end
@@ -93,7 +94,10 @@ nitro.sprite = plain
 
 local tall = { x = -40, y = -150, w = 80, h = 160, middle = { 4, -64 } }
 App.content = {
-  game = { classic = {} }, species = {}, sprite = function(id) return id == 1 and tall or nil end }
+  game = { classic = {} },
+  species = {},
+  sprite = function(id) return id == 1 and tall or nil end,
+}
 local at, foe = { low = { x = 0, y = 0, w = 256, h = 192 } }, { id = 1, enemy = true, place = 2, parts = { [3] = {} } }
 local b = { phase = "target", targets = { foe }, cursor = 1, actor = { id = 9 } }
 local x, y, frames = Classic.goal(b, at)

@@ -478,7 +478,8 @@ do
   Fixes.set(content.game, "training", false)
   assert(not I.turn(st, content, 1, roll) and select(2, I.train(st, content, b, 1, roll)).value == 10, "as it was")
   Fixes.off, content.game, st.farms, I.trainings = {}, game, farms, train
-  a.farm, b.farm, st.goods[1].farm, a.gained, b.gained, b.trained, st.deeds, b.loyalty = 1, 1, 1, nil, nil, nil, nil, nil
+  a.farm, b.farm, st.goods[1].farm, a.gained, b.gained, b.trained, st.deeds, b.loyalty =
+    1, 1, 1, nil, nil, nil, nil, nil
   -- its clock: every period a turn, however long the player was away
   cfg.day, cfg.period = 40, 10
   assert(not I.pass(st, content, 25, function() return 1 end) and #st.deeds == 2 and st.dayTime == 25)
@@ -610,7 +611,9 @@ do -- what a victory gives: traits first, then what they wear; who fell counts f
 end
 do -- "Auto": the cheapest attack it has the MP for, a best friend the strongest; without any it guards
   local L, C = require("src.lecombat"), require("src.combat")
-  local function skill(id, sp, power) return { id = id, sp = sp, targets = 4, effects = { { type = 1, value = power } } } end
+  local function skill(id, sp, power)
+    return { id = id, sp = sp, targets = 4, effects = { { type = 1, value = power } } }
+  end
   local cheap, strong, dear = skill(1, 3, 10), skill(2, 9, 60), skill(3, 99, 90)
   local a = { hp = 9, sp = 20, loyalty = 50, place = 3, stats = { hp = 9 }, skills = { strong, cheap, dear } }
   local foe = { enemy = true, hp = 50, place = 2, stats = { hp = 50 } }

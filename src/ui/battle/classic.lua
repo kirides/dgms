@@ -686,7 +686,9 @@ function M.goal(self, at)
   local target = self.phase == "target" and self.targets[self.cursor]
   if target and target.enemy then
     local what = self.item or self.skill
-    return over(self, at, what and Combat.covers(what, target) or { [target.place] = true }, room), self.tilt or stay, near
+    return over(self, at, what and Combat.covers(what, target) or { [target.place] = true }, room),
+      self.tilt or stay,
+      near
   end
   local hit = self.phase == "cast" and (self.castPlace and { self.castPlace } or self.castOn)
   if hit and not (hit[1] and hit[1].enemy) then hit = self.actor.enemy and { self.actor } or nil end

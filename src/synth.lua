@@ -589,9 +589,12 @@ function S:update()
     local v = self.voices[i]
     -- The console notices only at the second step after it that a sample is over; until then no note gets its channel
     local over = v.closing
-local w = v.step and not v.ended and v.wave
+    local w = v.step and not v.ended and v.wave
     v.closing = v.ended
-      or w and v.lead == 0 and (w.loop or w.n) >= w.n and w.n - v.pos < (LOOKS + EACH * v.channel) * v.step * self.rate
+      or w
+        and v.lead == 0
+        and (w.loop or w.n) >= w.n
+        and w.n - v.pos < (LOOKS + EACH * v.channel) * v.step * self.rate
     if over or not self:shape(v) then
       v.done = true
       table.remove(self.voices, i)

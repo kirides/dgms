@@ -512,7 +512,19 @@ function Sav.read(bytes, slot, content)
   local r, ok = copy(bytes, at, slot)
   assert(r and ok, T("sav.damaged"))
   local s = { vars = {} }
-  for _, k in ipairs({ "party", "reserve", "farm", "scan", "seen", "beaten", "owned", "flags", "items", "farms", "goods" }) do
+  for _, k in ipairs({
+    "party",
+    "reserve",
+    "farm",
+    "scan",
+    "seen",
+    "beaten",
+    "owned",
+    "flags",
+    "items",
+    "farms",
+    "goods",
+  }) do
     s[k] = {}
   end
   local left, said = {}, {}
@@ -523,7 +535,8 @@ function Sav.read(bytes, slot, content)
     end
   end
 
-  local f = { r = r, at = at, game = game, content = content, s = s, skip = skip, worn = {}, home = {}, farmOf = {}, byId = {} }
+  local f =
+    { r = r, at = at, game = game, content = content, s = s, skip = skip, worn = {}, home = {}, farmOf = {}, byId = {} }
   local names
   function f.names() -- { [name of a species, as a Digimon can have it] = its number }
     if names then return names end

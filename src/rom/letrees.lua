@@ -128,7 +128,7 @@ local function joined(a, b)
 end
 
 -- Follows the lines up from the place `from` of tree t: reached(species, things) for each next form, with the things on
--- the way that are needed as well
+-- the way that are needed as well: also those at both ends of a way to another tree (0x0210C998)
 local function climb(all, t, from, reached)
   local been = { [from] = true }
   local function go(tree, p, things)
@@ -143,6 +143,7 @@ local function climb(all, t, from, reached)
           local there = all[q.tree].places[q.to % 256 .. "/" .. math.floor(q.to / 256)]
           if there and not been[there] then
             been[there] = true
+            if there.id > 0 then more[#more + 1] = { type = NEEDS_ITEM, value = there.id } end
             go(all[q.tree], there, more)
           end
         else

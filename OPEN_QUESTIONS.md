@@ -3,10 +3,9 @@
 Points that analysis has not settled, each with what the engine assumes until the owner decides or checks.
 Add new ones at the top of their section. Move settled ones to the end with the answer.
 
-Count after round 19: 4 entries are for the owner and 6 are under "Not found in the ROM yet": music by ear (two entries), the start of a battle that was
-changed on purpose, how hard late fights are (World DS), where the view stands in the opening (World DS) and the second scene (Dawn and Dusk).
-Lost Evolution has a short list of its own: what ours does its own way on purpose, one assumption about the farm, sounds by ear, and later fights that
-nobody compared.
+Count after round 20: 4 entries are for the owner. Settled by measuring in melonDS were music and effects, the view while walking and in battle, the
+second scene of Dawn and Dusk, the DigiDex, the world map and the saves for the originals. Left are how hard late fights are (World DS and Lost
+Evolution), the item list, numbers and results of the classic battle screen in World DS, and what is marked "Changed on purpose" or "Ours" below.
 
 ## For the owner to decide or try
 
@@ -163,7 +162,9 @@ Different on purpose, or assumed:
   Which island was on the Digivice is not kept, it is drawn anew.
 - **Saves for the originals** (`src/savout.lua`): the originals do not run the script of the place after loading, they take the people, exits and
   wild groups from the save. So our script of the place is run on a copy of the state and what it puts there is written. Exports of all three games
-  were loaded in an emulator (DeSmuME): menus, farm, talk, wild battles, exits and saving again work; melonDS itself was not tried yet.
+  were loaded in DeSmuME (menus, farm, talk, wild battles, exits and saving again work) and in melonDS (menu, walking, farm on view, wild battles).
+  A state no story leads to can hang the original: it draws forever when nobody of a wild group fits (0x02054304), so a save made up by hand
+  should not stand in the Union Room of Dawn before the story does.
   *Ours:* the people of the place stand still until it is entered again. How often each Digimon was met and defeated and the most damage at once
   go along as well. What does not fit is told before the export.
 - **Farm islands in Dawn and Dusk:** tables, prices, food, growth, EXP, the outcome of goods and trainings (five a day) and the turns of the

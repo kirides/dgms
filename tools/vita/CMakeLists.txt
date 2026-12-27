@@ -4,6 +4,7 @@ cmake_minimum_required(VERSION 3.16)
 project(love_vita C CXX)
 set(LOVE_DIR "" CACHE PATH "checkout of love-vita")
 set(VITAGL_DIR "" CACHE PATH "checkout of vitaGL")
+set(VGX_DIR "" CACHE PATH "checkout of VitaGX: LÖVE draws with it and not with vitaGL, see vgx/")
 set(ENGINE_ID "" CACHE STRING "which engine this is, see engine.sh")
 set(S ${LOVE_DIR}/src)
 set(CMAKE_CXX_STANDARD 11)
@@ -19,6 +20,7 @@ list(FILTER LIBS EXCLUDE REGEX "/(enet|luasocket|OSDependent/Windows)/")
 set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/vita.cpp PROPERTIES COMPILE_DEFINITIONS "ENGINE_ID=\"${ENGINE_ID}\"")
 file(GLOB PORT ${CMAKE_CURRENT_SOURCE_DIR}/*.c ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
 
+if(NOT VGX_DIR)
 # vitaGL as VitaSDK's package builds it, but it keeps the shaders it has compiled (ux0:data/shader_cache/<title id>): the console takes about
 # half a second for each, in the middle of the game.
 file(GLOB GL ${VITAGL_DIR}/source/*.c ${VITAGL_DIR}/source/*.cpp ${VITAGL_DIR}/source/utils/*.c ${VITAGL_DIR}/source/utils/*.cpp
@@ -29,9 +31,33 @@ target_compile_definitions(vitagl_cached PRIVATE SKIP_ERROR_HANDLING HAVE_SHADER
 target_compile_options(vitagl_cached PRIVATE -w -O3 -ffast-math -mtune=cortex-a9 -mfpu=neon -mfp16-format=ieee
   $<$<COMPILE_LANGUAGE:C>:-Wno-incompatible-pointer-types>)
 
+set(DRAWS vitagl_cached vitashark SceShaccCgExt SceShaccCg_stub mathneon)
+else()
+# Only the parts of VitaGX that vgx/ needs, and its shader compiler. SDL calls some functions of vitaGL: vgx/device.cpp has them.
+set(V ${VGX_DIR}/tools/vcg)
+set(G ${VGX_DIR}/tools/gxptool)
+include(${VGX_DIR}/cmake/EmbedBinary.cmake)
+foreach(CLEAR vgx_clear_v vgx_clear_f)
+  embed_binary(${VGX_DIR}/shaders/${CLEAR}.gxp ${CLEAR}_gxp ${CMAKE_CURRENT_BINARY_DIR}/${CLEAR}_gxp.c)
+endforeach()
+add_library(vgx STATIC ${VGX_DIR}/src/vgx_core.c ${VGX_DIR}/src/vgx_mem.c ${VGX_DIR}/src/vgx_program.c ${VGX_DIR}/src/vgx_texture.c
+  ${VGX_DIR}/src/vgx_draw.c ${VGX_DIR}/src/vgx_profile.c ${CMAKE_CURRENT_BINARY_DIR}/vgx_clear_v_gxp.c ${CMAKE_CURRENT_BINARY_DIR}/vgx_clear_f_gxp.c
+  ${V}/libvcg.c ${V}/pp.c ${V}/parse.c ${V}/gen.c ${G}/mem.c ${G}/gxp.c ${G}/usse.c ${G}/gxptext.c ${G}/shortform.c)
+target_include_directories(vgx PUBLIC ${VGX_DIR}/include ${V})
+target_compile_options(vgx PRIVATE -w -O2 -std=gnu11 -mcpu=cortex-a9 -mfpu=neon -ffile-prefix-map=${VGX_DIR}=VitaGX
+  -ffile-prefix-map=${CMAKE_CURRENT_BINARY_DIR}=build)
+list(FILTER SRC EXCLUDE REGEX "/graphics/opengl/")
+list(FILTER LIBS EXCLUDE REGEX "/libraries/glad/")
+file(GLOB VGX ${CMAKE_CURRENT_SOURCE_DIR}/vgx/*.cpp)
+list(APPEND PORT ${VGX})
+set(DRAWS vgx)
+add_compile_definitions(VITA_VGX)
+add_link_options(-Wl,--wrap=sceGxmPadHeartbeat -Wl,--wrap=_exit)
+endif()
+
 add_executable(love ${S}/love.cpp ${SRC} ${LIBS} ${PORT})
 set(INC ${VITASDK}/arm-vita-eabi/include)
-target_include_directories(love PRIVATE ${S} ${S}/modules ${S}/libraries ${S}/libraries/physfs ${S}/libraries/enet/libenet/include
+target_include_directories(love PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${S} ${S}/modules ${S}/libraries ${S}/libraries/physfs ${S}/libraries/enet/libenet/include
   ${INC}/SDL2 ${INC}/freetype2 ${INC}/luajit-2.1 ${INC}/AL ${INC}/libmodplug)
 target_compile_definitions(love PRIVATE HAS_SOCKLEN_T LOVE_BUILD_EXE)
 target_compile_options(love PRIVATE -w -mcpu=cortex-a9 -mfpu=neon -fno-strict-aliasing)
@@ -40,7 +66,7 @@ target_compile_options(love PRIVATE -w -mcpu=cortex-a9 -mfpu=neon -fno-strict-al
 file(GLOB_RECURSE SLOW ${S}/libraries/glslang/*.cpp)
 set_source_files_properties(${SLOW} ${S}/modules/image/magpie/EXRHandler.cpp PROPERTIES COMPILE_OPTIONS -O1)
 target_link_libraries(love
-  SDL2 vitagl_cached vitashark SceShaccCgExt SceShaccCg_stub mathneon
+  SDL2 ${DRAWS}
   luajit-5.1 dl taihen_stub openal freetype png16 bz2 modplug mpg123 vorbisfile vorbis theoradec ogg z m pthread stdc++
   SceAppMgr_stub SceAppUtil_stub SceAudio_stub SceAudioIn_stub SceCommonDialog_stub SceCtrl_stub SceDisplay_stub SceGxm_stub SceHid_stub
   SceIme_stub SceKernelDmacMgr_stub SceMotion_stub ScePower_stub SceRtc_stub SceSysmodule_stub SceTouch_stub SceIofilemgr_stub SceSblSsMgr_stub

@@ -25,6 +25,15 @@ function L:set(rows, first)
   self.shown = rows[self.at]
 end
 
+-- Other rows, the same place of the screen (`stay`) or the first row
+function L:put(rows, stay)
+  local at, top = self.at, self.top
+  self:set(rows, true)
+  if stay and rows[at] then
+    self.at, self.top, self.shown = at, top, rows[at]
+  end
+end
+
 function L:current() return self.rows[self.at] end
 
 -- Chooses a row and brings it into view

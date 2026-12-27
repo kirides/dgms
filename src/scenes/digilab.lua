@@ -25,7 +25,7 @@ function L:resume()
   Page.enter(self)
   Sound.music(App.content.game.lab.tune)
   self.sure = nil
-  self:light()
+  self:light(nil, HOLDS)
 end
 
 -- The cursor goes half the way that is left

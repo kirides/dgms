@@ -15,14 +15,16 @@ local Signs = require("src.ui.digimonsigns")
 
 local L = Page.kind()
 List.stylus(L)
-local BEGINS = 28 -- steps from "yes" to the dark
+local BOX = 3 -- steps from a button until a box makes its sound
+local BEGINS = 29 -- steps from "yes" to the dark
 
 local function race(r) return App.content.species[r.id].race or 99 end
+local function scan(r) return -r.scan end
 local ORDERS = {
-  { function(r) return -r.scan end, race },
+  { scan, race },
   { function(r) return r.number end },
-  { function(r) return r.name end },
-  { race },
+  { function(r) return r.name end, scan },
+  { race, scan },
 }
 
 function L.new()
@@ -33,7 +35,8 @@ function L.new()
   return self
 end
 
-function L:refresh()
+-- stay: the same place of the list is chosen
+function L:refresh(stay)
   local rows, state, content = {}, App.state, App.content
   for _, g in ipairs((Quests.gallery(state, content))) do
     if Quests.tallied(state, g.id) > 0 then
@@ -53,7 +56,7 @@ function L:refresh()
     end
     return a.number < b.number
   end)
-  self.list:set(rows, true)
+  self.list:put(rows, stay)
 end
 
 function L:resume()
@@ -79,12 +82,12 @@ function L:ask()
   if not row then return end
   self:sound("yes")
   if row.why then
-    self:sound("refused")
+    self:after(1, function() self:sound("refused") end)
     self.note = Page.text("lab", self.look.scans.refused[row.why])
   else
     self.question = 1 -- "Yes"
   end
-  self:sound("box")
+  self:after(BOX, function() self:sound("box") end)
 end
 
 function L:answer()
@@ -97,7 +100,8 @@ function L:answer()
   local row = self.list:current()
   self:darken(BEGINS, function()
     local m = Evolve.convert(App.state, App.content, row.id)
-    Scenes.push(require("src.scenes.converted").new(m, row, function(...) self:about(...) end))
+    local function page() self:page(m.id, m) end
+    Scenes.push(require("src.scenes.converted").new(m, row, function(...) self:about(...) end, page))
   end)
 end
 
@@ -108,7 +112,7 @@ function L:sort()
       text = Page.text("lab", text),
       act = function()
         self.order, self.sorting = i, nil
-        self:refresh()
+        self:refresh(true)
       end,
     }
   end
@@ -130,8 +134,7 @@ function L:act(a)
       self:sound("no")
       self.question = nil
     elseif a == "up" or a == "down" then
-      self.question = 3 - self.question
-      self:sound("move")
+      self:other(a)
     end
   elseif self.sorting then
     self.sorting:act(a)
@@ -175,18 +178,16 @@ function L:row(row, y)
   local o, inks = self.look.scans.row, Page.inks
   local ink = row.why and inks.offRow or inks.row
   Two.sprite(self.look.list.icon.sprite, App.content.species[row.id].race, 0, o.icon, y + 16)
-  Two.text(3, row.name, { x = o.name, y = y, w = 96, ink = row.why and inks.off or inks.place })
+  Two.text(3, row.name, { x = o.name, y = y, w = 92, ink = row.why and inks.off or inks.place })
   Page.cells(("%03d"):format(row.number), o.number, y, ink)
   Two.text(0, Page.wide(("%3d%%"):format(row.scan)), { x = o.rate, y = y, ink = ink })
 end
 
--- The box with the values of a species at the level it begins with. m: those of one that is there, and what is raised
--- stands out; dx, dy: how far from its place in the list
+-- The box with the values of a species at the level it begins with. m: those of one that is there; dx, dy: how far from its place in the list
 local VALUES = { { 16, "atk" }, { 17, "def" }, { 18, "spd" }, { 19, "degree" }, { 20, "aptitude" } } -- texts of `view`
 function L:about(id, dx, dy, made, m)
   local u, sp, inks = self.look.own.upper, App.content.species[id], Page.inks
-  local usual = St.baseStats(App.content, { id = id, level = sp.base.level })
-  local s = m and m.stats or usual
+  local s = m and m.stats or St.baseStats(App.content, { id = id, level = sp.base.level })
   Two.sheet(u.sheet, u.x + dx, u.y + dy, u.part)
   Signs.name(sp.name, u.name.x + dx, u.name.y + dy, 64)
   Signs.signs(id, u.signs.x + dx, u.signs.y + dy)
@@ -199,30 +200,32 @@ function L:about(id, dx, dy, made, m)
   for i, o in ipairs(made and VALUES or { VALUES[1], VALUES[2], VALUES[3], { 25 }, { 26 } }) do
     local y, k = v.y + 16 * (i - 1) + dy, o[2]
     Two.text(0, Page.text("view", o[1]), { x = v.x + dx, y = y, w = 56, ink = inks.value })
-    local text, ink = nil, inks.plain
-    if k == "degree" then
-      text = m and "0/" .. m.degreeMost or "---/---"
+    local x = self.look.scans.values + dx
+    if k == "degree" and not m then
+      Two.text(0, Page.wide("---/---"), { x = x, y = y, ink = inks.plain })
     elseif k then
-      local now, was = m and m[k] or s[k], usual[k]
-      if k == "aptitude" then
-        now, was = m and m.aptitude or sp.base.aptitude, sp.base.aptitude
-      end
-      text, ink = now, now > was and inks.value or ink
+      local n = k == "degree" and 0 or k == "aptitude" and (m or sp.base).aptitude or s[k]
+      Page.places(n, x, y, inks.plain, k == "degree" and m.degreeMost or nil)
     end
-    if text then Page.cells(text, v.right + dx, y, ink) end
   end
 end
 
 function L:upper()
-  local o, row = self.look.scans, self.list.shown
+  local row = self.list.shown
+  self:page(row and row.id)
+end
+
+-- The upper screen with a species, or with m, one of them
+function L:page(id, m)
+  local o, t = self.look.scans, self.t
   Two.sheet(self.look.ground)
-  if row then
-    self:about(row.id, 0, 0)
-    Signs.elements(row.id, o.elements)
-    Two.sprite(o.ring.sprite, 0, self.t, o.ring.x, o.ring.y)
-    Signs.stand(row.id, self.t, o.stands.x, o.stands.y)
+  if id then
+    Two.sprite(o.ring.sprite, 0, t, o.ring.x, o.ring.y)
+    Signs.stand(id, t, o.stands.x, o.stands.y)
+    self:about(id, 0, 0, false, m)
+    Signs.elements(id, o.elements)
   end
-  Two.sprite(o.title, 0, self.t, 0, 0)
+  Two.sprite(o.title, 0, t, 0, 0)
 end
 
 function L:lower()
@@ -230,11 +233,11 @@ function L:lower()
   Two.sheet(look.ground)
   self.list:draw()
   for _, s in ipairs(o.signs) do
-    Two.text(0, Page.text("lab", s.text), { x = s.x, y = o.signs.y, w = 48, ink = Page.inks.row })
+    Two.text(0, Page.text("lab", s.text), { x = s.x, y = o.signs.y, w = 48, ink = Page.inks.plain })
   end
   local c, state = own.count, App.state
   Two.sheet(c.sheet, c.x, c.y, c.part)
-  Page.cells(#state.party + #state.reserve + #state.farm .. "/" .. Rules.partySize.all, c.right, c.y, Page.inks.row)
+  Page.cells(#state.party + #state.reserve + #state.farm .. "/" .. Rules.partySize.all, c.right, c.y, Page.inks.plain)
   if self.note then return self:refuse(self.note) end
   if self.question then
     local own = { Page.text("lab", o.ask.yes), Page.text("lab", o.ask.no) }

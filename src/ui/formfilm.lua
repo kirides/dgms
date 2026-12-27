@@ -83,7 +83,14 @@ function F:ending(what, m, t, ended)
   local c, content, went = self.times, App.content, ended and t - ended - WAITS
   local sp = content.species[m.id]
   local y = self.look.y
-  self:words(" " .. content.filmText("stage", content.game.stages[sp.base.stage]), y.above, -1, t - c.over, went, 1)
+  self:words(
+    " " .. content.filmText("stage", content.game.stages[sp.base.stage] .. " "),
+    y.above,
+    -1,
+    t - c.over,
+    went,
+    1
+  )
   self:words(content.filmText(what, sp.name), y.below, 1, t - c.over, went, -1)
 end
 

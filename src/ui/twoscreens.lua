@@ -102,8 +102,6 @@ function T.length(n, anim)
 end
 T.frameAt = Fieldsprites.at
 
--- A text in font n of the game. o = { x, y, w = most, align, ink = { letters, edge } }. Longer ones, in another
--- language, are made narrower. Letters the font does not have come from ours.
 local LINE = 16
 local function known(font, text)
   for ch in text:gmatch("[\194-\244][\128-\191]*") do
@@ -111,6 +109,12 @@ local function known(font, text)
   end
   return true
 end
+function T.width(n, text)
+  local font = App.content.battleParts.font(n)
+  return known(font, text) and RomText.width(font, text) or App.fonts.normal:getWidth(text)
+end
+-- A text in font n of the game. o = { x, y, w = most, align, ink = { letters, edge } }. Longer ones, in another
+-- language, are made narrower. Letters the font does not have come from ours.
 function T.text(n, text, o)
   local lg, font, y = love.graphics, App.content.battleParts.font(n), o.y
   for line in (text .. "\n"):gmatch("(.-)\n") do

@@ -94,9 +94,9 @@ return {
       y = 48,
       name = { x = 16, y = 56 },
       signs = { x = 80, y = 72 },
-      level = { x = 118, y = 62 },
-      bars = { { x = 24, y = 72 }, { x = 80, y = 72 } },
-      numbers = { { x = 36, y = 80 }, { x = 92, y = 80 } },
+      level = { x = 119, y = 62 },
+      bars = { { x = 26, y = 72 }, { x = 82, y = 72 } },
+      numbers = { { x = 37, y = 80 }, { x = 93, y = 80 } },
       values = { x = 16, right = 136, y = 88 },
       stands = { x = 200, y = 160 },
     },
@@ -156,8 +156,10 @@ return {
     sort = { title = 12, rows = { 13, 14, 15, 16 }, close = 17 },
     refused = { full = 18, plates = 19, scan = 20 },
     ask = { text = 21, yes = 22, no = 23 },
+    values = 80, -- where the numbers in the box begin
     ring = { sprite = 42, x = 200, y = 152 },
-    stands = { x = 200, y = 160 },
+    stands = { x = 200, y = 152 },
+    naming = { tune = 4, hold = 17 }, -- steps in the dark before the page for a name
     elements = { x = 88, y = 152 }, -- the signs of its attributes; below them those of its weaknesses
     film = {
       tune = 4,
@@ -180,8 +182,9 @@ return {
       dx = 56,
       dy = 8,
       percent = { sprite = 121, y = 18, x = { 136, 116, 96 }, sign = 11, signX = 156 },
-      -- after the button: white for a moment, then slowly and back; the number counts down meanwhile
-      flashes = { { 56, 60 }, { 64, 68 } },
+      -- after the button: twice white for a moment, half of it in the first and last two steps, then slowly and back; the
+      -- number counts down meanwhile
+      flashes = { 57, 65 },
       slow = { 72, 132, 192 },
     },
   },

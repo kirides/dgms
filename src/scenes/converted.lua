@@ -10,19 +10,18 @@ local Signs = require("src.ui.digimonsigns")
 
 local S = Page.kind()
 
--- m: the new one; row: its species in the list, with the scan data there was; about(...): draws the box with its values
-function S.new(m, row, about)
-  local self = Page.begin(S, { m = m, row = row, about = about })
+-- m: the new one; row: its species in the list, with the scan data there was; about(...): draws the box with its values,
+-- page(): the upper screen beside its new name
+function S.new(m, row, about, page)
+  local self = Page.begin(S, { m = m, row = row, about = about, page = page })
   self:await()
   local c, films = self.look.scans.film, App.content.game.films
   self.film = Film.new(c)
   self:after(c.tune, function() Sound.music(films.tune) end)
   self:after(c.light, function() self.to = 0 end)
   self:after(c.words, function() Sound.effect(films.effect) end)
-  self:after(c.over, function()
-    Sound.effect(films.effect)
-    self.busy = false
-  end)
+  self:after(c.over, function() Sound.effect(films.effect) end)
+  self:after(c.over + #self.film.look.come, function() self.busy = false end)
   return self
 end
 
@@ -33,15 +32,14 @@ end
 
 function S:act(a)
   if a ~= "primary" then return end
-  self:sound("yes")
   if not self.ended then
     self.ended, self.busy = self.t, true
     self:after(self.look.scans.made.slow[3], function() self.busy = false end)
     return
   end
-  self:darken(nil, function()
-    Sound.music(App.content.game.lab.tune)
-    Scenes.push(require("src.scenes.nickname").new(self.m, self.look.scans.title))
+  self:darken(2, function()
+    local o = self.look.scans.naming
+    Scenes.push(require("src.scenes.nickname").new(self.m, self.look.scans.title, self.page):opens(o))
   end)
 end
 
@@ -55,7 +53,7 @@ function S:upper()
   if there then
     scan = 0
   elseif since >= slow[1] then
-    scan = math.max(0, scan - (since - slow[1]))
+    scan = math.max(0, scan - math.max(0, since - slow[1] - 1))
   end
   Two.sheet(self.look.ground)
   Two.sheet(o.frame.sheet, o.frame.x, o.frame.y, o.frame.part)
@@ -64,8 +62,10 @@ function S:upper()
   local white = since >= slow[1]
       and math.min(Film.part(since, slow[1], slow[2]), 1 - Film.part(since, slow[2], slow[3]))
     or 0
-  for _, f in ipairs(o.flashes) do
-    if since >= f[1] and since < f[2] then white = 1 end
+  white = math.floor(white * 31 / 2) * 2 / 31
+  for _, from in ipairs(o.flashes) do
+    local k = math.floor((since - from) / 2)
+    if k >= 0 and k <= 2 then white = k == 1 and 1 or 0.5 end
   end
   love.graphics.setColor(1, 1, 1, white)
   love.graphics.rectangle("fill", 0, 0, Two.W, Two.H)

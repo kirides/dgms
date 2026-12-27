@@ -204,7 +204,8 @@ end
 -- Why something is not possible, in the middle
 function P:refuse(words)
   local o = self.look.refusal
-  local _, more = words:gsub("\n", "")
+  local more
+  words, more = words:gsub("\n", " \n") -- where a line of the original goes on
   Two.sheet(o.sheet, 0, o.y, o.part)
   Two.text(0, words, { x = 32, y = o.text - 8 * more, w = 192, align = "center", ink = P.inks.answer })
 end
@@ -233,6 +234,14 @@ function P:box(words, answers, chosen, texts)
     local text = texts and texts[i] or P.text("lab", a.text)
     Two.text(0, text, { x = 8, y = a.words, w = 240, align = "center", ink = P.inks.answer })
   end
+end
+
+-- The answer above or below, where there is one: `question` says which is chosen
+function P:other(a)
+  local to = a == "up" and 1 or 2
+  if to == self.question then return end
+  self.question = to
+  self:sound("move")
 end
 
 -- Which answer of a box the stylus is on

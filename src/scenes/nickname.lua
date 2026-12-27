@@ -1,21 +1,23 @@
 -- A name for a Digimon with a new form in the DigiLab of Digimon Story: Lost Evolution, on the keyboard of the game.
 -- Numbers: `nickname` of data/games/lostevo/digilab.lua, the keys: src/ui/keyboard.lua, typing: src/scenes/naming.lua.
-local utf8 = require("utf8")
 local Scenes = require("src.core.scenes")
 local Input = require("src.core.input")
 local App = require("src.app")
+local Sound = require("src.sound")
 local St = require("src.state")
 local Rules = require("data.rules")
 local Naming = require("src.scenes.naming")
 local Two = require("src.ui.twoscreens")
 local Page = require("src.ui.page")
+local Pen = require("src.ui.pen")
 local Signs = require("src.ui.digimonsigns")
 
 local S = Page.kind()
+local ENDS = 28 -- steps from "yes" to the dark
 
--- title: the sprite over the upper screen
-function S.new(m, title)
-  local self = Page.begin(S, { m = m, title = title })
+-- title: the sprite over the upper screen; page(): draws that screen, if it is not only the Digimon
+function S.new(m, title, page)
+  local self = Page.begin(S, { m = m, title = title, page = page })
   local max = Rules.names.digimon
   self.keys = Naming.new({
     max = max,
@@ -23,12 +25,18 @@ function S.new(m, title)
     default = Naming.cut(App.content.species[m.id].name, max),
   })
   self.keys:turn("capitals") -- the keyboard of the game in every theme
-  self.keys.row, self.keys.col = #self.keys.rows, 3
+  self.keys.row, self.keys.col = 1, 1
   self.keys.close = function(_, name)
-    self:sound("box")
+    self:after(1, function() self:sound("box") end)
     self.name, self.question = name, 2 -- "I changed my mind"
   end
   return self
+end
+
+-- Stays dark so many steps until the tune begins and until it gets light
+function S:opens(o)
+  self:after(o.tune, function() Sound.music(App.content.game.lab.tune) end)
+  return self:hold(o.hold)
 end
 
 function S:enter()
@@ -43,7 +51,7 @@ function S:answer()
     return
   end
   if self.name ~= self.keys.def.text then St.rename(App.content, self.m, self.name) end
-  self:darken(nil, function()
+  self:darken(ENDS, function()
     Input.typing = false
     Scenes.pop()
   end)
@@ -55,10 +63,7 @@ function S:act(a)
   local k = self.keys
   if self.question then
     if a == "primary" or a == "finish" then return self:answer() end
-    if a == "up" or a == "down" then
-      self.question = 3 - self.question
-      self:sound("move")
-    end
+    if a == "up" or a == "down" then self:other(a) end
     return
   end
   if MOVES[a] then
@@ -84,6 +89,17 @@ function S:typed(c)
   if not self.busy and not self.question then self.keys:typed(c) end
 end
 
+-- A key is pressed when the stylus leaves it, an answer at once
+S.pointer, S.dragged, S.move = Pen.pointer, Pen.dragged, Pen.follow
+function S:down(x, y)
+  self.asked = self.question
+  if self.asked then self:touch(x, y) end
+end
+function S:held() end
+function S:up(x, y)
+  if not self.asked then self:touch(x, y) end
+end
+
 function S:touch(x, y)
   if self.question then
     local i = self:answerAt(y)
@@ -107,6 +123,7 @@ end
 -- Drawing -------------------------------------------------------------------------------------------------------------
 
 function S:upper()
+  if self.page then return self.page() end
   local o = self.look.nickname
   Two.sheet(self.look.ground)
   Two.sprite(o.ring.sprite, 0, self.t, o.ring.x, o.ring.y)
@@ -126,11 +143,9 @@ function S:lower()
   local key, small = keys.rows[keys.row][keys.col], keys.page == "small"
   Two.sheet(App.content.game.start.keyboard[keys.page])
   Two.text(4, Page.text("own", o.title), { x = 64, y = 8, w = 128, align = "center", ink = inks.question })
-  local i, n = 0, utf8.len(keys.text) or #keys.text
-  for c in keys.text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-    Two.text(0, Page.wide(c), { x = o.name.x + o.marks.w * i, y = o.name.y, ink = inks.answer })
-    i = i + 1
-  end
+  Two.text(0, keys.text, { x = o.name.x, y = o.name.y, ink = inks.answer })
+  -- the lines below are for letters of one width, the one that is missing is where the next letter comes
+  local n = math.floor(Two.width(0, keys.text) / o.marks.w)
   for k = 0, keys.def.max - 1 do
     local now = k == math.min(n, keys.def.max - 1)
     local how = now and o.marks.now or o.marks.other

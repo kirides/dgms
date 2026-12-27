@@ -65,7 +65,8 @@ a time, each in another area whose gate is open; the travel gate shows a banner 
 - Never where the story goes on: `src/ghost.lua` runs the script of the place on a copy of the game that nobody sees. A
   scene, a battle, a quest in the area or the boss itself being there means another boss gets the turn. This is looked at
   again when the gate opens and when the player comes to the place.
-- Each rematch adds 15 % to all stats on top of the last one. After every second victory the boss goes one step further in
+- Each rematch raises the boss by three levels; stats, EXP and bits rise with the level as in the game (`Grown.level`). All of
+  them get another 15 % on top of the last rematch. After every second victory the boss goes one step further in
   its digivolutions, if it has any. The seed decides which way.
 - The save keeps it in `state.rematch`; without the mod it stays there untouched.
 

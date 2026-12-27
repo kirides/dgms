@@ -82,12 +82,28 @@ local function copy(t)
   return out
 end
 
--- The record of an enemy, as species[id].wild, with all stats times `share`
-function M.stronger(wild, share)
+-- Changes the rewards of a record that is a copy already. by: { exp, money, food = times as much }
+local function enrich(w, by)
+  local function more(n, share) return n > 0 and math.floor(n * share + 0.5) or n end
+  if w.exp then
+    local old = w.exp
+    w.exp, w.expTotal = {}, 0
+    for race, n in pairs(old) do
+      w.exp[race] = more(n, by.exp)
+      w.expTotal = w.expTotal + w.exp[race]
+    end
+  end
+  w.money = w.money and more(w.money, by.money)
+  w.food = w.food and more(w.food, by.food)
+end
+
+-- The record of an enemy, as species[id].wild, with all stats times `share`; rewards: EXP, money and food, too
+function M.stronger(wild, share, rewards)
   local w = copy(wild)
   for _, k in ipairs(STATS) do
     if w[k] and w[k] > 0 then w[k] = math.floor(w[k] * share + 0.5) end
   end
+  if rewards then enrich(w, { exp = share, money = share, food = share }) end
   return w
 end
 
@@ -104,18 +120,7 @@ local function richer(content, w, was, is)
     local function worth(at) return (at.level * (r.a * at.level ^ r.p + 1) + (r.e or 0)) * (r.c and at.stage + r.c or 1) end
     return worth(is) / worth(was)
   end
-  local function more(n, by) return n > 0 and math.floor(n * by + 0.5) or n end
-  local exp = share("exp")
-  if w.exp then
-    local old = w.exp
-    w.exp, w.expTotal = {}, 0
-    for race, n in pairs(old) do
-      w.exp[race] = more(n, exp)
-      w.expTotal = w.expTotal + w.exp[race]
-    end
-  end
-  w.money = w.money and more(w.money, share("money"))
-  w.food = w.food and more(w.food, share("food"))
+  enrich(w, { exp = share("exp"), money = share("money"), food = share("food") })
   if rules.bits then w.bits = (w.bits or 1) * share("bits") end
 end
 

@@ -204,6 +204,7 @@ slots.deleted = Gelöscht. Bei den Sicherungen ist er noch da.
 slots.notdeleted = Löschen hat nicht geklappt.
 slots.new = +  Neues Spiel, einlesen oder wiederherstellen
 slots.games = < Spiele
+slots.seed = Seed {1}
 slots.hint = Hoch, runter: Spielstand wählen.  Rechts: mehr Aktionen.
 saves.foreign = Das ist kein Spielstand dieser Engine.
 saves.damaged = Der Spielstand ist beschädigt.

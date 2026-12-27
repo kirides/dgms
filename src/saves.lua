@@ -1,10 +1,11 @@
 -- The saved games of the player: any number for each game, with copies kept in backups/, and files to take elsewhere.
 -- Slot 1 is save-<game>.lua, the others are save-<game>-<n>.lua. Writing and reading the state itself: src/state.lua
 -- (content.slot is the one in use). A save here is { id = game, slot, file, name, time, place, saved = os.time, money,
--- team = { { id = species, level, name }, ... } }.
+-- seed, team = { { id = species, level, name }, ... } }.
 local Log = require("src.log")
 local T = require("src.lang").text
 local St = require("src.state")
+local Seed = require("src.seed")
 local Archive = require("src.archive")
 local S = {}
 S.ENDING = "dwsave"
@@ -33,6 +34,7 @@ local function describe(id, file, slot)
     place = kind(data.place, "string"),
     money = kind(data.money, "number") or 0,
     saved = kind(data.saved, "number") or info and info.modtime,
+    seed = Seed.saved(data),
     team = {},
   }
   for _, m in ipairs(kind(data.party, "table") or {}) do

@@ -10,6 +10,8 @@ local Skin = require("src.ui.skin")
 local Layout = require("src.ui.layout")
 local Sound = require("src.sound")
 local T = require("src.lang").text
+local BossMark = require("src.ui.bossmark")
+local Gate = require("data.ui.gate")
 local U = require("data.ui.worldmap")
 local C = require("data.ui.skin")
 
@@ -221,6 +223,15 @@ function M:draw()
   for x = 0, bar and w - 1 or -1, 256 do
     G.fieldSprite(bar, g.lines.anim, self.t, x + 128, 96, g.lines.share)
   end
+  for _, a in ipairs(self.areas) do
+    if a.boss then
+      local b = U.boss
+      lg.push()
+      lg.scale(1 / z)
+      BossMark.draw((a.x - camera + b.x) * z, (a.y - top + b.y) * z, b.w * z, b.h * z)
+      lg.pop()
+    end
+  end
   if camera > 0.5 then put(g.arrows.sprite, g.arrows.left, U.arrow, math.floor(h / 2) + 0) end
   if camera < W - w - 0.5 then put(g.arrows.sprite, g.arrows.right, math.floor(w) - U.arrow, math.floor(h / 2)) end
   lg.pop()
@@ -243,6 +254,10 @@ function M:draw()
     end
     if area.new then put(g.new.sprite, 0, mx + g.new.x, my + g.new.y) end
     lg.pop()
+    if area.boss then
+      local b = Gate.boss.at
+      BossMark.draw(cx + (mx + b[1]) * z, cy + (my + b[2]) * z, b[3] * z, b[4] * z)
+    end
   end
 
   -- name and species

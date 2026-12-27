@@ -12,7 +12,7 @@ Players switch mods on in the launcher under the saves of a game ("Mods"); the o
 | `src/mods.lua` | The mod layer: applying, taking back, guests, saves |
 | `lang/<code>/ui.txt` | Its words: `mod.<id>`, `mod.<id>.text`, for each option `mod.<id>.<option>` and `.text` |
 
-`mod.lua` returns `id`, `game` (which game it is for), `from` (one of these has to be imported; leave it out for a mod that needs
+`mod.lua` returns `id`, `game` (which game it is for, or a list of games), `from` (one of these has to be imported; leave it out for a mod that needs
 no other game), `run` (the module) and `options`: `{ id, on }` for on and off, or `{ id, choices = { "a", "b" } }` for one of
 several, the first one at first. A choice has its word in `mod.<id>.<option>.<choice>`, and `add.option` returns it. The rest
 is up to the mod.
@@ -31,6 +31,14 @@ is up to the mod.
   a number of there plus the bank is the number here (`from`, `walker`, `sprite`).
 - Don't rely on another mod being on. One that comes later in `init.lua` finds what the earlier ones brought.
 
+## Taking part in the game
+
+`add.hook(name, f)` has `f` called at a point of the game; the points are listed at `add.hook` in `src/mods.lua`. Several mods can
+use the same one, each finds what those before it did.
+
+Two things are there for all mods: `src/seed.lua` makes choices by chance that stay the same for a whole playthrough, and
+`src/grown.lua` turns an enemy into a later form of its line.
+
 ## Saves
 
 A Digimon whose mod is off (or whose game is not imported) waits in the save and comes back when the mod is on again; so do
@@ -48,3 +56,24 @@ ones both games have (number there = number here), `balance.lua` how strength, s
 "Disk Restoration" for Lost Evolution: Bug Plates are repaired with ten times the time, or with one press, and with an
 option also from the bag. It only changes `content.restoration` (`times`, `instant`, `bag`), which `src/repair.lua` and
 `src/scenes/restore.lua` read.
+
+## growth
+
+"Natural Growth" for all games: in random encounters one of the enemies can have digivolved. The tamer rank says how often
+and up to which stage (`mod.lua`), the seed of the playthrough into which form. `tests/test_growth.lua` checks it.
+
+## rematch
+
+"Boss Rematch" for World DS, Dawn and Dusk. With each day on the farm a beaten boss comes back to its old place, up to three at
+a time, each in another area whose gate is open; the travel gate shows a banner there (`area.boss`, `src/ui/bossmark.lua`).
+
+- `dwds.lua`, `dawn.lua`, `dusk.lua`: the bosses, their places and the flags of the victories, written by `tools/bosses.lua`
+  out of a ROM. Only those that stand on a map have a place; the last battles of the stories are left out.
+- Never where the story goes on: `src/ghost.lua` runs the script of the place on a copy of the game that nobody sees. A
+  scene, a battle, a quest in the area or the boss itself being there means another boss gets the turn. This is looked at
+  again when the gate opens and when the player comes to the place.
+- Each rematch adds 15 % to all stats on top of the last one. After every second victory the boss goes one step further in
+  its digivolutions, if it has any. The seed decides which way.
+- The save keeps it in `state.rematch`; without the mod it stays there untouched.
+
+`tests/test_rematch.lua` checks it without a ROM.

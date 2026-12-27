@@ -510,5 +510,11 @@ do
   end
   assert(sorted(1) == "ACB" and sorted(2) == "CAB" and sorted(3) == "CAB" and sorted(4) == "ABC")
   Order.at = 1
+  local one, two = { m = { id = 1, level = 3, name = "B" } }, { m = { id = 1, level = 3, name = "A" } }
+  local rows = { one, two }
+  Order.sort(rows, true)
+  assert(rows[1] == one, "the DigiLab takes all names for equal")
+  Order.sort(rows)
+  assert(rows[1] == two)
 end
 print("evolve tests passed")

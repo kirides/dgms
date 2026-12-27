@@ -51,7 +51,7 @@ function L:refresh(first)
     end
   end
   Order.at = self.by
-  Order.sort(rows)
+  Order.sort(rows, true)
   self.list:set(rows, first)
 end
 

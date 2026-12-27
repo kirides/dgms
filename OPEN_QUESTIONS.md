@@ -43,8 +43,8 @@ Different on purpose, or assumed:
   "Legend Tamer without wireless" (on at first) lets one with 48 finished quests take it.
 - **Page of the forms** (settled): one step back and one on, forms that lack a plate or a thing on the way are green shapes without a name
   and out of reach, going back has conditions as well. Read from the code (0x0210C354, 0x020F4DD0), agrees with pictures from melonDS.
-- **DigiLab of Lost Evolution.** All six parts are as in the original (`src/scenes/digilab.lua` opens them), and so are the gallery and the pages of a species. Not known:
-  in which order equal names stand in the lists (the comparison at 0x020CB308 takes all English names for equal; here they are sorted).
+- **DigiLab of Lost Evolution.** All six parts are as in the original (`src/scenes/digilab.lua` opens them), and so are the gallery and the pages of a species. All
+  names count as equal in the lists there, as the comparison at 0x020CB308 does it with English letters, so "Sort by Name" changes nothing.
 - **Setting DigiPlates** (`src/scenes/plateset.lua`, `src/ui/treeground.lua`, `src/scenes/treelist.lua`), read from the code (0x02106F00 to
   0x0210C284) and measured in melonDS (2026-12-27). Only a plate that is set counts for digivolving, techniques and scripts (`state.vars.set`). A
   Digimon from scan data brings its plates along, with one percent and set (0x020AD7C8, read only). Ours: in a save from before this, all plates it

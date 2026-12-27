@@ -20,7 +20,8 @@ local ORDERS = {
 function O.name() return O.ALL[O.at] end
 function O.next() O.at = O.at % #O.ALL + 1 end
 
-function O.sort(rows)
+-- alike: all names count as the same, as in the original with the English texts
+function O.sort(rows, alike)
   local order, at = ORDERS[O.name()], {}
   for i, r in ipairs(rows) do
     at[r] = i
@@ -28,7 +29,7 @@ function O.sort(rows)
   table.sort(rows, function(a, b)
     for _, k in ipairs(order) do
       local va, vb = KEYS[k](a), KEYS[k](b)
-      if va ~= vb then return va < vb end
+      if va ~= vb and not (alike and k == "name") then return va < vb end
     end
     return at[a] < at[b]
   end)

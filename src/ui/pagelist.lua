@@ -89,7 +89,7 @@ function L.number(n, x, y, w, ink)
 end
 
 -- The chosen row gets brighter and darker: a step every two frames, the ends stay for four
-local function glow(t)
+function L.glow(t)
   local i = math.floor(t / 2) % 34
   return 15 + (i < 17 and i or 33 - i)
 end
@@ -108,7 +108,9 @@ function L:draw()
   local list, inks, page = self.look, Page.inks, self.page
   local r, head = list.rows, list.head
   Two.sheet(head.sheet, 0, head.y, head.part)
-  Two.text(0, Page.text("lab", self.head), { x = 8, y = head.words, w = 240, align = "center", ink = inks.plain })
+  local words = Page.text("lab", self.head)
+  local _, more = words:gsub("\n", "")
+  Two.text(0, words, { x = 8, y = head.words - 8 * more, w = 240, align = "center", ink = inks.plain })
   Two.sheet(r.sheet, 0, r.y, r.part)
   if self.sign then Two.sprite(list.sign.sprite, self.sign, 0, list.sign.x, list.sign.y) end
   local d = list.dark
@@ -124,7 +126,7 @@ function L:draw()
   for i = 1, math.min(r.count, #self.rows - self.top) do
     local row, y = self.rows[self.top + i], r.first + r.h * (i - 1)
     if self.top + i == self.at then
-      local v = glow(page.t)
+      local v = L.glow(page.t)
       Page.fill(r.x, y, r.w, r.h, v, v, 31)
     end
     if self.paint then

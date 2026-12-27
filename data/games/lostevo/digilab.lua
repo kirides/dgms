@@ -14,7 +14,7 @@ return {
     { sprite = 31, x = 176, y = 32, text = 2, opens = "trees" },
     { sprite = 32, x = 16, y = 96, text = 3, opens = "scans" },
     { sprite = 33, x = 96, y = 96, text = 4, opens = "own" },
-    { sprite = 34, x = 176, y = 96, text = 5 },
+    { sprite = 34, x = 176, y = 96, text = 5, opens = "loads" },
     across = 3,
     w = 64,
     h = 48,
@@ -71,8 +71,9 @@ return {
     count = { sheet = 51, part = { 0, 60, 7, 2 }, x = 88, y = 168, right = 136, of = 40 },
     sort = { sprite = 41, x = 256, y = 168, w = 104, title = 11, rows = { 12, 13, 14, 15 }, close = 16 },
     groups = { party = 3, bank = 4, team = 5 },
-    -- those that cannot change, by a mark they have: a DigiEgg, one of a quest, one with a task, one that is away
-    refused = { { "egg", 28 }, { "favor", 29 }, { "job", 32 }, { "away", 33 } },
+    -- those that cannot change, by a mark they have: a DigiEgg, one of a quest, one with a task (0x020F57E8). There is a
+    -- text for those of the Expedition Team too (33), which is never shown
+    refused = { { "egg", 28 }, { "favor", 29 }, { "job", 32 } },
     upper = {
       sheet = 51,
       part = { 32, 0, 17, 16 },
@@ -119,8 +120,7 @@ return {
       arrow = { sprite = 53, name = { 112, 40 }, x = 148, y = 72 },
       label = 16,
       y = 72,
-      right = { 104, 200 },
-      of = { 96, 192 }, -- where the "/100" of the ability begins
+      values = { 88, 184 }, -- where the old and the new ones begin; "/100" of the ability comes behind them
     },
   },
   -- The film behind a Digimon that changes or is made: its words, how far beside their place in each step; `pale` and
@@ -138,14 +138,14 @@ return {
   scans = {
     title = 26,
     head = 9,
-    row = { icon = 16, name = 32, number = 176, rate = 224 },
-    signs = { { text = 10, x = 144 }, { text = 11, x = 184 }, y = 40 },
+    row = { icon = 16, name = 32, number = 152, rate = 184 },
+    signs = { { text = 10, x = 124 }, { text = 11, x = 184 }, y = 40 },
     sort = { title = 12, rows = { 13, 14, 15, 16 }, close = 17 },
     refused = { full = 18, plates = 19, scan = 20 },
     ask = { text = 21, yes = 22, no = 23 },
     ring = { sprite = 42, x = 200, y = 152 },
     stands = { x = 200, y = 160 },
-    elements = { x = 88, step = 16, y = 152 }, -- the signs of its attributes; below them those of its weaknesses
+    elements = { x = 88, y = 152 }, -- the signs of its attributes; below them those of its weaknesses
     film = {
       tune = 4,
       light = 13,
@@ -171,6 +171,178 @@ return {
       flashes = { { 56, 60 }, { 64, 68 } },
       slow = { 72, 132, 192 },
     },
+  },
+  -- Digimon Load (0x0210CFC0, 0x020B0788): the lists of the one that gets something and of the one it gets it from, why
+  -- one cannot be taken, two questions, then a bar gets full. Times in steps since the last answer
+  loads = {
+    title = 28,
+    main = 56,
+    sub = 57,
+    refused = { friend = 67, egg = 68, favor = 69, job = 71, few = 55, party = 59, same = 58 },
+    asks = { { text = 60, yes = 61, no = 62 }, { text = 63, yes = 64, no = 65 }, wait = 8, second = 27 },
+    icons = { x = 80, y = 56 },
+    level = { x = 120, y = 46 },
+    walks = { x = 224, y = 52 },
+    -- the lower screen: a bar for each of the two, the place beside its top
+    rows = {
+      sheet = 51,
+      part = { 0, 43, 32, 4 },
+      { y = 32, text = 72 },
+      { y = 80, text = 73 },
+      word = { x = 8, y = 8 },
+      name = { x = 88, y = 8 },
+      signs = { x = 152, y = 24 },
+      level = { x = 192, y = 14 },
+      walks = { x = 232, y = 24 },
+    },
+    box = { sheet = 51, part = { 32, 55, 30, 9 }, x = 8, y = 120 },
+    ready = { sheet = 51, part = { 0, 63, 30, 3 }, x = 8, y = 120 },
+    frame = { sheet = 51, part = { 34, 58, 26, 5 }, x = 24, y = 144 }, -- of the bar, in the box
+    bar = { sheet = 51, part = { 8, 59, 24, 3 }, x = 32, y = 152, w = 192, h = 24 },
+    times = {
+      dark = 30,
+      light = 54,
+      sound = 113,
+      runs = 116,
+      complete = 314,
+      flash = 315, -- white twice, 4 steps each way
+      says = 393,
+      ends = 7,
+    },
+    says = { text = 66, arrow = { sprite = 16, x = 232, y = 88 } },
+  },
+  -- A species as the DigiDex shows it (from its tree): what is known of it, its scan data. Texts of `view`
+  gallery = {
+    title = 25,
+    upper = { sheet = 51, part = { 32, 16, 30, 19 }, x = 8, y = 32 },
+    lower = { sheet = 51, part = { 32, 35, 17, 14 }, x = 0, y = 32 },
+    name = { x = 24, y = 40 },
+    race = { x = 24, y = 72, words = 42 }, -- the sign, where the word beside it begins
+    family = { x = 128, y = 72, words = 146 },
+    kinds = 56, -- their words
+    walks = { x = 224, y = 48 },
+    about = { x = 16, y = 80 },
+    ring = { sprite = 42, x = 184, y = 152 },
+    stands = { x = 184, y = 152 },
+    label = { x = 16, y = 40 },
+    rows = { 170, 171, 173, x = 16, y = 72, w = 104 },
+    frame = { sprite = 36, x = 16, y = 72 },
+    turns = 4, -- steps until the upper screen shows the other
+    scan = {
+      { text = 174, x = 24, y = 128 },
+      { text = 175, x = 128, y = 64 },
+      { text = 176, x = 128, y = 96 },
+      { text = 177, x = 128, y = 128 },
+      { text = 178, x = 128, y = 144 },
+      habitat = { x = 24, y = 60, words = { x = 144, y = 80 }, unknown = 179 },
+      tamer = { x = 144, y = 112 },
+      met = { x = 240, y = 128 },
+      won = { x = 240, y = 144 },
+      percent = { sprite = 121, y = 144, x = { 56, 38, 20 }, sign = 11, signX = 78, signY = 142 },
+    },
+    -- the signs of the families (0x021443BC)
+    -- stylua: ignore
+    families = {
+      [0] = 10, 18, 14, 12, 11, 16, 15, 17, 13, 15, 11, 21, 18, 19, 14, 11, 16, 15, 19, 18, 21, 20, 11, 21, 14, 10, 20, 14,
+      10, 16, 21, 22, 23,
+    },
+    -- pictures of the places where they live and the names of those (0x021442EC)
+    -- stylua: ignore
+    habitats = {
+      [0] = { 129, 0 }, { 153, 3 }, { 154, 4 }, { 155, 5 }, { 130, 6 }, { 131, 7 }, { 132, 8 }, { 133, 9 }, { 134, 10 },
+      { 135, 11 }, { 137, 12 }, { 138, 13 }, { 151, 14 }, { 139, 15 }, { 140, 16 }, { 141, 17 }, { 142, 18 }, { 143, 19 },
+      { 146, 20 }, { 147, 21 }, { 144, 22 }, { 145, 23 }, { 148, 24 }, { 149, 25 }, { 150, 26 },
+      none = { 58 },
+    },
+  },
+  -- What a species is like at the level it begins with: a menu, then a page for each. Texts of `view`
+  stats = {
+    ground = 58,
+    title = 106,
+    turns = 4, -- steps in which it gets dark and light
+    begins = 33, -- steps from a button to the dark
+    bars = 1746,
+    menu = {
+      line = { sheet = 57, part = { 0, 32, 32, 5 }, text = 111, x = 8, y = 8 },
+      button = { sheet = 57, part = { 22, 0, 22, 16 }, x = 40, y = 40, h = 24, w = 176 }, -- all five in one part
+      buttons = {
+        { text = 149, opens = "strength" },
+        { text = 150, opens = "skills" },
+        { text = 151 },
+        { text = 152, opens = "traits" },
+        { text = 153 },
+      },
+      words = { x = 64, y = 48, w = 128 },
+      frame = { sprite = 118, x = 48, y = 48 },
+      box = { sheet = 59, part = { 32, 0, 17, 16 }, x = 8, y = 48 },
+      name = { x = 16, y = 56 },
+      signs = { x = 80, y = 72 },
+      level = { x = 120, y = 64 },
+      bars = { anim = 0, x = 24, y = 48, fill = { 40, 96, y = 74 }, numbers = { 33, 89, y = 80 } },
+      labels = { 16, 17, 18, 20, 21, x = 16, y = 88, right = 100 },
+      stands = { x = 200, y = 152 },
+    },
+    strength = {
+      upper = { sheet = 59, part = { 32, 16, 30, 18 }, x = 8, y = 40 },
+      lower = { sheet = 59, part = { 32, 34, 30, 18 }, x = 8, y = 8 },
+      name = { x = 16, y = 48 },
+      bars = { anim = 3, x = 14, y = 40, fill = { 30, 86, y = 66 }, numbers = { 25, 81, y = 72 } },
+      labels = { 27, 20, 16, 17, 18, x = 16, y = 88, right = 104 },
+      kinds = { 28, 29, 30, x = 144, y = 56, h = 40, words = 160, sign = 88 },
+      walks = { x = 128, y = 56 },
+      rows = { 19, 21, 22, 25, 26, 23, 24, x = 16, y = 24, values = 80 },
+      elements = { x = 88, y = 88 },
+      right = { x = 144, y = 24, skill = 31, exp = 32, next = 33, unit = 34 },
+    },
+    skills = {
+      upper = { sheet = 59, part = { 0, 17, 30, 20 }, x = 8, y = 24 },
+      line = { sheet = 59, part = { 0, 38, 32, 5 }, text = 132, x = 8, y = 8 },
+      lower = { sheet = 59, part = { 0, 43, 30, 16 }, x = 8, y = 40 },
+      head = { text = 44, x = 80, y = 32, w = 96 },
+      name = { x = 24, y = 56 },
+      labels = {
+        { 60, 24, 72 },
+        { 62, 24, 88 },
+        { 64, 24, 104 },
+        { 61, 136, 72 },
+        { 63, 136, 88 },
+        { 65, 136, 104 },
+      },
+      power = { x = 112, y = 88 },
+      kind = { x = 80, y = 104 },
+      cost = { x = 232, y = 88 },
+      level = { x = 232, y = 104 },
+      about = { x = 32, y = 128 },
+      element = { x = 96, y = 88 },
+      range = { x = 200, y = 72 },
+      heads = { { 54, 40, 48 }, { 62, 136, 48 }, { 61, 168, 48 }, { 63, 208, 48 } },
+      rows = {
+        x = 16,
+        y = 72,
+        w = 224,
+        h = 24,
+        count = 4,
+        name = 40,
+        power = 160,
+        cost = 232,
+        element = 24,
+        range = 164,
+      },
+    },
+    traits = {
+      upper = { sheet = 59, part = { 0, 17, 30, 20 }, x = 8, y = 24 },
+      line = { sheet = 59, part = { 0, 38, 32, 5 }, text = 117, x = 8, y = 0 },
+      lower = { sheet = 59, part = { 0, 59, 30, 16 }, x = 8, y = 40 },
+      head = { text = 47, x = 48, y = 32, w = 160 },
+      name = { x = 24, y = 64 },
+      about = { x = 24, y = 88 },
+      -- the text of a row and its place
+      rows = { { 35, 48 }, { 36, 64 }, { 37, 80 }, { 38, 96 }, x = 16, w = 224, names = 128 },
+      support = { 39, 120 },
+      skill = { 40, 144 },
+    },
+    -- the five places something reaches: sprite 1768, and those it reaches in two colours, rim and inside
+    range = { sprite = 1768, x = 1, y = 5, step = 6, rim = { 251, 81, 32 }, inside = { 251, 195, 0 } },
   },
   -- What stands in the middle where something is refused
   refusal = { sheet = 20, part = { 0, 0, 32, 6 }, y = 72, text = 88 },
@@ -310,6 +482,8 @@ return {
     complete = 236,
     shines = 237,
     runs = 238,
+    loads = 248,
+    loaded = 6,
     take = 252,
     warp = 239,
     wrong = 253,

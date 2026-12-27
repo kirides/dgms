@@ -9,7 +9,7 @@ local SMALL = 4 -- px between two of the smallest digits
 
 local function look() return App.content.game.lab.menu.signs end
 
-function D.name(text, x, y, w) Two.text(3, text, { x = x, y = y, w = w, ink = Page.inks.place }) end
+function D.name(text, x, y, w, ink) Two.text(3, text, { x = x, y = y, w = w, ink = ink or Page.inks.place }) end
 
 -- Its stage and its race, 16 px each, their feet at y, and the sign in front of a level unless there is none
 function D.signs(id, x, y, alone)
@@ -23,15 +23,21 @@ end
 -- Two places, the right one for a single digit
 function D.level(n, x, y) Two.text(1, ("%2d"):format(n), { x = x, y = y, ink = Page.inks.percent }) end
 
--- HP (i = 1) or MP (2) as a bar
-function D.bar(i, now, most, x, y)
+-- What is full of a bar of HP (i = 1) or MP (2)
+function D.fill(i, now, most, x, y)
   local s = look()
-  Two.sprite(s.bars, i - 1, 0, x, y)
   local w = most > 0 and math.ceil(s.inside.w * math.min(1, now / most)) or 0
   for row, c in ipairs(s.fill[i]) do
     love.graphics.setColor(c[1] / 255, c[2] / 255, c[3] / 255)
-    love.graphics.rectangle("fill", x + s.inside.x, y + s.inside.y + row - 1, w, 1)
+    love.graphics.rectangle("fill", x, y + row - 1, w, 1)
   end
+end
+
+-- The bar with its name
+function D.bar(i, now, most, x, y)
+  local s = look()
+  Two.sprite(s.bars, i - 1, 0, x, y)
+  D.fill(i, now, most, x + s.inside.x, y + s.inside.y)
 end
 
 -- "178/ 178", or signs for what is not known
@@ -40,6 +46,31 @@ function D.small(now, most, x, y)
   for i = 1, #text do
     local c = text:sub(i, i)
     if c ~= " " then Two.text(2, c, { x = x - 1 + SMALL * (i - 1), y = y, ink = Page.inks.small }) end
+  end
+end
+
+-- A percentage in large digits, o = { sprite, y, x = { ones, tens, hundreds }, sign = that of the "%", signX, signY }
+function D.percent(o, n)
+  local i = 0
+  repeat
+    i = i + 1
+    Two.sprite(o.sprite, n % 10, 0, o.x[i], o.y)
+    n = math.floor(n / 10)
+  until n == 0 or i == #o.x
+  Two.sprite(o.sprite, o.sign, 0, o.signX, o.signY or o.y)
+end
+
+-- The signs of what species id is strong against from x, y on, and 16 px below what it is weak against
+function D.elements(id, o)
+  local resist, signs = App.content.species[id].base.resist or {}, App.content.game.classic.elements
+  local at = { 0, 0 }
+  for i = 1, #signs do
+    local r = resist[i] or 500
+    local k = r > 500 and 1 or r < 500 and 2
+    if k then
+      Two.sprite(signs[i], 0, 0, o.x + 16 * at[k], o.y + 16 * (k - 1))
+      at[k] = at[k] + 1
+    end
   end
 end
 

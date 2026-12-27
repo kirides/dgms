@@ -462,6 +462,36 @@ do
   game.counts, game.evolve = nil, was
 end
 
+-- Digimon Load: numbers of the original
+do
+  local game, was = content.game, content.game.evolve
+  game.evolve = { degrees = 100, load = { alike = 5, most = 255 } }
+  local function mon(id, level, v)
+    local m = { id = id, level = level, extra = {}, loyalty = 100, exp = 0, aptitude = 30 }
+    local usual = St.baseStats(content, m)
+    for i, k in ipairs({ "hp", "sp", "atk", "def", "spd" }) do
+      m.extra[k] = v[i] - usual[k]
+    end
+    return m
+  end
+  local a, b = mon(1, 30, { 7780, 7458, 192, 595, 301 }), mon(1, 1, { 2454, 7576, 495, 160, 725 })
+  local n = E.loaded(content, a, b)
+  assert(n.hp == 8093 and n.sp == 7916 and n.atk == 215 and n.def == 620 and n.spd == 334)
+  assert(n.degreeMost == 115, "the same species is alike in all three")
+  local t = { party = { a }, reserve = { b }, farm = {} }
+  a.degreeMost = 250
+  assert(E.loadRefused(t, a) == nil and E.loadRefused(t, b, a) == nil)
+  assert(E.loadRefused(t, a, a) == "same" and E.loadRefused(t, a, b) == "party")
+  b.loyalty = 99
+  assert(E.loadRefused(t, b, a) == "friend")
+  b.favor = true
+  assert(E.loadRefused(t, b, a) == "favor", "the last reason counts")
+  E.load(t, content, a, b)
+  assert(#t.reserve == 0 and a.degreeMost == 255 and St.baseStats(content, a).hp == 8093 and a.hp == a.stats.hp)
+  assert(E.loadRefused(t, a) == "few")
+  game.evolve = was
+end
+
 -- the lists of Digimon in the DigiLab
 do
   package.loaded["src.app"] = package.loaded["src.app"] or {}

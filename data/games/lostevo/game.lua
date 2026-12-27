@@ -51,6 +51,7 @@ return {
     places = 1003,
     story = 3000,
     help = 4000,
+    about = 2000,
     quests = 1012,
     abilities = 2585, -- what some can do on the way: smash, cut, melt, dig, dive
     abilityCount = 5,
@@ -60,6 +61,7 @@ return {
       elements = { id = "element", at = 2591, count = 6, first = 1 },
       statTypes = { id = "stattype", at = 2572, count = 6 },
       stages = { id = "stage", at = 2578, count = 7 },
+      skillKinds = { id = "skillkind", at = 2651, count = 3 },
       families = { id = "family", at = 2606, count = 33 },
       ["quests.personalities"] = { id = "personality", at = 2639, count = 6 },
       ["progress.ranks"] = { id = "rank", at = 2645, count = 6 },

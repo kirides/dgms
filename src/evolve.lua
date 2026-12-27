@@ -598,6 +598,61 @@ function E.convert(state, content, id, farm)
   return m
 end
 
+-- Digimon Load: m gets a little of what `other` has, which is gone then ------------------------------------------------
+
+-- Why m cannot be one of the two, as a number in the game's order of what it says last: m is what is given away if
+-- `main` is there, else what gets it (0x0210CFC0, 0x0210D518)
+function E.loadRefused(state, m, main)
+  local why
+  if (m.loyalty or Rules.loyalty) < 100 then why = "friend" end
+  if m.egg then why = "egg" end
+  if m.favor then why = "favor" end
+  if m.job then why = "job" end
+  if #state.party + #state.reserve + #state.farm < 2 then why = "few" end
+  if main then
+    for _, p in ipairs(state.party) do
+      if p == m then why = "party" end
+    end
+    if m == main then why = "same" end
+  end
+  return why
+end
+
+-- What m has after it (0x020B0788): each value rises by a 33rd of both, which the original wants to round up and
+-- instead loses 32 now and then, and by a 16th of both levels
+function E.loaded(content, m, other)
+  local c = cfg(content).load
+  local new, a, b = {}, St.baseStats(content, m), St.baseStats(content, other)
+  for _, k in ipairs(STATS) do
+    local sum = a[k] + b[k] + 32
+    if math.floor(sum / 32) % 2 == 1 then sum = sum - 32 end
+    new[k] = limit(a[k] + math.ceil((m.level + other.level) / 16) + math.floor(sum / 33), LIMIT[k])
+  end
+  local mine, its = content.species[m.id].base, content.species[other.id].base
+  local most = m.degreeMost or cfg(content).degrees
+  for _, k in ipairs({ "stage", "race", "type" }) do
+    if mine[k] == its[k] then most = most + c.alike end
+  end
+  new.degree, new.degreeMost = m.degree or 0, math.min(c.most, most)
+  return new
+end
+
+function E.load(state, content, m, other)
+  local new, now = E.loaded(content, m, other), St.baseStats(content, m)
+  m.extra = m.extra or {}
+  for _, k in ipairs(STATS) do
+    m.extra[k] = (m.extra[k] or 0) + new[k] - now[k]
+  end
+  m.degreeMost = new.degreeMost
+  for _, l in owned(state) do
+    for i = #l, 1, -1 do
+      if l[i] == other then table.remove(l, i) end
+    end
+  end
+  St.refresh(content, m)
+  m.hp, m.sp = m.stats.hp, m.stats.sp
+end
+
 -- EXP -------------------------------------------------------------------------
 -- races = { [race] = EXP }. Returns how many levels it gained; it stops at its aptitude. state: for what it may learn
 function E.addExp(content, m, races, rng, state)

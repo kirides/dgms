@@ -88,9 +88,15 @@ function M.load(rom, cfg)
     return { w = pic.w, h = pic.h, rgba = (pic.index:gsub("[%z\1-\255]", words)) }
   end
 
-  -- Text i of game.restore.texts[what]; name: what stands in the gap
-  function out.text(what, i, name)
-    return (rom.message(cfg.texts[what], i, function() return name or "" end))
+  -- Text i of game.restore.texts[what]; name, other: what stands in the gaps
+  function out.text(what, i, name, other)
+    local n = 0
+    return (
+      rom.message(cfg.texts[what], i, function()
+        n = n + 1
+        return n == 2 and other or name or ""
+      end)
+    )
   end
 
   out.unknown, out.warp = rom.name(UNKNOWN), rom.name(WARP)

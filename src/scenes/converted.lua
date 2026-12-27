@@ -59,13 +59,7 @@ function S:upper()
   end
   Two.sheet(self.look.ground)
   Two.sheet(o.frame.sheet, o.frame.x, o.frame.y, o.frame.part)
-  local p, i = o.percent, 0
-  repeat
-    i = i + 1
-    Two.sprite(p.sprite, scan % 10, 0, p.x[i], p.y)
-    scan = math.floor(scan / 10)
-  until scan == 0 or i == #p.x
-  Two.sprite(p.sprite, p.sign, 0, p.signX, p.y)
+  Signs.percent(o.percent, scan)
   self.about(self.m.id, o.dx, o.dy, true, there and self.m or nil)
   local white = since >= slow[1]
       and math.min(Film.part(since, slow[1], slow[2]), 1 - Film.part(since, slow[2], slow[3]))

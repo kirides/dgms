@@ -29,6 +29,8 @@ return {
   -- "Ability" counts the stages it went up and down, at most this many; one made from more scan data than needed can have
   -- as many as that was (0x020B01F4), `degreeMost`
   degrees = 100,
+  -- Digimon Load: so much more of it for the same stage, race and family, up to `most`
+  load = { alike = 5, most = 255 },
   obeys = {},
   isSet = function(...) return require("src.leworld").isSet(...) end, -- is a plate in its tree
   -- What stops it: "plates" while one of the species is not in its tree (0x020AD5A4)

@@ -24,7 +24,9 @@ end
 
 function P.begin(K, o)
   local self = setmetatable(o, K)
-  self.t, self.rest, self.dark, self.events, self.look = 0, 0, 1, {}, App.content.game.lab.menu
+  self.t, self.rest, self.dark, self.fade = 0, 0, 1, FADE
+  self.veil, self.veilTo = 0, 0 -- the same for the upper screen alone
+  self.events, self.look = {}, App.content.game.lab.menu
   self:light()
   return self
 end
@@ -35,24 +37,42 @@ function P:sound(name) Sound.effect(self.look.sounds[name]) end
 
 function P:after(steps, f) self.events[#self.events + 1] = { at = self.t + steps, f = f } end
 
--- Gets light; nothing can be done until then
-function P:light()
-  self.busy, self.to = true, 0
-  self:after(FADE, function() self.busy = false end)
+-- Gets light; nothing can be done until then. fade: in how many steps
+function P:light(fade)
+  self.busy, self.to, self.fade = true, 0, fade or FADE
+  self:after(self.fade, function() self.busy = false end)
 end
 -- Gets dark after so many steps, then f()
-function P:darken(steps, f)
+function P:darken(steps, f, fade)
+  fade = fade or FADE
   self.busy = true
-  self:after(steps, function() self.to = 1 end)
-  self:after(steps + FADE, f)
+  self:after(steps, function()
+    self.to, self.fade = 1, fade
+  end)
+  self:after(steps + fade, f)
 end
+
+-- Only the upper screen gets dark, f(), and light again, then done()
+function P:swap(f, done)
+  self.busy, self.veilTo = true, 1
+  self:after(FADE, function()
+    self.veilTo = 0
+    f()
+  end)
+  self:after(2 * FADE, function()
+    self.busy = false
+    if done then done() end
+  end)
+end
+
+local function near(now, to, by) return to > now and math.min(1, now + by) or math.max(to, now - by) end
 
 function P:update(dt)
   self.rest = math.min(MOST, self.rest + dt * 60)
   while self.rest >= 1 do
     self.rest, self.t = self.rest - 1, self.t + 1
-    local by = 1 / FADE
-    self.dark = self.to > self.dark and math.min(1, self.dark + by) or math.max(self.to, self.dark - by)
+    self.dark = near(self.dark, self.to, 1 / self.fade)
+    self.veil = near(self.veil, self.veilTo, 1 / FADE)
     for i = #self.events, 1, -1 do
       if self.events[i].at <= self.t then table.remove(self.events, i).f() end
     end
@@ -75,7 +95,7 @@ end
 function P:draw()
   Skin.background(self.t / 60)
   local upper, lower = Two.place()
-  Two.draw(upper, self.dark, function() self:upper() end)
+  Two.draw(upper, math.max(self.dark, self.veil), function() self:upper() end)
   Two.draw(lower, self.dark, function() self:lower() end)
 end
 
@@ -166,6 +186,11 @@ function P:refuse(words)
   local _, more = words:gsub("\n", "")
   Two.sheet(o.sheet, 0, o.y, o.part)
   Two.text(0, words, { x = 32, y = o.text - 8 * more, w = 192, align = "center", ink = P.inks.answer })
+end
+
+-- A number in three places from x on, and of how many; what is empty is narrower than a digit
+function P.places(n, x, y, ink, of)
+  Two.text(0, P.wide(("%3d"):format(n) .. (of and ("/%3d"):format(of) or "")), { x = x, y = y, ink = ink })
 end
 
 -- A box with words, and with answers under it, of which one is chosen; texts: what the answers say if not what stands

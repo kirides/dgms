@@ -6,20 +6,18 @@ local App = require("src.app")
 local G = require("src.gfx")
 local Sound = require("src.sound")
 local Evolve = require("src.evolve")
-local St = require("src.state")
 local Two = require("src.ui.twoscreens")
 local Page = require("src.ui.page")
 local Menu = require("src.ui.pagemenu")
 local Signs = require("src.ui.digimonsigns")
+local Compare = require("src.ui.compare")
 
 local S = Page.kind()
-local MOST, STEPS = 3, 16 -- forms below each other; steps in which the upper screen gets dark
+local MOST = 3 -- forms below each other
 local BEGINS = 28 -- steps from "yes" to the dark
-local VALUES =
-  { { 41, "hp" }, { 42, "sp" }, { 16, "atk" }, { 17, "def" }, { 18, "spd" }, { 19, "degree" }, { 20, "aptitude" } }
 
 function S.new(m)
-  local self = Page.begin(S, { m = m, column = 2, row = 1, veil = 0, veilTo = 0 })
+  local self = Page.begin(S, { m = m, column = 2, row = 1 })
   local state, content = App.state, App.content
   self.columns = {
     Evolve.earlier(state, content, m),
@@ -61,23 +59,11 @@ function S:go(column, row)
   self:sound("move")
 end
 
--- The upper screen gets dark, f(), and light again
-function S:turn(f)
-  self.busy, self.veilTo = true, 1
-  self:after(STEPS, function()
-    f()
-    self.veilTo = 0
-  end)
-  self:after(2 * STEPS, function() self.busy = false end)
-end
-
 function S:move()
   local x, y = self:labelAt()
   local by = self.since == 0 and 0.75 or 0.5
   self.since = (self.since or 1) + 1
   self.labelX, self.labelY = self.labelX + (x - self.labelX) * by, self.labelY + (y - self.labelY) * by
-  self.veil = self.veilTo > self.veil and math.min(1, self.veil + 1 / STEPS)
-    or math.max(self.veilTo, self.veil - 1 / STEPS)
   if self.menu then self.menu:move() end
 end
 
@@ -100,7 +86,7 @@ function S:ask()
       grey = not form.ok,
       act = function()
         self.menu = nil
-        self:turn(function() self:compare(form) end)
+        self:swap(function() self:compare(form) end)
       end,
     },
     { text = Page.text("lab", o.close) },
@@ -110,10 +96,7 @@ end
 -- What would become of its values: { { now, then }, ... } in the order of VALUES
 function S:compare(form)
   local content, m, o = App.content, self.m, self.look.forms
-  local old, new, rows = St.baseStats(content, m), Evolve.preview(content, m, form.id, form.back), {}
-  for i, v in ipairs(VALUES) do
-    rows[i] = { old[v[2]] or m[v[2]] or 0, new[v[2]] }
-  end
+  local rows = Compare.rows(m, Evolve.preview(content, m, form.id, form.back))
   local names = { m.name, content.species[form.id].name }
   self.question =
     { form = form, names = names, ids = { m.id, form.id }, rows = rows, at = 2, words = form.back and o.down or o.up }
@@ -123,7 +106,7 @@ function S:answer()
   local q = self.question
   self:sound("yes")
   if q.at == 2 then
-    return self:turn(function() self.question = nil end)
+    return self:swap(function() self.question = nil end)
   end
   self:darken(BEGINS, function()
     local from = self.m.id
@@ -157,7 +140,7 @@ function S:act(a)
     if d and d[2] ~= 0 then return self:pick(3 - q.at) end
     if a == "secondary" then
       self:sound("no")
-      self:turn(function() self.question = nil end)
+      self:swap(function() self.question = nil end)
     end
   elseif d then
     self:go(self.column + d[1], d[2] ~= 0 and self.row + d[2] or 1)
@@ -205,7 +188,7 @@ function S:asked(form)
 end
 
 function S:compared()
-  local o, q, inks = self.look.forms, self.question, Page.inks
+  local o, q = self.look.forms, self.question
   local c, ids = o.compare, q.ids
   for i, name in ipairs(q.names) do
     local dx = (i - 1) * c.new
@@ -213,20 +196,7 @@ function S:compared()
     Signs.signs(ids[i], c.icons.x + dx, c.icons.y, true)
   end
   Two.sprite(c.arrow.sprite, 0, self.t, c.arrow.name[1], c.arrow.name[2])
-  for i, v in ipairs(VALUES) do
-    local y, old, new = c.y + 16 * (i - 1), q.rows[i][1], q.rows[i][2]
-    Two.text(0, Page.text("view", v[1]), { x = c.label, y = y, w = 56, ink = inks.value })
-    Two.sprite(c.arrow.sprite, 0, self.t, c.arrow.x, y)
-    local ink = new > old and inks.higher or new < old and inks.lower or inks.plain
-    if v[2] == "degree" then
-      local most = "/" .. (self.m.degreeMost or App.content.game.evolve.degrees)
-      Page.cells(old .. most, c.of[1] + 8 * #most, y, inks.plain)
-      Page.cells(new .. most, c.of[2] + 8 * #most, y, ink)
-    else
-      Page.cells(old, c.right[1], y, inks.plain)
-      Page.cells(new, c.right[2], y, ink)
-    end
-  end
+  Compare.draw(q.rows, self.t)
 end
 
 function S:upper()
@@ -241,10 +211,6 @@ function S:upper()
     if not form.now and not form.unknown then self:asked(form) end
   end
   Two.sprite(self.look.own.title, 0, self.t, 0, 0)
-  if self.veil > 0 then
-    love.graphics.setColor(0, 0, 0, math.floor(self.veil * STEPS + 0.5) / STEPS)
-    love.graphics.rectangle("fill", 0, 0, Two.W, Two.H)
-  end
 end
 
 function S:each(f)

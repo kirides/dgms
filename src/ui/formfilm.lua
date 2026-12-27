@@ -61,7 +61,7 @@ function F:draw(t, old, new)
   lg.rectangle("fill", 0, films.y + films.h, Two.W, Two.H - films.y - films.h)
 end
 
--- Words that come in from a side and go out again: -1 from or to the left, 1 the right; came, went: steps since
+-- Words that come in from a side, where they stand then, and go out again: -1 from or to the left, 1 the right; came, went: steps since
 function F:words(text, y, side, came, went, out)
   local look = self.look
   if came < 0 then return end
@@ -70,7 +70,7 @@ function F:words(text, y, side, came, went, out)
     if went >= #look.go then return end
     dx = out * look.go[went + 1]
   end
-  Two.text(look.font, text, { x = dx, y = y, w = Two.W, align = "center", ink = Page.inks.film })
+  Two.text(look.font, text, { x = dx, y = y, w = Two.W, align = side > 0 and "right" or nil, ink = Page.inks.film })
 end
 
 -- The stage of m above and what it is now below, until some steps after the button

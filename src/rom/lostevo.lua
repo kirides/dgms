@@ -318,7 +318,7 @@ end
 -- Texts: file n of archive a is called a * 1000 + n in the ids. Each of these answers a text and its id:
 --   rom.raw(file, i, insert), rom.message (the same in the language of the player), rom.name(i), rom.place(i),
 --   rom.help(i): what a skill, a trait or a thing does; rom.called(i): only the name, in the language of the player
-local HELPS = 50 -- in each file
+local HELPS, ABOUTS = 50, 100 -- in each file
 local function archiveOf(a) return ("MSG/MESPAK%02d"):format(a) end
 local function openTexts(rom)
   local game, at = rom.game, rom.at
@@ -371,7 +371,7 @@ local function addLists(rom)
 end
 
 -- rom.look(n): who character n is, nil = nobody
-local WALKER, PORTRAIT, HEAD, FIGHTER, ICON, MEDAL, SHORT = 0, 1, 2, 3, 4, 5, 7 -- what is where in it, see the top
+local WALKER, PORTRAIT, HEAD, FIGHTER, ICON, MEDAL, SHORT, HABITAT = 0, 1, 2, 3, 4, 5, 7, 9 -- what is where in it, see the top
 local function addLooks(rom)
   local main, at, looks = rom.main, rom.at, {}
   function rom.look(n)
@@ -447,6 +447,7 @@ local function readSpecies(rom, skills)
       race = own.race,
       evolutions = {},
       walker = look[WALKER],
+      habitat = look[HABITAT],
       face = look[HEAD] >= 0 and look[HEAD] or nil,
       sprite = look[FIGHTER],
       mini = look[ICON],
@@ -819,6 +820,8 @@ function M.load(bytes, game)
     words = { messages = function() return allTexts(rom) end },
   }
   content.trees, content.plates = letrees.load(main, at, species, game.plates)
+  -- What the DigiDex says of species id
+  function content.gallery.about(id) return (rom.message(T.about + math.floor(id / ABOUTS), id % ABOUTS)) end
   function content.gallery.text(id) return rom.message(T.help + math.floor(id / HELPS), id % HELPS) end
   function content.itemName(id) return rom.called(T.items + id) end
   function content.itemText(id) return items[id] and items[id].text end

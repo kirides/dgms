@@ -14,14 +14,21 @@ local Signs = require("src.ui.digimonsigns")
 local L = Page.kind()
 local VALUES = { { 16, "atk" }, { 17, "def" }, { 18, "spd" }, { 19, "degree" }, { 20, "aptitude" } } -- texts of `view`
 
--- open(m) -> the page of a Digimon
-function L.new(open)
-  Order.at = 1
-  local self = Page.begin(L, { open = open })
-  self.list = List.new(self, self.look.own.head)
+-- open(m, list) -> the page of a Digimon. o: what is different in another list than that of the forms: title = a sprite,
+-- head = a text, refused(m) -> why not, chosen = a Digimon that is chosen already and grey, asks = the page of a
+-- Digimon comes over the list
+function L.new(open, o)
+  o = o or {}
+  if not o.chosen then Order.at = 1 end
+  local self = Page.begin(L, { open = open, o = o })
+  self.list = List.new(self, o.head or self.look.own.head)
   self.list.sign = self.look.list.sign.group
   self.list.paint = function(row, y) self:row(row, y) end
   self:refresh()
+  for i, row in ipairs(self.list.rows) do
+    if row.m == o.chosen then self.list:go(i) end
+  end
+  self.list.shown = self.list:current()
   return self
 end
 
@@ -48,8 +55,10 @@ end
 
 function L:resume()
   Page.enter(self)
+  if self.over then return Scenes.pop() end
   Sound.music(App.content.game.lab.tune)
-  self:refresh()
+  self:refresh(self.anew)
+  self.anew = nil
   self:light()
 end
 
@@ -63,6 +72,7 @@ function L:leave()
   self:darken(0, function() Scenes.pop() end)
 end
 
+-- What the list of the forms says
 local function refused(own, m)
   for _, r in ipairs(own.refused) do
     if m[r[1]] then return Page.text("lab", r[2]) end
@@ -73,9 +83,14 @@ function L:ask()
   local row = self.list:current()
   if not row then return end
   self:sound("yes")
-  self.note = refused(self.look.own, row.m)
+  if self.o.refused then
+    self.note = self.o.refused(row.m)
+  else
+    self.note = refused(self.look.own, row.m)
+  end
   if self.note then return end
-  self:darken(0, function() Scenes.push(self.open(row.m)) end)
+  if self.o.asks then return Scenes.push(self.open(row.m, self)) end
+  self:darken(0, function() Scenes.push(self.open(row.m, self)) end)
 end
 
 function L:sort()
@@ -125,11 +140,12 @@ function L:touch(x, y)
 end
 
 function L:row(row, y)
-  local o, m = self.look.own.row, row.m
-  Signs.name(m.name, o.name, y, o.signs - o.name)
+  local o, m, inks = self.look.own.row, row.m, Page.inks
+  local off = m == self.o.chosen
+  Signs.name(m.name, o.name, y, o.signs - o.name, off and inks.off)
   Signs.signs(m.id, o.signs, y + 16)
   Signs.level(m.level, o.level, y + 8)
-  Two.text(0, row.group, { x = o.group, y = y, w = 88, ink = Page.inks.row })
+  Two.text(0, row.group, { x = o.group, y = y, w = 88, ink = off and inks.offRow or inks.row })
 end
 
 function L:upper()
@@ -162,7 +178,7 @@ function L:upper()
     end
     Signs.stand(m.id, self.t, u.stands.x, u.stands.y)
   end
-  Two.sprite(o.title, 0, self.t, 0, 0)
+  Two.sprite(self.o.title or o.title, 0, self.t, 0, 0)
 end
 
 function L:lower()

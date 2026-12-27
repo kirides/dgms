@@ -175,8 +175,8 @@ function L:row(row, y)
   local ink = row.why and inks.offRow or inks.row
   Two.sprite(self.look.list.icon.sprite, App.content.species[row.id].race, 0, o.icon, y + 16)
   Two.text(3, row.name, { x = o.name, y = y, w = 96, ink = row.why and inks.off or inks.place })
-  Page.cells(row.number, o.number, y, ink)
-  Page.cells(row.scan .. "%", o.rate, y, ink)
+  Page.cells(("%03d"):format(row.number), o.number, y, ink)
+  Two.text(0, Page.wide(("%3d%%"):format(row.scan)), { x = o.rate, y = y, ink = ink })
 end
 
 -- The box with the values of a species at the level it begins with. m: those of one that is there, and what is raised
@@ -212,27 +212,12 @@ function L:about(id, dx, dy, made, m)
   end
 end
 
--- The signs of what it is strong and weak against
-function L:elements(id)
-  local e, resist = self.look.scans.elements, App.content.species[id].base.resist or {}
-  local signs = App.content.game.classic.elements
-  local at = { 0, 0 }
-  for i = 1, #signs do
-    local r = resist[i] or 500
-    local k = r > 500 and 1 or r < 500 and 2
-    if k then
-      Two.sprite(signs[i], 0, 0, e.x + e.step * at[k], e.y + 16 * (k - 1))
-      at[k] = at[k] + 1
-    end
-  end
-end
-
 function L:upper()
   local o, row = self.look.scans, self.list.shown
   Two.sheet(self.look.ground)
   if row then
     self:about(row.id, 0, 0)
-    self:elements(row.id)
+    Signs.elements(row.id, o.elements)
     Two.sprite(o.ring.sprite, 0, self.t, o.ring.x, o.ring.y)
     Signs.stand(row.id, self.t, o.stands.x, o.stands.y)
   end

@@ -128,7 +128,7 @@ function M.pointer(self, x, y)
       self.cursor = best
       return self:pressed("primary")
     end
-    self.phase, self.protecting = "command", nil
+    self:unaim()
   elseif self.phase == "move" then
     for i = 1, 5 do
       local px, py = M.place(self, i)

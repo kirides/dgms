@@ -60,7 +60,7 @@ b.phase = "wait"
 steps(b, 30)
 assert(b.phase == "wait" and not b.parting)
 -- moving: only to empty places, first the last of them; the card flies, then the cursor is where it came from
-App.content.game.moveEmpty = true
+App.content.game.moveEmpty = "last"
 package.loaded["src.state"].arrange = function() end
 b = new()
 b.law = {
@@ -91,7 +91,34 @@ steps(b, 23)
 assert(b.phase == "command" and b.choice == "middle")
 me.place = 3
 App.content.game.moveEmpty = nil
--- the other games do not wait
+-- "Change": a fallen one may come in, but somebody in front has to stand before one can go back
+local fallen, reserve = { name = "f", hp = 0, stats = { hp = 10, sp = 1 } }, App.state.reserve
+b = new()
+b.party, App.state.reserve = { me }, { fallen }
+b.law = { replace = function() end }
+package.loaded["src.state"].swap = function()
+  b.party[1], App.state.reserve[1] = fallen, me
+  fallen.place = 3
+end
+b.wait = function() b.phase = "wait" end
+steps(b, 60)
+b:command("change")
+assert(b.phase == "command", "nobody in the reserve stands")
+b.phase, b.did = "command", {}
+b:openReserve()
+steps(b, 60)
+b:pressed("primary")
+b:pressed("primary")
+steps(b, 60)
+assert(b.actor == fallen and b.swapped and b.phase == "relief")
+b:pressed("secondary")
+steps(b, 60)
+assert(b.phase == "relief", "nobody in front stands")
+fallen.hp = 1
+b:pressed("secondary")
+steps(b, 60)
+assert(b.phase == "wait")
+App.state.reserve = reserve
 look = setmetatable({ menu = setmetatable({ cross = false }, { __index = look.menu }) }, { __index = look })
 App.content.game.classic = look
 b = new()

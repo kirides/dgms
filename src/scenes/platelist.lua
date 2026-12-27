@@ -244,8 +244,8 @@ end
 
 -- The chosen row gets brighter and darker: a step every two frames, the ends stay for four
 local function glow(t)
-  local i = math.floor(t / 2) % 32
-  return 15 + (i < 16 and i or 31 - i)
+  local i = math.floor(t / 2) % 34
+  return 15 + (i < 17 and i or 33 - i)
 end
 
 function L:drawList()

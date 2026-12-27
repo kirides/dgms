@@ -135,9 +135,11 @@ local function passes(self, act, to)
   local pace = C.pace and C.pace[self.phase .. ">" .. to]
   if self.trans and not self.trans.ready and not self.released then return true end
   if not pace or self.released or self.changes then return false end
-  local hit = to == "act" and "ok" or (self.phase == "move" or self.phase == "target") and "back"
+  local hit = to == "act" and "ok"
+    or (self.phase == "move" or self.phase == "target") and "back"
     or self.phase == "command" and "menu"
-  self.trans = { pace = pace, t = 0, act = act, phase = self.phase, to = to, who = self.actor, hit = hit, list = self.phase }
+  self.trans =
+    { pace = pace, t = 0, act = act, phase = self.phase, to = to, who = self.actor, hit = hit, list = self.phase }
   return true
 end
 local function passing(self, dt)
@@ -256,7 +258,9 @@ local function flying(self, dt)
     if self.rest then
       self.rest = self.rest + dt * Slide.step
     elseif not C.menu.cross then
-      if not self.trans or self.trans.t >= self.trans.pace.own then self.rest, self.landed = 0, false end
+      if not self.trans or self.trans.t >= self.trans.pace.own then
+        self.rest, self.landed = 0, false
+      end
     elseif (self.came or 99) >= PAGES[self.phase].there then
       self.rest = 0
     end
@@ -1300,9 +1304,7 @@ local function placeCards(self, at, enemy, marked)
     local cards = {}
     for i = 1, 5 do
       local q = not taken[i] and pictures(C.noCard, marked and marked[i] and MARKED or nil)
-      if q then
-        cards[#cards + 1] = { q.image, q[0], cardX(at, i), y }
-      end
+      if q then cards[#cards + 1] = { q.image, q[0], cardX(at, i), y } end
     end
     through(self, at, cards)
   end

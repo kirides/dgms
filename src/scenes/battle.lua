@@ -987,8 +987,7 @@ function Battle:command(id)
       if m == a then self.cursor = i end
     end
   elseif id == "move" then
-    self.phase, self.cursor, self.message =
-      "move", self:firstFree() or a.place, T("battle.where")
+    self.phase, self.cursor, self.message = "move", self:firstFree() or a.place, T("battle.where")
   elseif id == "run" and self.fixed then
     self.message = T("battle.norun")
     self.last = { words = self.message }

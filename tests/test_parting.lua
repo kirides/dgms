@@ -119,9 +119,58 @@ b:pressed("secondary")
 steps(b, 60)
 assert(b.phase == "wait")
 App.state.reserve = reserve
-look = setmetatable({ menu = setmetatable({ cross = false }, { __index = look.menu }) }, { __index = look })
-App.content.game.classic = look
-b = new()
-b:command("skill")
-assert(b.phase == "skills")
+-- World DS and Dawn: pages of their own times; cursor at the first empty place, "Back" from aiming leads to the skills
+for _, id in ipairs({ "dwds", "dawn" }) do
+  local classic = require("data.games." .. id .. ".classic")
+  if type(classic) == "function" then classic = classic(require("data.games." .. id .. ".sprites")) end
+  App.content.game = { classic = classic, moveEmpty = require("data.games." .. id .. ".game").moveEmpty }
+  local pace = classic.pace
+  for name, p in pairs(pace) do
+    if name:find(">") then assert(p.over <= p.ready and p.ready <= p.all, id .. " " .. name) end
+  end
+  for _, name in ipairs({ "skills>target", "bag>target" }) do
+    local p = pace[name]
+    assert(p.under[1] <= p.under[2] and p.dark > 0, id .. " " .. name)
+  end
+  me.place, me.hp = 1, 10
+  b = new()
+  b.law = {
+    move = function(_, m, place)
+      m.place = place
+      return true
+    end,
+  }
+  steps(b, 60)
+  b:command("move")
+  steps(b, pace["command>move"].over - 1)
+  assert(b.phase == "command" and b.trans, "the menu leaves first")
+  steps(b, 2)
+  assert(b.phase == "move" and b.cursor == 2)
+  b:pressed("right")
+  assert(b.cursor == 2, "the cards are on their way")
+  steps(b, 40)
+  b:pressed("right")
+  assert(b.cursor == 3)
+  b:pressed("primary")
+  steps(b, 2 * 16 + 2 * 12 - 1)
+  assert(me.place == 1)
+  steps(b, 2)
+  assert(me.place == 3 and b.cursor == 1)
+  b:pressed("secondary")
+  steps(b, 80)
+  assert(b.phase == "command" and not b.trans)
+  b:command("skill")
+  steps(b, 40)
+  assert(b.phase == "skills")
+  b.skill, b.targets, b.phase, b.cursor = me.skills[2], { foe }, "target", 1
+  steps(b, 1)
+  b:pressed("secondary")
+  steps(b, 100)
+  assert(b.phase == "skills" and b.cursor == 2, "the skill it came from")
+  -- the time runs out on the way: nothing comes of it
+  b:pressed("secondary")
+  b.phase = "wait"
+  steps(b, 60)
+  assert(b.phase == "wait" and not b.trans)
+end
 print("parting tests passed")

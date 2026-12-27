@@ -535,7 +535,9 @@ Different on purpose, or assumed:
   ones, and is at the first one again after each move; a touch on somebody does nothing. The card flies 48 px up and down in 16 steps each and 4 px a step across.
   Half of the ground shows through the empty places there, but nothing of the plants in front; the chosen one is red instead of blue and does not
   pulse. "Back" from aiming leads to the skills or things again, in Lost Evolution as well. The list of things has times of its own in Dawn; Dusk
-  moves like Dawn, at most one step apart (round 24). *Ours:* World DS stands still for some steps while it loads the cards for a thing; that is left out.
+  moves like Dawn, at most one step apart (round 24). When one aims at an enemy, the red on the ground is at its brightest until it gets dark for the first
+  time (step 46 in World DS), then goes down and up in 15 steps each, and stands still once one confirms or goes back; the bars come in step 17, the sign "HP"
+  beside them in step 34 (World DS) and 19 (Dawn), and go at once. *Ours:* World DS stands still for some steps while it loads the cards for a thing; that is left out.
 - **Enemies move in battle.** The head file has three rows of pictures: standing, attacking, being hit, one tick is 1/60 s (0x021FDA1C). Both looks show them.
 - **Stripes on the ground:** the files `b_hani00` are the same byte for byte in all three games.
 - **Aiming on the classic and modern battle screen** follows Dawn: what a skill covers moves as a whole, stops at the edge and begins where the most

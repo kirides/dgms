@@ -10,6 +10,7 @@ local Page = require("src.ui.page")
 local Signs = require("src.ui.digimonsigns")
 local Compare = require("src.ui.compare")
 local DigimonList = require("src.scenes.digimonlist")
+local Typed = require("src.typed")
 
 local function look() return App.content.game.lab.menu.loads end
 
@@ -21,7 +22,7 @@ local function refused(main)
 end
 
 -- A text with both names
-local function both(text, main, sub) return App.content.restoration.text("lab", text, main.name, sub.name) end
+local function both(text, main, sub) return App.content.restoration.text("lab", text, Typed.mon(App.content, main), Typed.mon(App.content, sub)) end
 
 -- The bar that gets full ----------------------------------------------------------------------------------------------
 local Run = Page.kind()
@@ -83,7 +84,7 @@ function Run:row(i, m, gone, white, how)
   end
   bar()
   if gone < 1 then
-    Signs.name(m.name, o.name.x, y + o.name.y, 64)
+    Signs.name(Typed.mon(App.content, m), o.name.x, y + o.name.y, 64)
     Signs.signs(m.id, o.signs.x, y + o.signs.y)
     Signs.level(m.level, o.level.x, y + o.level.y, true)
     local function walks() Two.sprite(App.content.species[m.id].walker, 5, self.t, o.walks.x, y + o.walks.y) end
@@ -204,7 +205,7 @@ function Ask:upper()
   local m = self.main
   Two.sheet(self.look.ground)
   Two.sheet(f.box.sheet, 0, f.box.y, f.box.part)
-  Signs.name(m.name, f.name.x, f.name.y, 64)
+  Signs.name(Typed.mon(App.content, m), f.name.x, f.name.y, 64)
   Signs.signs(m.id, o.icons.x, o.icons.y)
   Signs.level(m.level, o.level.x, o.level.y, true)
   Two.sprite(App.content.species[m.id].walker, 5, self.t, o.walks.x, o.walks.y)

@@ -250,6 +250,7 @@ function L.begin(game)
   bound, L.game, now, L.turn = {}, game.id, game.id, L.turn + 1
   index, words = setmetatable({}, { __mode = "k" }), { [now] = ofGame(L.code, now) }
   L.bind(game, "playerName", "player")
+  if game.heroNames then L.bind(game.heroNames, "girl", "player/girl") end
   for _, e in ipairs(TABLES) do
     local t = game
     for k in e[1]:gmatch("%w+") do

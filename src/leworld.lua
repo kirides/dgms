@@ -7,6 +7,7 @@ local Fixes = require("src.fixes")
 local Quests = require("src.lequests")
 local Rules = require("data.rules")
 local St = require("src.state")
+local Typed = require("src.typed")
 local W = {}
 
 local function carries(state, content, id)
@@ -145,8 +146,8 @@ function W.fresh(state, content, species, level)
 end
 -- What the Digimon or the farm is called that was named last
 function W.called(state, content, what)
-  if what == "farm" then return #state.farms > 0 and require("src.farm").name(state, content, #state.farms) or "" end
-  return state.newest and state.newest.name or ""
+  if what == "farm" then return #state.farms > 0 and Typed.farm(content, state, #state.farms) or "" end
+  return state.newest and Typed.mon(content, state.newest) or ""
 end
 function W.join(state, content)
   if state.newest then St.join(state, content, nil, nil, state.newest) end

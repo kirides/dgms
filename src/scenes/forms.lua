@@ -11,6 +11,7 @@ local Page = require("src.ui.page")
 local Menu = require("src.ui.pagemenu")
 local Signs = require("src.ui.digimonsigns")
 local Compare = require("src.ui.compare")
+local Typed = require("src.typed")
 
 local S = Page.kind()
 local MOST = 3 -- forms below each other
@@ -110,7 +111,7 @@ end
 function S:compare(form)
   local content, m, o = App.content, self.m, self.look.forms
   local rows = Compare.rows(m, Evolve.preview(content, m, form.id, form.back))
-  local names = { m.name, content.species[form.id].name }
+  local names = { content.species[m.id].name, content.species[form.id].name }
   self.question =
     { form = form, names = names, ids = { m.id, form.id }, rows = rows, at = 2, words = form.back and o.down or o.up }
 end
@@ -133,14 +134,15 @@ function S:answer()
   end
   self:after(BEGINS, function() q.open = false end)
   self:darken(BEGINS, function()
-    local from, name = self.m.id, self.m.name
+    local from, name = self.m.id, self.m.nick or Typed.unnamed(App.content, self.m)
+    local kept = Typed.kept(App.content, self.m)
     self.over, self.list.anew = true, true
     if q.form.back then
       Evolve.back(App.state, App.content, self.m, q.form.id)
     else
       Evolve.turn(App.state, App.content, self.m, q.form.id)
     end
-    St.rename(App.content, self.m, name) -- it keeps the name it had
+    St.rename(App.content, self.m, name, kept) -- it keeps the name it had
     Scenes.push(require("src.scenes.newform").new(self.m, from, q.form.back, function() self:upper() end))
   end)
 end
@@ -279,7 +281,7 @@ function S:lower()
   local x, y = math.floor(self.labelX + 0.5), math.floor(self.labelY + 0.5)
   Two.sprite(l.sprite, 0, self.t, x, y)
   Signs.name(
-    form.unknown and Page.text("lab", 35) or form.now and self.m.name or App.content.species[form.id].name,
+    form.unknown and Page.text("lab", 35) or App.content.species[form.id].name,
     x + l.text[self.column],
     y,
     80

@@ -6,6 +6,7 @@ return {
   reader = "src.rom.lostevo",
   codes = { "BLEJ" },
   playerName = "Shuu",
+  heroNames = { girl = "Kizuna" }, -- suggested on the keyboard, whose own letters are wide: src/typed.lua
   speciesCount = 376,
   shadow = 194, -- sprite of the shadows on maps, movements 1 to 3 are its sizes (0x020A7AC4)
   flatSprites = { [2508] = 56 }, -- "Repairing Failed...": the console takes it from SPR_NCBR, SPR_NCGR has other words

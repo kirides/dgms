@@ -3,7 +3,8 @@
 -- default = what the key "Default" of the original's keyboard writes, or a function that returns it; else the text that
 -- stands there first,
 -- ask = is asked at the end whether the name is right, as in World DS, Dawn and Dusk: true, or whose nickname it is,
--- back = may be left without an answer, start = of a new game (its ground lies behind), done = function(text or nil) }
+-- kept = how many letters of `text` nobody typed (src/typed.lua), else those that `default` begins with, too;
+-- back = may be left without an answer, start = of a new game (its ground lies behind), done = function(text or nil, kept) }
 local T = require("src.lang").text
 local utf8 = require("utf8")
 local View = require("src.core.view")
@@ -16,6 +17,7 @@ local Sound = require("src.sound")
 local Layout = require("src.ui.layout")
 local Keyboard = require("src.ui.keyboard")
 local Question = require("src.ui.question")
+local Typed = require("src.typed")
 local U = require("data.ui.naming")
 
 local N = { overlay = true }
@@ -23,6 +25,7 @@ N.__index = N
 
 function N.new(def)
   local self = setmetatable({ def = def, text = def.text or "", row = 1, col = 1, t = 0 }, N)
+  self.kept = def.kept or Typed.has(App.content) and Typed.common(self.text, self:own()) or 0
   if Keyboard.get() then -- the one of the original
     self:turn(def.digits and "digits" or "capitals")
     self.row = self:ready() and #self.rows or 1
@@ -65,8 +68,9 @@ function N.digimon(m, done)
     default = N.cut(own, max),
     ask = own,
     back = true,
-    done = function(name)
-      if name and name ~= text then require("src.state").rename(App.content, m, name) end
+    kept = Typed.kept(App.content, m),
+    done = function(name, kept)
+      if name and name ~= text then require("src.state").rename(App.content, m, name, kept) end
       done()
     end,
   }))
@@ -86,7 +90,10 @@ function N:ready()
   return n > 0 and (not self.def.exact or n == self.def.max)
 end
 
-function N:room() return length(self.text) < self.def.max end
+function N:room()
+  if Typed.has(App.content) and not self.def.digits then return Typed.room(self.text, self.kept, self.def.max) end
+  return length(self.text) < self.def.max
+end
 
 -- Another page of the keyboard of the original
 function N:turn(page)
@@ -94,25 +101,32 @@ function N:turn(page)
 end
 function N:capitals() self:turn("capitals") end
 function N:small() self:turn("small") end
-function N:clear() self.text = "" end
-function N:default()
+function N:clear()
+  self.text, self.kept = "", 0
+end
+function N:own()
   local own = self.def.default or self.def.text or ""
-  self.text = type(own) == "function" and own() or own
+  return type(own) == "function" and own() or own
+end
+function N:default()
+  self.text = self:own()
+  self.kept = length(self.text)
 end
 
 function N:add(c)
-  if length(self.text) < self.def.max then self.text = self.text .. c end
+  if self:room() then self.text = self.text .. c end
 end
 
 function N:delete()
   local at = utf8.offset(self.text, -1)
   if at then self.text = self.text:sub(1, at - 1) end
+  self.kept = math.min(self.kept, length(self.text))
 end
 
 function N:close(answer)
   Input.typing = false
   Scenes.pop()
-  if self.def.done then self.def.done(answer) end
+  if self.def.done then self.def.done(answer, self.kept) end
 end
 
 function N:finish()

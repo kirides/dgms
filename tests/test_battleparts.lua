@@ -53,6 +53,9 @@ do
   local function dot(x) return px:sub(x * 4 + 1, x * 4 + 4) end
   assert(dot(0) == "\0\0\0\0" and dot(1) == "\255\0\0\255" and dot(2) == "\0\255\0\255")
   assert(dot(3) == "\0\0\255\255" and dot(4) == "\255\255\0\255", "a pixel in two bytes")
+  local cut = Font.nftr((file:gsub("\1\4\6", "\1\3\6")), require("src.rom.shiftjis").decode, 1)
+  px = cut.rgba({ { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, { 1, 1, 0 } })
+  assert(dot(3) == "\0\0\255\255" and dot(4) == "\0\0\0\0", "no more columns than the font says")
 end
 
 -- panels and fonts are read once; what is missing is nil, not an error

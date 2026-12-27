@@ -29,6 +29,7 @@ local Num = require("src.num")
 
 local BUBBLE = 70 -- ticks that a bubble stays over a head
 local SCREEN = require("data.ui.field").screen
+local Typed = require("src.typed")
 local STILL = 150 -- so long the window stays over a picture in which nothing moves
 
 local E = {}
@@ -124,7 +125,7 @@ function E:ask(text, options, done, who)
   local p = t and t.player -- the player says it, as in the original
   self.dialog = Dialog.say(
     text,
-    p and (App.state.name or App.content.game.playerName),
+    p and Typed.player(App.content, App.state),
     { fixed = 4, face = p and (App.state.flags[p.flag] and p.girl or p.boy) }
   )
 end
@@ -238,8 +239,11 @@ function E:naming(what, done)
           end,
           ask = true,
           back = true,
-          done = function(name)
-            f.name = name or f.name
+          kept = f.kept,
+          done = function(name, kept)
+            if name then
+              f.name, f.kept = name, kept
+            end
             done()
           end,
         })
@@ -254,8 +258,9 @@ function E:naming(what, done)
         default = Naming.cut(content.species[m.id].name, Rules.names.digimon),
         ask = content.species[m.id].name,
         back = true,
-        done = function(name)
-          if name then St.rename(content, m, name) end
+        kept = Typed.kept(content, m),
+        done = function(name, kept)
+          if name then St.rename(content, m, name, kept) end
           done()
         end,
       })

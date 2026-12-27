@@ -7,6 +7,7 @@ local Log = require("src.log")
 local Mods = require("src.mods")
 local Kept = require("src.modding.kept")
 local Seed = require("src.seed")
+local Typed = require("src.typed")
 local named
 local St = {}
 local function Farm() return require("src.farm") end -- it needs this module, too
@@ -417,9 +418,12 @@ function St.names(s, content)
 end
 
 -- A name of the player's choice; the name of the species takes it away again.
-function St.rename(content, m, name)
-  local own = content.species[m.id].name
-  m.nick, m.called = name ~= own and name or nil, nil
+-- kept: how many of its letters were not typed (src/typed.lua)
+function St.rename(content, m, name, kept)
+  local own = content.species[m.id]
+  local same = name == own.name or Typed.has(content) and name == own.short
+  m.nick, m.called = not same and name or nil, nil
+  m.kept = m.nick and kept or nil
   m.name = named(content, m)
 end
 
@@ -435,7 +439,7 @@ function St.rookies(s, content, keep)
       if id ~= m.id and m.id ~= keep then
         local new = St.newMon(content, id)
         new.place, new.loyalty, new.farm, new.personality = m.place, m.loyalty, m.farm, m.personality
-        new.nick, new.called = m.nick, m.called or m.id
+        new.nick, new.kept, new.called = m.nick, m.kept, m.called or m.id
         new.name = named(content, new)
         l[i] = new
       end
@@ -562,6 +566,7 @@ function St.copy(s, content)
     shops = s.shops,
     rank = s.rank,
     name = s.name,
+    nameKept = s.nameKept,
     farms = s.farms,
     goods = s.goods,
     matches = s.matches,
@@ -590,6 +595,7 @@ function St.copy(s, content)
         equip = m.equip,
         stress = m.stress,
         nick = m.nick,
+        kept = m.kept,
         called = m.called,
         name = m.id >= Mods.FIRST and m.name or nil, -- also known while its mod is off
         extra = m.extra,

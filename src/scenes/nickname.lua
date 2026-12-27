@@ -9,6 +9,7 @@ local Rules = require("data.rules")
 local Naming = require("src.scenes.naming")
 local Two = require("src.ui.twoscreens")
 local Page = require("src.ui.page")
+local Typed = require("src.typed")
 local Pen = require("src.ui.pen")
 local Signs = require("src.ui.digimonsigns")
 
@@ -18,11 +19,12 @@ local ENDS = 28 -- steps from "yes" to the dark
 -- title: the sprite over the upper screen; page(): draws that screen, if it is not only the Digimon
 function S.new(m, title, page)
   local self = Page.begin(S, { m = m, title = title, page = page })
-  local max = Rules.names.digimon
+  local max, own = Rules.names.digimon, App.content.species[m.id]
   self.keys = Naming.new({
     max = max,
-    text = Naming.cut(m.nick or m.name, max),
-    default = Naming.cut(App.content.species[m.id].name, max),
+    text = m.nick or Typed.unnamed(App.content, m),
+    kept = Typed.kept(App.content, m),
+    default = own.short or Naming.cut(own.name, 2 * max),
   })
   self.keys:turn("capitals") -- the keyboard of the game in every theme
   self.keys.row, self.keys.col = 1, 1
@@ -50,7 +52,8 @@ function S:answer()
     self.question = nil
     return
   end
-  if self.name ~= self.keys.def.text then St.rename(App.content, self.m, self.name) end
+  local m, kept = self.m, self.keys.kept
+  if self.name ~= self.keys.def.text or m.nick and kept ~= self.keys.def.kept then St.rename(App.content, m, self.name, kept) end
   self:after(ENDS, function() self.bare = true end)
   self:darken(ENDS, function()
     Input.typing = false
@@ -132,14 +135,8 @@ function S:upper()
   Two.sprite(self.title, 0, self.t, 0, 0)
 end
 
--- What was typed is of wide letters, what is left of the name of the species is not
-function S:letters(text)
-  local own, n = self.keys.def.text, 0
-  while n < #text and text:byte(n + 1) == own:byte(n + 1) do
-    n = n + 1
-  end
-  return text:sub(1, n) .. Page.broad(text:sub(n + 1))
-end
+-- What was typed is of wide letters, what is left of the name it had is not
+function S:letters(text) return Typed.letters(text, self.keys.kept) end
 
 local CALLS = { default = 1, clear = 2, finish = 3 }
 function S:lower()

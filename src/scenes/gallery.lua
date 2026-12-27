@@ -10,6 +10,7 @@ local Two = require("src.ui.twoscreens")
 local Page = require("src.ui.page")
 local Signs = require("src.ui.digimonsigns")
 local List = require("src.ui.pagelist")
+local Typed = require("src.typed")
 
 local S = Page.kind()
 local SIXTHS = 6 -- of the text about it
@@ -103,7 +104,7 @@ function S:scan()
     place[2] and Page.text("places", place[2]) or Page.text("view", h.unknown),
     { x = h.words.x, y = h.words.y, w = 104, ink = inks.plain }
   )
-  Two.text(0, state.name or "", { x = s.tamer.x, y = s.tamer.y, w = 104, ink = inks.plain })
+  Two.text(0, state.name and Typed.player(App.content, state) or "", { x = s.tamer.x, y = s.tamer.y, w = 104, ink = inks.plain })
   local met, won = Quests.tallied(state, self.id)
   Page.cells(self.rate >= told.met and met or "---", s.met.x, s.met.y, inks.plain)
   Page.cells(self.rate >= told.won and won or "---", s.won.x, s.won.y, inks.plain)

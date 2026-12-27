@@ -22,6 +22,7 @@ local nds = require("src.rom.nds")
 local nitro = require("src.rom.nitro")
 local shiftjis = require("src.rom.shiftjis")
 local Words = require("src.rom.words")
+local Typed = require("src.typed")
 
 local M = {}
 local TABLES = 0x60000 -- all tables lie in the last bytes of the main program
@@ -591,11 +592,11 @@ local function speaker(rom, content)
   local hero, lead = game.maps.hero, game.maps.lead
   return function(state)
     local out = { itemName = content.itemName }
-    local function player() return state.name or game.playerName end
+    local function player() return Typed.player(content, state) end
     function out.person(n)
       if n == lead then
         local m = state.party[1]
-        return m and { sprite = species[m.id].walker, name = m.name, species = m.id }
+        return m and { sprite = species[m.id].walker, name = Typed.mon(content, m), species = m.id }
       end
       local own
       for _, first in ipairs(hero.characters) do -- the player: the boy comes behind, then the girl (0x020A66CC)

@@ -130,8 +130,8 @@ return {
     asks = { x = 16, title = 34, font = 6, y = 72, first = 88 },
     menu = { look = 36, up = 37, down = 38, close = 17 },
     -- the question, on the lower screen, and what would change, on the upper one
-    up = { text = 39, yes = 40, no = 41 },
-    down = { text = 42, yes = 43, no = 44 },
+    up = { text = 39, yes = 40, no = 41, gear = { text = 45, yes = 46, no = 47 } },
+    down = { text = 42, yes = 43, no = 44, gear = { text = 48, yes = 49, no = 50 } }, -- gear: if it wears something
     compare = {
       new = 128, -- how far beside the present form the new one stands
       icons = { x = 80, y = 56 },
@@ -205,7 +205,7 @@ return {
       { text = 63, yes = 64, no = 65 },
       opens = 4,
       holds = 3,
-      gone = 26,
+      gone = 28,
       back = 27,
     },
     icons = { x = 80, y = 56 },

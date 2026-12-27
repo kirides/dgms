@@ -224,8 +224,7 @@ end
 -- Why something is not possible, in the middle; arrow: a sprite with a place, if a button is asked for
 function P:refuse(words, arrow)
   local o = self.look.refusal
-  local more
-  words, more = words:gsub("\n", " \n") -- where a line of the original goes on
+  local _, more = words:gsub("\n", "")
   Two.sheet(o.sheet, 0, o.y, o.part)
   Two.text(0, words, { x = 32, y = o.text - 8 * more, w = 192, align = "center", ink = P.inks.answer })
   if arrow then self:put(arrow) end

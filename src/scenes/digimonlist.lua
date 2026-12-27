@@ -22,14 +22,19 @@ local VALUES = { { 16, "atk" }, { 17, "def" }, { 18, "spd" }, { 19, "degree" }, 
 -- open(m, list) -> the page of a Digimon. o: what is different in another list than that of the forms: title = a sprite,
 -- head = a text, refused(m) -> why not, chosen = a Digimon that is chosen already and grey, asks = the page of a
 -- Digimon comes over the list, holds = steps in the dark before that page, last = its last value, says = steps of a
--- refusal
+-- refusal, kept = a table that keeps its order and place
 function L.new(open, o)
   o = o or {}
   local self = Page.begin(L, { open = open, o = o, order = 1, by = 1 })
   self.list = List.new(self, o.head or self.look.own.head)
   self.list.sign = self.look.list.sign.group
   self.list.paint = function(row, y) self:row(row, y) end
+  local kept = o.kept
+  if kept and kept.by then
+    self.order, self.by = kept.order, kept.by
+  end
   self:refresh()
+  if kept and kept.at then self.list:back(kept.at, kept.top) end
   return self
 end
 
@@ -57,11 +62,22 @@ end
 
 function L:resume()
   Page.enter(self)
-  if self.over then return Scenes.pop() end
+  if self.over then
+    self:keep()
+    return Scenes.pop()
+  end
   Sound.music(App.content.game.lab.tune)
   self:refresh(self.anew)
   self:light(nil, self.anew and ANEW or RETURNS)
   self.anew = nil
+end
+
+-- What the next list of this kind begins with
+function L:keep()
+  local kept = self.o.kept
+  if kept then
+    kept.order, kept.by, kept.at, kept.top = self.order, self.by, self.list.at, self.list.top
+  end
 end
 
 function L:move()
@@ -70,6 +86,7 @@ function L:move()
 end
 
 function L:leave()
+  self:keep()
   self:sound("no")
   self:darken(TURNS, function() Scenes.pop() end)
 end

@@ -73,13 +73,12 @@ end
 
 local function put(o, x, y, alpha) Two.sheet(o.sheet, x or o.x, y or o.y, o.part, alpha) end
 
--- m in its bar; gone: how much of it; white, how: its picture
+-- m in its bar; gone: how much of it, it goes into the ground; white, how: its picture
 function Run:row(i, m, gone, white, how)
-  local o = look().rows
+  local o, p = look().rows, look().rows.plain
   local y = o[i].y
   local function bar(alpha)
     put(o, 0, y, alpha)
-    local p = o.plain
     Page.fill(p[1], y + p[2], p[3], p[4], p[5], p[6], p[7], alpha)
   end
   bar()
@@ -87,12 +86,13 @@ function Run:row(i, m, gone, white, how)
     Signs.name(m.name, o.name.x, y + o.name.y, 64)
     Signs.signs(m.id, o.signs.x, y + o.signs.y)
     Signs.level(m.level, o.level.x, y + o.level.y)
-    local function walks(alpha)
-      Two.sprite(App.content.species[m.id].walker, 5, self.t, o.walks.x, y + o.walks.y, nil, alpha)
-    end
+    local function walks() Two.sprite(App.content.species[m.id].walker, 5, self.t, o.walks.x, y + o.walks.y) end
     walks()
     if white > 0 then Two.pale(walks, white, how) end
-    if gone > 0 then bar(gone) end
+    if gone > 0 then
+      Two.sheet(self.look.ground, 0, 0, nil, gone)
+      bar(gone)
+    end
   end
   Two.text(0, Page.text("lab", o[i].text), { x = o.word.x, y = y + o.word.y, w = 80, ink = Page.inks.plain })
 end
@@ -113,8 +113,10 @@ function Run:lower()
   local o = look()
   local far, white, how = self:far(), self:white()
   Two.sheet(self.look.ground)
+  -- the Sub Digimon first, as the ground is drawn over it: 15 steps, of 16 that it would need
+  local left = far < 0.02 and 16 or 15 - math.floor(15 * far + 1e-6)
+  self:row(2, self.sub, 1 - left / 16, 0)
   self:row(1, self.main, 0, white, how)
-  self:row(2, self.sub, math.floor(16 * far) / 16, 0)
   put(o.box)
   if far == 1 then put(o.ready) end
   self:bar(far)
@@ -157,10 +159,9 @@ function Ask:answer()
   self:sound("yes")
   if self.chosen == 2 then return self:leave() end
   if self.at == 1 then
-    self.busy = true
-    self:after(o.asks.gone, function() self.at = nil end)
-    return self:after(o.asks.gone + 2, function() self:ask(2) end)
+    return self:opens(o.asks.gone, function() self:ask(2) end)
   end
+  self:after(o.times.dark, function() self.at = nil end)
   self:darken(o.times.dark, function()
     Scenes.push(Run.new(self.main, self.sub, function() self:upper() end, function()
       self.over = true
@@ -205,7 +206,7 @@ function Ask:upper()
   Two.sheet(f.box.sheet, 0, f.box.y, f.box.part)
   Signs.name(m.name, f.name.x, f.name.y, 64)
   Signs.signs(m.id, o.icons.x, o.icons.y)
-  Signs.level(m.level, o.level.x, o.level.y)
+  Signs.level(m.level, o.level.x, o.level.y, true)
   Two.sprite(App.content.species[m.id].walker, 5, self.t, o.walks.x, o.walks.y)
   Compare.draw(self.rows, self.t)
   Two.sprite(o.title, 0, self.t, 0, 0)
@@ -223,7 +224,7 @@ local D = {}
 local FRIEND = { 21, "loyalty" } -- a text of `view` and the value
 
 function D.new()
-  local o = look()
+  local o, kept = look(), {}
   return DigimonList.new(function(main, first)
     return DigimonList.new(function(sub, second)
       return Ask.new(second, main, sub, function()
@@ -236,6 +237,7 @@ function D.new()
       chosen = main,
       asks = true,
       last = FRIEND,
+      kept = kept,
       says = { sound = 4, box = 5, there = 7 },
     })
   end, {

@@ -411,16 +411,15 @@ do
   gains.atk = { min = 10, range = 1 }
 end
 
--- Lost Evolution: the stages it went are counted up to its own limit, what it wears stays, the preview says what comes
+-- Lost Evolution: the stages it went are counted up to its own limit, it takes off what it wears, the preview says what comes
 do
   local game, was = content.game, content.game.evolve
-  game.evolve =
-    { maxTraits = 4, degrees = 100, keepsGear = true, floor = true, isSet = function(st, i) return st.set[i] end }
+  game.evolve = { maxTraits = 4, degrees = 100, floor = true, isSet = function(st, i) return st.set[i] end }
   local x = St.newMon(content, 1, 10)
   x.equip, x.degree = { 5 }, 99
   local p = E.preview(content, x, 2)
   E.turn(s, content, x, 2)
-  assert(x.degree == 100 and p.degree == 100 and x.equip[1] == 5 and p.atk == St.baseStats(content, x).atk)
+  assert(x.degree == 100 and p.degree == 100 and x.equip == nil and p.atk == St.baseStats(content, x).atk)
   assert(p.aptitude == x.aptitude)
   x.degreeMost = 177
   p = E.preview(content, x, 1, true)

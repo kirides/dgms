@@ -125,6 +125,12 @@ function S:answer()
   local q = self.question
   self:sound("yes")
   if q.at == 2 then return self:unask() end
+  if q.words.gear and self.m.equip and next(self.m.equip) then -- it will be taken off (0x020F46BC)
+    return self:opens(GONE, function()
+      self:sound("box")
+      q.words, q.at = q.words.gear, 2
+    end)
+  end
   self:after(BEGINS, function() q.open = false end)
   self:darken(BEGINS, function()
     local from, name = self.m.id, self.m.name

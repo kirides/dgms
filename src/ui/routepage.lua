@@ -198,7 +198,7 @@ function R:hint()
   local name = nameOf(self:stop())
   if self.view then return T("route.about", name) .. "\n" .. Skin.keys("secondary", "back") end
   if self.sure then
-    local gear = not App.content.game.evolve.keepsGear and self.m.equip and next(self.m.equip)
+    local gear = self.m.equip and next(self.m.equip)
     return T(
       (self.menu == 2 and "route.updo" or "route.downdo") .. (gear and "gear" or ""),
       name,

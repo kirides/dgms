@@ -29,9 +29,16 @@ end
 function L:put(rows, stay)
   local at, top = self.at, self.top
   self:set(rows, true)
-  if stay and rows[at] then
-    self.at, self.top, self.shown = at, top, rows[at]
-  end
+  if stay then self:back(at, top) end
+end
+
+-- Row `at` is chosen, those before `top` are not seen, as it was once
+function L:back(at, top)
+  local rows = self.rows
+  if #rows == 0 then return end
+  self:go(math.min(at, #rows))
+  self.top = math.max(self.at - self.look.rows.count, math.min(top, self.at - 1, self:most()))
+  self.shown = rows[self.at]
 end
 
 function L:current() return self.rows[self.at] end

@@ -24,7 +24,6 @@ return {
   -- shape without a name, and out of reach, while a plate of the present form, one of its own or a thing on the way to
   -- it is missing. Back to any form that becomes this one, which asks what it asks on the way up (0x0210C764).
   near = true,
-  keepsGear = true, -- what it wears stays on (0x020B0680 leaves it alone)
   floor = true, -- no stat falls below what is usual for the new form
   -- "Ability" counts the stages it went up and down, at most this many; one made from more scan data than needed can have
   -- as many as that was (0x020B01F4), `degreeMost`

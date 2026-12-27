@@ -287,7 +287,7 @@ local function become(state, content, m, id, percent, made, floor)
   local new, usual = values(content, m, id, percent, made, floor)
   m.wants = nil
   m.id, m.level, m.exp, m.extra, m.stress = id, base.level, 0, nil, 0
-  if not (cfg(content) and cfg(content).keepsGear) then m.equip = nil end -- it takes off what it wears
+  m.equip = nil -- it takes off what it wears
   m.resistOwn = nil -- and has the resistances of its new form
   m.extra = {}
   for _, k in ipairs(STATS) do

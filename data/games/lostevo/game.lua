@@ -130,6 +130,7 @@ return {
       over = 336,
     },
   },
+  flags = require("data.games.lostevo.flags"), -- names of the story flags, for mods
   evolve = require("data.games.lostevo.evolve"),
   conditions = require("data.games.lostevo.conditions"),
   -- Things that bring a species back: from the first one on in the order of the species, two for each of `double`

@@ -4,10 +4,10 @@ A mod can add items, equipment, Digimon, skills, traits, digivolutions, wild enc
 battle effects (burning, frozen, shielded, skills over several turns) and take the place of rules such as the damage formula. It works
 for World DS, Dawn, Dusk and Lost Evolution, is written in Lua, and never changes a ROM.
 
-[`examples/mods/frost_pack`](../examples/mods/frost_pack) uses nearly everything on this page and is a good start.
+[`examples`](../examples/README.md) has a small mod for each thing on this page, and a whole side story that opens as the story of World DS goes on.
 
 - [Files](#files), [mod.lua](#modlua), [names and numbers](#names-and-numbers)
-- [Things to add](#things-to-add), [the world](#the-world), [pictures](#pictures), [battle effects](#battle-effects)
+- [Things to add](#things-to-add), [the world](#the-world), [the story](#the-story), [pictures](#pictures), [battle effects](#battle-effects)
 - [Rules: override](#rules-override), [events](#events), [while the game runs](#while-the-game-runs)
 - [Several mods](#several-mods), [checks](#checks), [saves](#saves), [limits](#limits)
 
@@ -102,7 +102,7 @@ mod.equipment { id = "ring", slot = "ring", name = "Ice Ring", level = 10, race 
 mod.trait { id = "calm", name = "Calm", text = "...", stats = { defense = 10 }, immune = { "sleep" }, less_damage = { Fire = 20 } }
 ```
 
-`slot`: `weapon`, `armor` or `ring`. `stats`: `attack`, `defense`, `spirit`, `speed`, `accuracy`, `evasion`, `critical`, `run`, `damage`, `money`, `exp`.
+`slot`: `weapon`, `armor` or `ring` (nobody wears one in Lost Evolution). `stats`: `attack`, `defense`, `spirit`, `speed`, `accuracy`, `evasion`, `critical`, `run`, `damage`, `money`, `exp`.
 `protects`: percent against the ailments of the games. `guards`: percent, or `true`, against effects of mods.
 
 ```lua
@@ -129,7 +129,9 @@ mod.encounter { digimon = "slime", with = "Agumon", percent = 10, count = 2 }
 ```
 
 One battle in ten becomes one with two slimes, wherever Agumon lives; or `areas = { 3 }` (World DS) or `groups = { 12, 13 }`. In Dawn and Dusk the
-percentage is its chance to be among the enemies drawn, and `count` does nothing there and in Lost Evolution.
+percentage is its chance to be among the enemies drawn, and `count` does nothing there and in Lost Evolution. In Lost Evolution the wild ones
+are Digimon with numbers of their own (`tools/modlists.lua` marks them); by its name you mean both, the wild one and the one a player has, and groups have the
+numbers of the places.
 
 ```lua
 mod.npc { place = 2, x = 260, y = 230, facing = "left", name = "Traveller", look = 100, words = { "Hello!", "Nice weather." },
@@ -147,10 +149,46 @@ mod.boss { id = "king", digimon = "slime", place = 2, x = 300, y = 230, level = 
 
 The performance display (F3, all numbers) shows the place and where the player stands. `look` is a sprite file, the number of a figure of the game, a Digimon, or
 [something borrowed](#sprites-that-are-there-already); `face` is the portrait beside the words, and `distance` how many px further away than usual one can speak to somebody.
-A person stands there as long as `needs` holds: `level`, `rank`, `item`, `have` (a Digimon), `defeat`, `quest`, `boss`, `flag` (of the game, `is = false`) or `test = function(state)`.
+A person stands there as long as `needs` holds: `level`, `rank`, `item`, `have` (a Digimon), `defeat`, `quest` (done), `accepted` (a quest that is running or done), `boss`, `flag` ([of the story](#the-story)) or `test = function(state)`.
+`is = false` turns any of them round: `{ quest = "hunt", is = false }`. Somebody who says something else later is a second `mod.npc` at the same spot with other `needs`,
+or has `talk = function(state) ... end`: the text or list of texts it returns is said in place of `words`.
 Goals are the same, and `bring` is an item that is taken. A quest of a mod is on the quest page of the menu once it is accepted.
 A boss can have company, with `members` in place of `digimon`: `members = { { "slime", level = 20, place = 2 }, { "slime", strength = 3, place = 3 } }`. It also takes `music` and `background`,
 numbers of the game, and with `returns = true` it can be fought again and again.
+
+## The story
+
+`mod.flags` has a name for everything that happens in the story of the game that runs, so that people, quests and bosses can come and go with it:
+
+```lua
+mod.npc { place = 5, x = 214, y = 196, look = 31, words = "You are a Silver Tamer!",
+  needs = { { flag = mod.flags.RANK_SILVER }, { flag = mod.flags.STORY_DONE, is = false } } }
+```
+
+| Game | All names | Good to know |
+|---|---|---|
+| World DS | [`data/games/dwds/flags.lua`](../data/games/dwds/flags.lua) | places that are done (`LAVA_RIVER_DONE`) or were visited (`SKY_PALACE_VISITED`), favours (`QUEST_GHOST_DONE`) |
+| Dawn, Dusk | [`data/games/dawn/flags.lua`](../data/games/dawn/flags.lua) | the same names in both, but for the beginning (`TOURNAMENT_…` in Dawn, `TRAINING_…` in Dusk): one mod can be for both |
+| Lost Evolution | [`data/games/lostevo/flags.lua`](../data/games/lostevo/flags.lua) | of `CHAPTER_1` to `CHAPTER_5` only the one that runs is there; take what happened last (`HOLE_FOUND`) for "from then on" |
+
+They stand in the order of the story. All games have `RANK_BRONZE`, `RANK_SILVER`, `RANK_GOLD`, `RANK_PLATINUM` and `STORY_DONE`.
+In functions it is `state.flags[mod.flags.RANK_SILVER]`. Only read them: a flag set by a mod can leave the story of the game stuck. A name that does not exist is an error.
+
+## More than one game
+
+Without `game` in `mod.lua` a mod is for all four, and `mod.game` says which one runs: `"dwds"`, `"dawn"`, `"dusk"` or `"lostevo"`. Names of items, places, elements and flags
+differ, so put them into a table at the top, as the [examples](../examples/README.md) do:
+
+```lua
+local here = ({
+  dwds = { place = 5, x = 214, y = 196, after = "LAVA_RIVER_DONE" },
+  lostevo = { place = 2020, x = 610, y = 220, after = "HOLE_FOUND" },
+})[mod.game]
+mod.npc { place = here.place, x = here.x, y = here.y, look = "Agumon", words = "Hello!", needs = { { flag = mod.flags[here.after] } } }
+```
+
+`mod.games[mod.game]` is the game that runs, to borrow pictures from. Lost Evolution has the elements `Light`, `Dark`, `Grappler`, `Flame`, `Water` and `Electric`,
+and neither rings nor spirit.
 
 ## Pictures
 
@@ -270,6 +308,7 @@ use it instead of `math.random`. A fighter has `level`, `hp`, `sp` (MP), `stats`
 |---|---|
 | `mod.data(state)` | a table for what your mod wants to keep in the save: texts, numbers, true and false, tables |
 | `mod.give(state, item, n)`, `mod.take(...)`, `mod.has(state, item)` | how many went in or out, how many there are |
+| `mod.quest_state(state, quest)` | `"accepted"`, `"done"` or nil |
 | `mod.afflict(unit, status, turns)`, `mod.afflicted(unit, status)`, `mod.cure(unit, status)` | effects of mods |
 | `mod.say(text)` | a line on the map |
 | `mod.option(id)` | what the player chose in the launcher |

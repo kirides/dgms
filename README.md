@@ -44,4 +44,4 @@ On the first start, choose your `.nds` file in the launcher or drop it on the wi
 - Platforms: [Android](docs/android.md), [PS Vita](docs/vita.md), [browser](docs/web.md)
 - [Development](docs/development.md): code layout, command line switches, tests
 - [Performance](docs/performance.md): the overlay and what its numbers mean
-- [Languages](lang/README.md), [writing mods](docs/modding.md), [built-in mods](data/mods/README.md), [UI themes](src/ui/look/README.md)
+- [Languages](lang/README.md), [writing mods](docs/modding.md) with [examples](examples/README.md), [built-in mods](data/mods/README.md), [UI themes](src/ui/look/README.md)

@@ -190,6 +190,7 @@ return {
   evolve = require("data.games.dwds.evolve"),
   farm = require("data.games.dwds.farm"),
   progress = require("data.games.dwds.progress"),
+  flags = require("data.games.dwds.flags"), -- names of the story flags, for mods
   save = require("data.games.dwds.save"),
   conditions = require("data.games.dwds.conditions"),
   -- u32 each; the first one sets the flag, the next the one behind it

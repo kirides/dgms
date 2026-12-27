@@ -235,15 +235,37 @@ function love.update(dt)
   Slow.lap("drawing")
 end
 
--- At the very top, where no screen has anything of its own.
+-- At the very top, where no screen has anything of its own. With a controller a battle also shows the button for it,
+-- even while it is off.
 local function drawSpeed()
-  if Speed.now == 1 then return end
-  local lg, x = love.graphics, math.floor(View.w / 2) - 19
-  lg.setColor(0.95, 0.6, 0.15, 0.95)
-  lg.rectangle("fill", x, 0, 38, 11, 3, 3)
+  local top, on = Scenes.top(), Speed.now > 1
+  local sign = Input.device == "pad" and top and top.hasFast and top:hasFast() and Input.hint("fast")
+  if not on and not sign then return end
+  local lg, w, h = love.graphics, 38, 11
+  local room = 0 -- of the sign
+  if sign then
+    room = App.fonts.small:getWidth(sign) + 3
+    w, h = room + (on and 38 or 22), 15
+  end
+  local x = top and top.fastSign and top:fastSign(w) or math.floor((View.w - w) / 2)
+  if on then
+    lg.setColor(0.95, 0.6, 0.15, 0.95)
+  else
+    lg.setColor(0.05, 0.06, 0.1, 0.75)
+  end
+  lg.rectangle("fill", x, 0, w, h, 3, 3)
+  if on then
+    lg.setColor(0.05, 0.06, 0.1)
+  else
+    lg.setColor(1, 1, 1)
+  end
+  if sign then
+    lg.setFont(App.fonts.small)
+    lg.print(sign, x + 3, math.floor((h - App.fonts.small:getHeight()) / 2))
+  end
   lg.setFont(App.fonts.tiny)
-  lg.setColor(0.05, 0.06, 0.1)
-  lg.printf(">> " .. Speed.now .. "x", x, 1, 38, "center")
+  local text = on and ">> " .. Speed.now .. "x" or ">>"
+  lg.printf(text, x + room, math.floor((h - App.fonts.tiny:getHeight()) / 2), w - room, "center")
   lg.setColor(1, 1, 1)
 end
 

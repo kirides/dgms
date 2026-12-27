@@ -36,7 +36,8 @@ Each game has any number of slots. A slot can be exported, copied, deleted and r
 | Performance overlay | F3 | |
 | Fullscreen | F11 | |
 
-Click or tap a spot to walk there. Touch screens also get a stick and buttons.
+Click or tap a spot to walk there. Touch screens also get a stick and buttons; `>>` turns fast forward on and off, also in battle.
+With a controller, battles show the button for it at the top.
 
 Controls can be changed in the settings. They are kept in `bindings.lua` in the save folder; the defaults are in `data/input.lua`.
 Button prompts follow the device used last: Xbox, PlayStation 3 to 5, Vita, Switch, Steam Deck, keyboard or touch.

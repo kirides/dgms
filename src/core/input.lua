@@ -20,6 +20,7 @@ local View = require("src.core.view")
 local Config = require("data.input")
 
 local Pads = require("src.core.pads")
+local Speed = require("src.speed")
 local I = {
   device = love ~= nil and love._os == "Vita" and "pad" or "key",
   touchMode = false,
@@ -452,11 +453,18 @@ local function disc(x, y, r, tint, fill)
   lg.setLineWidth(1)
 end
 
+-- The one for fast forward is filled while that is on
 function I.drawButton(b)
   local lg, font = love.graphics, require("src.app").fonts.big
   disc(b.x, b.y, b.r, b.tint, down[b.action] and 0.95 or 0.62)
   lg.setFont(font)
-  lg.setColor(1, 1, 1)
+  if b.action == "fast" and Speed.now > 1 then
+    lg.setColor(b.tint)
+    lg.circle("fill", b.x, b.y, b.r - 2)
+    lg.setColor(P.dark)
+  else
+    lg.setColor(1, 1, 1)
+  end
   lg.printf(b.label, b.x - b.r, b.y - font:getHeight() / 2, b.r * 2, "center")
 end
 

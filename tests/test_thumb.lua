@@ -91,4 +91,37 @@ for _, w in ipairs({ 480, 600, 710 }) do
   end
   assert(Modern.place(b, 5) < View.w - 98 and Modern.place(b, 1) < Modern.place(b, 5))
 end
+
+-- fast forward: a button of its own in every look and phase, also while nothing can be chosen, but not on the results
+local Speed, Settings = require("src.speed"), require("src.settings")
+local Classic = require("src.ui.battle.classic")
+Input.drawButton, Input.drawCross = function() end, function() end
+Input.onPressed = function(a)
+  if Speed.actions[a] then Speed.act(a) end
+end
+Input.touchMode = true
+View.w, View.h, View.scale, View.ox, View.oy = 710, 300, 1, 0, 0
+local function away(p, q) return math.sqrt((p.x - q.x) ^ 2 + (p.y - q.y) ^ 2) - p.r end
+for _, look in ipairs({ "modern", "horizontal", "classic" }) do
+  Settings.battle = look
+  b.look = function() return look == "modern" and Modern or Classic end
+  for _, phase in ipairs({ "command", "skills", "target", "enemy", "cast", "wait" }) do
+    b.phase = phase
+    b:drawThumb()
+    local fast = Input.spots[1]
+    assert(fast.action == "fast")
+    assert(away(Input.spot, fast) > 0, "A does not lie over its middle")
+    for i = 2, #Input.spots do
+      assert(away(Input.spots[i], fast) > 0, "nor do the others")
+    end
+    for _, speed in ipairs({ 3, 1 }) do
+      Input.touch(1, fast.x, fast.y, "pressed")
+      Input.touch(1, fast.x, fast.y, "released")
+      assert(Speed.now == speed, "a tap turns it on, the next one off")
+    end
+  end
+  b.phase = "results"
+  b:drawThumb()
+  assert(#Input.spots == 0 and not b:hasFast())
+end
 print("thumb tests passed")

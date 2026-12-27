@@ -226,7 +226,7 @@ end
 -- EXP, with the tamer points a new level is worth (0x0207F9D0). Returns the levels gained.
 function F.grow(state, content, m, races)
   local before = m.level
-  local gained = require("src.evolve").addExp(content, m, races)
+  local gained = require("src.evolve").addExp(content, m, races, nil, state)
   if gained > 0 and content.quests then require("src.quests").best(state) end
   for l = before, before + gained - 1 do
     Items.points(state, math.floor((l + 2) / 2))

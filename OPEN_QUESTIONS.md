@@ -42,8 +42,19 @@ Different on purpose, or assumed:
   "Legend Tamer without wireless" (on at first) lets one with 48 finished quests take it.
 - **Page of the forms** (settled): one step back and one on, forms that lack a plate or a thing on the way are green shapes without a name
   and out of reach, going back has conditions as well. Read from the code (0x0210C354, 0x020F4DD0), agrees with pictures from melonDS.
-- **Plates** count as set into their tree as soon as one owns them; in the DigiLab one can look at the trees (see Settled). The small game that
-  repairs a dirty Bug Plate is a use of the tool in the bag.
+- **DigiLab of Lost Evolution.** All six parts are as in the original (`src/scenes/digilab.lua` opens them), and so are the gallery and the pages of a species. All
+  names count as equal in the lists there, as the comparison at 0x020CB308 does it with English letters, so "Sort by Name" changes nothing.
+- **Setting DigiPlates** (`src/scenes/plateset.lua`, `src/ui/treeground.lua`, `src/scenes/treelist.lua`), read from the code (0x02106F00 to
+  0x0210C284) and measured in melonDS (2026-12-27). Only a plate that is set counts for digivolving, techniques and scripts (`state.vars.set`). A
+  Digimon from scan data brings its plates along, with one percent and set (0x020AD7C8, read only). Ours: in a save from before this, all plates it
+  owns are set; with keys or a controller "yes" takes the plate and lets it go, and the view goes from place to place under it. Laid over the
+  original's and corrected (2026-12-27); a Warp plate was not.
+- **Repairing Bug Plates** (`src/restore.lua`, `src/scenes/restore.lua`, `src/scenes/platelist.lua`). Rules, tools, plates, times and pictures are
+  read from the code (overlay 0, 0x02256xxx to 0x02260xxx) and from BPDATA, BPLAYER and P2D_DATA; the order of the pages, positions, movements and
+  effects were measured in melonDS (2026-12-27). In one of four long runs one cell of crystal had 136 left instead of 137, the cause is not
+  known. Each page was laid over the original's and corrected (2026-12-27). Assumed: when Terriermon says a few of its rarer sentences
+  (56, 59, 60, 65, 99). "Auto Repairing" tells more missed cracks than there are, as the original does (0x0225B168). Ours: with a controller a cross moves over the plate and trembles by itself with file and cleaner; both screens stand beside each
+  other, or one above the other in a tall window. Its sounds were not compared by ear.
 - **English texts** of Ether and Medicine name other amounts than the ROM's numbers. The numbers count.
 
 ## Not found in the ROM yet

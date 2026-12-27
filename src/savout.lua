@@ -7,6 +7,7 @@ local Lang = require("src.lang")
 local Rules = require("data.rules")
 local Quests = require("src.quests")
 local Fixes = require("src.fixes")
+local Mods = require("src.mods")
 local NONE, NOBODY = 0xFFFF, 0xFFFFFFFF
 local CHIP = 0x10000
 local LONGEST = 359999 -- seconds that the clock of a save can show: 99:59:59
@@ -488,7 +489,9 @@ local function writeBag(w)
   for _, id in ipairs(sorted(w.state.items)) do
     local n, it = w.state.items[id], content.items[id]
     local category = it and n > 0 and it.category -- false or nil: nothing to write
-    if category == "use" then
+    if category and id >= Mods.FIRST then
+      w.left[#w.left + 1] = T("mods.nosav", it.name)
+    elseif category == "use" then
       local p = free(at.use, 8, id)
       if p then
         put(p, w.number(), 4)

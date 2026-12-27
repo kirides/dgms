@@ -24,6 +24,8 @@ local function codes(font, text)
   for ch in tostring(text):gmatch("[%z\1-\127\194-\244][\128-\191]*") do
     if font.code[ch] then
       out[#out + 1] = font.code[ch]
+    elseif font.missing and not PLAIN[ch] then
+      out[#out + 1] = font.missing
     else
       for c in (PLAIN[ch] or ""):gmatch(".") do
         out[#out + 1] = font.code[c]

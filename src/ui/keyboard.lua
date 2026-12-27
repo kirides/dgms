@@ -73,7 +73,7 @@ function M.hero(i, frame, x, y, k) G.frame(App.content.menuSprite(M.get().heroes
 
 -- Rows of keys { label, char or call, x, y, w, h }; page: "capitals", "small" or "digits"
 function M.rows(page)
-  local B, rows = M.get().keyboard, {}
+  local B, rows = App.content.game.start.keyboard, {}
   local function key(box, k)
     k.x, k.y, k.w, k.h = box[1], box[2], box[3], box[4]
     return k

@@ -506,6 +506,10 @@ for _, game in ipairs({ dwds, dawn, dusk }) do
   end
   out, left = Sav.write(a, c, seven)
   assert(#left == 3 and table.concat(left):find("Aab") and #Sav.read(out, 1, c).party == 2, table.concat(left, "; "))
+  -- what a mod brought stays out, and one is told
+  a.items[10000], c.items[10000] = 2, { id = 10000, name = "Repel", category = "use" }
+  out, left = Sav.write(a, c, seven)
+  assert(#left == 4 and table.concat(left):find("Repel") and not Sav.read(out, 1, c).items[10000])
   a.map = 999
   assert(not pcall(Sav.write, a, c, seven), "in no place")
 end

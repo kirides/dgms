@@ -558,6 +558,11 @@ function M.thumb()
   return View.w - a.x, View.h - a.y, a.r, true
 end
 
+function M.fast() return L.touch.fast end
+
+-- Where the sign for fast forward of width w stands at the top: in the middle, but not over the message
+function M.fastSign(w) return math.max(math.floor((View.w - w) / 2), L.message.offset[1] + L.message.width + 4) end
+
 -- The cross of directions and the button B; among the commands the wheel is the cross
 function M.pads(self)
   if self.phase == "command" then return end

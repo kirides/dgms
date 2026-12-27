@@ -166,7 +166,7 @@ function St.new(content, quick, level)
     farm = {},
     scan = {},
     flags = {},
-    vars = {},
+    vars = content.plates and { set = {} } or {}, -- `set`: see src/leworld.lua
     items = {},
     money = 0,
     food = 0,
@@ -573,6 +573,7 @@ function St.copy(s)
     place = s.place,
     seed = s.seed, -- src/seed.lua
     rematch = s.rematch, -- src/mods/rematch.lua
+    repel = s.repel, -- src/mods/repel.lua
     away = s.away, -- those of a mod that is off (src/mods.lua)
     saved = os.time(),
   } -- for the list of saves: where one is, and when it was written
@@ -594,6 +595,8 @@ function St.copy(s)
         name = m.id >= Mods.FIRST and m.name or nil, -- also known while its mod is off
         extra = m.extra,
         aptitude = m.aptitude,
+        degree = m.degree,
+        degreeMost = m.degreeMost,
         traits = m.traits,
         moves = m.moves,
         wants = m.wants,

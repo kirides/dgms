@@ -1,8 +1,9 @@
 -- The evolution trees of Digimon Story: Lost Evolution. 35 of them, 24 bytes each: u32 where its places lie, then what
--- it is called and whose it is. A place has 12 bytes: u8 column, u8 row (0 on top), u8 kind, u8 1 or 2 in larger
--- frames, s16 id, s16 another tree and s16 the place there (u8 column, u8 row), u16 where lines go. Kinds: 0 a species,
--- 1 and 2 a DigiEgg or a spirit (a thing), 3 the way to another tree, which some thing opens; 255 ends the tree. Lines:
--- bit 0 to 4 columns of the row above, 5 to 9 of the row below, 10 to the left, 11 to the right.
+-- it is called and whose it is. A place has 12 bytes: u8 column, u8 row (0 on top), u8 kind, u8 how many DigiPlates of a
+-- species must be set until one reads its name, s16 id, s16 another tree and s16 the place there (u8 column, u8 row),
+-- u16 where lines go. Kinds: 0 a species, 1 and 2 a DigiEgg or a spirit (a thing), 3 the way to another tree, which some
+-- thing opens; 255 ends the tree. Lines: bit 0 to 4 columns of the row above, 5 to 9 of the row below, 10 to the left,
+-- 11 to the right.
 --
 -- What a species asks of the one that becomes it: 314 records of 28 bytes, s16 species, at 8 up to five u32, the kind
 -- in the lowest byte (255 none) and the value above; see data/games/lostevo/conditions.lua.
@@ -15,17 +16,21 @@ local function trees(a9, at)
   for i = 0, at.treeCount - 1 do
     local o = a9:u32(at.trees + 24 * i)
     local own = at.trees + 24 * i -- what it is called and about, a sign, then up to six species that stand for it
-    local t = { name = a9:s16(own + 4), about = a9:s16(own + 6), sign = a9:s16(own + 8), shown = {}, places = {} }
+    local t =
+      { name = a9:s16(own + 4), about = a9:s16(own + 6), sign = a9:s16(own + 8), shown = {}, stands = {}, places = {} }
     for k = 0, 5 do
       local id = a9:s16(own + 10 + 2 * k)
-      if id > 0 then t.shown[#t.shown + 1] = id end
+      if id > 0 then
+        t.shown[#t.shown + 1] = id
+        t.stands[k] = id
+      end
     end
     while a9:u8(o + 2) ~= 255 do
       local p = {
         x = a9:u8(o),
         y = a9:u8(o + 1),
         kind = a9:u8(o + 2),
-        frame = a9:u8(o + 3),
+        asks = a9:u8(o + 3),
         id = a9:s16(o + 4),
         tree = a9:s16(o + 6),
         to = a9:s16(o + 8),
@@ -60,10 +65,11 @@ local function conditions(a9, at)
   local asks, order = {}, {}
   for i = 0, at.evolutionCount - 1 do
     local o = at.evolutions + 28 * i
-    local id, a = a9:s16(o), { level = 1, needs = {} }
+    local id, a = a9:s16(o), { level = 1, needs = {}, lines = {} }
     for k = 0, 4 do
       local v = a9:u32(o + 8 + 4 * k)
       local kind, value = v % 256, math.floor(v / 256)
+      if kind ~= 255 then a.lines[#a.lines + 1] = { type = kind + 1, value = value } end
       if kind == 0 then
         a.level = value
       elseif kind ~= 255 then
@@ -90,7 +96,7 @@ local function platesOf(order, plates)
   return out
 end
 
--- "Brought back" is to own the plates
+-- "Brought back" is that its plates are set
 local function needPlates(asks, items)
   for _, a in pairs(asks) do
     local needs = {}
@@ -122,7 +128,7 @@ local function joined(a, b)
 end
 
 -- Follows the lines up from the place `from` of tree t: reached(species, things) for each next form, with the things on
--- the way that are needed as well
+-- the way that are needed as well: also those at both ends of a way to another tree (0x0210C998)
 local function climb(all, t, from, reached)
   local been = { [from] = true }
   local function go(tree, p, things)
@@ -137,6 +143,7 @@ local function climb(all, t, from, reached)
           local there = all[q.tree].places[q.to % 256 .. "/" .. math.floor(q.to / 256)]
           if there and not been[there] then
             been[there] = true
+            if there.id > 0 then more[#more + 1] = { type = NEEDS_ITEM, value = there.id } end
             go(all[q.tree], there, more)
           end
         else
@@ -178,6 +185,7 @@ end
 
 -- Fills in, for each species:
 --   evolutions = { { target, level, needs = { { type, value }, ... }, path = { thing on the way, ... } }, ... }
+--   asks = { { type, value }, ... }: what it asks in the order in which its text tells it, 1 the level
 --   degeneratesTo, and before = { { id, level, needs, path }, ... }: the forms that become it with what they ask
 -- plates: { first, double = { species, ... } }, the things that bring a species back, in the order of the species that
 -- ask for them; those in `double` have two. Returns the trees and the plates of each species.
@@ -186,6 +194,9 @@ function M.load(a9, at, species, plates)
   local asks, order = conditions(a9, at)
   local items = platesOf(order, plates)
   needPlates(asks, items)
+  for id, a in pairs(asks) do
+    if species[id] then species[id].asks = a.lines end
+  end
 
   -- a species may stand in several trees, and `seen` keeps each step only once
   local function connect(t, from)

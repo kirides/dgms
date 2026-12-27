@@ -223,6 +223,7 @@ function M.nftr(s, decode, edge)
   local cell, widths, map = r:u32(0x20) - 8, r:u32(0x24) - 8, r:u32(0x28)
   local w, h, size, bits = r:u8(cell + 8), r:u8(cell + 9), r:u16(cell + 10), r:u8(cell + 14)
   local count = math.floor((r:u32(cell + 4) - 16) / size)
+  if bits == 1 then edge = nil end -- letters without one
   local f = { w = w + 2, h = h, count = count, edge = edge, advance = {}, code = {}, given = count }
   local left = {}
   while widths > 0 do
@@ -267,6 +268,12 @@ function M.nftr(s, decode, edge)
     f.code[ch] = f.code[ch] or f.code[wide]
   end
   f.code[" "] = f.code[" "] or f.code["\227\128\128"]
+  -- What stands for a letter that is missing, FINF: in some it is empty and also the space
+  local other = r:u16(0x1A)
+  local empty = other < count and not r:str(cell + 16 + other * size, size):find("[^%z]")
+  if empty and not f.code[" "] then
+    f.code[" "], f.missing = other, other
+  end
   local function value(i, x, y)
     x = x - left[i]
     if i >= count or x < 0 or x >= w or i == f.code[" "] then return 0 end -- some have a block for the space

@@ -700,8 +700,9 @@ end
 local function clean(content, state)
   for id, it in pairs(content.items) do
     if it.plate and require("src.items").count(state, id) > 0 then
-      local ok, what = require(content.game.special).clean(state, content, id)
-      if ok then return ("plate %d cleaned: %s"):format(id, content.items[what].name) end
+      local law = require(content.game.special)
+      law.take(state, id)
+      return ("plate %d repaired: %s, %s"):format(id, content.items[it.plate].name, law.repaired(state, content, id, 100))
     end
   end
 end

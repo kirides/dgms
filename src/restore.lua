@@ -320,6 +320,7 @@ function R:dent()
       if not l.clear[i] then
         l.clear[i], l.left, l.more = true, l.left + 1, l.more + 1
         changed(l, i, x, y)
+        self:hear("hole")
       end
     elseif l.clear[i] then
       l.clear[i], l.left, l.gone = nil, l.left - 1, l.gone + 1
@@ -708,10 +709,13 @@ function R:missed()
   return { crystals = last and last.left or 0, holes = self.holes.left, putty = self.wet, dust = self.dust.left }
 end
 
--- Tamer points for it: the percent and the seconds that are left, as many as the original's clock could show
+-- Whole seconds that are left, as many as the original's clock could show (0x0225B108)
+function R:rest(times) return math.floor(math.max(0, self.ticks) / 60 / (times or 1)) end
+
+-- Tamer points for it: the percent and those seconds
 function R:points(times)
   if self.hp < 1 then return 0 end
-  return self:percent() + math.floor(math.max(0, self:seconds()) / (times or 1))
+  return self:percent() + self:rest(times)
 end
 
 function R:step(px, py, held)

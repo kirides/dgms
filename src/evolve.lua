@@ -136,11 +136,14 @@ function E.teach(content, m, id, slot)
   return true
 end
 
--- A new level: skills of its species with exactly this level (0x0203450C).
-local function reach(content, m)
+-- A new level: skills of its species with exactly this level (0x0203450C). In Lost Evolution its plates have to be
+-- repaired well enough (0x020B14FC).
+local function reach(content, m, state)
   if not (m.moves and cfg(content) and cfg(content).maxMoves) then return end
+  local percent = state and cfg(content).percent and cfg(content).percent(state, content, m.id) or 100
   for _, s in ipairs(content.species[m.id].base.skills or {}) do
-    if not s.own and s.level == m.level and not E.teach(content, m, s.id) then
+    local may = not s.own and s.level == m.level and percent >= (s.percent or 0)
+    if may and not E.teach(content, m, s.id) then
       m.wants = m.wants or {}
       m.wants[#m.wants + 1] = s.id
     end
@@ -524,8 +527,8 @@ function E.convert(state, content, id, farm)
 end
 
 -- EXP -------------------------------------------------------------------------
--- races = { [race] = EXP }. Returns how many levels it gained; it stops at its aptitude.
-function E.addExp(content, m, races, rng)
+-- races = { [race] = EXP }. Returns how many levels it gained; it stops at its aptitude. state: for what it may learn
+function E.addExp(content, m, races, rng, state)
   local sum, before, sp = 0, m.level, content.species[m.id]
   m.raceExp = m.raceExp or {}
   for r, n in pairs(races) do
@@ -548,7 +551,7 @@ function E.addExp(content, m, races, rng)
         m.extra[k] = limit(old[k] + gain[k], LIMIT[k]) - usual[k]
       end
     end
-    reach(content, m)
+    reach(content, m, state)
   end
   if m.level >= cap and not keeps then m.exp = 0 end
   if m.level > before then

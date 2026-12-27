@@ -5,7 +5,8 @@ return {
   game = "lostevo",
   run = "src.mods.restoration",
   options = {
-    { id = "how", choices = { "time", "click" } },
+    { id = "how", choices = { "time", "click", "usual" } },
+    { id = "bag", on = false }, -- also from the bag, not only in the DigiLab
   },
   times = 10,
 }

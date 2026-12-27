@@ -1085,9 +1085,12 @@ mod.dawndusk.wild.text = Some of the new ones have no earlier form, like Moonmon
 mod.restoration = Disk Restoration
 mod.restoration.text = Bug Plates are easier to repair: by hand with ten times the time, or at once with one click.
 mod.restoration.how = Repairing
-mod.restoration.how.text = 10x time: you repair the plate by hand and have ten times as long.\n\nOne click: a press in the bag repairs it at once.
+mod.restoration.how.text = 10x time: you repair the plate by hand and have ten times as long.\n\nOne click: choosing the plate repairs it at once.
 mod.restoration.how.time = 10x time
 mod.restoration.how.click = One click
+mod.restoration.how.usual = as in the original
+mod.restoration.bag = Repair from the bag
+mod.restoration.bag.text = Off: Bug Plates are repaired in the DigiLab, as in the original.\n\nOn: also from the bag, wherever you are.
 mod.condition.speed = Speed >= {1}
 
 # the performance overlay (src/perf.lua)

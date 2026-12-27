@@ -26,4 +26,5 @@ return {
   floor = true, -- no stat falls below what is usual for the new form
   degrees = 56, -- "Ability" counts the stages it went up and down, at most this many
   obeys = {},
+  percent = function(...) return require("src.leworld").percent(...) end, -- how well the plates of a species are repaired
 }

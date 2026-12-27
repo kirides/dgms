@@ -199,7 +199,7 @@ end
 do
   local disk = require("data.mods.restoration.mod")
   Mods.all = { disk }
-  local le = { game = { id = "lostevo" }, species = {}, skills = {}, restoration = { times = 1, instant = false } }
+  local le = { game = { id = "lostevo" }, species = {}, skills = {}, restoration = { times = 1, instant = false, bag = false } }
   local r = le.restoration
   local function with(values)
     Mods.undo(le)
@@ -211,9 +211,11 @@ do
   local times, instant = with({ restoration = true })
   assert(times == 10 and not instant and not le.sound, "ten times the time, and no guest is asked")
   times, instant = with({ restoration = true, ["restoration.how"] = "click" })
-  assert(times == 1 and instant)
+  assert(times == 1 and instant and not r.bag)
+  times, instant = with({ restoration = true, ["restoration.how"] = "usual", ["restoration.bag"] = true })
+  assert(times == 1 and not instant and r.bag, "only the place is another one")
   times, instant = with({ ["restoration.how"] = "click" })
-  assert(times == 1 and instant == false, "it is off")
+  assert(times == 1 and instant == false and r.bag == false, "it is off")
   Mods.values = {}
   Mods.close(le)
 end

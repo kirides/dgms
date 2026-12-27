@@ -44,7 +44,8 @@ function M.load(rom, cfg)
     plates[p.item] = p
   end
 
-  local out = { plates = plates, times = 1, instant = false, tools = cfg.tools, common = cfg.common, look = cfg }
+  local out =
+    { plates = plates, times = 1, instant = false, bag = false, tools = cfg.tools, common = cfg.common, look = cfg }
 
   -- { x, y } of the cells with dust or with holes, from 0 on
   local function cells(n)
@@ -73,6 +74,11 @@ function M.load(rom, cfg)
       palette[i] = { c % 32 * 255 / 31, floor(c / 32) % 32 * 255 / 31, floor(c / 1024) % 32 * 255 / 31 }
     end
     return { w = W, h = H, index = s:str((part(1)), W * H), palette = palette }
+  end
+
+  -- Text i of game.restore.texts[what]; name: what stands in the gap
+  function out.text(what, i, name)
+    return (rom.message(cfg.texts[what], i, function() return name or "" end))
   end
 
   -- Sprite n in the colours of another row of its palette, rows from 0 on (the viruses: blue, yellow, red)

@@ -223,6 +223,7 @@ function M.nftr(s, decode, edge)
   local cell, widths, map = r:u32(0x20) - 8, r:u32(0x24) - 8, r:u32(0x28)
   local w, h, size, bits = r:u8(cell + 8), r:u8(cell + 9), r:u16(cell + 10), r:u8(cell + 14)
   local count = math.floor((r:u32(cell + 4) - 16) / size)
+  if bits == 1 then edge = nil end -- letters without one
   local f = { w = w + 2, h = h, count = count, edge = edge, advance = {}, code = {}, given = count }
   local left = {}
   while widths > 0 do

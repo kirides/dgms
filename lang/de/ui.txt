@@ -1085,9 +1085,12 @@ mod.dawndusk.wild.text = Einige der neuen haben keine frühere Form, etwa Moonmo
 mod.restoration = Disk-Restaurierung
 mod.restoration.text = Bug Plates lassen sich leichter reparieren: von Hand mit zehnmal so viel Zeit oder sofort mit einem Klick.
 mod.restoration.how = Reparieren
-mod.restoration.how.text = 10x Zeit: Du reparierst die Platte von Hand und hast zehnmal so lange Zeit.\n\nEin Klick: Ein Druck in der Tasche repariert sie sofort.
+mod.restoration.how.text = 10x Zeit: Du reparierst die Platte von Hand und hast zehnmal so lange Zeit.\n\nEin Klick: Sobald du die Platte wählst, ist sie repariert.
 mod.restoration.how.time = 10x Zeit
 mod.restoration.how.click = Ein Klick
+mod.restoration.how.usual = wie im Original
+mod.restoration.bag = In der Tasche reparieren
+mod.restoration.bag.text = Aus: Bug Plates werden im DigiLab repariert, wie im Original.\n\nAn: auch in der Tasche, wo immer du bist.
 mod.condition.speed = Tempo >= {1}
 
 # die Leistungsanzeige (src/perf.lua)

@@ -3,9 +3,11 @@
 return function(add)
   local r = add.content.restoration
   if not r then return end
-  if add.option("how") == "click" then
+  if add.option("bag") then add.set(r, "bag", true) end
+  local how = add.option("how")
+  if how == "click" then
     add.set(r, "instant", true)
-  else
+  elseif how == "time" then
     add.set(r, "times", r.times * add.mod.times)
   end
 end

@@ -289,7 +289,7 @@ function I.day(state, content)
         exp[r] = (exp[r] or 0) + n
       end
       local row = { m = m, farm = m.farm, was = F.snap(m), levels = 0, exp = exp, changes = {} }
-      if next(exp) then row.levels = require("src.evolve").addExp(content, m, exp) end
+      if next(exp) then row.levels = require("src.evolve").addExp(content, m, exp, nil, state) end
       if m.talked or m.trained then
         m.alone = nil
       else

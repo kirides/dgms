@@ -65,7 +65,7 @@ end
 
 -- How good a species is on level 1, 56 bytes: 2 stage, 3 family, 4 type, 6 HP, 8 MP, 10 attack, 12 defence, 14 speed,
 -- 16 evasion, 17 its highest level, 18 how it grows (3 bits) and which personalities it can have (from bit 10 on), 20
--- the trait that helps those beside it, 22 four traits, 30 six skills
+-- the trait that helps those beside it, 22 four traits, 30 four skills, 38 up to two DigiPlates (src/rom/letrees.lua)
 local NO_TRAIT = { [44] = true, [71] = true }
 local function base(a9, at)
   local v = a9:u16(at + 18)
@@ -427,6 +427,8 @@ local function readResistances(rom)
   return out
 end
 
+-- How well its DigiPlates have to be repaired for each of its skills (0x020B14FC, 0x020AD768)
+local LEARNED = { 0, 50, 80, 100 }
 local function readSpecies(rom, skills)
   local main, at, game, out = rom.main, rom.at, rom.game, {}
   local resist = readResistances(rom)
@@ -434,9 +436,11 @@ local function readSpecies(rom, skills)
     local look, from = rom.look(i), at.base + 56 * i
     local own = base(main, from)
     own.resist = resist[own.race .. "/" .. own.type] or own.resist
-    for k = 0, 5 do -- its skills, the first at once, the others from the level the skill itself names
-      local id = main:s16(from + 30 + 2 * k)
-      if skills[id] then own.skills[#own.skills + 1] = { id = id, level = k == 0 and 1 or skills[id].level } end
+    for k, percent in ipairs(LEARNED) do -- the first at once, the others on the level the skill itself names
+      local id = main:s16(from + 28 + 2 * k)
+      if skills[id] then
+        own.skills[#own.skills + 1] = { id = id, level = k == 1 and 1 or skills[id].level, percent = percent }
+      end
     end
     out[i] = Words.put({
       id = i,
@@ -660,6 +664,10 @@ local function addBattleParts(rom, content)
   content.battleParts = {
     panel = Shared.kept(function(n)
       local pic = sheet(n)
+      -- some have colours for one row only and are put into whichever row they name
+      for i = 16, pic.palette[16] and 0 or 255 do
+        pic.palette[i] = pic.palette[i % 16]
+      end
       return { w = pic.w, h = pic.h, rgba = Maps.rgba(pic) }
     end),
     font = Shared.kept(function(n)

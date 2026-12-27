@@ -8,6 +8,8 @@ local App = require("src.app")
 local St = require("src.state")
 local Scenes = require("src.core.scenes")
 local Items = require("src.items")
+local Repair = require("src.repair")
+local Sound = require("src.sound")
 local Combat = require("src.combat")
 local List = require("src.ui.list")
 local Icons = require("src.ui.icons")
@@ -85,24 +87,6 @@ function Bag:use()
   if Items.count(App.state, row.id) < 1 then self.aiming = false end
 end
 
--- A Bug Plate: by hand where the game has that, else with one press
-function Bag:repair(id)
-  local content, Special = App.content, require(App.content.game.special)
-  local by = content.restoration
-  local hand = by and not by.instant and by.plates[id]
-  if hand and Special.cleanable(App.state, content, id) then
-    return Scenes.push(require("src.scenes.restore").new(id, function(percent, points)
-      local ok, what, better = Special.repaired(App.state, content, id, percent)
-      Items.points(App.state, points)
-      self.note = ok and T(better and "bag.better" or "bag.cleaned", content.items[what].name) or T("bag.broken")
-      self:refresh()
-    end))
-  end
-  local ok, what = Special.clean(App.state, content, id)
-  self.note = ok and T("bag.cleaned", content.items[what].name) or T("bag.notool")
-  self:refresh()
-end
-
 function Bag:pressed(a)
   local row = self.list:current()
   if self.aiming and isGate(row) then -- nobody to choose, only yes or no
@@ -143,7 +127,15 @@ function Bag:pressed(a)
     elseif row and App.content.items[row.id].category == "use" and #everyone() > 0 then
       self.aiming, self.note, self.who = true, nil, math.min(self.who, #everyone())
     elseif row and App.content.items[row.id].plate then
-      self:repair(row.id)
+      -- in the DigiLab, as in the original; a mod can allow it here
+      if Repair.inBag(App.content) then
+        Repair.start(row.id, false, function(note)
+          self.note = note
+          self:refresh()
+        end)
+      else
+        Sound.answer("no")
+      end
     end
     return true
   end

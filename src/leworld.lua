@@ -115,44 +115,115 @@ function W.settle(state, content)
   end
 end
 
--- Can this Bug Plate be cleaned? true, or false and why
-function W.cleanable(state, content, id)
-  local it = content.items[id]
-  if not it or not it.plate or Items.count(state, id) < 1 then return false, "none" end
-  for k = content.game.shops.tools[1], content.game.shops.tools[2] do
-    if Items.count(state, k) > 0 then return true end
+-- Bug Plates and DigiPlates. state.vars.repaired[Bug Plate] is the best percentage of its DigiPlate. One that somebody
+-- owns without it, from an older save, is whole. An owned plate counts as set into its tree.
+
+-- The Bug Plate that a DigiPlate was
+local bugs = setmetatable({}, { __mode = "k" })
+local function bugOf(content, plate)
+  if not bugs[content] then
+    bugs[content] = {}
+    for id, it in pairs(content.items) do
+      if it.plate then bugs[content][it.plate] = id end
+    end
   end
-  return false, "tool"
+  return bugs[content][plate]
 end
 
--- A Bug Plate was repaired as well as `percent` says, 0: it broke. Returns whether one gets something, and what: its
--- plate, or a spare one when one already has that as good. The best result stays in vars.repaired.
+-- How well a DigiPlate is repaired, 0: one has not got it (0x020AD508)
+function W.quality(state, content, plate)
+  if Items.count(state, plate) < 1 then return 0 end
+  return (state.vars.repaired or {})[bugOf(content, plate) or 0] or 100
+end
+
+-- How well those of a species are (0x020AD690)
+function W.percent(state, content, species)
+  local plates = (content.plates or {})[species] or {}
+  if not plates[1] then return 100 end
+  local a = W.quality(state, content, plates[1])
+  if not plates[2] then return a end
+  local b = W.quality(state, content, plates[2])
+  local both = math.floor(a / 2) + math.floor(b / 2)
+  return both == 0 and (a > 0 or b > 0) and 1 or both
+end
+
+-- The species a DigiPlate belongs to, and its tree (0x0210CCC8, 0x0210CE64)
+function W.owner(content, plate)
+  for id, plates in pairs(content.plates or {}) do
+    if plates[1] == plate or plates[2] == plate then
+      for i = 0, #content.trees do
+        for _, p in ipairs(content.trees[i].places) do
+          if p.kind == 0 and p.id == id then return id, content.trees[i] end
+        end
+      end
+      return id
+    end
+  end
+end
+
+-- The Bug Plates in the bag, in the order of their numbers: { { id, n = how many }, ... }
+function W.bugs(state, content)
+  local out = {}
+  for id, it in pairs(content.items) do
+    if it.plate and Items.count(state, id) > 0 then out[#out + 1] = { id = id, n = Items.count(state, id) } end
+  end
+  table.sort(out, function(a, b) return a.id < b.id end)
+  return out
+end
+
+-- How many skills a species can learn at so many percent (0x0225B648)
+local function learnable(content, species, percent)
+  local n = 0
+  for _, s in ipairs(species and content.species[species].base.skills or {}) do
+    if percent >= (s.percent or 0) then n = n + 1 end
+  end
+  return n
+end
+
+-- A Bug Plate is taken out of the bag to be repaired: that comes first
+function W.take(state, id)
+  Items.remove(state, id)
+  state.vars.fixed = state.vars.fixed or {}
+  state.vars.fixed[id] = (state.vars.fixed[id] or 0) + 1
+end
+
+-- It was repaired as well as `percent` says, 0: it broke. Returns what became of it: "broken", "new", "better" (than the
+-- one there was) or "worse", which leaves a spare plate; and whether its Digimon can now learn one skill more
+-- (0x0225B5D0)
 function W.repaired(state, content, id, percent)
   local plate, vars = content.items[id].plate, state.vars
-  Items.remove(state, id)
-  vars.fixed = vars.fixed or {}
-  vars.fixed[id] = (vars.fixed[id] or 0) + 1
-  if percent < 1 then return false, "broken" end
+  if percent < 1 then return "broken", false end
   vars.repaired = vars.repaired or {}
-  local before = vars.repaired[id]
-  local had = Items.count(state, plate) > 0
-  -- one from an older save, or cleaned with one press, has no number
-  local better = before ~= nil and percent > before
-  if not before or better then vars.repaired[id] = percent end
-  if had then
+  local before = W.quality(state, content, plate)
+  if percent <= before then
     Items.add(state, content, SPARE)
-    return true, SPARE, better
+    return "worse", false
   end
-  Items.add(state, content, plate)
-  return true, plate
+  vars.repaired[id] = percent
+  if before == 0 then
+    Items.add(state, content, plate)
+    return "new", false
+  end
+  local species = W.owner(content, plate)
+  return "better", learnable(content, species, percent) > learnable(content, species, before)
 end
 
--- Cleaning a Bug Plate with one press: true, or false and why. In the original one does it by hand, on the touch screen:
--- src/scenes/restore.lua.
-function W.clean(state, content, id)
-  local ok, why = W.cleanable(state, content, id)
-  if not ok then return false, why end
-  return W.repaired(state, content, id, 100)
+-- What Lopmon makes of a plate that one has with `old` percent: more by chance, the better the more plates one has and
+-- the more were repaired; else a little less (0x0225B420). random(n) -> 1 to n
+local FIRST, PLATES = 286, 253
+function W.lopmon(state, content, old, random)
+  if old >= 100 then return 100 end
+  local set, all = 0, 0
+  for id = FIRST, FIRST + PLATES - 1 do
+    if Items.count(state, id) > 0 then set = set + 1 end
+  end
+  for _, n in pairs(state.vars.fixed or {}) do
+    all = all + n
+  end
+  local share = math.floor(set * 100 / PLATES)
+  if set > 0 then share = math.max(1, share) end
+  if random(1000) - 1 < math.min(990, 550 + share + all) then return old + math.floor((100 - old) / 4) + 1 end
+  return math.max(0, old - random(5))
 end
 
 return W

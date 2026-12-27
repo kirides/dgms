@@ -45,5 +45,6 @@ ones both games have (number there = number here), `balance.lua` how strength, s
 
 ## restoration
 
-"Disk Restoration" for Lost Evolution: Bug Plates are repaired with ten times the time, or with one press. It only changes
-`content.restoration` (`times`, `instant`), which `src/ui/bag.lua` and `src/scenes/restore.lua` read.
+"Disk Restoration" for Lost Evolution: Bug Plates are repaired with ten times the time, or with one press, and with an
+option also from the bag. It only changes `content.restoration` (`times`, `instant`, `bag`), which `src/repair.lua` and
+`src/scenes/restore.lua` read.

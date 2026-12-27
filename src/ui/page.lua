@@ -1,0 +1,123 @@
+-- What the pages have in common that are drawn on both screens of the original (src/ui/twoscreens.lua): 60 steps a
+-- second, things that happen some steps later, getting dark and light again. A page has the functions
+--   upper(), lower()    draw a screen
+--   move()              one step of what moves by itself
+--   act(action)         a button, while the page is not `busy`
+--   touch(x, y)         the stylus on the lower screen, in px of it
+local App = require("src.app")
+local Input = require("src.core.input")
+local Skin = require("src.ui.skin")
+local Sound = require("src.sound")
+local Two = require("src.ui.twoscreens")
+
+local P = {}
+P.__index = P
+local FADE = 16
+local MOST = 6 -- steps in one picture
+
+-- A kind of page: its functions are put into what this returns
+function P.kind()
+  local K = setmetatable({}, P)
+  K.__index = K
+  return K
+end
+
+function P.begin(K, o)
+  local self = setmetatable(o, K)
+  self.t, self.rest, self.dark, self.events, self.look = 0, 0, 1, {}, App.content.game.lab.menu
+  self:light()
+  return self
+end
+
+function P:enter() Input.padVisible = false end
+function P:quiet() return true end -- buttons and touches make the sounds of the page, not ours
+function P:sound(name) Sound.effect(self.look.sounds[name]) end
+
+function P:after(steps, f) self.events[#self.events + 1] = { at = self.t + steps, f = f } end
+
+-- Gets light; nothing can be done until then
+function P:light()
+  self.busy, self.to = true, 0
+  self:after(FADE, function() self.busy = false end)
+end
+-- Gets dark after so many steps, then f()
+function P:darken(steps, f)
+  self.busy = true
+  self:after(steps, function() self.to = 1 end)
+  self:after(steps + FADE, f)
+end
+
+function P:update(dt)
+  self.rest = math.min(MOST, self.rest + dt * 60)
+  while self.rest >= 1 do
+    self.rest, self.t = self.rest - 1, self.t + 1
+    local by = 1 / FADE
+    self.dark = self.to > self.dark and math.min(1, self.dark + by) or math.max(self.to, self.dark - by)
+    for i = #self.events, 1, -1 do
+      if self.events[i].at <= self.t then table.remove(self.events, i).f() end
+    end
+    if self.move then self:move() end
+  end
+end
+
+function P:pressed(action, isRepeat)
+  if self.busy or isRepeat and (action == "primary" or action == "secondary" or action == "menu") then return end
+  self:act(action)
+end
+
+function P:pointer(px, py)
+  if self.busy then return end
+  local _, lower = Two.place()
+  local x, y = Two.at(lower, px, py)
+  if Two.holds(x, y) then self:touch(x, y) end
+end
+
+function P:draw()
+  Skin.background(self.t / 60)
+  local upper, lower = Two.place()
+  Two.draw(upper, self.dark, function() self:upper() end)
+  Two.draw(lower, self.dark, function() self:lower() end)
+end
+
+-- Colours of the texts: { letters, edge }
+local function ink(a, b, c, d, e, f)
+  return { { a / 255, b / 255, c / 255 }, d and { d / 255, e / 255, f / 255 } or nil }
+end
+P.inks = {
+  plain = ink(255, 255, 255, 123, 156, 173),
+  title = ink(255, 239, 0, 123, 115, 41),
+  row = ink(255, 255, 255, 99, 99, 99),
+  choice = ink(247, 255, 255, 140, 173, 197),
+  missing = ink(123, 132, 132, 74, 90, 99),
+  question = ink(90, 90, 90),
+  answer = ink(58, 66, 74, 123, 156, 173),
+}
+
+-- A sprite with a place { sprite, anim, x, y }, and whether it is touched
+function P:put(o) Two.sprite(o.sprite, o.anim or 0, self.t, o.x, o.y) end
+function P.on(o, x, y) return x >= o.x and x < o.x + o.w and y >= o.y end
+
+function P.text(what, i, name) return App.content.restoration.text(what, i, name) end
+
+-- The name of what one does not know yet
+function P.unknown() return App.content.restoration.unknown end
+
+-- A box with words, and with answers under it, of which one is chosen
+function P:box(words, answers, chosen)
+  local q = self.look.question
+  Two.sheet(q.sheet, 0, q.y, q.box)
+  local font = answers and q.text.font or 0
+  Two.text(font, words, {
+    x = 8,
+    y = q.text.y + (answers and 0 or 8),
+    w = 240,
+    align = "center",
+    ink = answers and P.inks.question or P.inks.answer,
+  })
+  for i, a in ipairs(answers or {}) do
+    Two.sheet(q.sheet, 0, a.y, i == chosen and q.chosen or q.other)
+    Two.text(0, P.text("lab", a.text), { x = 8, y = a.words, w = 240, align = "center", ink = P.inks.answer })
+  end
+end
+
+return P

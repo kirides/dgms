@@ -193,7 +193,7 @@ return {
   fixes = { { id = "legend" }, { id = "defence" } },
   union = { rules = "src.lequests" },
   special = "src.leworld",
-  lab = { tune = 0, menu = true },
+  lab = { tune = 0, menu = require("data.games.lostevo.digilab") },
   slots = { "weapon", "armor" }, -- what a Digimon can wear
   autoGear = true, -- the page for it can put on the strongest things and take everything off
   protect = true, -- "Guard", see C.protect in src/combat.lua

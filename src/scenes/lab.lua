@@ -21,8 +21,9 @@ local function title(text, x, y, w)
   G.text(s, x, y, nil, font)
 end
 
-function L.new(done)
-  local self = setmetatable({ done = done, list = List.new(nil, true) }, L)
+-- only: "own" or "scans", where a page before this one has the choice (src/scenes/digilab.lua)
+function L.new(done, only)
+  local self = setmetatable({ done = done, only = only, list = List.new(nil, true) }, L)
   self:refresh()
   return self
 end
@@ -48,6 +49,7 @@ function L:refresh()
     return self.list:set(rows)
   end
   for _, l in ipairs({ { "party", T("lab.team") }, { "reserve", T("menu.reserve") }, { "farm", T("lab.farm") } }) do
+    if self.only == "scans" then break end
     if #st[l[1]] > 0 then rows[#rows + 1] = { title = l[2] } end
     for _, m in ipairs(st[l[1]]) do
       local first = self.match and self.match.m
@@ -64,11 +66,11 @@ function L:refresh()
   if content.eggs and not self.match and next(st.eggs or {}) then
     rows[#rows + 1] = { label = T("lab.biggest"), book = true }
   end
-  if content.treepage and not self.match then
+  if content.treepage and not self.match and not self.only then
     rows[#rows + 1] = { title = T("trees.title") }
     rows[#rows + 1] = { label = T("lab.trees"), trees = true }
   end
-  local new = self.match and {} or Evolve.convertible(st, content)
+  local new = (self.match or self.only == "own") and {} or Evolve.convertible(st, content)
   if #new > 0 then rows[#rows + 1] = { title = T("lab.create") } end
   for _, c in ipairs(new) do
     rows[#rows + 1] = { label = content.species[c.id].name, right = c.scan .. "%", scan = c }

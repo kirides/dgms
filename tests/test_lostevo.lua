@@ -307,24 +307,40 @@ local content = {
 do
   local World = require("src.leworld")
   local st = player()
-  Items.add(st, content, 3, 1)
-  assert(not World.clean(st, content, 3), "nothing to clean it with")
+  content.items[20] = { id = 20, category = "goods", name = "Leftover Plate" }
   Items.add(st, content, 5, 1)
   assert(st.flags[2540], "things of the story set their flag")
-  local ok, what = World.clean(st, content, 3)
-  assert(ok and what == 4 and Items.count(st, 3) == 0 and Items.count(st, 4) == 1)
-  assert(World.query(st, content, 6, 3) == 1 and World.query(st, content, 2, 4) == 1)
-  -- by hand: it can break, and the best result is kept
-  Items.lose(st, content, 4)
-  st.vars.repaired = nil
-  local better
-  for _, try in ipairs({ { 0, false, "broken" }, { 60, true, 4 }, { 50, true, 20 }, { 90, true, 20, true } }) do
+  -- a Bug Plate is gone as soon as one begins with it; it can break, and the best result is kept
+  assert(World.quality(st, content, 4) == 0, "a DigiPlate that one does not have")
+  for _, try in ipairs({
+    { 0, "broken", 0 },
+    { 60, "new", 60 },
+    { 50, "worse", 60 },
+    { 60, "worse", 60 },
+    { 90, "better", 90 },
+  }) do
     Items.add(st, content, 3, 1)
-    ok, what, better = World.repaired(st, content, 3, try[1])
-    assert(ok == try[2] and what == try[3] and (better or nil) == try[4], try[1])
-    assert(Items.count(st, 3) == 0)
+    assert(#World.bugs(st, content) == 1 and World.bugs(st, content)[1].id == 3)
+    World.take(st, 3)
+    assert(Items.count(st, 3) == 0 and #World.bugs(st, content) == 0)
+    assert(World.repaired(st, content, 3, try[1]) == try[2], try[1])
+    assert(World.quality(st, content, 4) == try[3], try[1])
   end
-  assert(st.vars.repaired[3] == 90 and World.query(st, content, 6, 3) == 5 and Items.count(st, 4) == 1)
+  assert(Items.count(st, 20) == 2, "a spare plate each time it was not better")
+  assert(World.query(st, content, 6, 3) == 5 and World.query(st, content, 2, 4) == 1)
+  -- both plates of a Digimon count for what it can learn, half each
+  content.plates = { [77] = { 4 }, [78] = { 4, 6 } }
+  assert(World.percent(st, content, 77) == 90 and World.percent(st, content, 78) == 45)
+  assert(World.percent(st, content, 79) == 100, "without plates it knows everything")
+  st.vars.repaired = nil
+  assert(World.percent(st, content, 77) == 100, "a plate from before this was counted")
+  -- Lopmon: better by a quarter of what is missing, or a little worse
+  local function always(n)
+    return function(most) return n or most end
+  end
+  assert(World.lopmon(st, content, 60, always(1)) == 71 and World.lopmon(st, content, 100, always()) == 100)
+  assert(World.lopmon(st, content, 60, always()) == 55 and World.lopmon(st, content, 3, always()) == 0)
+  content.plates, content.items[20] = nil, nil
   st.party, st.reserve = { { id = 78 } }, { { id = 77 } }
   assert(World.able(st, content, 4) == 77 and World.able(st, content, 5) == -1)
   Items.lose(st, content, 5)

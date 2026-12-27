@@ -199,7 +199,8 @@ end
 do
   local disk = require("data.mods.restoration.mod")
   Mods.all = { disk }
-  local le = { game = { id = "lostevo" }, species = {}, skills = {}, restoration = { times = 1, instant = false, bag = false } }
+  local le =
+    { game = { id = "lostevo" }, species = {}, skills = {}, restoration = { times = 1, instant = false, bag = false } }
   local r = le.restoration
   local function with(values)
     Mods.undo(le)

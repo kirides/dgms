@@ -9,6 +9,7 @@
 local Bytes = require("src.rom.bytes")
 local lepak = require("src.rom.lepak")
 local nitro = require("src.rom.nitro")
+local UNKNOWN = 1 -- the name of what one has not seen yet
 local floor = math.floor
 local M = {}
 local SIZE, W, H = 0x74, 256, 128
@@ -80,6 +81,8 @@ function M.load(rom, cfg)
   function out.text(what, i, name)
     return (rom.message(cfg.texts[what], i, function() return name or "" end))
   end
+
+  out.unknown = rom.name(UNKNOWN)
 
   -- Sprite n in the colours of another row of its palette, rows from 0 on (the viruses: blue, yellow, red)
   function out.coloured(sprite, n, row)

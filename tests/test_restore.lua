@@ -173,7 +173,7 @@ do
   assert(g.result == "done" and g:percent() == 100 and g.hp == 50)
   local missed = g:missed()
   assert(missed.crystals + missed.holes + missed.putty + missed.dust == 0)
-  assert(g:points() == 100 + g:seconds() and g:points(10) == 100 + floor(g:seconds() / 10))
+  assert(g:points() == 100 + g:rest() and g:points(10) == 100 + floor(g:rest() / 10))
 end
 
 -- putty: drawn to others only as far as it goes, held still it runs all around

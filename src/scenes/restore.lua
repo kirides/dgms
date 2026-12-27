@@ -36,7 +36,15 @@ local PANELS = {
 local ROWS, BUTTON_W, BUTTON_H, TURNS = { 35, 75, 115 }, 24, 28, 16
 local SHUT, OPEN, ACROSS = 129, -7, 255 -- the left edge of the doors; the right one is at ACROSS - x
 local EXPLOSIONS = -- x, y, movement; one every 11 steps
-  { { 128, 96, 0 }, { 108, 110, 1 }, { 151, 126, 1 }, { 128, 118, 0 }, { 118, 66, 1 }, { 151, 126, 1 }, { 128, 118, 0 } }
+  {
+    { 128, 96, 0 },
+    { 108, 110, 1 },
+    { 151, 126, 1 },
+    { 128, 118, 0 },
+    { 118, 66, 1 },
+    { 151, 126, 1 },
+    { 128, 118, 0 },
+  }
 local VERDICTS = { { 100, 82 }, { 90, 83 }, { 80, 84 }, { 70, 85 }, { 50, 86 }, { 0, 87 } }
 local MISSED = { "crystals", "holes", "putty", "dust" }
 local COMMENT = { font = 4, x = 80, y = 144, w = 176, ink = { { 1, 1, 1 } } }
@@ -168,9 +176,7 @@ function S:owner()
 end
 
 -- A sign in the middle of the lower screen: its movement begins; comes: from the right
-function S:sign(name, comes)
-  self.signs[name] = { sprite = self.look.sprites[name], anim = 0, t = 0, comes = comes }
-end
+function S:sign(name, comes) self.signs[name] = { sprite = self.look.sprites[name], anim = 0, t = 0, comes = comes } end
 function S:turn(name, anim, leaves)
   local s = self.signs[name]
   if s then
@@ -206,7 +212,9 @@ function S:swap()
   self:sound("out")
   self.panel, self.panelT = "out", 0
 end
-function S:showPanel() self.panel, self.panelT = "into", 0 end
+function S:showPanel()
+  self.panel, self.panelT = "into", 0
+end
 function S:movePanel()
   if self.panel == "in" or not self.panel then return end
   self.panelT = self.panelT + 1
@@ -271,9 +279,7 @@ function S:touched()
     return
   end
   local d = crystals and 64 or 0 -- with crystals there is more to say
-  if crystals then
-    list[#list + 1] = { 40, "say", 54 }
-  end
+  if crystals then list[#list + 1] = { 40, "say", 54 } end
   for _, e in ipairs({
     { 38 + (crystals and 63 or 0), "open" },
     { 73 + d, "music", "play" },
@@ -732,7 +738,7 @@ function S:pressed(a, isRepeat)
     return
   elseif a == "tab_prev" or a == "tab_next" then
     self:nextTool(a == "tab_next" and 1 or -1)
-  elseif a == "tertiary" or a == "secondary" then
+  elseif a == "secondary" then
     self:swap()
   elseif a == "primary" then
     self.tap = true
@@ -846,9 +852,7 @@ function S:drawStroke()
   local look, held = self.look, self.look.held
   local shift, g = self:shift(), self.game
   for _, s in ipairs(self.strokes) do
-    if s.t < Two.length(held[s.kind], 0) then
-      Two.sprite(held[s.kind], 0, s.t, s.x + shift, s.y + FIELD_Y, true)
-    end
+    if s.t < Two.length(held[s.kind], 0) then Two.sprite(held[s.kind], 0, s.t, s.x + shift, s.y + FIELD_Y, true) end
   end
   local at, kind = self.drawing, g.kind
   if at and at[1] and (kind == 0 or kind == 4 or kind == 5) then

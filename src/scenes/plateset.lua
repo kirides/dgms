@@ -401,11 +401,11 @@ end
 -- The tree, and the plate as soon as it sits there
 function S:drawTree(upper) self.ground:draw(upper, { also = self.sits and self.id, lit = self.lit, fresh = self.fresh }) end
 
-function S:drawPlate(down)
+function S:drawPlate()
   if self.sits then return end
   local colours = App.content.species[self.tree.sign].medal
   local sprite = App.content.menuSprite(self.sprite, colours) or self.sprite
-  Two.sprite(sprite, self.anim, self.t, math.floor(self.x), math.floor(self.y) + down)
+  Two.sprite(sprite, self.anim, self.t, math.floor(self.x), math.floor(self.y))
 end
 
 function S:upper()
@@ -416,7 +416,6 @@ function S:upper()
   Two.sprite(self.look.list.icon.sprite, content.species[self.tree.sign].race, 0, t.icon[1], t.icon[2])
   Two.text(0, self.tree.title, { x = t.x, y = t.y, w = 256 - t.x, ink = inks.plain })
   Two.text(0, content.items[self.id].name, { x = 0, y = p.y, w = p.right, align = "right", ink = inks.plain })
-  self:drawPlate(Two.H)
 end
 
 function S:drawNote()
@@ -438,7 +437,7 @@ function S:lower()
   Two.sprite(box.sprite, box.all, self.t, x, box.y)
   Two.sprite(box.sprite, free and box.free or box.held, self.t, x, box.y)
   if self.state == "free" then self:put(self.look.back) end
-  self:drawPlate(0)
+  self:drawPlate()
   if self.state == "waits" then self:put(look.touch) end
   if self.burst then Two.sprite(look.burst, 0, self.burst, MIDDLE, HALF, true) end
   if self.note then self:drawNote() end

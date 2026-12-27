@@ -19,6 +19,7 @@ local CLEAN = { crystals = {}, holes = false, dust = false } -- what is over a p
 function L.new(sets)
   local self = Page.begin(L, { sets = sets, law = require(App.content.game.special) })
   self.list = List.new(self, sets and self.look.sets.head or self.look.list.head.text)
+  self.list.bag, self.title = not sets, sets and self.look.sets.title or self.look.list.title
   self:refresh()
   return self
 end
@@ -178,7 +179,7 @@ end
 function L:describe(row, what, words, ink)
   local list, inks, score = self.look.list, Page.inks, self.look.score
   local function say(text, x, y, other) Two.text(0, text, { x = x, y = y, w = 256 - x, ink = other or ink }) end
-  Two.sprite(list.title, 0, self.t, 0, 0)
+  Two.sprite(self.title, 0, self.t, 0, 0)
   local title = { x = words.x, y = 40, w = 96, align = "center", ink = inks.title }
   Two.text(0, Page.text(what, words.selected), title)
   if row.owned or what ~= "menu" then say(row.name, 32, 64) end
@@ -210,7 +211,7 @@ function L:upper()
   end
   Two.sheet(look.ground)
   local plate = look.list.plate
-  if not self.list.shown then return Two.sprite(look.list.title, 0, self.t, 0, 0) end
+  if not self.list.shown then return Two.sprite(self.title, 0, self.t, 0, 0) end
   Two.sheet(plate.sheet, 0, plate.y, plate.part)
   self:describe(self.list.shown, "menu", self.sets and look.sets or look.menu, Page.inks.dark)
 end

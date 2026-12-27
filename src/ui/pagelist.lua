@@ -10,6 +10,7 @@ for i = 0, 9 do
   WIDE[tostring(i)] = "\239\188" .. string.char(0x90 + i)
 end
 
+-- The word "Bag" is over the rows if `bag` is set
 -- page: whose list it is; head, empty: numbers of the texts over it and in it when there is nothing
 function L.new(page, head, empty)
   return setmetatable(
@@ -92,8 +93,8 @@ end
 
 -- The chosen row gets brighter and darker: a step every two frames, the ends stay for four
 local function glow(t)
-  local i = math.floor(t / 2) % 32
-  return 15 + (i < 16 and i or 31 - i)
+  local i = math.floor(t / 2) % 34
+  return 15 + (i < 17 and i or 33 - i)
 end
 
 function L:draw()
@@ -102,7 +103,7 @@ function L:draw()
   Two.sheet(head.sheet, 0, head.y, head.part)
   Two.text(0, Page.text("lab", self.head), { x = 8, y = head.words, w = 240, align = "center", ink = inks.plain })
   Two.sheet(r.sheet, 0, r.y, r.part)
-  page:put(list.bag)
+  if self.bag then page:put(list.bag) end
   local d = list.dark
   for i = 1, r.count do
     local k = i % 2 == 1 and 0 or 3

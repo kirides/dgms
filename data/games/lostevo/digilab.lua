@@ -39,7 +39,7 @@ return {
     rows = { sheet = 103, part = { 0, 0, 32, 17 }, y = 32, first = 64, h = 16, x = 8, w = 224, count = 6 },
     dark = { 0, 115, 255, 41, 156, 255 }, -- the rows by turns
     name = 32,
-    count = { x = 144, one = 152, w = 8 }, -- how many: the sign, the place of a single digit, how wide digits are
+    count = { x = 142, one = 152, w = 8 }, -- how many: the sign, the place of a single digit, how wide digits are
     icon = { sprite = 55, x = 16, unknown = 36, plain = 9 }, -- that of the race (0x0210CF30)
     rank = { sprite = 2888, unknown = 7 },
     knob = { sprite = 2880, x = 235, from = 41, to = 150 },
@@ -54,8 +54,9 @@ return {
   menu = { selected = 42, x = 82, grade = 18, tree = 20 },
   view = { selected = 50, x = 80, grade = 69, tree = 70 },
   -- DigiPlates that are to be set: the plate, then the tree
-  sets = { head = 74, selected = 48, x = 82, grade = 18, tree = 20 },
+  sets = { title = 23, head = 74, selected = 48, x = 82, grade = 18, tree = 20 },
   trees = {
+    title = 23,
     head = 75,
     sheet = 51,
     name = { part = { 0, 43, 32, 4 }, top = 40, x = 24, y = 48 },

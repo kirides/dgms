@@ -32,12 +32,10 @@ function P:paint()
   end
 end
 
--- How bright they are, of 31: 9, 11 ... 31, 30, 28 ... 10, two steps each
-local LEVELS = 23
-local function level(frame)
-  local i = math.floor(frame / 2) % LEVELS
-  return (i < 12 and 9 + 2 * i or 54 - 2 * i) / 31
-end
+-- How bright they are, two steps each, the darkest first
+-- stylua: ignore
+local LEVELS = { 12, 15, 17, 20, 23, 26, 28, 31, 34, 37, 39, 42, 43, 41, 38, 35, 32, 30, 27, 24, 21, 19, 16, 13 }
+local function level(frame) return LEVELS[math.floor(frame / 2) % #LEVELS + 1] / 43 end
 
 function P:draw(x, y, frame)
   local lg, v = love.graphics, level(frame)

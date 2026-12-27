@@ -66,6 +66,7 @@ end
 function L:upper()
   local look, tree, inks = self.look.trees, self.row.tree, Page.inks
   Two.sheet(self.look.ground)
+  Two.sprite(look.title, 0, self.t, 0, 0)
   for _, box in ipairs({ look.name, look.text }) do
     Two.sheet(look.sheet, 0, box.top, box.part)
   end

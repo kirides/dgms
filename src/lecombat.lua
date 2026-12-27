@@ -84,7 +84,7 @@ end
 local function widen(content, enemies)
   local sum, any = 0, false
   for _, m in ipairs(enemies) do
-    local w = content.species[m.id].wild
+    local w = m.wild or content.species[m.id].wild
     m.wide = math.max(1, w and w.wide or 1)
     sum, any = sum + m.wide, any or m.wide > 1
   end
@@ -114,8 +114,9 @@ local function enter(content, m)
   m.shielded = Fixes.on(content.game, "defence")
   local sp = content.species[m.id]
   m.lends, m.stage = L.lends(content, m), sp.base and sp.base.stage or 0
-  m.own = sp.wild and { hit = sp.wild.hit or 0, crit = sp.wild.crit or 0 } or nil
-  m.flees = sp.wild and sp.wild.flees or 0
+  local wild = m.wild or sp.wild
+  m.own = wild and { hit = wild.hit or 0, crit = wild.crit or 0 } or nil
+  m.flees = wild and wild.flees or 0
 end
 
 function L.begin(content, units)
@@ -488,7 +489,9 @@ local function strike(a, skill, power, targets, rng, r)
     if crit then n = 2 * n end
     if who.guarding then n = math.floor(n / 2) end
     n = Num.clamp(n, 1, 9999)
-    if hit then struck[m], sum = n, sum + n end
+    if hit then
+      struck[m], sum = n, sum + n
+    end
     r[i] = hit and { who = who, damage = n, crit = crit, mark = mark } or { who = who, miss = true }
   end
   return struck, sum

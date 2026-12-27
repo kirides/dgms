@@ -1,7 +1,7 @@
 -- The travel gate: one area at a time with its picture, over the place one stands in. It takes the place of the talk
 -- box (src/ui/dialog.lua) and has the same functions. Pictures and letters come from the game
 -- (content.game.maps.gates.screen, parts travel.*), without them we draw the same. Gate.new(areas) with areas = { { k =
--- number of its picture, name, new = nobody has been there }, ... }; answers the 0-based index, #areas for going back.
+-- number of its picture, name, new = nobody has been there, boss = one waits there }, ... }; answers the 0-based index, #areas for going back.
 local App = require("src.app")
 local View = require("src.core.view")
 local G = require("src.gfx")
@@ -11,6 +11,7 @@ local Layout = require("src.ui.layout")
 local Sound = require("src.sound")
 local Lang = require("src.lang")
 local T = Lang.text
+local BossMark = require("src.ui.bossmark")
 local U = require("data.ui.gate")
 
 local M = {}
@@ -296,6 +297,10 @@ function M:draw()
   )
   if area.new and not new then
     words(T("gate.new"), nil, U.picture[1] + dx, U.picture[2] + 72 + dy, 96, 20, z, U.plain.new)
+  end
+  if area.boss then
+    local b = U.boss.at
+    BossMark.draw((U.picture[1] + b[1] + dx) * z, (U.picture[2] + b[2] + dy) * z, b[3] * z, b[4] * z)
   end
 end
 

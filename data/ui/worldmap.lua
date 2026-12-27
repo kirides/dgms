@@ -13,5 +13,6 @@ return {
   -- the frame in a corner, and where the picture of the area begins in it, how far the chosen area stays away; the
   -- arrows at the sides stand this far from the edge
   arrow = 12,
+  boss = { x = -20, y = 5, w = 40, h = 11 }, -- the banner of one, from the place of the area
   colours = { name = { 1, 0.93, 0.35 }, words = { 1, 1, 1 } },
 }

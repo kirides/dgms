@@ -24,7 +24,9 @@ M.values = {}
 function M.list(game)
   local out = {}
   for _, mod in ipairs(M.all) do
-    if mod.game == game.id then out[#out + 1] = mod end
+    for _, id in ipairs(type(mod.game) == "table" and mod.game or { mod.game }) do
+      if id == game.id then out[#out + 1] = mod end
+    end
   end
   return out
 end
@@ -212,9 +214,35 @@ local function tools(content, mod, set)
     return true
   end
 
+  -- Have f called at a point of the game, with what M.tell gets there; after those of the mods before:
+  --   enemies(state, content, wild, enemies, rng)   a battle begins. `enemies` are fighters (St.newWild), and others may
+  --     be put into the list: src/grown.lua makes them. wild: the group or story battle; wild.fixed = of the story,
+  --     wild.mod = what a mod gave to Events:battle
+  --   day(state, content)   a day has passed on the farms
+  --   place(state, content, field)   the player can walk about in a place: after arriving, and after each talk or scene
+  --   areas(state, content, areas)   the travel gate opens; areas[i] = { k, name, ... }, `boss` shows a banner
+  function add.hook(name, f)
+    local hooks, list = {}, {}
+    for k, v in pairs(content.hooks or {}) do
+      hooks[k] = v
+    end
+    for i, g in ipairs(hooks[name] or {}) do
+      list[i] = g
+    end
+    list[#list + 1], hooks[name] = f, list
+    set(content, "hooks", hooks)
+  end
+
   -- One more formation in the wild, as the lists `wild` in data/games/dwds/offline.lua
   function add.wild(list) require("src.offline").addFormations(content.modded, content, list) end
   return add
+end
+
+-- Calls what the mods that are on have for this point of the game
+function M.tell(content, name, ...)
+  for _, f in ipairs(content.hooks and content.hooks[name] or {}) do
+    f(...)
+  end
 end
 
 function M.undo(content)

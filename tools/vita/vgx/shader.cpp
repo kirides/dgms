@@ -1,17 +1,11 @@
 #include "shader.h"
+#include "compiled.h"
 #include "resources.h"
 #include "graphics/Graphics.h"
 #include <algorithm>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-extern "C"
-{
-#include "libvcg.h"
-}
-
-// ShaderStage.cpp asks which shaders come compiled (shaders.cpp): with VitaGX none do
-bool vita_knowsShader(const char *, size_t) { return false; }
 
 namespace love
 {
@@ -71,51 +65,33 @@ void main(float2 VertexPosition, float2 VertexTexCoord, float4 VertexColor,
 }
 )";
 
-static void *compile(const char *name, const std::string &source, vcgStage stage, const char *define = nullptr, std::string *uniforms = nullptr)
+std::string translate(const std::string &source)
 {
-	static char params[2048];
-	char log[512];
-	void *gxp = nullptr;
-	vcgOptions o;
-	memset(&o, 0, sizeof(o));
-	o.name = name;
-	o.entry = "main";
-	o.stage = stage;
-	o.defines = &define;
-	o.defineCount = define ? 1 : 0;
-	o.params = params;
-	o.paramsSize = sizeof(params);
-	params[0] = 0;
-	if (vcgCompile(source.c_str(), &o, &gxp, nullptr, log, sizeof(log)) < 0)
-		throw love::Exception("Cannot compile %s shader code:\n%s", name, log);
-	if (uniforms)
-		*uniforms = params;
-	return gxp;
+	// LÖVE's own part comes first, and ends in a #line
+	size_t at = source.rfind("\n#line ");
+	at = at == std::string::npos ? 0 : source.find('\n', at + 1);
+	return PIXEL_HEAD + source.substr(at + 1) + PIXEL_MAIN;
 }
 
 ShaderStage::ShaderStage(love::graphics::Graphics *gfx, StageType stage, const std::string &source, bool gles, const std::string &cachekey)
 	: love::graphics::ShaderStage(gfx, stage, source, gles, cachekey)
 {
 	if (stage != STAGE_PIXEL)
+	{
+		checked(source);
 		return;
-	// LÖVE's own part comes first, and ends in a #line
-	size_t at = source.rfind("\n#line ");
-	at = at == std::string::npos ? 0 : source.find('\n', at + 1);
-	code = PIXEL_HEAD + source.substr(at + 1) + PIXEL_MAIN;
-	program = compile("pixel", code, VCG_STAGE_FRAGMENT, nullptr, &uniforms);
+	}
+	code = translate(source);
+	const Compiled &c = getCompiled("pixel", code, VCG_STAGE_FRAGMENT);
+	program = c.program;
+	uniforms = c.uniforms;
 }
 
-void *ShaderStage::getClipped()
+const void *ShaderStage::getClipped()
 {
 	if (!clipped)
-		clipped = compile("pixel", code, VCG_STAGE_FRAGMENT, "CLIP");
+		clipped = getCompiled("pixel", code, VCG_STAGE_FRAGMENT, "CLIP").program;
 	return clipped;
-}
-
-ShaderStage::~ShaderStage()
-{
-	vcgFree(program);
-	vcgFree(clipped);
 }
 
 int Shader::switches = 0;
@@ -280,9 +256,9 @@ Shader::Program *Shader::getProgram(const Input &in, bool clip, int streams[3])
 	if (found != programs.end())
 		return found->second;
 
-	static void *vertexProgram;
+	static const void *vertexProgram;
 	if (!vertexProgram)
-		vertexProgram = compile("vertex", VERTEX, VCG_STAGE_VERTEX);
+		vertexProgram = getCompiled("vertex", VERTEX, VCG_STAGE_VERTEX).program;
 	ShaderStage *pixel = (ShaderStage *) stages[ShaderStage::STAGE_PIXEL].get();
 
 	vgxVertexLayout layout;
@@ -306,7 +282,7 @@ Shader::Program *Shader::getProgram(const Input &in, bool clip, int streams[3])
 	}
 	Program *p = new Program;
 	int error = vgxProgramInit(&p->vgx, (const SceGxmProgram *) vertexProgram,
-		(const SceGxmProgram *) (clip ? pixel->getClipped() : (void *) pixel->getHandle()), &layout);
+		(const SceGxmProgram *) (clip ? pixel->getClipped() : (const void *) pixel->getHandle()), &layout);
 	if (error < 0)
 	{
 		delete p;

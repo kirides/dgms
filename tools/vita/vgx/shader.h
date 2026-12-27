@@ -17,17 +17,17 @@ class ShaderStage final : public love::graphics::ShaderStage
 {
 public:
 	ShaderStage(love::graphics::Graphics *gfx, StageType stage, const std::string &source, bool gles, const std::string &cachekey);
-	virtual ~ShaderStage();
+	virtual ~ShaderStage() {}
 	ptrdiff_t getHandle() const override { return (ptrdiff_t) program; }
 	bool loadVolatile() override { return true; }
 	void unloadVolatile() override {}
 
 	std::string uniforms; // of a pixel shader: "float3 fill", one in each line
-	void *getClipped();   // the same, but it leaves out what is not in the scissor
+	const void *getClipped();   // the same, but it leaves out what is not in the scissor
 
 private:
 	std::string code;
-	void *program = nullptr, *clipped = nullptr; // pixel shaders only
+	const void *program = nullptr, *clipped = nullptr; // pixel shaders only
 };
 
 class Shader final : public love::graphics::Shader

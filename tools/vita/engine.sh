@@ -44,6 +44,9 @@ fi
 VCG=
 if [ "$GRAPHICS" = vgx ]; then
   GL=
+  if [ -f "$HERE/vgx/shaders.bin" ] && [ "$(head -c 40 "$HERE/vgx/shaders.bin")" != "$VITAGX" ]; then
+    echo "vgx/shaders.bin was made with another VitaGX: delete it, build, and make it anew, see vgx/shaders.py" >&2; exit 1
+  fi
 else
   if [ ! -d "$GL" ]; then
     git init -q "$GL"
@@ -70,7 +73,7 @@ if [ -z "${CCACHE_DISABLE:-}" ] && command -v ccache >/dev/null; then CACHE="-DC
 # Which engine this is: made of all it is built from. The app fetches the one that the index of the update channel names (src/engine.lua)
 ID=$({ cat "$OUT/build.txt"; cd "$HERE" && for f in $(ls engine.sh CMakeLists.txt *.patch *.cpp *.h *.bin vgx/* | LC_ALL=C sort); do echo "$f"; tr -d '\r' < "$f"; done; } | sha256sum | cut -c1-16)
 echo "engine $ID" >> "$OUT/build.txt"
-cmake -G Ninja -S "$HERE" -B "$BUILD" -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake" -DLOVE_DIR="$SRC" -DVITAGL_DIR="$GL" -DVCG_DIR="$VCG" -DVGX_DIR="$GX" -DENGINE_ID="$ID" -DCMAKE_BUILD_TYPE=Release $CACHE
+cmake -G Ninja -S "$HERE" -B "$BUILD" -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake" -DLOVE_DIR="$SRC" -DVITAGL_DIR="$GL" -DVCG_DIR="$VCG" -DVGX_DIR="$GX" -DVITAGX_COMMIT="$VITAGX" -DENGINE_ID="$ID" -DCMAKE_BUILD_TYPE=Release $CACHE
 cmake --build "$BUILD"
 cp "$BUILD/eboot.bin" "$OUT/eboot.bin"
 cat "$OUT/build.txt"

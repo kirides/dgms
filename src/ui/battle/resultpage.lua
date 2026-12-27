@@ -26,7 +26,7 @@ end
 local function digits(D, n, x, y, ink)
   local s = tostring(n)
   for i = 1, #s do
-    D.text(s:sub(i, i), x - 8 * (#s - i + 1), y, ink or D.C.results.ink, "center", 8)
+    D.text(s:sub(i, i), x - 8 * (#s - i + 1), y, ink or D.C.results.ink)
   end
 end
 
@@ -53,7 +53,7 @@ local function team(D, r, X, Y)
         true
       )
     end
-    D.name(m.name, x + 8, y, "left", 72)
+    D.light(D.name, m.name, x + 8, y, "left", 72)
     digits(D, k.level, x + 24, y + 16)
     if k.need > 0 then
       digits(D, k.need, x + 72, y + 24)
@@ -118,7 +118,7 @@ local function won(D, r, X, Y)
 end
 
 local function values(D, m, was, x, y, t)
-  D.plate(setmetatable(was, { __index = m }), x - 16, y - 16, t, 44)
+  D.plate(setmetatable(was, { __index = m }), x - 16, y - 16, t, true)
   local R = D.C.results
   local own = Lang.code == "en" and R.labels -- World DS has the words as a picture; other languages write theirs
   if own then D.part(own[1], x + own[2], y + own[3], 0) end

@@ -240,9 +240,10 @@ function L.next(units)
   return m
 end
 
-function L.preview(units, n)
+-- once: without what the one that acts will do besides
+function L.preview(units, n, once)
   local out, acted = {}, {}
-  if units.last and units.last.hp > 0 then
+  if not once and units.last and units.last.hp > 0 then
     for i = 1, math.min(n, units.last.ahead or 0) do
       out[i] = units.last
     end

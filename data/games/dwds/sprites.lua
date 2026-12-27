@@ -54,6 +54,8 @@ return {
     mp = 329,
     effect = 330,
     element = 331,
+    narrow = 356, -- "Effect" beside the list of skills
+    large = { range = 970, mp = 971, effect = 972 }, -- those of the upper screen
     stock = 332,
     race = 343,
     elements = { [0] = 461, 460, 459, 458, 454, 455, 457, 456 }, -- in the order of `elements` in game.lua

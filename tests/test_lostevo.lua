@@ -589,6 +589,9 @@ do
   assert(L.next(units, slow) == a and L.next(units, slow) == c and L.next(units, slow) == b, "the fastest first")
   local soon = L.preview(units, 4)
   assert(soon[1] == a and soon[2] == c and soon[3] == b and soon[4] == a)
+  units.last.ahead = 2
+  assert(L.preview(units, 3)[2] == b and L.preview(units, 1, true)[1] == a, "the column of the original shows nobody twice")
+  units.last.ahead = nil
   b.hp = 0
   L.next(units, slow)
   assert(L.next(units, slow) == c and L.next(units, slow) == a, "who fell is left out")

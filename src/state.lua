@@ -479,6 +479,56 @@ local function saveName(content)
   return content.demo and "demo.lua" or content.trial and "trial.lua" or St.file(content.game.id, content.slot)
 end
 
+-- What happened on the farms today, for the report: the original saves it as well (World DS 0x021DF9D0). In a file a deed
+-- says who did it by its list and number.
+local LISTS = { "party", "reserve", "farm" }
+local function deedsOut(s)
+  local out = {}
+  for _, d in ipairs(s.deeds or {}) do
+    for _, l in ipairs(LISTS) do
+      for i, m in ipairs(s[l] or {}) do
+        if m == d.m then
+          local c = { who = { l, i } }
+          for k, v in pairs(d) do
+            if k ~= "m" then c[k] = v end
+          end
+          out[#out + 1] = c
+        end
+      end
+    end
+  end
+  return #out > 0 and out or nil
+end
+
+local function deedsIn(data)
+  if type(data.deeds) ~= "table" then
+    data.deeds = nil
+    return
+  end
+  for _, d in ipairs(data.deeds) do
+    local who = type(d) == "table" and type(d.who) == "table" and data[d.who[1]]
+    if type(who) == "table" then
+      d.m, d.who = who[d.who[2]], nil
+    end
+  end
+end
+
+-- Without those whose Digimon or farm is gone
+local function knownDeeds(data, content)
+  local here, goods, out = {}, content.farm and content.farm.goods or {}, {}
+  for _, l in ipairs(LISTS) do
+    for _, m in ipairs(data[l] or {}) do
+      here[m] = true
+    end
+  end
+  for _, d in ipairs(data.deeds or {}) do
+    if type(d) == "table" and d.m and here[d.m] and type(d.changes) == "table" and (not d.good or goods[d.good]) then
+      out[#out + 1] = d
+    end
+  end
+  data.deeds = #out > 0 and out or nil
+end
+
 -- What a save holds of the state
 function St.copy(s)
   local copy = {
@@ -558,6 +608,7 @@ function St.copy(s)
       }
     end
   end
+  copy.deeds = deedsOut(s)
   return copy
 end
 
@@ -577,6 +628,7 @@ end
 -- Completes what a save holds, ours or one of the original (src/sav.lua), and gives it back.
 function St.restore(data, content)
   data.seed = Seed.saved(data) -- before anything in it changes
+  deedsIn(data)
   local wrong = require("src.heal").state(data, content)
   if #wrong > 0 then Log.warn("save", "%d things could not be: %s", #wrong, table.concat(wrong, " "):sub(1, 400)) end
   Mods.fit(data, content)
@@ -590,6 +642,7 @@ function St.restore(data, content)
       m.sp = math.min(m.sp or m.stats.sp, m.stats.sp)
     end
   end
+  knownDeeds(data, content)
   St.arrange(data.party)
   data.money, data.food = data.money or 0, data.food or 0
   data.scan, data.vars, data.items, data.rank = data.scan or {}, data.vars or {}, data.items or {}, data.rank or 0

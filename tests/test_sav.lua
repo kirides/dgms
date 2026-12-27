@@ -191,7 +191,12 @@ local function content(game)
     },
     farm = {
       types = { [0] = { renovate = { size = { [2] = 10, [3] = 20 }, exp = { [2] = 5 }, food = {} } } },
-      goods = { [0] = {}, {}, {}, {} },
+      goods = {
+        [0] = {},
+        { levels = { { effect = { what = "rate", race = 3, value = 15 } }, {}, {} } },
+        {},
+        {},
+      },
     },
   }
 end
@@ -271,6 +276,12 @@ local function fill(put, name, at)
     put(at.goods.at + 0xE, 6, 1)
     put(at.goods.at + 0xF, 5, 1)
   end
+  if at.deeds then -- the one there made the others grow
+    put(at.deeds.at, 301, 4)
+    put(at.deeds.at + 4, 103, 4)
+    put(at.deeds.at + 8, 3, 2)
+    put(at.deeds.at + 10, 1, 1)
+  end
   if at.quest then put(at.quest, -1, 2) end
   put(at.farmDays, 36, 2)
 end
@@ -323,6 +334,12 @@ for _, game in ipairs({ dwds, dawn, dusk }) do
   )
   if game == dwds then
     assert(f.spent == 35 and g.level == 2 and g.age == 6 and g.left == 5)
+    local d = s.deeds[1]
+    assert(#s.deeds == 1 and d.m == s.farm[1] and d.good == 1 and d.level == 1 and d.done and f.spurt[3] == 15)
+    local St = require("src.state")
+    local kept = (loadstring or load)(St.text(St.copy(s)))()
+    d = St.restore(kept, content(game)).deeds[1]
+    assert(d.m == kept.farm[1] and d.good == 1 and not d.who, "our own save keeps it too")
   else
     assert(g.level == 1 and f.memory == 24 and s.vars.quest == -1)
   end

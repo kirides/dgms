@@ -430,8 +430,9 @@ Different on purpose, or assumed:
   Which farm is on view is drawn whenever the upper screen comes back: seen in melonDS after the menu, never after going to another place (Dawn 22 times,
   World DS 4 times). After a battle the scripts of
   Dawn open the view again (0xC7), and after a shop its upper screen is built anew (seen in melonDS, on a farm without Digimon, so no change of farm was
-  seen). *Assumed:* also after other screens of ours that cover the field. *Guess:* growth from a deed counts at the end of the day only for a Digimon of
-  the right race. A growth not yet counted is saved, the list of deeds for the report is not.
+  seen). *Assumed:* also after other screens of ours that cover the field. Growth from a deed counts at the end of the day for a Digimon of
+  the right race (0x022880E0, by race as ours). What was done today is in the save of the original (0x43D8 in World DS), so ours saves the list too
+  and takes it from an imported save.
 - **Upper screen with the farm** in the first game, read from the code (0x02286A28, 0x0208E524) and compared with melonDS: the frame, whose
   "D" and "DIGIVICE" are the clock of the farm day (one part more every eighth), the sign, the lines, the order in which they go and come
   back, the name, the balloon with portrait, name and tail, and the pace of the words. Dawn and Dusk: the same

@@ -291,6 +291,7 @@ local function readFarms(f)
     local p = F.at + F.size * i
     if r:u32(p) ~= 0 then
       s.farms[#s.farms + 1] = readFarm(f, p)
+      f.farmOf[r:u32(p)] = #s.farms
       for k = 0, 7 do
         local id = r:u32(p + F.monIds + 4 * k)
         if id ~= 0 and not f.home[id] then f.home[id] = #s.farms end
@@ -437,7 +438,37 @@ local function readDigimon(f, p)
       m.favor, m.favorQuest = true, q.id
     end
   end
+  f.byId[id] = m
   return m, id
+end
+
+-- What was done on the farms today. A growth counts until the end of the day, the rest is for the report.
+local function readDeeds(f)
+  local r, at, s, goods = f.r, f.at.deeds, f.s, f.content.farm and f.content.farm.goods
+  if not (at and goods) then return end
+  for i = 0, at.count - 1 do
+    local p = at.at + 12 * i
+    local number, went = r:u16(p + 8), r:u8(p + 10)
+    local kind, level = math.floor(number / f.at.goods.levels), number % f.at.goods.levels + 1
+    local farm, m = f.farmOf[r:u32(p)], f.byId[r:u32(p + 4)]
+    local good = farm and m and goods[kind]
+    local e = good and (good.levels[level] or {}).effect
+    if e then
+      local d = { m = m, farm = farm, good = kind, level = level, kind = e.what, outcome = 2, changes = {} }
+      d.done = went ~= 0
+      if e.what == "rate" and d.done then
+        local today = s.farms[farm].spurt or {}
+        for k = 0, 7 do
+          if e.race == "all" or e.race == k then today[k] = (today[k] or 0) + e.value end
+        end
+        s.farms[farm].spurt = today
+        d.changes[1] = { what = "rate", race = e.race, value = e.value }
+      end
+      if d.done and e.what ~= "event" then d.outcome = 3 end
+      s.deeds = s.deeds or {}
+      s.deeds[#s.deeds + 1] = d
+    end
+  end
 end
 
 -- All Digimon, each into the team, behind it or on its farm
@@ -485,14 +516,15 @@ function Sav.read(bytes, slot, content)
     end
   end
 
-  local f = { r = r, at = at, game = game, content = content, s = s, skip = skip, worn = {}, home = {} }
+  local f = { r = r, at = at, game = game, content = content, s = s, skip = skip, worn = {}, home = {}, farmOf = {}, byId = {} }
   readPlayer(f)
   readEggs(f)
   readPlace(f)
   readFlags(f)
   readBag(f)
   readFarms(f)
-  readAllDigimon(f) -- last: it asks who wears what and who lives where
+  readAllDigimon(f) -- late: it asks who wears what and who lives where
+  readDeeds(f)
   if #s.party == 0 then error(T("sav.noteam"), 0) end
 
   if at.farms.terrains and #s.farms > 1 then skip(T("sav.island")) end

@@ -56,6 +56,9 @@ return {
     monIds = 0x44,
   },
   goods = { at = 0x3FF0, count = 50, size = 0x14, levels = 3 },
+  -- What was done on the farms today, 12 bytes: id of the farm, of the Digimon, s16 good, 0 failed, 1 done or 2 without
+  -- either (0x020B4E64)
+  deeds = { at = 0x43D8, count = 8 },
   -- 12 bytes: id, number, id of the Digimon that wears it
   gear = { { 0x4448, 50, "weapon" }, { 0x46A0, 50, "armor" }, { 0x48F8, 50, "ring" } },
   use = { 0x4B50, 50 },

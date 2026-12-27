@@ -11,11 +11,14 @@ local CHIP = 0x10000
 local LONGEST = 359999 -- seconds that the clock of a save can show: 99:59:59
 local TILE, POINT = 8, 65536 -- pixels of a tile; positions of the view and the trail are 16.16
 
-local function copy(t)
+local function copy(t, had)
   if type(t) ~= "table" then return t end
+  had = had or {} -- a Digimon in two lists stays one
+  if had[t] then return had[t] end
   local out = {}
+  had[t] = out
   for k, v in pairs(t) do
-    out[k] = copy(v)
+    out[k] = copy(v, had)
   end
   return out
 end
@@ -570,6 +573,16 @@ local function writeFarms(w)
         put(p + 0xF, g.left or 0, 1)
       end
       if spot then put(F.at + F.size * (g.farm - 1) + F.goodsIds + 4 * (spot - 1), id, 4) end
+    end
+  end
+  for i, d in ipairs(at.deeds and state.deeds or {}) do
+    local own = w.content.game.farm.events.goods
+    if i <= at.deeds.count and w.ids[d.m] and farms[d.farm] then
+      local p = at.deeds.at + 12 * (i - 1)
+      put(p, farms[d.farm], 4)
+      put(p + 4, w.ids[d.m], 4)
+      put(p + 8, d.good * G.levels + d.level - 1, 2)
+      put(p + 10, d.good >= own.bond and 2 or d.done == false and 0 or 1, 1)
     end
   end
 end

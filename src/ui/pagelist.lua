@@ -3,6 +3,7 @@
 -- `list` of data/games/lostevo/digilab.lua.
 local Two = require("src.ui.twoscreens")
 local Page = require("src.ui.page")
+local Pen = require("src.ui.pen")
 
 local L = {}
 L.__index = L
@@ -51,6 +52,7 @@ end
 
 -- The upper screen follows a little later: `shown`
 function L:move()
+  Pen.follow(self.page)
   self.still = self.still + 1
   if self.still >= self.look.plate.slow then self.shown = self.rows[self.at] end
 end
@@ -67,14 +69,76 @@ function L:act(a)
   return true
 end
 
--- The stylus at x, y. Returns true when the row that is chosen was touched
-function L:touch(x, y)
+-- The stylus -----------------------------------------------------------------------------------------------------------
+-- A page with a list calls L.stylus(K) for its kind K; its touch(x, y) hands what is not for itself to down(x, y) here,
+-- its ask() is called when the chosen row is tapped.
+function L.stylus(K)
+  K.pointer, K.dragged = Pen.pointer, Pen.dragged
+  function K:down(x, y)
+    self.list.grip = nil
+    self:touch(x, y)
+  end
+  function K:held(x, y) self.list:held(x, y) end
+  function K:up(x, y)
+    if self.list:up(x, y) then self:ask() end
+  end
+end
+
+function L:most() return math.max(0, #self.rows - self.look.rows.count) end
+
+-- Moves the rows; the chosen place of the screen stays
+function L:roll(top)
+  top = math.max(0, math.min(self:most(), top))
+  if top == self.top then return false end
+  self.at, self.top, self.still = self.at + top - self.top, top, 0
+  return true
+end
+
+local function on(o, touch, x, y) return math.abs(x - o.x) <= touch.w and math.abs(y - o.y) <= touch.h end
+
+function L:rowAt(x, y)
   local rows = self.look.rows
   local i = math.floor((y - rows.first) / rows.h) + 1
-  if i < 1 or i > rows.count or x < rows.x then return end
-  if x >= rows.x + rows.w then return self:turn(i > rows.count / 2 and 1 or -1) end
-  i = i + self.top
-  if not self.rows[i] then return end
+  if i < 1 or i > rows.count or x < rows.x or x >= rows.x + rows.w then return end
+  return self.rows[i + self.top] and i + self.top
+end
+
+function L:down(x, y)
+  local look = self.look
+  if x >= look.touch.slider.x then
+    self.grip = "slider"
+    self:slide(y)
+  elseif self.top > 0 and on(look.up, look.touch, x, y) then
+    self.grip, self.way, self.since = "arrow", -1, 0
+  elseif self.top < self:most() and on(look.down, look.touch, x, y) then
+    self.grip, self.way, self.since = "arrow", 1, 0
+  else
+    self.grip, self.touched = "row", self:rowAt(x, y)
+  end
+end
+
+function L:slide(y)
+  local s = self.look.touch.slider
+  self:roll(math.floor((y - s.y) * self:most() / s.h + 0.5))
+end
+
+function L:held(_, y)
+  local touch = self.look.touch
+  if self.grip == "slider" then return self:slide(y) end
+  if self.grip ~= "arrow" then return end
+  if
+    (self.since == 0 or self.since == touch.first or self.since >= touch.second) and self:roll(self.top + self.way)
+  then
+    self.page:sound("move")
+  end
+  self.since = self.since + 1
+end
+
+-- Returns true when the row that is chosen was tapped
+function L:up(x, y)
+  local grip, i = self.grip, self:rowAt(x, y)
+  self.grip = nil
+  if grip ~= "row" or not i or i ~= self.touched then return end
   if i == self.at then return true end
   self.page:sound("move")
   self:go(i)

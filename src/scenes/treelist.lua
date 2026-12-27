@@ -8,6 +8,7 @@ local Page = require("src.ui.page")
 local List = require("src.ui.pagelist")
 
 local L = Page.kind()
+List.stylus(L)
 
 -- title: the sprite with the name of the page; open(tree) -> the page of a tree; over(): is there nothing more to choose
 -- when that page is left
@@ -42,12 +43,12 @@ end
 
 function L:leave()
   self:sound("no")
-  self:darken(0, function() Scenes.pop() end)
+  self:darken(nil, function() Scenes.pop() end)
 end
 
 function L:ask()
   self:sound("yes")
-  self:darken(0, function() Scenes.push(self.open(self.list:current().tree)) end)
+  self:darken(nil, function() Scenes.push(self.open(self.list:current().tree)) end)
 end
 
 function L:act(a)
@@ -62,8 +63,8 @@ end
 function L:touch(x, y)
   if Page.on(self.look.back, x, y) then
     self:leave()
-  elseif self.list:touch(x, y) then
-    self:ask()
+  else
+    self.list:down(x, y)
   end
 end
 
@@ -73,6 +74,7 @@ function L:upper()
   Two.sprite(self.title, 0, self.t, 0, 0)
   for _, box in ipairs({ look.name, look.text }) do
     Two.sheet(look.sheet, 0, box.top, box.part)
+    Page.fill(unpack(box.plain))
   end
   Two.text(0, tree.title, { x = look.name.x, y = look.name.y, w = 224, ink = inks.plain })
   Two.sprite(self.look.list.icon.sprite, self.row.icon, 0, look.icon.x, look.icon.y)

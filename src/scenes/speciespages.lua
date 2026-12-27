@@ -19,14 +19,14 @@ function S.new(id)
   self.stats = St.baseStats(content, { id = id, level = base.level })
   self.skills = {}
   for i, s in ipairs(base.skills or {}) do
-    self.skills[i] = { skill = content.skills[s.id], level = s.level }
+    self.skills[i] = content.skills[s.id]
   end
   self.traits = {}
   for i, t in ipairs(base.traits or {}) do
     self.traits[i] = content.traits[t]
   end
-  self:light(self.look.stats.turns)
-  return self
+  local o = self.look.stats
+  return self:hold(o.holds.menu, o.turns)
 end
 
 function S:move() self.since = self.since + 1 end
@@ -53,11 +53,11 @@ end
 -- Another page, or the menu: gets dark and light again
 function S:turn(page, steps)
   local fade = self.look.stats.turns
-  self.pushed = steps > 0
+  self.pushed = page ~= nil
   self.since = 0
   self:darken(steps, function()
     self.page, self.row, self.pushed = page, 1, nil
-    self:light(fade)
+    self:light(fade, self.look.stats.holds[page or "menu"])
   end, fade)
 end
 
@@ -70,8 +70,8 @@ end
 
 function S:leave()
   self:sound("no")
-  if self.page then return self:turn(nil, 0) end
-  self:darken(0, function() Scenes.pop() end, self.look.stats.turns)
+  if self.page then return self:turn(nil, 1) end
+  self:darken(1, function() Scenes.pop() end, self.look.stats.turns)
 end
 
 function S:step(by)
@@ -80,7 +80,8 @@ function S:step(by)
   local to = math.max(1, math.min(n, self[what] + by))
   if to == self[what] or n == 0 then return end
   self[what], self.since = to, 0
-  self:sound("move")
+  if not self.page then return self:sound("move") end
+  self:after(1, function() self:sound("move") end)
 end
 
 function S:act(a)
@@ -94,7 +95,7 @@ function S:act(a)
 end
 
 function S:touch(x, y)
-  if Page.on(self.look.back, x, y) then return self:leave() end
+  if Page.on(self.look.look.back, x, y) then return self:leave() end
   local b = self.look.stats.menu.button
   if not self.page then
     local i = math.floor((y - b.y) / b.h) + 1
@@ -115,7 +116,6 @@ local function word(i, x, y, ink) Two.text(0, Page.text("view", i), { x = x, y =
 local KEYS = { [16] = "atk", [17] = "def", [18] = "spd" } -- the values by the text beside them
 function S:value(text)
   local base = App.content.species[self.id].base
-  if text == 20 then return base.aptitude end
   if text == 27 then return base.level end
   return KEYS[text] and self.stats[KEYS[text]] or NOTHING
 end
@@ -163,7 +163,7 @@ function lower.menu(self, o)
   for i, button in ipairs(o.buttons) do
     local dy = b.h * (i - 1)
     local place = { x = w.x, y = w.y + dy, w = w.w, align = "center" }
-    place.ink = button.opens and Page.inks.plain or Page.inks.grey
+    place.ink = Page.inks.plain
     Two.text(0, Page.text("view", button.text), place)
   end
   Two.sprite(o.frame.sprite, self.pushed and 1 or 0, self.since, o.frame.x, o.frame.y + b.h * (self.at - 1))
@@ -201,9 +201,7 @@ function lower.strength(self, o)
   local function value(text, dx, row)
     Two.text(0, Page.wide(text), { x = r.values + dx, y = r.y + 16 * row, ink = inks.plain })
   end
-  value(NOTHING, 0, 0)
-  value("/", 24, 0)
-  value(NOTHING, 32, 0)
+  value("---/---", 0, 0)
   value(NOTHING, 8, 1)
   value(#self.traits, 8, 2)
   value("------", 4, 5)
@@ -258,13 +256,13 @@ function upper.skills(self, o)
     word(l[1], l[2], l[3], inks.title)
   end
   if not chosen then return end
-  local s = chosen.skill.skill
+  local s = chosen.skill
   Two.text(0, s.name, { x = o.name.x, y = o.name.y, w = 200, ink = inks.plain })
   Page.cells(power(s), o.power.x, o.power.y, inks.plain)
   local kinds = App.content.game.skillKinds
   Two.text(0, kinds[s.kind] or "", { x = o.kind.x, y = o.kind.y, w = 48, ink = inks.plain })
   Page.cells(s.sp, o.cost.x, o.cost.y, inks.plain)
-  Page.cells(chosen.skill.level, o.level.x, o.level.y, inks.plain)
+  Page.cells(s.level, o.level.x, o.level.y, inks.plain)
   Two.text(0, s.text, { x = o.about.x, y = o.about.y, w = 200, ink = inks.plain })
   if sign(s.element) then Two.sprite(sign(s.element), 0, 0, o.element.x, o.element.y) end
   self:range(s, o.range.x, o.range.y)
@@ -284,7 +282,7 @@ function lower.skills(self, o)
     word(h[1], h[2], h[3], inks.plain)
   end
   for i, row in ipairs(self:rows()) do
-    local s = row.skill.skill
+    local s = row.skill
     if i == self.row then self:glow(r, row.y) end
     Two.text(0, s.name, { x = r.name, y = row.y, w = 96, ink = inks.plain })
     Page.cells(power(s), r.power, row.y, inks.plain)
@@ -321,16 +319,16 @@ end
 
 function S:upper()
   local page = self.page or "menu"
-  Two.sheet(self.look.stats.ground)
+  Two.waves(self.t)
   upper[page](self, self.look.stats[page])
   Two.sprite(self.look.stats.title, 0, self.t, 0, 0)
 end
 
 function S:lower()
   local page = self.page or "menu"
-  Two.sheet(self.look.stats.ground)
+  Two.waves(self.t)
   lower[page](self, self.look.stats[page])
-  self:put(self.look.back)
+  self:put(self.look.look.back)
 end
 
 return S

@@ -73,6 +73,15 @@ function T.sheet(n, x, y, part, alpha)
   love.graphics.draw(image, quads[part], x, y)
 end
 
+-- The ground whose colours run through it, t steps after it began
+function T.waves(t)
+  local parts = App.content.battleParts
+  local image = G.picture(parts.wave(math.floor(t / parts.waves.every) % #parts.waves.colours))
+  image:setFilter("nearest", "nearest")
+  love.graphics.setColor(1, 1, 1)
+  love.graphics.draw(image, 0, 0)
+end
+
 -- Sprite n in one of its movements, t steps after that began. once: its last picture stays
 function T.sprite(n, anim, t, x, y, once, alpha)
   local sp = type(n) == "table" and n or App.content.menuSprite(n)

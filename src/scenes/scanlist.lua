@@ -14,6 +14,7 @@ local Menu = require("src.ui.pagemenu")
 local Signs = require("src.ui.digimonsigns")
 
 local L = Page.kind()
+List.stylus(L)
 local BEGINS = 28 -- steps from "yes" to the dark
 
 local function race(r) return App.content.species[r.id].race or 99 end
@@ -70,7 +71,7 @@ end
 
 function L:leave()
   self:sound("no")
-  self:darken(0, function() Scenes.pop() end)
+  self:darken(nil, function() Scenes.pop() end)
 end
 
 function L:ask()
@@ -163,8 +164,8 @@ function L:touch(x, y)
     self:leave()
   elseif y >= sort.y and x >= sort.x - sort.w then
     self:sort()
-  elseif self.list:touch(x, y) then
-    self:ask()
+  else
+    self.list:down(x, y)
   end
 end
 

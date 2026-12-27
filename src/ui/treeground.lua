@@ -11,6 +11,7 @@ V.__index = V
 local COLUMNS, ROWS = 5, 6
 local MIDDLE, HALF = Two.W / 2, Two.H / 2
 local LEAST = 2
+local WAITS = 2 -- steps until the view goes to a place
 local TURNS = 12 -- steps until the colours of the ground go on
 
 -- Half of the way that is left, at least half a px
@@ -70,7 +71,7 @@ function V:ground(x, y) return x + math.floor(self.x) - MIDDLE, y + math.floor(s
 
 function V:choose(column, row)
   self.column, self.row = limit(column, COLUMNS - 1), limit(row, ROWS - 1)
-  self.loose = nil
+  self.loose, self.pulled, self.wait = nil, nil, WAITS
   self:aim()
 end
 
@@ -89,7 +90,7 @@ end
 function V:drag(dx, dy)
   self.toX = limit(math.floor(self.toX) + dx, Tree.SIZE)
   self.toY = limit(math.floor(self.toY) + dy, Tree.SIZE)
-  self.loose = true
+  self.loose, self.wait = true, nil
 end
 
 -- The same as far as it moved more than two px. Returns whether it did
@@ -97,19 +98,30 @@ function V:follow(dx, dy)
   dx, dy = math.abs(dx) > LEAST and dx or 0, math.abs(dy) > LEAST and dy or 0
   if dx == 0 and dy == 0 then return false end
   self:drag(dx, dy)
+  self.pulled = true
   return true
 end
 
--- The stylus was lifted at x, y of the lower screen: that place comes into the middle. Returns whether it is another
+-- The stylus was lifted at x, y of the lower screen: that place comes into the middle, unless the view was moved; then it
+-- stays between the places. Returns whether it is another
 function V:lift(x, y)
+  if self.pulled then
+    self.pulled = nil
+    return false
+  end
   local column, row, loose = self.column, self.row, self.loose
   self:choose(V.nearest(self.toX + x - MIDDLE, self.toY + y - HALF))
   return loose or column ~= self.column or row ~= self.row
 end
 
-function V:still() return self.x == self.toX and self.y == self.toY end
+function V:still() return self.x == self.toX and self.y == self.toY and not self.wait end
 function V:move()
   self.t = self.t + 1
+  if self.wait and self.wait > 0 then
+    self.wait = self.wait - 1
+    return
+  end
+  self.wait = nil
   self.x, self.y = nearer(self.x, self.toX), nearer(self.y, self.toY)
 end
 

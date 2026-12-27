@@ -17,6 +17,7 @@ local MIDDLE, HALF = Two.W / 2, Two.H / 2
 local NEAR = 24 -- px: only then a plate falls onto a place
 local ABOVE = 8 -- it drops from so high
 local WAITS = 30
+local DARK = 2 -- steps before it begins
 local FLASH, CYCLE, BY = 16, 8, 10 -- what shines first gets white twice, 10 of 31 brighter in each step
 local COLOUR = 4 -- steps for each of its 16 colours after that
 local BOTH, SECOND = 4, 5 -- movements of the picture: the plate alone, its first half (and then its second)
@@ -45,12 +46,9 @@ function S.new(tree, id, done)
   end
   self.boxX = self.look.set.box.shut
   self:stow(true)
-  return self
-end
-
-function S:enter()
-  Page.enter(self)
-  Sound.music(App.content.treepage.cfg.tune)
+  local times = self.look.tree.opens
+  self:after(times[1], function() Sound.music(content.treepage.cfg.tune) end)
+  return self:hold(times[2])
 end
 
 -- The plate goes to x, y of the lower screen
@@ -85,7 +83,7 @@ end
 
 function S:leave()
   self:sound("no")
-  self:darken(0, function() Scenes.pop() end)
+  self:darken(nil, function() Scenes.pop() end)
 end
 
 function S:take(keys)
@@ -121,7 +119,7 @@ end
 function S:kindle()
   local state, content = App.state, App.content
   local lines, bright = Tree.lines(state, content, self.tree)
-  local fresh, found = { lines = {}, places = {}, t = 0 }, false
+  local fresh, found = { lines = {}, places = {}, t = -DARK }, false
   local had = {}
   for _, l in ipairs(lines) do
     had[l[1]] = l[2]
@@ -144,6 +142,7 @@ end
 -- Colours of what begins to shine, so many steps after that
 function S:tones(n, t)
   local lit, dark = App.content.treepage.tones(n)
+  if t < 0 then return dark end
   if t >= FLASH then
     local left = 16 - math.floor((t - FLASH) / COLOUR) -- so many of the 16 are still dark
     for i = left, 15 do
@@ -164,7 +163,7 @@ end
 -- A part of picture n in these colours; those of one step are kept
 function S:part(n, rect)
   local f = self.fresh
-  local t = f.t < FLASH and f.t % CYCLE or FLASH + math.floor((f.t - FLASH) / COLOUR) * COLOUR
+  local t = f.t < 0 and -1 or f.t < FLASH and f.t % CYCLE or FLASH + math.floor((f.t - FLASH) / COLOUR) * COLOUR
   if f.step ~= t then
     f.step, f.made, f.inks = t, {}, {}
   end
@@ -205,7 +204,7 @@ end
 function NEXT.flashes(self)
   local f = self.fresh
   f.t = f.t + 1
-  if f.t == FLASH then self:sound("runs") end
+  if f.t == FLASH - DARK then self:sound("runs") end
   if f.t < FLASH + 16 * COLOUR then return end
   Sound.stop(self.look.sounds.runs)
   self.fresh, self.state = nil, "counts"
@@ -228,7 +227,8 @@ function NEXT.tells(self)
   local species = self.species and own == all and self.species
   local kind = species and look.species or look.thing
   local name = species and App.content.species[species].name or App.content.items[self.id].name
-  self.note = { kind = kind, species = species, text = Page.text("lab", kind.text, name), t = 0 }
+  local text = Page.text("lab", kind.text, name):gsub("!$", "") -- which is not to be seen there
+  self.note = { kind = kind, species = species, text = text, t = 0 }
   Sound.fade(look.quiet)
   Sound.effect(kind.sound)
   self.state = "told"
@@ -255,7 +255,7 @@ function S:finish()
   self.note, self.state = nil, "over"
   self.law.set(App.state, App.content, self.id)
   self.done()
-  self:darken(0, function() Scenes.pop() end)
+  self:darken(nil, function() Scenes.pop() end)
 end
 
 function S:move()
@@ -377,7 +377,7 @@ end
 function S:drawNote()
   local n, look = self.note, self.look.set.done
   Two.sheet(look.sheet, 0, look.top, n.kind.part)
-  Two.text(0, n.text, { x = look.x, y = look.y, w = 240, ink = Page.inks.answer })
+  Two.text(0, n.text, { x = look.x, y = look.y, w = 240, align = "center", ink = Page.inks.answer })
   if n.species then
     local s = look.stands
     Two.sprite(App.content.species[n.species].walker, s.anim, n.t, s.x, s.y)

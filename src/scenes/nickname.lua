@@ -43,7 +43,7 @@ function S:answer()
     return
   end
   if self.name ~= self.keys.def.text then St.rename(App.content, self.m, self.name) end
-  self:darken(0, function()
+  self:darken(nil, function()
     Input.typing = false
     Scenes.pop()
   end)

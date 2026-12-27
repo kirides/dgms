@@ -7,7 +7,7 @@ local Two = require("src.ui.twoscreens")
 local Page = require("src.ui.page")
 
 local L = Page.kind()
-local OPENS, SHUTS = 31, 25 -- steps from a button to the dark; from "no" until the question is gone
+local OPENS, HOLDS, SHUTS = 33, 11, 25 -- steps from a button to the dark, how long it stays; from "no" until the question is gone
 
 function L.new(done)
   local self = Page.begin(L, { done = done, at = 1 })
@@ -50,7 +50,7 @@ function L:open()
   if not make then return self:sound("no") end
   self:sound("yes")
   self.sure = true
-  self:darken(OPENS, function() Scenes.push(make()) end)
+  self:darken(OPENS, function() Scenes.push(make():hold(HOLDS)) end)
 end
 
 function L:ask()
@@ -62,7 +62,7 @@ end
 function L:answer()
   self:sound("yes")
   if self.question == 1 then
-    return self:darken(0, function()
+    return self:darken(nil, function()
       Scenes.pop()
       if self.done then self.done() end
     end)

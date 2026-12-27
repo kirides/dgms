@@ -13,6 +13,7 @@ local Rules = require("src.restore")
 local Picture = require("src.ui.platepicture")
 
 local L = Page.kind()
+List.stylus(L)
 local BEGINS = 17 -- steps until it gets dark for a repair
 local CLEAN = { crystals = {}, holes = false, dust = false } -- what is over a plate that was repaired
 
@@ -61,7 +62,7 @@ end
 
 function L:leave()
   self:sound("no")
-  self:darken(0, function() Scenes.pop() end)
+  self:darken(nil, function() Scenes.pop() end)
 end
 
 -- One plate alone, as it is found
@@ -69,21 +70,23 @@ function L:inspect()
   local row = self.list:current()
   if not row then return end
   self:sound("yes")
-  self:darken(0, function()
+  self:darken(nil, function()
     local data = App.content.restoration
     local plate = data.plates[row.bug]
     if plate and self.sets then plate = setmetatable(CLEAN, { __index = plate }) end
     self.picture = plate and Picture.new(Rules.new(plate, data, data.tools, {}), data)
     self.alone = row
-    self:light()
+    local o = self.look.look.opens
+    self:light(o.light, o.hold)
   end)
 end
 function L:turn()
+  local o = self.look.look.shuts
   self:sound("no")
-  self:darken(0, function()
+  self:darken(o.late, function()
     self.alone, self.picture = nil, nil
-    self:light()
-  end)
+    self:light(nil, o.hold)
+  end, o.dark)
 end
 
 function L:ask()
@@ -91,7 +94,7 @@ function L:ask()
   if not row then return end
   self:sound("yes")
   if self.sets then
-    return self:darken(0, function()
+    return self:darken(nil, function()
       Scenes.push(require("src.scenes.treelist").new(self.title, function(tree)
         return require("src.scenes.plateset").new(tree, row.id, function() self.done = true end)
       end, function() return self.done end))
@@ -150,8 +153,8 @@ function L:touch(x, y)
     self:leave()
   elseif y >= list.view.y and x >= list.view.x - list.view.w then
     self:inspect()
-  elseif self.list:touch(x, y) then
-    self:ask()
+  else
+    self.list:down(x, y)
   end
 end
 
@@ -188,9 +191,9 @@ function L:upper()
   local look = self.look
   if self.alone then
     local o = look.look
-    Two.sheet(o.ground)
+    Two.waves(self.t)
     Two.sheet(o.sheet, o.x, o.y, o.part)
-    return self:describe(self.alone, "view", look.view, Page.inks.plain)
+    return self:describe(self.alone, "view", self.sets and look.sets.alone or look.view, Page.inks.plain)
   end
   Two.sheet(look.ground)
   local plate = look.list.plate

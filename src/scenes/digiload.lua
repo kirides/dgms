@@ -29,7 +29,7 @@ local Run = Page.kind()
 -- upper(): draws what stays on the upper screen; done(): it was changed
 function Run.new(main, sub, upper, done)
   local self = Page.begin(Run, { main = main, sub = sub, above = upper, done = done })
-  self.events, self.busy, self.to = {}, true, 1 -- not light at once
+  self:await()
   local c = look().times
   self.t = c.dark + 16
   local function at(step, f) self:after(step - self.t, f) end
@@ -122,7 +122,8 @@ local Ask = Page.kind()
 
 function Ask.new(list, main, sub, done)
   local self = Page.begin(Ask, { list = list, main = main, sub = sub, done = done })
-  self.events, self.dark, self.to = {}, 0, 0 -- it is light already
+  self:await()
+  self.dark, self.to = 0, 0 -- it is light already
   list.asked = true
   self.rows = Compare.rows(main, Evolve.loaded(App.content, main, sub))
   self:swap(function() self.compares = true end, function()

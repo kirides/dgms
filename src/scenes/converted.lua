@@ -13,7 +13,7 @@ local S = Page.kind()
 -- m: the new one; row: its species in the list, with the scan data there was; about(...): draws the box with its values
 function S.new(m, row, about)
   local self = Page.begin(S, { m = m, row = row, about = about })
-  self.events, self.busy, self.to = {}, true, 1 -- not light at once
+  self:await()
   local c, films = self.look.scans.film, App.content.game.films
   self.film = Film.new(c)
   self:after(c.tune, function() Sound.music(films.tune) end)
@@ -39,7 +39,7 @@ function S:act(a)
     self:after(self.look.scans.made.slow[3], function() self.busy = false end)
     return
   end
-  self:darken(0, function()
+  self:darken(nil, function()
     Sound.music(App.content.game.lab.tune)
     Scenes.push(require("src.scenes.nickname").new(self.m, self.look.scans.title))
   end)

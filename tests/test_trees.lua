@@ -144,6 +144,7 @@ do
   g:choose(0, 0)
   assert(not g:follow(2, -2) and not g.loose, "a stylus that trembles")
   assert(g:follow(60, 0) and g.toX == 92 and g.loose and w:choice() == nil)
+  assert(not g:lift(200, 96) and g.loose and g.toX == 92, "it stays where the stylus left it")
   assert(g:step(1, 0) and g.column == 1, "after that the first button goes to the nearest place only")
   assert(g:lift(128 + 96, 96 + 80) and g.column == 2 and g.row == 1, "a tap chooses what lies there")
   assert(not g:lift(128, 96))

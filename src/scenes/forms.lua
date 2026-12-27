@@ -75,7 +75,7 @@ function S:ask()
     {
       text = Page.text("lab", o.look),
       act = function()
-        self:darken(0, function()
+        self:darken(nil, function()
           self.menu = nil
           Scenes.push(require("src.scenes.speciespages").new(form.id))
         end)
@@ -127,7 +127,7 @@ end
 
 function S:leave()
   self:sound("no")
-  self:darken(0, function() Scenes.pop() end)
+  self:darken(nil, function() Scenes.pop() end)
 end
 
 local STEP = { left = { -1, 0 }, right = { 1, 0 }, up = { 0, -1 }, down = { 0, 1 } }

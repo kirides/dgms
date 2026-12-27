@@ -3,6 +3,7 @@
 local Scenes = require("src.core.scenes")
 local App = require("src.app")
 local Quests = require("src.quests")
+local Sound = require("src.sound")
 local Two = require("src.ui.twoscreens")
 local Page = require("src.ui.page")
 local Signs = require("src.ui.digimonsigns")
@@ -13,12 +14,14 @@ local ABOUT, SCAN, STATS = 1, 2, 3 -- the rows
 function S.new(id)
   local self = Page.begin(S, { id = id, at = ABOUT, shows = ABOUT })
   self.own = App.state.owned and App.state.owned[id] -- one of them was a friend
-  return self
+  local o = self.look.gallery
+  self:after(o.opens[1], function() Sound.music(App.content.game.lab.tune) end)
+  return self:hold(o.opens[2], o.light)
 end
 
 function S:resume()
   Page.enter(self)
-  self:light(self.look.stats.turns)
+  self:light(self.look.gallery.light, self.look.gallery.returns)
 end
 
 function S:grey(i) return i == SCAN and not self.own end
@@ -31,17 +34,20 @@ end
 
 function S:open()
   if self:grey(self.at) then return self:sound("refused") end
-  self:sound("yes")
+  local o = self.look.gallery
   if self.at == STATS then
-    self:darken(0, function() Scenes.push(require("src.scenes.speciespages").new(self.id)) end, self.look.stats.turns)
+    self:sound("yes")
+    self:darken(1, function() Scenes.push(require("src.scenes.speciespages").new(self.id)) end, self.look.stats.turns)
     return
   end
-  self:after(self.look.gallery.turns, function() self.shows = self.at end)
+  local at = self.at
+  self:after(o.sounds, function() self:sound("yes") end)
+  self:after(o.turns, function() self.shows = at end)
 end
 
 function S:leave()
   self:sound("no")
-  self:darken(0, function() Scenes.pop() end)
+  self:darken(1, function() Scenes.pop() end)
 end
 
 function S:act(a)
@@ -55,7 +61,7 @@ function S:act(a)
 end
 
 function S:touch(x, y)
-  if Page.on(self.look.back, x, y) then return self:leave() end
+  if Page.on(self.look.look.back, x, y) then return self:leave() end
   local r = self.look.gallery.rows
   local i = math.floor((y - r.y) / 16) + 1
   if i < 1 or i > #r or x < r.x or x >= r.x + r.w then return end
@@ -65,7 +71,7 @@ end
 
 -- Drawing -------------------------------------------------------------------------------------------------------------
 
-local function word(i, x, y, ink) Two.text(0, Page.text("view", i), { x = x, y = y, ink = ink or Page.inks.title }) end
+local function word(i, x, y, ink) Two.text(0, Page.text("view", i), { x = x, y = y, ink = ink or Page.inks.plain }) end
 
 function S:scan()
   local o, inks, state = self.look.gallery, Page.inks, App.state
@@ -120,7 +126,7 @@ function S:lower()
   Two.sprite(o.frame.sprite, 0, self.t, o.frame.x, o.frame.y + 16 * (self.at - 1))
   Two.sprite(o.ring.sprite, 0, self.t, o.ring.x, o.ring.y)
   Signs.stand(self.id, self.t, o.stands.x, o.stands.y)
-  self:put(self.look.back)
+  self:put(self.look.look.back)
 end
 
 return S

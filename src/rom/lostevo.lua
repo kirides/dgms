@@ -677,6 +677,21 @@ local function addBattleParts(rom, content)
       end
       return { w = pic.w, h = pic.h, rgba = Maps.rgba(pic) }
     end),
+    waves = game.lab.menu.waves,
+    -- That ground in one of its steps: each of its last eight colours takes what the one before it had a step ago
+    wave = Shared.kept(function(step)
+      local o, colours = game.lab.menu.waves, {}
+      local pic = sheet(o.sheet)
+      for i = 0, 255 do
+        colours[i] = pic.palette[i % 16]
+      end
+      for i = 0, 7 do
+        local c = o.colours[(step - i) % #o.colours + 1]
+        local function byte(v) return math.floor(v * 255 / 31 + 0.5) end
+        colours[8 + i] = string.char(byte(c[1]), byte(c[2]), byte(c[3]), 255)
+      end
+      return { w = pic.w, h = pic.h, rgba = Maps.rgba({ w = pic.w, h = pic.h, index = pic.index, palette = colours }) }
+    end),
     font = Shared.kept(function(n)
       local f =
         require("src.rom.font").nftr(rom.pak("FONT_NFTR").read(n), game.decode or shiftjis.decode, n > 0 and 1 or 2)

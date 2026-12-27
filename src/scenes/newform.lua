@@ -13,7 +13,7 @@ local S = Page.kind()
 function S.new(m, from, back, upper)
   local self = Page.begin(S, { m = m, from = from, above = upper, name = App.content.species[from].name })
   self.say = back and "degenerated" or "digivolved"
-  self.events, self.busy, self.to = {}, true, 1 -- not light at once
+  self:await()
   local c = self.look.change
   local films = App.content.game.films
   self.film = Film.new(c)

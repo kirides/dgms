@@ -4,6 +4,15 @@
 return {
   title = 21,
   ground = 50,
+  -- The ground of the pages that show one thing alone: its last eight colours, in 31sts, so many steps each
+  -- stylua: ignore
+  waves = {
+    sheet = 58,
+    every = 6,
+    colours = {
+      { 4, 10, 23 }, { 7, 16, 27 }, { 10, 22, 31 }, { 7, 16, 27 }, { 4, 10, 23 }, { 1, 4, 19 }, { 1, 4, 19 }, { 1, 4, 19 },
+    },
+  },
   -- The upper screen: a box with what the chosen button is for
   about = { sheet = 51, part = { 0, 37, 32, 6 }, x = 0, y = 112, text = { x = 8, y = 120 } },
   -- The buttons in their order, three in a row; opens: what src/scenes/digilab.lua does, those without it are missing
@@ -45,6 +54,9 @@ return {
     knob = { sprite = 2880, x = 235, from = 41, to = 150 },
     up = { sprite = 2883, anim = 0, x = 72, y = 56 },
     down = { sprite = 2883, anim = 1, x = 72, y = 156 },
+    -- the stylus: how far around the arrows it moves the list, the steps in which it goes on while it is held there; the
+    -- slider: from where, y of its upper end, how long the way is
+    touch = { w = 12, h = 6, first = 16, second = 22, slider = { x = 232, y = 44, h = 108 } },
     view = { sprite = 37, x = 256, y = 168, w = 104 },
     empty = { text = 54, x = 72, y = 96 },
     -- the plate on the upper screen
@@ -58,7 +70,8 @@ return {
     title = 23,
     head = 74,
     selected = 48,
-    x = 82,
+    alone = { selected = 51, x = 80, grade = 69, tree = 70 },
+    x = 80,
     grade = 18,
     tree = 20,
     view = { sprite = 38, x = 256, y = 168, w = 104 },
@@ -216,17 +229,23 @@ return {
     upper = { sheet = 51, part = { 32, 16, 30, 19 }, x = 8, y = 32 },
     lower = { sheet = 51, part = { 32, 35, 17, 14 }, x = 0, y = 32 },
     name = { x = 24, y = 40 },
-    race = { x = 24, y = 72, words = 42 }, -- the sign, where the word beside it begins
-    family = { x = 128, y = 72, words = 146 },
+    race = { x = 24, y = 72, words = 44 }, -- the sign, where the word beside it begins
+    family = { x = 128, y = 72, words = 148 },
     kinds = 56, -- their words
     walks = { x = 224, y = 48 },
     about = { x = 16, y = 80 },
     ring = { sprite = 42, x = 184, y = 152 },
-    stands = { x = 184, y = 152 },
+    stands = { x = 184, y = 144 },
     label = { x = 16, y = 40 },
     rows = { 170, 171, 173, x = 16, y = 72, w = 104 },
     frame = { sprite = 36, x = 16, y = 72 },
-    turns = 4, -- steps until the upper screen shows the other
+    -- steps in which it gets light, before that until the tune of the DigiLab and in the dark, from a button to its sound
+    -- and to the other text on the upper screen
+    light = 4,
+    opens = { 12, 14 },
+    returns = 11,
+    sounds = 4,
+    turns = 5,
     scan = {
       { text = 174, x = 24, y = 128 },
       { text = 175, x = 128, y = 64 },
@@ -259,7 +278,8 @@ return {
     ground = 58,
     title = 106,
     turns = 4, -- steps in which it gets dark and light
-    begins = 33, -- steps from a button to the dark
+    begins = 34, -- steps from a button to the dark
+    holds = { menu = 10, strength = 10, skills = 9, traits = 7 }, -- steps in the dark before each page
     bars = 1746,
     menu = {
       line = { sheet = 57, part = { 0, 32, 32, 5 }, text = 111, x = 8, y = 8 },
@@ -279,7 +299,7 @@ return {
       level = { x = 120, y = 64 },
       bars = { anim = 0, x = 24, y = 48, fill = { 40, 96, y = 74 }, numbers = { 33, 89, y = 80 } },
       labels = { 16, 17, 18, 20, 21, x = 16, y = 88, right = 100 },
-      stands = { x = 200, y = 152 },
+      stands = { x = 200, y = 144 },
     },
     strength = {
       upper = { sheet = 59, part = { 32, 16, 30, 18 }, x = 8, y = 40 },
@@ -409,13 +429,17 @@ return {
     title = 24,
     head = 75,
     sheet = 51,
-    name = { part = { 0, 43, 32, 4 }, top = 40, x = 24, y = 48 },
+    name = { part = { 0, 43, 32, 4 }, top = 40, x = 24, y = 48, plain = { 8, 48, 240, 16, 24, 0, 17 } },
     icon = { x = 8, y = 64 },
-    text = { part = { 0, 47, 32, 6 }, top = 136, x = 16, y = 144 },
+    text = { part = { 0, 47, 32, 6 }, top = 136, x = 16, y = 144, plain = { 16, 144, 224, 32, 20, 0, 11 } },
     shown = { x = 32, by = 38, y = 128, anim = 5 }, -- the Digimon that stand for it
   },
-  -- The Digivolution Tree (0x02109100 to 0x0210A000); percent: beside the middle of the lower screen, in each row
+  -- The Digivolution Tree (0x02109100 to 0x0210A000); percent: beside the middle of the lower screen, in each row. Steps
+  -- in the dark until the tune and until it gets light, after a list, the gallery and the way to another tree
   tree = {
+    opens = { 20, 24 },
+    returns = { 22, 26 },
+    warps = { 10, 12, dark = 3 },
     name = { right = 240, y = 16, font = 3 },
     percent = { font = 1, x = { [0] = 26, 26, 26, 24, 16, 16 }, y = { [0] = 32, 32, 24, 20, 20, 16 } },
     look = { sprite = 39, x = 256, y = 168, w = 104 },
@@ -438,7 +462,7 @@ return {
       x = 8,
       y = 72,
       top = 64,
-      stands = { x = 128, y = 136, anim = 5 },
+      stands = { x = 128, y = 136, anim = 0 },
       quiet = 31 / 127, -- so loud is the music meanwhile
       arrow = { sprite = 16, x = 232 },
     },
@@ -453,6 +477,8 @@ return {
     y = 32,
     behind = 98,
     plate = { x = 16, y = 16 },
+    opens = { hold = 14, light = 4 }, -- steps in the dark, then until it is light
+    shuts = { late = 18, dark = 4, hold = 11 },
     back = { sprite = 1807, x = 8, y = 168, w = 64 },
   },
   -- The small menus, by how many rows they have besides their title

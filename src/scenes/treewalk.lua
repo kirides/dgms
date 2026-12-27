@@ -14,15 +14,20 @@ local S = Page.kind()
 local SPECIES, WAY = 0, 3
 local MIDDLE, HALF = Two.W / 2, Two.H / 2
 
-function S.new(tree) return Page.begin(S, { tree = tree, ground = Ground.new(tree) }) end
+function S.new(tree)
+  local self = Page.begin(S, { tree = tree, ground = Ground.new(tree) })
+  self:rise(self.look.tree.opens)
+  return self
+end
 
-function S:enter()
-  Page.enter(self)
-  Sound.music(App.content.treepage.cfg.tune)
+-- Stays dark for a while, in which the tune begins: { steps until that, until it gets light }
+function S:rise(times)
+  self:after(times[1], function() Sound.music(App.content.treepage.cfg.tune) end)
+  self:hold(times[2])
 end
 function S:resume()
-  self:enter()
-  self:light()
+  Page.enter(self)
+  self:rise(self.look.tree.returns)
 end
 
 -- What can be done at the chosen place: "warp", "look" at its Digimon, or nil. A Digimon needs all of its DigiPlates.
@@ -52,23 +57,23 @@ function S:confirm()
   elseif choice == "look" then
     local id = self.ground:at().id
     self:sound("yes")
-    self:darken(0, function() Scenes.push(require("src.scenes.gallery").new(id)) end)
+    self:darken(nil, function() Scenes.push(require("src.scenes.gallery").new(id)) end)
   end
 end
 
 function S:warp(p)
   self:sound("warp")
-  self:darken(0, function()
+  self:darken(self.look.tree.warps.dark, function()
     self.tree = App.content.trees[p.tree]
     self.ground = Ground.new(self.tree, p.to % 256, math.floor(p.to / 256))
     Sound.music(nil) -- the tune begins again
-    self:resume()
+    self:rise(self.look.tree.warps)
   end)
 end
 
 function S:leave()
   self:sound("no")
-  self:darken(0, function() Scenes.pop() end)
+  self:darken(nil, function() Scenes.pop() end)
 end
 
 function S:changed()

@@ -13,6 +13,8 @@ local Two = require("src.ui.twoscreens")
 local P = {}
 P.__index = P
 local FADE = 16
+local LATE = 4 -- steps from a button to the dark, unless a page says how many
+local HOLD = 8 -- steps in which a page stays dark before it gets light
 local MOST = 6 -- steps in one picture
 
 -- A kind of page: its functions are put into what this returns
@@ -24,7 +26,7 @@ end
 
 function P.begin(K, o)
   local self = setmetatable(o, K)
-  self.t, self.rest, self.dark, self.fade = 0, 0, 1, FADE
+  self.t, self.rest, self.dark, self.fade, self.to = 0, 0, 1, FADE, 1
   self.veil, self.veilTo = 0, 0 -- the same for the upper screen alone
   self.events, self.look = {}, App.content.game.lab.menu
   self:light()
@@ -37,14 +39,32 @@ function P:sound(name) Sound.effect(self.look.sounds[name]) end
 
 function P:after(steps, f) self.events[#self.events + 1] = { at = self.t + steps, f = f } end
 
--- Gets light; nothing can be done until then. fade: in how many steps
-function P:light(fade)
-  self.busy, self.to, self.fade = true, 0, fade or FADE
-  self:after(self.fade, function() self.busy = false end)
+-- Gets light; nothing can be done until then. fade: in how many steps, hold: after how many
+function P:light(fade, hold)
+  if self.dark == 0 then
+    self.busy = false
+    return
+  end
+  self.busy, self.dawn = true, { at = self.t + (hold or HOLD), fade = fade or FADE }
 end
--- Gets dark after so many steps, then f()
+-- The page that was just made stays dark for so many steps, and may get light in others than usual
+function P:hold(steps, fade)
+  self:light(fade, steps)
+  return self
+end
+-- A page that says itself when it gets light and what happens until then
+function P:await()
+  self.events, self.busy, self.to, self.dawn = {}, true, 1, nil
+end
+local function dawns(self)
+  local d = self.dawn
+  if not d or self.t < d.at then return end
+  self.to, self.fade, self.dawn = 0, d.fade, nil
+  self:after(d.fade, function() self.busy = false end)
+end
+-- Gets dark after so many steps (nil: as usual), then f()
 function P:darken(steps, f, fade)
-  fade = fade or FADE
+  steps, fade = steps or LATE, fade or FADE
   self.busy = true
   self:after(steps, function()
     self.to, self.fade = 1, fade
@@ -71,6 +91,7 @@ function P:update(dt)
   self.rest = math.min(MOST, self.rest + dt * 60)
   while self.rest >= 1 do
     self.rest, self.t = self.rest - 1, self.t + 1
+    dawns(self)
     self.dark = near(self.dark, self.to, 1 / self.fade)
     self.veil = near(self.veil, self.veilTo, 1 / FADE)
     for i = #self.events, 1, -1 do

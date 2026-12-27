@@ -12,6 +12,7 @@ local Order = require("src.ui.digimonorder")
 local Signs = require("src.ui.digimonsigns")
 
 local L = Page.kind()
+List.stylus(L)
 local VALUES = { { 16, "atk" }, { 17, "def" }, { 18, "spd" }, { 19, "degree" }, { 20, "aptitude" } } -- texts of `view`
 
 -- open(m, list) -> the page of a Digimon. o: what is different in another list than that of the forms: title = a sprite,
@@ -65,7 +66,7 @@ end
 
 function L:leave()
   self:sound("no")
-  self:darken(0, function() Scenes.pop() end)
+  self:darken(nil, function() Scenes.pop() end)
 end
 
 -- What the list of the forms says
@@ -86,7 +87,7 @@ function L:ask()
   end
   if self.note then return end
   if self.o.asks then return Scenes.push(self.open(row.m, self)) end
-  self:darken(0, function() Scenes.push(self.open(row.m, self)) end)
+  self:darken(nil, function() Scenes.push(self.open(row.m, self)) end)
 end
 
 function L:sort()
@@ -130,8 +131,8 @@ function L:touch(x, y)
     self:leave()
   elseif y >= sort.y and x >= sort.x - sort.w then
     self:sort()
-  elseif self.list:touch(x, y) then
-    self:ask()
+  else
+    self.list:down(x, y)
   end
 end
 

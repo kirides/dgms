@@ -53,6 +53,7 @@ return {
     side = 1750,
     items = 1763,
     note = 1769,
+    relief = 1808, -- "ReliefDigimon" and the frame around those who wait
     chain = 1801, -- "ACTION CHAIN", "START!!" and how often it still acts, from 1 on
     start = 1802,
     times = { 1803, 1804, 1805, 1806 },

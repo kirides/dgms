@@ -523,7 +523,13 @@ Different on purpose, or assumed:
   up to nine rows whose colour tells what they do, and the list goes on at its other end; skills without enough MP have striped cards.
 - **Results of a battle (Lost Evolution)** (round 22): the battle gets dark, and the page appears while the EXP already run, a point every second tick. "LEVEL UP!"
   comes again with each level and is gone after about a second; the figures go on cheering. *Ours:* the page names the skill that was learned.
-  *Not compared:* how the page for moving arrives, and the page "Relief Digimon" (change), which looks different from our list.
+- **Moving and changing (Lost Evolution)**, measured in steps of 1/60 s (round 22). The enemies' cards come from above and the own ones from below, 8 px a step, while
+  the card of who acts goes to the left. The cursor goes only to empty places and begins at the last of them; nobody trades places as in Dawn. The card flies up,
+  across and down, 4 px a step, and the cursor is then where it came from. The red mark there pulses once in two seconds; the arrows of "Support" grow, in the other games as well.
+  "Change" shows the team above and "ReliefDigimon" below: one picks somebody in either row, then somebody in the other one, and the two cards cross; Back ends it, and
+  the turn is over once somebody changed. *Ours:* who has fallen stays out. The modern look keeps its list.
+  *Not compared:* where the cursor for moving begins in World DS, Dawn and Dusk (an empty place in melonDS, the own one in ours), how its mark
+  changes, and their empty places, which one can see through in melonDS.
 - **Enemies move in battle.** The head file has three rows of pictures: standing, attacking, being hit, one tick is 1/60 s (0x021FDA1C). Both looks show them.
 - **Stripes on the ground:** the files `b_hani00` are the same byte for byte in all three games.
 - **Aiming on the classic and modern battle screen** follows Dawn: what a skill covers moves as a whole, stops at the edge and begins where the most

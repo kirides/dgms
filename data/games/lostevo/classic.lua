@@ -73,9 +73,22 @@ return {
     up = B.more,
     down = B.more + 1,
   },
-  back = { B.back, 191, 161 },
+  back = { B.back, 190, 160 },
   bagBack = { B.back, 191, 100 }, -- of the list of those who wait
-  moveBack = { B.back, 191, 62 },
+  moveBack = { B.back, 190, 160, touch = -52 }, -- touch: for a finger so far from the upper edge, below 0 from the lower one
+  ownUp = 88, -- the own cards from the lower edge while somebody moves
+  -- "Change": y of the cards of the team and of those who wait, the frame, and the empty card in other colours
+  relief = {
+    front = 16,
+    wait = 112,
+    frame = { B.relief, 24, 136 },
+    back = { B.back, 190, 160, touch = 58 },
+    empty = {
+      [0x1010] = { 0, 0, 0 },
+      [0x1008] = { 8, 40, 89 },
+      [0x0031] = { 0, 186, 251 },
+    },
+  },
   buttonHeight = 16,
   -- the things: rows in the colour of what they do, two animations of the sprite each; x, y of the first one, how many
   -- are seen, where the arrows are
@@ -108,6 +121,7 @@ return {
   noCard = B.noCard,
   chain = { word = B.chain, start = B.start, times = B.times }, -- who acts several times in a row
   support = S.signs.support,
+  lends = { { 16, -16 }, { -16, 48 } }, -- where its words stand on a card: to the right, to the left
   race = S.signs.race,
   raceSigns = S.badges.races,
   badges = S.badges,
@@ -151,7 +165,7 @@ return {
   miss = S.words.miss,
   critical = S.words.critical,
   levelUp = S.words.levelUp,
-  marks = { tiles = P.mark },
+  marks = { tiles = P.mark, pulse = { from = 6, to = 16, half = 60 } }, -- of 16; ticks from one to the other
   effects = S.words,
   results = {
     team = P.team,

@@ -59,6 +59,36 @@ steps(b, 5)
 b.phase = "wait"
 steps(b, 30)
 assert(b.phase == "wait" and not b.parting)
+-- moving: only to empty places, first the last of them; the card flies, then the cursor is where it came from
+App.content.game.moveEmpty = true
+package.loaded["src.state"].arrange = function() end
+b = new()
+b.law = { move = function(_, m, place)
+  m.place = place
+  return true
+end }
+steps(b, 60)
+b:command("move")
+steps(b, 20)
+assert(b.phase == "move" and b.cursor == 5)
+steps(b, 40)
+b:pressed("left")
+assert(b.cursor == 4)
+b:pressed("left")
+assert(b.cursor == 2, "over its own place")
+b:pressed("primary")
+assert(b.flight and me.place == 3)
+steps(b, 35)
+assert(me.place == 3)
+steps(b, 2)
+assert(me.place == 2 and b.cursor == 3 and not b.flight)
+b:move(2)
+assert(not b.flight, "it stands there")
+b:pressed("secondary")
+steps(b, 23)
+assert(b.phase == "command" and b.choice == "middle")
+me.place = 3
+App.content.game.moveEmpty = nil
 -- the other games do not wait
 look = setmetatable({ menu = setmetatable({ cross = false }, { __index = look.menu }) }, { __index = look })
 App.content.game.classic = look

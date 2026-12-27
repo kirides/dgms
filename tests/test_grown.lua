@@ -94,7 +94,8 @@ local before = content.species[7].wild
 local w = Grown.record(content, 7, 3)
 -- 109 HP on level 10 become 209
 assert(w.level == 10 and w.hp == math.floor(100 * 209 / 109 + 0.5) and w.atk == 30, w.hp)
-assert(w.skills[1].id == 3 and w.resist[1] == 3 and w.race == 3 and w.exp == before.exp and w.money == 7)
+assert(w.skills[1].id == 3 and w.resist[1] == 3 and w.race == 3)
+assert(w.expTotal > before.expTotal and w.exp[0] == w.expTotal and w.money >= 7, "a later stage gives more")
 assert(before.hp == 100 and before.skills[1].id == 7, "the record of the game stays")
 assert(Grown.stronger(before, 1.15).hp == 115 and before.hp == 100)
 local m = Grown.wild(content, 7, 3, rng)
@@ -121,3 +122,20 @@ Mods.undo(c)
 Mods.tell(c, "enemies")
 assert(#said == 2 and c.hooks == nil)
 print("grown ok")
+
+-- on another level: stats and rewards as the game has them there, the record of the game stays as it is
+do
+  local c = { game = { id = "dwds" } }
+  -- a Champion of World DS: level 20 gives 33 EXP and 115 bits, level 38 gives 103 and 383
+  local wild =
+    { level = 20, hp = 231, sp = -1, atk = 90, exp = { [0] = 0, [4] = 33 }, expTotal = 33, money = 115, food = 25 }
+  local up = Grown.level(c, wild, 38)
+  assert(up.level == 38 and math.abs(up.expTotal - 103) <= 4 and math.abs(up.money - 383) <= 4, up.expTotal)
+  assert(up.exp[4] == up.expTotal and up.exp[0] == 0 and up.food > 25 and up.hp > 231 and up.atk > 90 and up.sp == -1)
+  assert(wild.level == 20 and wild.exp[4] == 33 and wild.money == 115 and not up.bits)
+  assert(Grown.level(c, wild, 5).level == 20 and Grown.level(c, wild, 5).hp == 231, "never lower")
+  assert(Grown.level(c, wild, 150).level == 99)
+  c.game.id = "dawn" -- bits lie in the place
+  local once = Grown.level(c, wild, 60)
+  assert(once.bits > 1 and math.abs(Grown.level(c, Grown.level(c, wild, 40), 60).bits - once.bits) < 1e-6)
+end

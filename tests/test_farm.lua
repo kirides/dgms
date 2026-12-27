@@ -251,8 +251,11 @@ assert(St.swap(s, r1, n, nil, content) and r1.farm == 1 and n.farm == nil)
 St.swap(s, n, r1, nil, content)
 assert(n.farm == 1)
 
--- goods, rate, food, EXP
-assert(F.rate(s, content, 1, 1) == 150)
+-- goods, rate, food, EXP; all grow slower while the food would not last another day
+s.food = 5
+assert(F.short(s, content) and F.rate(s, content, 1, 1) == 130)
+s.food = 1000
+assert(not F.short(s, content) and F.rate(s, content, 1, 1) == 150)
 s.money = 100000
 local ok, good1 = F.buyGood(s, content, 1)
 assert(ok and s.money == 99900 and good1.left == 2 and good1.farm == nil)
@@ -285,7 +288,7 @@ m.stress, n.stress = 50, 50
 local power = m.stats.atk
 local rep = F.day(s, content, no)
 assert(
-  rep.hungry and s.food == 0 and s.flags[9] and m.stress == 50 and m.loyalty == 23 and m.stats.atk == power,
+  rep.hungry and s.food == 0 and not s.flags[9] and m.stress == 50 and m.loyalty == 23 and m.stats.atk == power,
   "hungry"
 )
 assert(m.raceExp[0] == math.floor(7 * 0.8) and n.raceExp[0] == math.floor(7 * 1.3), "slower growth after a hungry day")
@@ -484,17 +487,22 @@ do
   a.egg = {}
   assert(turn() == nil, "an egg does nothing")
   a.egg = nil
-  a.loyalty = 15
-  d = turn()
+  a.loyalty, z.food = 15, 1000 -- without enough food their luck is worse
+  z.farm[2] = St.newMon(content, 0)
+  z.farm[2].farm, z.farm[2].loyalty = 1, 12
+  d = turn(2)
+  assert(d.good == 92 and d.m == z.farm[2] and d.m.moody and not a.moody, "any of those that hold a grudge")
+  z.farm[2] = nil
+  d = turn(1)
   assert(d.good == 92 and d.outcome == 2)
   a.loyalty, a.moody = 9, nil
   local hp = St.baseStats(content, a).hp
-  d = turn(50)
+  d = turn(1, 50)
   assert(d.good == 93 and d.outcome == 2 and not d.done and St.baseStats(content, a).hp == hp)
   a.moody = nil
-  d = turn(52)
+  d = turn(1, 52)
   assert(
-    d.outcome == 1 and d.done and #d.changes > 0 and St.baseStats(content, a).hp == math.floor(hp * 0.95),
+    d.outcome == 1 and d.done and #d.changes > 0 and St.baseStats(content, a).hp == hp - math.floor(hp * 0.05),
     "it explodes"
   )
   local r = F.day(z, content, no)

@@ -112,15 +112,21 @@ local function effects(state, content, i, what)
   return list
 end
 
--- How well a race grows there, in percent (0x02287DF0).
+-- Is there not enough food for another day? (0x020A0894)
+function F.short(state, content)
+  local eat, yield = F.food(state, content)
+  return (state.food or 0) + yield < eat
+end
+
+-- How well a race grows there, in percent (0x02287DF0). Slower as soon as the food will not last another day.
 -- What a fire did today counts for all of that race there (0x022880E0; seen in World DS).
 function F.rate(state, content, i, r)
   local today = state.farms[i].spurt or {}
-  local n = type_(content, state.farms[i]).rate[r] + (today[r] or 0)
+  local n = (type_(content, state.farms[i]).rate[r] or 100) + (today[r] or 0) -- some belong to no race
   for _, e in ipairs(effects(state, content, i, "rate")) do
     if e.race == r or e.race == "all" then n = n + e.value end
   end
-  if state.flags[cfg(content).hungry] then n = n - cfg(content).slower end
+  if F.short(state, content) then n = n - cfg(content).slower end
   return clamp(n, 0, 999)
 end
 
@@ -176,24 +182,25 @@ local OWN = { hp = true, sp = true, atk = true, def = true, spirit = true, spd =
 local function change(state, content, m, e, rate, rng)
   if not lucky(e.chance, rate, rng) then return nil end
   local St, from, to, gained = require("src.state"), nil, nil, 0
+  local max = e.value > 0 and e.max or math.huge -- no limit for what makes it weaker (0x020CEF34)
   if OWN[e.what] then
     from = St.baseStats(content, m)[e.what]
-    if from >= e.max then return nil end
-    to = clamp(from + e.value, 1, e.max)
+    if from >= max then return nil end
+    to = clamp(from + e.value, 1, max)
     m.extra = m.extra or {}
     m.extra[e.what] = (m.extra[e.what] or 0) + to - from
     St.refresh(content, m)
     if e.what == "hp" or e.what == "sp" then m[e.what] = m.stats[e.what] end -- the original fills it up as well
   elseif e.what == "aptitude" then
     from = m.aptitude or 1
-    if from >= e.max then return nil end
-    to = clamp(from + e.value, 1, math.min(99, e.max))
+    if from >= max then return nil end
+    to = clamp(from + e.value, 1, math.min(99, max))
     m.aptitude = to
   elseif e.what == "resist" then
     local base = content.species[m.id].base
     from = (m.resistOwn and m.resistOwn[e.element] or 0) + (base and base.resist and base.resist[e.element] or 500)
-    if from >= e.max then return nil end
-    to = math.min(e.max, from + e.value)
+    if from >= max then return nil end
+    to = math.min(max, from + e.value)
     m.resistOwn = m.resistOwn or {}
     m.resistOwn[e.element] = (m.resistOwn[e.element] or 0) + to - from
     St.refresh(content, m)
@@ -252,7 +259,7 @@ function F.turn(state, content, i, rng)
           state,
           content,
           m,
-          { what = k, value = math.floor(own[k] * (100 - e.value) / 100) - own[k], chance = 100, max = math.huge },
+          { what = k, value = -math.floor(own[k] * e.value / 100), chance = 100, max = math.huge },
           100,
           rng
         )
@@ -282,21 +289,21 @@ function F.turn(state, content, i, rng)
     return d
   end
   for _, l in ipairs({ { ev.angry, ev.goods.angry }, { ev.unhappy, ev.goods.unhappy } }) do
+    local cross = {}
     for _, m in ipairs(all) do
-      if (m.loyalty or Rules.loyalty) < l[1] and not m.moody then
-        m.moody = true
-        return deed(m, l[2])
-      end
+      if (m.loyalty or Rules.loyalty) < l[1] and not m.moody then cross[#cross + 1] = m end
+    end
+    if #cross > 0 then -- any of them (0x020B492C), once a day
+      local m = cross[rng(#cross)]
+      m.moody = true
+      return deed(m, l[2])
     end
   end
   if #all == 0 then return nil end
   local m = all[rng(#all)]
-  if not state.farms[i].warned then
-    local eat, yield = F.food(state, content)
-    if (state.food or 0) + yield < eat then
-      state.farms[i].warned = true
-      return deed(m, ev.goods.food)
-    end
+  if not state.farms[i].warned and F.short(state, content) then
+    state.farms[i].warned = true
+    return deed(m, ev.goods.food)
   end
   local goods, rank = F.goods(state, i), state.rank or 0
   local row, roll = ev.chances[math.min(#goods, #ev.chances)], rng(100) - 1
@@ -383,7 +390,7 @@ function F.day(state, content, rng)
   report.before, report.farms = before, {}
   state.farmDays = (state.farmDays or 0) + 1
   report.day = state.farmDays
-  state.flags[c.hungry] = report.hungry or nil
+  state.flags[c.hungry] = nil -- the original only knows it while it reckons
 
   for i = 1, #state.farms do
     state.farms[i].warned = nil

@@ -25,6 +25,8 @@ end
 
 -- Where it stands: x, y, w, h in px of the view, and px of the view for one of the scene, whole ones in the window
 function M:rect()
+  local p = self.pair -- the place beside the lower screen, see Field:drawPair
+  if p then return p[1], p[2], U.w * p[3], U.h * p[3], p[3] end
   local d = View.density()
   local n = math.max(1, math.floor(math.min((View.w - 20) / U.w, (View.h - U.below) / U.h) * d + 0.001))
   local w, h = U.w * n / d, U.h * n / d

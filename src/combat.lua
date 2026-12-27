@@ -328,12 +328,12 @@ end
 -- empty place: such a target is { place, enemy, over = a unit it covers }. One begins where it covers the most, first
 -- as it is, then one place to the left, to the right, two to the left, to the right (0x022339E0), on one's own side
 -- from the left (0x022337B8). Ours leaves out where it would reach nobody; there the original does not let one confirm.
--- One for all places (skill.all) does not move.
-function C.places(side, skill)
+-- One for all places (skill.all) does not move. down: those who are down are asked for, as by an item that revives.
+function C.places(side, skill, down)
   local own, list = skill.own or false, {}
   local function add(at, places)
     local n, unit, over = 0, nil, nil
-    for _, m in ipairs(C.aims(side)) do
+    for _, m in ipairs(down and side or C.aims(side)) do
       if m.place == at then unit = m end
       if places[m.place] then
         if not over or math.abs(m.place - at) < math.abs(over.place - at) then over = m end

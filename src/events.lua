@@ -432,7 +432,11 @@ function E:tick()
   if self.upper then self.upper:tick() end
   local upper = self.upper
   if upper and upper.still then -- only a picture, like the sky: gone after a while when nothing moves in it
-    upper.still = #upper.effects > 0 and 0 or upper.still + 1
+    local moves = #upper.effects > 0
+    for _, slide in pairs(upper.field.slides or {}) do
+      moves = moves or slide.to ~= nil
+    end
+    upper.still = moves and 0 or upper.still + 1
     if upper.still > STILL then upper = nil end
   end
   if self.window then self.window:tick(upper) end
@@ -440,6 +444,7 @@ function E:tick()
   self:moveAll()
   self:tickLooks()
   self:tickEffects()
+  self:tickSlides()
   self:tickScript()
 end
 
@@ -655,7 +660,18 @@ function E:effect(key, id, x, y, map, ghost)
   if not sprite then return end
   self:effectGone(key)
   self.effects[#self.effects + 1] =
-    { key = key, sprite = sprite, x = x, y = y, map = map, ghost = ghost, anim = 0, ticks = 0 }
+    { key = key, id = id, sprite = sprite, x = x, y = y, map = map, ghost = ghost, anim = 0, ticks = 0 }
+end
+
+-- The pictures of this row of colours show others: `count` of them from `first` on, `by` further round (Lost Evolution)
+function E:hue(row, first, count, by)
+  for _, p in ipairs(self.effects) do
+    if p.key.row == row then
+      p.hue = ((p.hue or 0) + by) % count
+      p.sprite = App.content.menuSprite(p.id, p.hue > 0 and ("%d,%d,%d,%d"):format(p.id, first, count, p.hue) or nil)
+        or p.sprite
+    end
+  end
 end
 
 local function find(self, key)
@@ -814,12 +830,13 @@ function E:carries(id) return App.state.items[id] or 0 end
 -- window at the top (src/ui/upperscene.lua) until they fade out. Told to such a scene: top(name, ...), the same names
 -- as above.
 -- n: number of a place, or a list of pictures of the size of a screen, from back to front (Lost Evolution)
-function E:stage(n)
+-- slots: the numbers scripts know them by, for E:slide
+function E:stage(n, slots)
   if type(n) == "table" then
     local layers = {}
     for i, k in ipairs(n) do
       layers[i] = App.content.maps.sheet(k)
-      layers[i].name = "a"
+      layers[i].name, layers[i].slot = "a", slots and slots[i]
     end
     n = { layers = layers, w = 256, h = 192, cycles = {} }
     if self.upper then
@@ -857,7 +874,65 @@ function E:sheet(layer, n)
   if n then
     local map = { layers = { App.content.maps.sheet(n) }, cycles = {} }
     list[layer] = require("src.ui.layers").prepare(map).layers[1]
+    list[layer].map = map
   end
+end
+
+-- Moving colours of these pictures, by a number to end them with; c as in Maps.shift
+function E:cycle(slot, c)
+  local f = self.field
+  f.cycles = f.cycles or {}
+  f.cycles[slot] = c
+end
+
+-- Such a picture, or one of the upper screen, stands so many px further right and down; speed: px a tick on the way
+-- there. Where one of the lower screen does, the words of the credits, both screens are shown side by side.
+function E:slide(layer, x, y, speed)
+  local f = self.field
+  f.slides = f.slides or {}
+  local s = f.slides[layer]
+  if not (s and speed) then
+    s = { x = x, y = y }
+    f.slides[layer] = s
+  end
+  s.to = speed and { x, y, speed } or nil
+  if not self.scene then f.pair = true end
+end
+
+function E:tickSlides()
+  for _, s in pairs(self.field.slides or {}) do
+    local to = s.to
+    if to then
+      s.x = s.x + math.max(-to[3], math.min(to[3], to[1] - s.x))
+      s.y = s.y + math.max(-to[3], math.min(to[3], to[2] - s.y))
+      if s.x == to[1] and s.y == to[2] then s.to = nil end
+    end
+  end
+end
+
+-- How much of a layer and of what lies behind it is seen, 0..1 each
+function E:mix(layer, own, behind)
+  local f = self.field
+  f.mixes = f.mixes or {}
+  f.mixes[layer] = { own, behind }
+end
+
+-- A part of such a picture on the map, from sx, sy to x, y, all in px; without a number it goes
+function E:patch(layer, n, sx, sy, w, h, x, y)
+  local f = self.field
+  f.patches = f.patches or {}
+  if not n then
+    f.patches[layer] = nil
+    return
+  end
+  local p = f.patches[layer]
+  if not (p and p.n == n) then
+    local map = { layers = { App.content.maps.sheet(n) }, cycles = {} }
+    p = { n = n, layer = require("src.ui.layers").prepare(map).layers[1] }
+    f.patches[layer] = p
+  end
+  p.part = love.graphics.newQuad(sx, sy, w, h, p.layer.w, p.layer.h)
+  p.x, p.y = x, y
 end
 
 -- The same window with a picture of a DS screen (game.maps.panels: their names) instead of a map. Another one takes its

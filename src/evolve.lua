@@ -69,7 +69,7 @@ function E.prepare(content, m)
     end
   end
   if cfg(content).sees and not m.sees then
-    m.highest = E.stage(content, m.id)
+    m.highest = E.step(content, m.id)
     m.sees = cfg(content).sees.made[m.highest]
   end
 end
@@ -282,7 +282,8 @@ function E.turn(state, content, m, id)
   local left = become(state, content, m, id, content.evolve.up[base.statType], nil, cfg(content).floor)
   m.forms[E.step(content, id)] = id
   if m.sees then
-    m.sees, m.highest = cfg(content).sees.raised[m.highest], E.stage(content, id)
+    m.sees = cfg(content).sees.raised[m.highest]
+    if m.highest ~= 4 then m.highest = E.stage(content, id) end -- once a Mega, it stays at that
   end
   m.aptitude = math.max(m.aptitude or 0, base.aptitude)
   return true, left
@@ -307,6 +308,10 @@ function E.back(state, content, m, id)
     if m.lost then m.lost[s] = nil end
   end
   m.aptitude = aptitude
+  if cfg(content) and cfg(content).oneStep then -- its way is the usual one of its new form (0x02030F78)
+    m.forms, m.sees = nil, nil
+    E.prepare(content, m)
+  end
   return true, left
 end
 

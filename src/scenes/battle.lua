@@ -391,6 +391,8 @@ function Battle:show(results)
       f.text, crit = tostring(f.n), crit or r.crit
     elseif r.heal then
       add(m, { text = "+" .. r.heal, heal = true })
+    elseif r.exp then
+      add(m, { text = T("battle.exp", r.exp), heal = true })
     elseif r.sp then
       add(m, { text = T("battle.mp", r.sp), heal = true })
     elseif r.status and r.status ~= "ko" then
@@ -647,7 +649,7 @@ function Battle:useful()
   return ItemText.bag(st, content, { use = true }, nil, function(_, it)
     if it.effect == "digivolve" then return not content.game.disk end
     for _, m in ipairs(self.party) do
-      if Items.helps(it, m) then return false end
+      if Items.helps(it, m, true) then return false end
     end
     return true
   end)
@@ -679,13 +681,13 @@ function Battle:pickItem()
     Items.remove(App.state, row.id)
     return self:use(a, skill, alive(skill.own and self.party or self.enemies)[1])
   end
-  self.targets, self.item = {}, it
+  local side, down = {}, it.effect == "revive"
   for _, m in ipairs(self.party) do
-    if it.effect == "revive" and m.hp <= 0 or it.effect ~= "revive" and m.hp > 0 then
-      self.targets[#self.targets + 1] = m
-    end
+    if (m.hp <= 0) == down then side[#side + 1] = m end
   end
-  self.phase, self.cursor, self.message = "target", 1, it.name
+  self.item = it
+  self.targets, self.cursor = Combat.places(side, { targets = it.targets, all = it.all, own = true }, down)
+  self.phase, self.message = "target", it.name
 end
 
 function Battle:useItem(target)
@@ -694,11 +696,12 @@ function Battle:useItem(target)
   for i, m in ipairs(reach) do
     was[i] = { m.hp, m.sp }
   end
-  local results = Items.use(App.state, App.content, self.item.id, reach)
+  local results = Items.use(App.state, App.content, self.item.id, reach, true)
   if not results then
     self.message = T("battle.useless")
     return
   end
+  if results[1].exp then self.more = (self.more or 0) + results[1].exp end -- for the end of the battle (0x0225FB18)
   self:say(T("battle.uses", self.actor.name, self.item.name), "")
   local function done()
     self.cast = nil
@@ -935,7 +938,7 @@ function Battle:win()
   local lines, gain = {}, { items = {}, team = {}, food = 0 }
   gain.exp, gain.total = earned(beaten, self.law.reward and 0 or bestGear(all, "exp"))
   if self.law.reward then
-    gain.total = self.law.reward(all, "exp", gain.total)
+    gain.total = self.law.reward(all, "exp", gain.total) + (self.more or 0)
     gain.exp = { [0] = gain.total }
   end
   for i, m in ipairs(all) do

@@ -125,6 +125,8 @@ local PLACES = 12 -- steps from one place to the next
 -- buttons of the menu (rows, from top to bottom), card of who acts, box of a list, own and enemies' cards, "Okay" (ok) and
 -- "Back": { n } = it leaves from step n on, n = it is there in step n, true = it stays; what is not named is not seen.
 -- hush: a list loses its words, words, labels: it has them again; peek: the tops of the cards look out so early.
+-- under: steps until the enemies one aims at have their bar and the sign beside it, dark: until the red on the ground is
+-- darkest for the first time.
 local ON = {
   command = { menu = true, card = true },
   skills = { menu = true, card = true, box = true },
@@ -159,6 +161,7 @@ local function passing(self, dt)
     if tr.to == "command" then self.choice = was end -- the menu is where it was
     self.released, tr.phase = nil, self.phase
     if tr.to ~= "act" and self.phase ~= tr.to then self.trans = nil end -- it was refused
+    self.dark = tr.pace.dark and self.t + (tr.pace.dark - tr.t) / Slide.step
   end
   if tr.t >= tr.pace.all then self.trans = nil end
 end
@@ -1378,8 +1381,15 @@ local function stripes(self, on, dx, dy)
   end
   local k = self.t * 2 % 1
   k = k < 0.5 and 2 * k or 2 - 2 * k
-  local own, ground = C.lanes, C.lanes and C.lanes.ground or GROUND
-  local red = own and own.from + (own.to - own.from) * k or RED * k
+  local own, ground, bright = C.lanes, C.lanes and C.lanes.ground or GROUND, RED
+  if self.dark then -- 15 steps down and up again, brightest until it goes down for the first time
+    local tr = self.trans
+    local leaves = tr and type(tr.pace.ok) == "table" and tr.t or 0 -- it stands still then
+    local s = math.floor((self.t - self.dark) * Slide.step - leaves + 0.5)
+    k = s < -15 and 1 or math.abs((s + 15) % 30 - 15) / 15
+    bright = 30 / 31
+  end
+  local red = own and own.from + (own.to - own.from) * k or bright * k
   lg.setColor(0, 0, 0, 0.5)
   for i = 1, 5 do
     strip(i, 1, i + 1, -1, y1 - 1)
@@ -1482,12 +1492,28 @@ function M.drawField(self, at)
     G.battlefield(p.front, L.x - math.floor(Ahead(p, self.camera or 108, L.w) + 0.5), dy, 1, self.t * 60)
     if dark > 0 then G.darker() end
   end
-  for _, e in ipairs(target and target.enemy and self.enemies or {}) do
+  local tr, bars, sign = self.trans, true, C.hp
+  if tr and tr.phase == "target" then
+    local under = tr.pace.under
+    if type(tr.pace.ok) == "table" then
+      bars = false -- they go before the rest of the page
+    elseif under then
+      bars, sign = tr.t >= under[1], tr.t >= under[2] and C.hp
+    end
+  end
+  for _, e in ipairs(target and target.enemy and bars and self.enemies or {}) do
     if Gauge.shown(e, "hp") > 0 then
       local x, y = e.pos[1], e.pos[2]
-      if C.hp then part(C.hp, x - 31, y + 1) end
-      lg.setColor(0, 0, 0)
-      lg.rectangle("fill", x - 17, y + 2, 34, 5)
+      if C.names then
+        if sign then part(sign, x - 31, y + 1) end
+        lg.setColor(0, 0, 0)
+        lg.rectangle("fill", x - 17, y + 2, 34, 5)
+      else
+        y = y - 1
+        if sign then part(sign, x - 32, y + 1) end
+        lg.setColor(4 / 31, 4 / 31, 4 / 31)
+        lg.rectangle("fill", x - 17, y + 3, 34, 4)
+      end
       hp(e, x - 16, y + 3, 32)
       if C.names then
         rank(e.level, x - 48, y + 2, "right", 16)
@@ -2104,7 +2130,7 @@ function M.draw(self)
   elseif own then
     local target = self.targets[self.cursor]
     local on = self.protecting and { [target.place] = true } or covered(self.party, self.item or self.skill, target)
-    if tr and (tr.hit and tr.hit ~= "menu" or tr.t < tr.pace.own) then on = nil end
+    if tr and (tr.hit and tr.hit ~= "menu" or tr.t < tr.pace.own + C.pace.came.mark) then on = nil end
     placeCards(self, at, false, on)
   end
   if phase == "target" or tr and tr.to == "act" then

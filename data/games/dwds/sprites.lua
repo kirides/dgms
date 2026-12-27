@@ -30,6 +30,7 @@ return {
     ownPlace = 337,
     foePlaces = { 338, 339, 340, 341, 342 },
     noCard = 986,
+    hp = 1087, -- beside the bar of an enemy one aims at
     bars = 969, -- HP, MP and "Lv" of one line of INFORMATION
     scan = 357,
   },

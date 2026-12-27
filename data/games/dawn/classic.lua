@@ -91,6 +91,8 @@ return function(S)
       },
       ["skills>target"] = {
         over = 3,
+        under = { 17, 19 },
+        dark = 1,
         ready = 27,
         all = 28,
         leaves = true,
@@ -104,6 +106,8 @@ return function(S)
       },
       ["bag>target"] = {
         over = 3,
+        under = { 17, 19 },
+        dark = 1,
         ready = 19,
         all = 20,
         leaves = true,

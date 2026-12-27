@@ -228,7 +228,7 @@ return {
       word = { x = 8, y = 8 },
       name = { x = 88, y = 8 },
       signs = { x = 152, y = 24 },
-      level = { x = 192, y = 14 },
+      level = { x = 191, y = 14 },
       walks = { x = 232, y = 24 },
     },
     box = { sheet = 51, part = { 32, 55, 30, 9 }, x = 8, y = 120 },

@@ -47,8 +47,8 @@ Different on purpose, or assumed:
 - **Setting DigiPlates** (`src/scenes/plateset.lua`, `src/ui/treeground.lua`, `src/scenes/treelist.lua`), read from the code (0x02106F00 to
   0x0210C284) and measured in melonDS (2026-12-27). Only a plate that is set counts for digivolving, techniques and scripts (`state.vars.set`). A
   Digimon from scan data brings its plates along, with one percent and set (0x020AD7C8, read only). Ours: in a save from before this, all plates it
-  owns are set; with keys or a controller "yes" takes the plate and lets it go, and the view goes from place to place under it. Not laid over the
-  original's yet.
+  owns are set; with keys or a controller "yes" takes the plate and lets it go, and the view goes from place to place under it. Laid over the
+  original's and corrected (2026-12-27); a Warp plate was not.
 - **Repairing Bug Plates** (`src/restore.lua`, `src/scenes/restore.lua`, `src/scenes/platelist.lua`). Rules, tools, plates, times and pictures are
   read from the code (overlay 0, 0x02256xxx to 0x02260xxx) and from BPDATA, BPLAYER and P2D_DATA; the order of the pages, positions, movements and
   effects were measured in melonDS (2026-12-27). In one of four long runs one cell of crystal had 136 left instead of 137, the cause is not

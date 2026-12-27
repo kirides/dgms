@@ -172,13 +172,9 @@ function S:touch(x, y)
   local look, o = self.look, self.look.forms
   if self.menu then return self.menu:touch(x, y) end
   if self.question then
-    for i, a in ipairs(look.question.answers) do
-      if y >= a.y and y < a.y + 32 then
-        if i == self.question.at then return self:answer() end
-        return self:pick(i)
-      end
-    end
-    return
+    local i = self:answerAt(y)
+    if i and i == self.question.at then return self:answer() end
+    return i and self:pick(i)
   end
   if Page.on(look.back, x, y) then return self:leave() end
   for c, forms in ipairs(self.columns) do
@@ -298,11 +294,8 @@ function S:lower()
   )
   local q = self.question
   if q then
-    local answers = look.question.answers
-    return self:box(Page.text("lab", q.words.text), {
-      { text = q.words.yes, y = answers[1].y, words = answers[1].words },
-      { text = q.words.no, y = answers[2].y, words = answers[2].words },
-    }, q.at)
+    local own = { Page.text("lab", q.words.yes), Page.text("lab", q.words.no) }
+    return self:box(Page.text("lab", q.words.text), look.question.answers, q.at, own)
   end
   if self.menu then return self.menu:draw() end
   self:put(look.back)

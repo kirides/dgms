@@ -17,7 +17,8 @@ local BLINK = {
 }
 
 -- rows: { text, grey = cannot be chosen, act = what happens then; without it the menu only goes away }. gone() is called
--- when the menu has gone away; at: which row is chosen first.
+-- when the menu has gone away; at: which row is chosen first. ends: up and
+-- down stop there.
 function M.new(page, title, rows, gone, at)
   page:sound("box")
   return setmetatable({ page = page, title = title, rows = rows, gone = gone, at = at or 1, t = 0 }, M)
@@ -51,7 +52,12 @@ end
 function M:act(a)
   local n = #self.rows
   if a == "up" or a == "down" then
-    self:choose((self.at - 1 + (a == "up" and n - 1 or 1)) % n + 1)
+    local to = self.at + (a == "up" and -1 or 1)
+    if not self.ends then
+      self:choose((to - 1) % n + 1)
+    elseif to >= 1 and to <= n then
+      self:choose(to)
+    end
   elseif a == "primary" then
     self:decide()
   elseif a == "secondary" then

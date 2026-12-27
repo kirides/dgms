@@ -40,7 +40,7 @@ local PAGES = {
   trees = function()
     return require("src.scenes.treelist").new(nil, function(tree) return require("src.scenes.treewalk").new(tree) end)
   end,
-  scans = function() return require("src.scenes.lab").new(nil, "scans") end,
+  scans = function() return require("src.scenes.scanlist").new() end,
   own = function() return require("src.scenes.digimonlist").new(require("src.scenes.forms").new) end,
 }
 

@@ -123,6 +123,57 @@ return {
       of = { 96, 192 }, -- where the "/100" of the ability begins
     },
   },
+  -- The film behind a Digimon that changes or is made: its words, how far beside their place in each step; `pale` and
+  -- `new` of its pages: it gets whiter, a 31st every so many steps, until then
+  film = {
+    every = 6,
+    y = { above = 0, below = 172 },
+    font = 7,
+    -- stylua: ignore
+    come = { 205, 164, 132, 105, 84, 68, 54, 43, 35, 28, 23, 18, 15, 12, 10, 8, 6, 5, 4, 3, 3, 2, 2, 1, 1, 0 },
+    -- stylua: ignore
+    go = { 1, 2, 4, 6, 8, 11, 15, 19, 24, 31, 38, 47, 58, 71, 86, 104, 127, 153, 185, 223, 269 },
+  },
+  -- DigiConvert: the species one has met, what they are like, the film
+  scans = {
+    title = 26,
+    head = 9,
+    row = { icon = 16, name = 32, number = 176, rate = 224 },
+    signs = { { text = 10, x = 144 }, { text = 11, x = 184 }, y = 40 },
+    sort = { title = 12, rows = { 13, 14, 15, 16 }, close = 17 },
+    refused = { full = 18, plates = 19, scan = 20 },
+    ask = { text = 21, yes = 22, no = 23 },
+    ring = { sprite = 42, x = 200, y = 152 },
+    stands = { x = 200, y = 160 },
+    elements = { x = 88, step = 16, y = 152 }, -- the signs of its attributes; below them those of its weaknesses
+    film = {
+      tune = 4,
+      light = 13,
+      begins = 18,
+      star = { sprite = 59, x = 128, y = 96, at = 73 },
+      words = 133,
+      leave = 280,
+      pale = 366,
+      new = 547,
+      burst = 553,
+      fades = 553, -- a 31st every so many steps
+      form = { 700, 783 },
+      over = 854,
+      feet = 139,
+    },
+    -- the upper screen meanwhile: the box stands further in, how much there is of its data above it
+    made = {
+      frame = { sheet = 51, part = { 33, 49, 20, 6 }, x = 64, y = 0 },
+      dx = 56,
+      dy = 8,
+      percent = { sprite = 121, y = 18, x = { 136, 116, 96 }, sign = 11, signX = 156 },
+      -- after the button: white for a moment, then slowly and back; the number counts down meanwhile
+      flashes = { { 56, 60 }, { 64, 68 } },
+      slow = { 72, 132, 192 },
+    },
+  },
+  -- What stands in the middle where something is refused
+  refusal = { sheet = 20, part = { 0, 0, 32, 6 }, y = 72, text = 88 },
   -- The film while it changes (0x020F6430), in steps since it began
   change = {
     tune = 4,
@@ -133,7 +184,6 @@ return {
     words = 228,
     leave = 375,
     pale = 462, -- gets whiter, a 31st every so many steps
-    every = 6,
     new = 641,
     burst = 651,
     -- the white goes: { step, how much of 31 }
@@ -152,12 +202,6 @@ return {
     form = { 801, 891 },
     over = 950,
     feet = 139,
-    y = { above = 0, below = 172 },
-    font = 7,
-    -- stylua: ignore
-    come = { 205, 164, 132, 105, 84, 68, 54, 43, 35, 28, 23, 18, 15, 12, 10, 8, 6, 5, 4, 3, 3, 2, 2, 1, 1, 0 },
-    -- stylua: ignore
-    go = { 1, 2, 4, 6, 8, 11, 15, 19, 24, 31, 38, 47, 58, 71, 86, 104, 127, 153, 185, 223, 269 },
     ends = 126, -- from the button to the dark
   },
   -- A name for the new form
@@ -258,6 +302,7 @@ return {
     move = 0,
     yes = 1,
     no = 2,
+    refused = 3,
     box = 4,
     slide = 8,
     begin = 9,

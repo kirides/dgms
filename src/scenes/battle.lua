@@ -111,6 +111,7 @@ function Battle.new(wild, done, tune, background)
     m.parts = large[m.id]
     m.boss = wild.fixed and #self.enemies == 1 -- alone in a battle of the story, see src/ui/battle/modern.lua
     Quests.meet(App.state, App.content, m.id)
+    Quests.tally(App.state, App.content, m.id, "met")
     for place, part in pairs(m.parts or {}) do
       part.main, part.enemy, part.place = m, true, place
     end
@@ -454,7 +455,8 @@ function Battle:hit(a, skill, target)
   local side = ((a.enemy or false) == (skill.own or false)) and self.enemies or self.party
   local fixes = Fixes.fight(App.content.game)
   side.reserve = self.law.throws and #self:waiting() > 0 or nil
-  local results = self.law.use(a, skill, Combat.reach(side, skill, target), rng, side, fixes, { self.party, self.enemies })
+  local results =
+    self.law.use(a, skill, Combat.reach(side, skill, target), rng, side, fixes, { self.party, self.enemies })
   side.reserve = nil
   for _, r in ipairs(results) do
     if r.thrown then self.thrown = r.who end
@@ -898,7 +900,12 @@ local function spoils(beaten, all, gain, lines, law)
         item, bits = Encounter.loot(content.loot[e.loot.list], e.loot.rare, rng)
         money = money + math.floor((bits or 0) * (100 + more) / 100)
       end
-      if item and content.items and #gain.items < (law.things or MOST_THINGS) and Items.add(state, content, item) > 0 then
+      if
+        item
+        and content.items
+        and #gain.items < (law.things or MOST_THINGS)
+        and Items.add(state, content, item) > 0
+      then
         gain.items[#gain.items + 1] = item
         lines[#lines + 1] = T("battle.got", content.itemName(item))
         lines.items = lines.items or {}
@@ -921,6 +928,9 @@ end
 
 function Battle:win()
   Sound.scene(self.fixed and "win" or "winWild") -- of a battle of the story and of one with wild Digimon (0x0222E578)
+  for _, e in ipairs(self.enemies) do
+    if not e.fled then Quests.tally(App.state, App.content, e.id, "won") end
+  end
   if self.rules.noReward then
     self.message, self.results, self.phase, self.leaveT = T("battle.won"), {}, "leave", 0
     return

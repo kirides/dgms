@@ -551,16 +551,28 @@ end
 -- routine at 0x02046A18).
 local COUNTED = 46
 
+-- Why there cannot be one of species id from its scan data now: "full", what a game has besides, or "scan"
+function E.refused(state, content, id)
+  if #state.party + #state.reserve + #state.farm >= Rules.partySize.all then return "full" end
+  local why = cfg(content).refuses and cfg(content).refuses(state, content, id)
+  if why then return why end
+  if (state.scan[id] or 0) < cfg(content).convertAt then return "scan" end
+end
+
 -- Create one on the farm (0x020A1C70); uses up all its scan data, and the more there was, the stronger it is. Returns
 -- it, or nil and "scan" or "full". farm: index of the farm it shall live on, or nil for the first one with room. A game
 -- that has several places for new ones (cfg.anywhere) takes the reserve when no farm has room.
 function E.convert(state, content, id, farm)
-  local scan = state.scan[id] or 0
-  if scan < cfg(content).convertAt then return nil, "scan" end
-  if #state.party + #state.reserve + #state.farm >= Rules.partySize.all then return nil, "full" end
+  local scan, why = state.scan[id] or 0, E.refused(state, content, id)
+  if why then return nil, why end
   local m = St.newMon(content, id)
   local home = state.farm
-  if content.farm and state.farms and not require("src.farm").place(state, content, m, farm) then
+  if
+    content.farm
+    and state.farms
+    and not cfg(content).toBank
+    and not require("src.farm").place(state, content, m, farm)
+  then
     if not cfg(content).anywhere or #state.reserve >= Rules.partySize.reserve then return nil, "full" end
     home = state.reserve
   end

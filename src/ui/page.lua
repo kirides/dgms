@@ -125,6 +125,8 @@ P.inks = {
     { 227, 178, 0 }
   ),
   small = shaded({ 58, 123, 173 }, { 251, 251, 251 }, { 251, 251, 251 }, { 251, 251, 251 }),
+  off = shaded({ 99, 99, 173 }, { 165, 165, 165 }, { 197, 197, 197 }, { 247, 255, 255 }), -- `place`, of a grey row
+  offRow = ink(165, 165, 165, 99, 99, 99),
   percent = shaded({ 58, 123, 173 }, { 49, 255, 247 }, { 156, 255, 255 }, { 255, 255, 255 }),
 }
 
@@ -158,8 +160,17 @@ function P.cells(s, x, y, ink)
   end
 end
 
--- A box with words, and with answers under it, of which one is chosen
-function P:box(words, answers, chosen)
+-- Why something is not possible, in the middle
+function P:refuse(words)
+  local o = self.look.refusal
+  local _, more = words:gsub("\n", "")
+  Two.sheet(o.sheet, 0, o.y, o.part)
+  Two.text(0, words, { x = 32, y = o.text - 8 * more, w = 192, align = "center", ink = P.inks.answer })
+end
+
+-- A box with words, and with answers under it, of which one is chosen; texts: what the answers say if not what stands
+-- in `answers`
+function P:box(words, answers, chosen, texts)
   local q = self.look.question
   Two.sheet(q.sheet, 0, q.y, q.box)
   local font = answers and q.text.font or 0
@@ -173,11 +184,15 @@ function P:box(words, answers, chosen)
   })
   for i, a in ipairs(answers or {}) do
     Two.sheet(q.sheet, 0, a.y, i == chosen and q.chosen or q.other)
-    Two.text(
-      0,
-      type(a.text) == "string" and a.text or P.text("lab", a.text),
-      { x = 8, y = a.words, w = 240, align = "center", ink = P.inks.answer }
-    )
+    local text = texts and texts[i] or P.text("lab", a.text)
+    Two.text(0, text, { x = 8, y = a.words, w = 240, align = "center", ink = P.inks.answer })
+  end
+end
+
+-- Which answer of a box the stylus is on
+function P:answerAt(y)
+  for i, a in ipairs(self.look.question.answers) do
+    if y >= a.y and y < a.y + 32 then return i end
   end
 end
 

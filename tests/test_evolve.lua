@@ -437,6 +437,31 @@ do
   content.plates, S[2].asks, game.evolve = nil, nil, was
 end
 
+-- why none can be made from scan data, and how often a species was met
+do
+  local Quests = require("src.quests")
+  local game, was = content.game, content.game.evolve
+  game.evolve = { convertAt = 100, refuses = function(st) return st.shut and "plates" end }
+  local t = { party = {}, reserve = {}, farm = {}, scan = { [2] = 99 }, vars = {}, shut = true }
+  assert(E.refused(t, content, 2) == "plates")
+  t.shut = nil
+  assert(E.refused(t, content, 2) == "scan")
+  t.scan[2] = 100
+  assert(E.refused(t, content, 2) == nil)
+  for i = 1, require("data.rules").partySize.all do
+    t.farm[i] = {}
+  end
+  assert(E.refused(t, content, 2) == "full")
+  Quests.tally(t, content, 1, "met")
+  assert(Quests.tallied(t, 1) == 0 and Quests.tallied(t, 2) == 1, "only where a game counts, scan data means met")
+  game.counts = true
+  Quests.tally(t, content, 1, "met")
+  Quests.tally(t, content, 1, "won")
+  local met, won = Quests.tallied(t, 1)
+  assert(met == 1 and won == 1)
+  game.counts, game.evolve = nil, was
+end
+
 -- the lists of Digimon in the DigiLab
 do
   package.loaded["src.app"] = package.loaded["src.app"] or {}

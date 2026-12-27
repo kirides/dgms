@@ -107,6 +107,24 @@ function Q.meet(state, content, id)
   if sp and sp.listed ~= false then state.flags[save.met + first(content, id)] = true end
 end
 
+-- How often one of species id was met or beaten, where a game counts that (0x020AE694, 0x020AE6E0): what = "met", "won"
+local MOST = 999
+function Q.tally(state, content, id, what)
+  if not content.game.counts then return end
+  id = content.species[id].of or id
+  state.vars.counts = state.vars.counts or {}
+  local c = state.vars.counts[id] or { met = 0, won = 0 }
+  state.vars.counts[id] = c
+  c[what] = math.min(MOST, c[what] + 1)
+end
+
+-- { met, won }; one that was had or gave scan data was met at least once
+function Q.tallied(state, id)
+  local c = state.vars.counts and state.vars.counts[id] or { met = 0, won = 0 }
+  local least = (state.owned and state.owned[id] or state.met and state.met[id] or (state.scan[id] or 0) > 0) and 1 or 0
+  return math.max(least, c.met), c.won
+end
+
 function Q.met(state, content)
   local save, n = content.game.save, 0
   each(state, function(m) -- whoever is in the team was had, also when it changes or leaves later (Dawn 0x020330B8)

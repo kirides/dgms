@@ -27,7 +27,7 @@ end
 
 -- Its group and where that stands among the others: the party, the farms, the team that is away, the bank
 local function group(own, m, from)
-  if from == "party" then return Page.text("group", own.groups.party), 0 end
+  if from ~= "farm" then return Page.text("group", own.groups.party), 0 end
   if m.away then return Page.text("group", own.groups.team), 98 end
   if m.farm then return Farm.name(App.state, App.content, m.farm), m.farm end
   return Page.text("group", own.groups.bank), 99
@@ -172,7 +172,7 @@ function L:lower()
   local c = own.count
   Two.sheet(c.sheet, c.x, c.y, c.part)
   Page.cells(#self.list.rows .. "/" .. c.of, c.right, c.y, Page.inks.row)
-  if self.note then return self:box(self.note) end
+  if self.note then return self:refuse(self.note) end
   if self.sorting then return self.sorting:draw() end
   self:put(look.back)
   self:put(own.sort)

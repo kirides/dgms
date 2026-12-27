@@ -7,6 +7,7 @@ return {
   keepExp = true,
   maxScan = 255,
   convertAt = 100,
+  toBank = true, -- where one goes that is made from scan data
   over = 155, -- so much more than that counts in full (0x020B0100)
   -- Scan data for one defeated by its stage (0x02252820): at least, and by chance up to so much more; first while there
   -- is less than 100 %, then after that. What the team wears comes on top.
@@ -30,6 +31,12 @@ return {
   degrees = 100,
   obeys = {},
   isSet = function(...) return require("src.leworld").isSet(...) end, -- is a plate in its tree
+  -- What stops it: "plates" while one of the species is not in its tree (0x020AD5A4)
+  refuses = function(state, content, id)
+    for _, plate in ipairs((content.plates or {})[id] or {}) do
+      if not require("src.leworld").isSet(state, plate) then return "plates" end
+    end
+  end,
   bring = function(...) return require("src.leworld").bring(...) end, -- a new form comes with its plates
   percent = function(...) return require("src.leworld").percent(...) end, -- how well the plates of a species are repaired
 }

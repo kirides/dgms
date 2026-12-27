@@ -13,8 +13,9 @@ local Signs = require("src.ui.digimonsigns")
 
 local S = Page.kind()
 
-function S.new(m)
-  local self = Page.begin(S, { m = m })
+-- title: the sprite over the upper screen
+function S.new(m, title)
+  local self = Page.begin(S, { m = m, title = title })
   local max = Rules.names.digimon
   self.keys = Naming.new({
     max = max,
@@ -85,12 +86,11 @@ end
 
 function S:touch(x, y)
   if self.question then
-    for i, a in ipairs(self.look.question.answers) do
-      if y >= a.y and y < a.y + 32 then
-        if i == self.question then return self:answer() end
-        self.question = i
-        return self:sound("move")
-      end
+    local i = self:answerAt(y)
+    if i and i == self.question then return self:answer() end
+    if i then
+      self.question = i
+      self:sound("move")
     end
     return
   end
@@ -111,7 +111,7 @@ function S:upper()
   Two.sheet(self.look.ground)
   Two.sprite(o.ring.sprite, 0, self.t, o.ring.x, o.ring.y)
   Signs.stand(self.m.id, self.t, o.stands.x, o.stands.y)
-  Two.sprite(self.look.own.title, 0, self.t, 0, 0)
+  Two.sprite(self.title, 0, self.t, 0, 0)
 end
 
 local CALLS = { default = 1, clear = 2, finish = 3 }
@@ -119,10 +119,8 @@ function S:lower()
   local look, o, inks = self.look, self.look.nickname, Page.inks
   if self.question then
     Two.sheet(look.ground)
-    return self:box(Page.text("own", o.sure, self.name), {
-      { text = Page.text("own", o.yes), y = look.question.answers[1].y, words = look.question.answers[1].words },
-      { text = Page.text("own", o.no), y = look.question.answers[2].y, words = look.question.answers[2].words },
-    }, self.question)
+    local own = { Page.text("own", o.yes), Page.text("own", o.no) }
+    return self:box(Page.text("own", o.sure, self.name), look.question.answers, self.question, own)
   end
   local keys = self.keys
   local key, small = keys.rows[keys.row][keys.col], keys.page == "small"

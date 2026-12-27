@@ -314,6 +314,17 @@ do
   local ok, what = World.clean(st, content, 3)
   assert(ok and what == 4 and Items.count(st, 3) == 0 and Items.count(st, 4) == 1)
   assert(World.query(st, content, 6, 3) == 1 and World.query(st, content, 2, 4) == 1)
+  -- by hand: it can break, and the best result is kept
+  Items.lose(st, content, 4)
+  st.vars.repaired = nil
+  local better
+  for _, try in ipairs({ { 0, false, "broken" }, { 60, true, 4 }, { 50, true, 20 }, { 90, true, 20, true } }) do
+    Items.add(st, content, 3, 1)
+    ok, what, better = World.repaired(st, content, 3, try[1])
+    assert(ok == try[2] and what == try[3] and (better or nil) == try[4], try[1])
+    assert(Items.count(st, 3) == 0)
+  end
+  assert(st.vars.repaired[3] == 90 and World.query(st, content, 6, 3) == 5 and Items.count(st, 4) == 1)
   st.party, st.reserve = { { id = 78 } }, { { id = 77 } }
   assert(World.able(st, content, 4) == 77 and World.able(st, content, 5) == -1)
   Items.lose(st, content, 5)
@@ -595,7 +606,9 @@ do -- what a victory gives: traits first, then what they wear; who fell counts f
 end
 do -- "Auto": the cheapest attack it has the MP for, a best friend the strongest; without any it guards
   local L, C = require("src.lecombat"), require("src.combat")
-  local function skill(id, sp, power) return { id = id, sp = sp, targets = 4, effects = { { type = 1, value = power } } } end
+  local function skill(id, sp, power)
+    return { id = id, sp = sp, targets = 4, effects = { { type = 1, value = power } } }
+  end
   local cheap, strong, dear = skill(1, 3, 10), skill(2, 9, 60), skill(3, 99, 90)
   local a = { hp = 9, sp = 20, loyalty = 50, place = 3, stats = { hp = 9 }, skills = { strong, cheap, dear } }
   local foe = { enemy = true, hp = 50, place = 2, stats = { hp = 50 } }

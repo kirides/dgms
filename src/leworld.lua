@@ -1,6 +1,6 @@
 -- What the scripts of Digimon Story: Lost Evolution ask of the game besides what the others can do too: own functions
 -- of src/events.lua (E:own). state.vars keeps what only this game counts: `given` = plates given away, `fixed` = { [Bug
--- Plate] = how often it was cleaned }.
+-- Plate] = how often it was cleaned }, `repaired` = { [Bug Plate] = percent of the best time }.
 local Items = require("src.items")
 local Fixes = require("src.fixes")
 local Quests = require("src.lequests")
@@ -115,24 +115,44 @@ function W.settle(state, content)
   end
 end
 
--- Cleaning a Bug Plate with a tool: true, or false and why. In the original one does it by hand, on the touch screen.
-function W.clean(state, content, id)
+-- Can this Bug Plate be cleaned? true, or false and why
+function W.cleanable(state, content, id)
   local it = content.items[id]
   if not it or not it.plate or Items.count(state, id) < 1 then return false, "none" end
-  local tool = false
   for k = content.game.shops.tools[1], content.game.shops.tools[2] do
-    tool = tool or Items.count(state, k) > 0
+    if Items.count(state, k) > 0 then return true end
   end
-  if not tool then return false, "tool" end
+  return false, "tool"
+end
+
+-- A Bug Plate was repaired as well as `percent` says, 0: it broke. Returns whether one gets something, and what: its
+-- plate, or a spare one when one already has that as good. The best result stays in vars.repaired.
+function W.repaired(state, content, id, percent)
+  local plate, vars = content.items[id].plate, state.vars
   Items.remove(state, id)
-  state.vars.fixed = state.vars.fixed or {}
-  state.vars.fixed[id] = (state.vars.fixed[id] or 0) + 1
-  if Items.count(state, it.plate) > 0 then
+  vars.fixed = vars.fixed or {}
+  vars.fixed[id] = (vars.fixed[id] or 0) + 1
+  if percent < 1 then return false, "broken" end
+  vars.repaired = vars.repaired or {}
+  local before = vars.repaired[id]
+  local had = Items.count(state, plate) > 0
+  -- one from an older save, or cleaned with one press, has no number
+  local better = before ~= nil and percent > before
+  if not before or better then vars.repaired[id] = percent end
+  if had then
     Items.add(state, content, SPARE)
-    return true, SPARE
+    return true, SPARE, better
   end
-  Items.add(state, content, it.plate)
-  return true, it.plate
+  Items.add(state, content, plate)
+  return true, plate
+end
+
+-- Cleaning a Bug Plate with one press: true, or false and why. In the original one does it by hand, on the touch screen:
+-- src/scenes/restore.lua.
+function W.clean(state, content, id)
+  local ok, why = W.cleanable(state, content, id)
+  if not ok then return false, why end
+  return W.repaired(state, content, id, 100)
 end
 
 return W

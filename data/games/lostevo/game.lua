@@ -137,6 +137,72 @@ return {
       363, 366,
     },
   },
+  -- Repairing a Bug Plate (src/restore.lua): where the plates are, and the tools by their numbers as things; steps are
+  -- 60ths of a second. kind: 0 laser, 1 pick, 2 hammer, 3 putty, 4 file, 5 cleaner; every, rest: steps between two
+  -- blows, wait: until putty goes all around, cells: how far it can be drawn; still, moving: { near, further around }
+  restore = {
+    data = "BPDATA.BIN",
+    marks = "BPLAYER.BIN",
+    pictures = "P2D_DATA",
+    common = { holes = 2 }, -- pictures that all plates share; those of dust and putty are with them and with the tools
+    tools = {
+      [884] = { kind = 0, power = 12, every = 4 },
+      [885] = { kind = 1, power = 20, ring = 20, every = 20, rest = 16 },
+      [886] = { kind = 2, power = 100, rest = 16 },
+      [887] = { kind = 3, power = 36, wait = 40, cells = 4, picture = 0 },
+      [888] = { kind = 3, power = 24, wait = 40, cells = 15, picture = 1 },
+      [889] = { kind = 4, power = 4, every = 4 },
+      [890] = { kind = 5, still = { 2, 4 }, moving = { 4, 8 } },
+      [891] = { kind = 5, still = { 8, 16 }, moving = { 24, 32 }, deep = true },
+    },
+    -- stylua: ignore
+    virus = { -- x, y in 8 px of the 60 that cover the screen while time passes (0x02262AAC)
+      2, 5, 2, 7, 2, 9, 2, 11, 2, 13, 2, 15, 2, 17, 5, 4, 5, 18, 8, 3, 8, 19, 11, 2,
+      11, 20, 14, 1, 14, 21, 17, 2, 17, 20, 20, 3, 20, 19, 23, 4, 23, 18, 26, 5, 26, 7, 26, 9,
+      26, 11, 26, 13, 26, 15, 26, 17, 5, 6, 5, 8, 5, 10, 5, 12, 5, 14, 5, 16, 8, 5, 8, 17,
+      11, 4, 11, 18, 14, 3, 14, 19, 17, 4, 17, 18, 20, 5, 20, 17, 23, 6, 23, 8, 23, 10, 23, 12,
+      23, 14, 23, 16, 8, 7, 8, 15, 11, 6, 11, 16, 14, 5, 14, 17, 17, 6, 17, 16, 20, 7, 20, 15,
+    },
+    -- Sprites, and which movement of the panel shows a tool: at hand and not (looked up by eye, from 0x9B6 on)
+    sprites = { panel = 2486, virus = 2487, digits = 2488, hearts = 2491, heart = 2492, time = 2493, seconds = 2494 },
+    buttons = {
+      [884] = { 2, 3 },
+      [885] = { 4, 5 },
+      [886] = { 6, 7 },
+      [887] = { 8, 9 },
+      [889] = { 10, 11 },
+      [890] = { 12, 13 },
+      [888] = { 18, 19 },
+      [891] = { 20, 21 },
+    },
+    bits = { [0] = 2479, 2480, 2481, 2514 }, -- splinters of crystals, by how hard the plate is
+    -- What src/restore.lua hears -> number of the effect; held: goes on as long as the tool does something
+    effects = {
+      ["laser.nothing"] = { 0xF8, held = true },
+      ["laser.crystals"] = { 0xF4, held = true },
+      ["laser.plate"] = { 0xF6, held = true },
+      ["laser.hurt"] = { 0xF6, held = true },
+      hammer = { 0xF7 },
+      ["hammer.crystals"] = { 0xDA },
+      ["hammer.plate"] = { 0xDB },
+      pick = { 0x108 },
+      ["pick.crystals"] = { 0x107 },
+      ["pick.plate"] = { 0x10D },
+      hurt = { 0xDE },
+      crystal = { 0xDD },
+      putty = { 0xE1 },
+      filled = { 0xF5 },
+      clean = { 0xF5 },
+      file = { 0xE2, held = true },
+      beside = { 0xF9, held = true },
+      wipe = { 0xE4, held = true },
+      ["wipe.nothing"] = { 0xE5, held = true },
+      ["wipe.deep"] = { 0x10E, held = true },
+      ["wipe.deep.nothing"] = { 0x10F, held = true },
+      virus = { 0xFA },
+      hurry = { 0xD3 },
+    },
+  },
   -- The page of an evolution tree: tables of the program (0x0210C0B8, 0x0210B8D8), and pictures of the size of a screen
   treepage = {
     rows = 0x0214555C,

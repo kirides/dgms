@@ -43,8 +43,13 @@ Different on purpose, or assumed:
   "Legend Tamer without wireless" (on at first) lets one with 48 finished quests take it.
 - **Page of the forms** (settled): one step back and one on, forms that lack a plate or a thing on the way are green shapes without a name
   and out of reach, going back has conditions as well. Read from the code (0x0210C354, 0x020F4DD0), agrees with pictures from melonDS.
-- **Plates** count as set into their tree as soon as one owns them; in the DigiLab one can look at the trees (see Settled). The small game that
-  repairs a dirty Bug Plate is a use of the tool in the bag.
+- **Plates** count as set into their tree as soon as one owns them; in the DigiLab one can look at the trees (see Settled). A Bug Plate is
+  repaired from the bag, wherever one is.
+- **Repairing Bug Plates** (`src/restore.lua`, `src/scenes/restore.lua`). Rules, tools, plates, time and pictures are read from the code
+  (overlay 0, 0x02256xxx to 0x02260xxx) and from BPDATA, BPLAYER and P2D_DATA. Ours: the place of heart, time and tools beside the plate, the
+  words, pause and giving up, and that the tool trembles by itself when a controller holds file or cleaner. Not taken over: the best
+  percentage is kept (`state.vars.repaired`) but does not change how many Techniques the Digimon can learn (in the original from 50, 80 and
+  100 %), no points for percent and seconds left, no "Auto Repairing" of plates one has repaired before. Its sounds were not compared by ear.
 - **DigiPort:** the choice of the part of the world is a plain list; the original has three pictures for it (sprites 156 to 159).
 - **Work on the farm.** Assumed: a Digimon stays at its workshop until it is called away, and what it makes is decided when the day ends. The
   original's program mixes up machine and water Digimon when it doubles the EXP of a training; here its texts count.

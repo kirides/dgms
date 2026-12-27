@@ -15,7 +15,8 @@ for i, path in ipairs(require("data.mods.init")) do
   M.all[i] = require(path)
 end
 
-M.values = {} -- ["<mod>"] or ["<mod>.<option>"] = true or false where the player chose it; src/settings.lua keeps it
+-- ["<mod>"] or ["<mod>.<option>"] = true, false or a choice, where the player chose it; src/settings.lua keeps it
+M.values = {}
 
 -- What the player chose ------------------------------------------------------------------------------------------------
 
@@ -30,11 +31,31 @@ end
 
 function M.on(mod) return M.values[mod.id] == true end
 
--- option: one of mod.options, { id, on = what it is at first }
+-- option: one of mod.options, { id, on = what it is at first }, or { id, choices = names } with the first one at first
 function M.option(mod, option)
   local v = M.values[mod.id .. "." .. option.id]
-  if v == nil then return option.on == true end
+  if option.choices then
+    for _, c in ipairs(option.choices) do
+      if c == v then return c end
+    end
+    return option.choices[1]
+  end
+  if type(v) ~= "boolean" then return option.on == true end
   return v
+end
+
+-- What an option is after one more press, and how what it is now is called
+function M.next(mod, option)
+  local now = M.option(mod, option)
+  if not option.choices then return not now end
+  for i, c in ipairs(option.choices) do
+    if c == now then return option.choices[i % #option.choices + 1] end
+  end
+end
+function M.choice(mod, option)
+  local now = M.option(mod, option)
+  if option.choices then return T(("mod.%s.%s.%s"):format(mod.id, option.id, now)) end
+  return T(now and "choice.on" or "choice.off")
 end
 
 function M.title(mod) return T("mod." .. mod.id) end
@@ -50,8 +71,9 @@ end
 function M.has(id) return require("src.library").state(game(id)) == "ready" end
 function M.open(id) return require("src.library").guest(game(id)) end
 
--- The first of the games that the mod can take its things from, or nil and all of them
+-- The first of the games that the mod can take its things from, or nil and all of them. true: it needs none
 function M.source(mod)
+  if not mod.from then return true end
   local names = {}
   for i, id in ipairs(mod.from) do
     if M.has(id) then return id end
@@ -148,7 +170,7 @@ end
 local function tools(content, mod, set)
   local add = { content = content, mod = mod, set = set }
 
-  -- Is this option of the mod on?
+  -- Is this option of the mod on? With choices: which one it is
   function add.option(id)
     for _, o in ipairs(mod.options or {}) do
       if o.id == id then return M.option(mod, o) end
@@ -226,7 +248,7 @@ function M.apply(content)
       end
     end
   end
-  if #done > 0 then join(content, set) end
+  if #done > 0 and #content.guests > 0 then join(content, set) end
   content.more = {}
   for id in pairs(content.species) do
     if id >= M.FIRST then content.more[#content.more + 1] = id end

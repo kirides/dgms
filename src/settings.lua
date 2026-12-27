@@ -192,7 +192,7 @@ function S.save()
   out[#out + 1] = "  fixesOff = { " .. table.concat(off, ", ") .. " },\n"
   local mods = {}
   for k, on in pairs(Mods.values) do
-    mods[#mods + 1] = ("[%q] = %s"):format(k, tostring(on))
+    mods[#mods + 1] = ("[%q] = %s"):format(k, type(on) == "string" and ("%q"):format(on) or tostring(on))
   end
   table.sort(mods)
   out[#out + 1] = "  mods = { " .. table.concat(mods, ", ") .. " },\n}\n"
@@ -220,7 +220,7 @@ function S.load()
   end
   Mods.values = {}
   for k, v in pairs(type(data.mods) == "table" and data.mods or {}) do
-    if type(k) == "string" and type(v) == "boolean" then Mods.values[k] = v end
+    if type(k) == "string" and (type(v) == "boolean" or type(v) == "string") then Mods.values[k] = v end
   end
   apply()
 end

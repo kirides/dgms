@@ -115,21 +115,22 @@ end
 -- A mod of this game: on or off, and what it lets one choose. sel: the row to begin with
 function S:showMod(mod, sel)
   local t, on, source, names = self.title, Mods.on(mod), Mods.source(mod)
-  local function row(label, key, now)
+  local function row(label, key, right, becomes)
     return {
       label = label,
-      right = T(now and "choice.on" or "choice.off"),
+      right = right,
       act = function()
         local at = t.modRow
-        Settings.mod(key, not now)
+        Settings.mod(key, becomes)
         if self.content then pcall(Games.adjust, self.content) end
         self:showMod(mod, at)
       end,
     }
   end
-  local rows = { row(T("mods.use"), mod.id, on) }
+  local rows = { row(T("mods.use"), mod.id, T(on and "choice.on" or "choice.off"), not on) }
   for _, o in ipairs(on and source and mod.options or {}) do
-    rows[#rows + 1] = row(T("mod." .. mod.id .. "." .. o.id), mod.id .. "." .. o.id, Mods.option(mod, o))
+    local id = mod.id .. "." .. o.id
+    rows[#rows + 1] = row(T("mod." .. id), id, Mods.choice(mod, o), Mods.next(mod, o))
   end
   local text = T("mod." .. mod.id .. ".text") .. "\n\n"
   if not source then
@@ -137,7 +138,7 @@ function S:showMod(mod, sel)
     rows[#rows + 1] = { label = T("launch.importrom"), act = function() t:askRom() end }
   elseif self.content and self.content.modError then
     text = text .. T("mods.failed", self.content.modError)
-  else
+  elseif mod.from then
     text = text .. T("mods.off")
   end
   t:ask(Mods.title(mod), text, rows)

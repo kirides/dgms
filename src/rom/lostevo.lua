@@ -758,6 +758,7 @@ function M.load(bytes, game)
   function content.itemName(id) return rom.called(T.items + id) end
   function content.itemText(id) return items[id] and items[id].text end
   function content.skillText(id) return skills[id] and skills[id].text end
+  content.restoration = require("src.rom.lerestore").load(rom, game.restore)
   addSprites(rom, content)
   addMaps(rom, content)
   content.farm = lefarm.load(main, Bytes.new(overlay), from, game.farm, rom.name, items, function(i)

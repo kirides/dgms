@@ -42,6 +42,9 @@ key.go = hingehen
 key.done = fertig
 key.delete = löschen
 key.press = Taste drücken
+key.tool = Werkzeug
+key.pause = Pause
+key.work = arbeiten
 key.continue = weiter
 
 # Tasten
@@ -476,6 +479,32 @@ bag.select = Wähle ein Item.
 bag.empty = Der Beutel ist leer.
 bag.cleaned = Unter dem Schmutz war: {1}
 bag.notool = Zum Säubern brauchst du ein Werkzeug.
+bag.broken = Die Bug Plate ist zerbrochen. Von ihr ist nichts übrig.
+bag.better = Das ging besser als zuvor. Du bekommst: {1}
+
+# Eine Bug Plate in Lost Evolution von Hand reparieren (src/scenes/restore.lua)
+restore.title = Bug Plate reparieren
+restore.how.crystals = Zerschlage zuerst die Kristalle, ohne die Platte darunter zu treffen: Das Herz zeigt, wie viel sie noch aushält. Fülle dann die Löcher mit Kitt, feile ihn glatt und wische den Schmutz ab.
+restore.how.clean = Fülle die Löcher mit Kitt, feile ihn glatt und wische den Schmutz ab.
+restore.how.time = Du hast {1} Sekunden.
+restore.start = Los
+restore.time = Zeit
+restore.crystals = Kristalle: {1}
+restore.holes = Löcher: {1}
+restore.dust = Schmutz: {1}
+restore.phase = Die Kristalle sind weg! Fülle jetzt die Löcher und säubere sie.
+restore.missing = Dieses Werkzeug hast du nicht.
+restore.paused = Pause
+restore.giveup.text = Wenn du aufgibst, ist die Bug Plate verloren.
+restore.goon = Weiter
+restore.giveup = Aufgeben
+restore.finished = Repariert
+restore.lost = Verloren
+restore.done = Die Platte ist wieder ganz: {1} %!
+restore.late = Die Zeit ist um. {1} % der Platte sind repariert.
+restore.nothing = Die Zeit ist um, und nichts ist repariert.
+restore.broken = Die Platte ist zerbrochen.
+restore.ok = OK
 gear.weapon = Waffe
 gear.armor = Rüstung
 gear.ring = Ring
@@ -1049,6 +1078,12 @@ mod.dawndusk.lines = Digitationen aus Dusk/Dawn nutzen
 mod.dawndusk.lines.text = Aus: Alle Digitationen von World DS bleiben, die aus Dawn und Dusk kommen dazu.\n\nAn: Digimon, die es in beiden Spielen gibt, digitieren stattdessen wie in Dawn und Dusk. Formen ohne eigene Linie dort behalten die aus World DS.
 mod.dawndusk.wild = Neue Digimon in der Wildnis
 mod.dawndusk.wild.text = Einige der neuen haben keine frühere Form, etwa Moonmon, Sunmon oder Kokuwamon.\n\nAn: Sie tauchen ab und zu in der Wildnis auf, in 3 bis 4 von 100 Kämpfen.\nAus: Es gibt nur, wozu deine Digimon digitieren können.
+mod.restoration = Disk-Restaurierung
+mod.restoration.text = Bug Plates lassen sich leichter reparieren: von Hand mit zehnmal so viel Zeit oder sofort mit einem Klick.
+mod.restoration.how = Reparieren
+mod.restoration.how.text = 10x Zeit: Du reparierst die Platte von Hand und hast zehnmal so lange Zeit.\n\nEin Klick: Ein Druck in der Tasche repariert sie sofort.
+mod.restoration.how.time = 10x Zeit
+mod.restoration.how.click = Ein Klick
 mod.condition.speed = Tempo >= {1}
 
 # die Leistungsanzeige (src/perf.lua)

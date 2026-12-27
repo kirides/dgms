@@ -85,6 +85,23 @@ function Bag:use()
   if Items.count(App.state, row.id) < 1 then self.aiming = false end
 end
 
+-- A Bug Plate: by hand where the game has that, else with one press
+function Bag:repair(id)
+  local content, Special = App.content, require(App.content.game.special)
+  local by = content.restoration
+  local hand = by and not by.instant and by.plates[id]
+  if hand and Special.cleanable(App.state, content, id) then
+    return Scenes.push(require("src.scenes.restore").new(id, function(percent)
+      local ok, what, better = Special.repaired(App.state, content, id, percent)
+      self.note = ok and T(better and "bag.better" or "bag.cleaned", content.items[what].name) or T("bag.broken")
+      self:refresh()
+    end))
+  end
+  local ok, what = Special.clean(App.state, content, id)
+  self.note = ok and T("bag.cleaned", content.items[what].name) or T("bag.notool")
+  self:refresh()
+end
+
 function Bag:pressed(a)
   local row = self.list:current()
   if self.aiming and isGate(row) then -- nobody to choose, only yes or no
@@ -125,9 +142,7 @@ function Bag:pressed(a)
     elseif row and App.content.items[row.id].category == "use" and #everyone() > 0 then
       self.aiming, self.note, self.who = true, nil, math.min(self.who, #everyone())
     elseif row and App.content.items[row.id].plate then
-      local ok, what = require(App.content.game.special).clean(App.state, App.content, row.id)
-      self.note = ok and T("bag.cleaned", App.content.items[what].name) or T("bag.notool")
-      self:refresh()
+      self:repair(row.id)
     end
     return true
   end

@@ -42,6 +42,9 @@ key.go = go there
 key.done = done
 key.delete = delete
 key.press = press the key
+key.tool = tool
+key.pause = pause
+key.work = work
 key.continue = continue
 
 # Buttons (src/core/input.lua)
@@ -476,6 +479,32 @@ bag.select = Select an item.
 bag.empty = The bag is empty.
 bag.cleaned = Under the dirt it was: {1}
 bag.notool = You need a tool to clean it.
+bag.broken = The Bug Plate broke. Nothing is left of it.
+bag.better = That went better than before. You got: {1}
+
+# Repairing a Bug Plate by hand in Lost Evolution (src/scenes/restore.lua)
+restore.title = Repair the Bug Plate
+restore.how.crystals = Break the crystals first, without hitting the plate below: the heart shows how much it can still take. Then fill the holes with putty, file it smooth and wipe off the dirt.
+restore.how.clean = Fill the holes with putty, file it smooth and wipe off the dirt.
+restore.how.time = You have {1} seconds.
+restore.start = Start
+restore.time = Time
+restore.crystals = Crystals: {1}
+restore.holes = Holes: {1}
+restore.dust = Dirt: {1}
+restore.phase = The crystals are gone! Now fill the holes and clean it.
+restore.missing = You do not have this tool.
+restore.paused = Pause
+restore.giveup.text = If you give up, the Bug Plate is lost.
+restore.goon = Go on
+restore.giveup = Give up
+restore.finished = Repaired
+restore.lost = It is lost
+restore.done = The plate is whole again: {1} %!
+restore.late = Time is up. {1} % of the plate are repaired.
+restore.nothing = Time is up, and nothing is repaired.
+restore.broken = The plate broke.
+restore.ok = OK
 gear.weapon = Weapon
 gear.armor = Armour
 gear.ring = Ring
@@ -1049,6 +1078,12 @@ mod.dawndusk.lines = Use Dusk/Dawn evolution lines
 mod.dawndusk.lines.text = Off: all digivolutions of World DS stay, those of Dawn and Dusk are added.\n\nOn: Digimon that both games have digivolve as in Dawn and Dusk instead. Forms that have no line of their own there keep the one of World DS.
 mod.dawndusk.wild = New Digimon live in the wild
 mod.dawndusk.wild.text = Some of the new ones have no earlier form, like Moonmon, Sunmon or Kokuwamon.\n\nOn: they appear in the wild now and then, 3 to 4 battles in 100.\nOff: only what your Digimon can digivolve into can be had.
+mod.restoration = Disk Restoration
+mod.restoration.text = Bug Plates are easier to repair: by hand with ten times the time, or at once with one click.
+mod.restoration.how = Repairing
+mod.restoration.how.text = 10x time: you repair the plate by hand and have ten times as long.\n\nOne click: a press in the bag repairs it at once.
+mod.restoration.how.time = 10x time
+mod.restoration.how.click = One click
 mod.condition.speed = Speed >= {1}
 
 # the performance overlay (src/perf.lua)

@@ -168,6 +168,20 @@ Mods.values = { ["two.bonus"] = false }
 assert(not Mods.option(two, two.options[1]))
 assert(#Mods.list({ id = "dwds" }) == 2 and #Mods.list({ id = "dawn" }) == 0)
 
+-- one of several
+do
+  local mod = { id = "three", options = { { id = "how", choices = { "a", "b" } } } }
+  local how = mod.options[1]
+  assert(Mods.option(mod, how) == "a" and Mods.next(mod, how) == "b", "the first one at first")
+  Mods.values = { ["three.how"] = "b" }
+  assert(Mods.option(mod, how) == "b" and Mods.next(mod, how) == "a")
+  Mods.values = { ["three.how"] = "gone" }
+  assert(Mods.option(mod, how) == "a")
+  Mods.values = { ["two.bonus"] = "b" }
+  assert(Mods.option(two, two.options[1]) == true, "no word for on or off")
+  Mods.values = {}
+end
+
 Mods.close(content)
 untouched()
 assert(ready.closed == 2 and not content.guests)
@@ -180,11 +194,46 @@ end
 for _, w in ipairs(mod.wild) do
   assert(not mod.species[w.species], "only new ones are put into the wild")
 end
+
+-- "Disk Restoration": it needs no other game, and nothing of it stays
+do
+  local disk = require("data.mods.restoration.mod")
+  Mods.all = { disk }
+  local le = { game = { id = "lostevo" }, species = {}, skills = {}, restoration = { times = 1, instant = false } }
+  local r = le.restoration
+  local function with(values)
+    Mods.undo(le)
+    Mods.values = values
+    Mods.apply(le)
+    assert(not le.modError, le.modError)
+    return r.times, r.instant
+  end
+  local times, instant = with({ restoration = true })
+  assert(times == 10 and not instant and not le.sound, "ten times the time, and no guest is asked")
+  times, instant = with({ restoration = true, ["restoration.how"] = "click" })
+  assert(times == 1 and instant)
+  times, instant = with({ ["restoration.how"] = "click" })
+  assert(times == 1 and instant == false, "it is off")
+  Mods.values = {}
+  Mods.close(le)
+end
+
 for _, code in ipairs({ "en", "de" }) do
   local f = assert(io.open("lang/" .. code .. "/ui.txt"))
   local text = f:read("*a")
   f:close()
-  for _, key in ipairs({ "mod.dawndusk", "mod.dawndusk.text", "mod.dawndusk.lines", "mod.dawndusk.wild" }) do
+  for _, key in ipairs({
+    "mod.dawndusk",
+    "mod.dawndusk.text",
+    "mod.dawndusk.lines",
+    "mod.dawndusk.wild",
+    "mod.restoration",
+    "mod.restoration.text",
+    "mod.restoration.how",
+    "mod.restoration.how.text",
+    "mod.restoration.how.time",
+    "mod.restoration.how.click",
+  }) do
     assert(text:find("\n" .. key:gsub("%.", "%%.") .. " = "), code .. " " .. key)
   end
 end

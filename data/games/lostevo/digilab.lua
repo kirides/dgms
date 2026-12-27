@@ -179,7 +179,7 @@ return {
     main = 56,
     sub = 57,
     refused = { friend = 67, egg = 68, favor = 69, job = 71, few = 55, party = 59, same = 58 },
-    asks = { { text = 60, yes = 61, no = 62 }, { text = 63, yes = 64, no = 65 }, wait = 8, second = 27 },
+    asks = { { text = 60, yes = 61, no = 62 }, { text = 63, yes = 64, no = 65 }, wait = 8, gone = 26, back = 37 },
     icons = { x = 80, y = 56 },
     level = { x = 120, y = 46 },
     walks = { x = 224, y = 52 },
@@ -197,7 +197,6 @@ return {
     },
     box = { sheet = 51, part = { 32, 55, 30, 9 }, x = 8, y = 120 },
     ready = { sheet = 51, part = { 0, 63, 30, 3 }, x = 8, y = 120 },
-    frame = { sheet = 51, part = { 34, 58, 26, 5 }, x = 24, y = 144 }, -- of the bar, in the box
     bar = { sheet = 51, part = { 8, 59, 24, 3 }, x = 32, y = 152, w = 192, h = 24 },
     times = {
       dark = 30,

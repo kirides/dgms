@@ -51,7 +51,7 @@ function S:lower()
     if t < c.shape then return end
     Signs.stand(self.from, t, 128, c.feet, math.max(white, 1 - self.film.part(t, c.shape, c.shown)))
   end, function(white) Signs.stand(self.m.id, t, 128, c.feet, white) end)
-  self.film:words(content.filmText(self.say, self.name), c.y.below, -1, t - c.words, t - c.leave, 1)
+  self.film:words(content.filmText(self.say, self.name), self.film.look.y.below, -1, t - c.words, t - c.leave, 1)
   self.film:ending("newform", self.m, t, self.ended)
 end
 

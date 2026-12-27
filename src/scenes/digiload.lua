@@ -79,7 +79,9 @@ function Run:row(i, m, gone, white)
     Signs.name(m.name, o.name.x, y + o.name.y, 64)
     Signs.signs(m.id, o.signs.x, y + o.signs.y)
     Signs.level(m.level, o.level.x, y + o.level.y)
-    local function walks() Two.sprite(App.content.species[m.id].walker, 5, self.t, o.walks.x, y + o.walks.y) end
+    local function walks(alpha)
+      Two.sprite(App.content.species[m.id].walker, 5, self.t, o.walks.x, y + o.walks.y, nil, alpha)
+    end
     walks()
     if white > 0 then G.filled({ 1, 1, 1 }, walks, white) end
     if gone > 0 then put(o, 0, y, gone) end
@@ -88,14 +90,14 @@ function Run:row(i, m, gone, white)
 end
 
 -- What is full of the bar comes in from the left
-function Run:bar(far)
+function Run:bar(far, alpha)
   local b, lg = look().bar, love.graphics
   local w = math.floor(b.w * far)
   if w == 0 then return end
   local image = G.picture(App.content.battleParts.panel(b.sheet))
   self.quad = self.quad or lg.newQuad(0, 0, 1, 1, image:getDimensions())
   self.quad:setViewport(8 * b.part[1] + b.w - w, 8 * b.part[2], w, b.h, image:getDimensions())
-  lg.setColor(1, 1, 1)
+  lg.setColor(1, 1, 1, alpha or 1)
   lg.draw(image, self.quad, b.x, b.y)
 end
 
@@ -108,7 +110,7 @@ function Run:lower()
   put(o.box)
   if far == 1 then put(o.ready) end
   self:bar(far)
-  if white > 0 then G.filled({ 1, 1, 1 }, function() put(o.frame) end, white) end
+  if white > 0 then G.filled({ 1, 1, 1 }, function(alpha) self:bar(far, alpha) end, white) end
   if self.says then
     self:refuse(both(o.says.text, self.main, self.sub))
     self:put(o.says.arrow)
@@ -121,6 +123,7 @@ local Ask = Page.kind()
 function Ask.new(list, main, sub, done)
   local self = Page.begin(Ask, { list = list, main = main, sub = sub, done = done })
   self.events, self.dark, self.to = {}, 0, 0 -- it is light already
+  list.asked = true
   self.rows = Compare.rows(main, Evolve.loaded(App.content, main, sub))
   self:swap(function() self.compares = true end, function()
     self.busy = true
@@ -134,10 +137,18 @@ function Ask:ask(i)
   self.at, self.chosen, self.busy = i, 2, false -- the second answer is chosen at first
 end
 
+-- The box goes, then the upper screen changes
 function Ask:leave()
-  self:swap(function()
-    self.compares, self.at = false, nil
-  end, function() Scenes.pop() end)
+  local o = look().asks
+  self.busy = true
+  self:after(o.gone, function()
+    self.at = nil
+    self:swap(function() self.compares = false end)
+  end)
+  self:after(o.gone + o.back, function()
+    self.list.asked = nil
+    Scenes.pop()
+  end)
 end
 
 function Ask:answer()
@@ -146,7 +157,8 @@ function Ask:answer()
   if self.chosen == 2 then return self:leave() end
   if self.at == 1 then
     self.busy = true
-    return self:after(o.asks.second, function() self:ask(2) end)
+    self:after(o.asks.gone, function() self.at = nil end)
+    return self:after(o.asks.gone + 1, function() self:ask(2) end)
   end
   self:darken(o.times.dark, function()
     Scenes.push(Run.new(self.main, self.sub, function() self:upper() end, function()

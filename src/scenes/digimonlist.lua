@@ -19,16 +19,11 @@ local VALUES = { { 16, "atk" }, { 17, "def" }, { 18, "spd" }, { 19, "degree" }, 
 -- Digimon comes over the list
 function L.new(open, o)
   o = o or {}
-  if not o.chosen then Order.at = 1 end
-  local self = Page.begin(L, { open = open, o = o })
+  local self = Page.begin(L, { open = open, o = o, order = 1 })
   self.list = List.new(self, o.head or self.look.own.head)
   self.list.sign = self.look.list.sign.group
   self.list.paint = function(row, y) self:row(row, y) end
   self:refresh()
-  for i, row in ipairs(self.list.rows) do
-    if row.m == o.chosen then self.list:go(i) end
-  end
-  self.list.shown = self.list:current()
   return self
 end
 
@@ -49,6 +44,7 @@ function L:refresh(first)
       rows[#rows + 1] = row
     end
   end
+  Order.at = self.order
   Order.sort(rows)
   self.list:set(rows, first)
 end
@@ -99,13 +95,13 @@ function L:sort()
     rows[i] = {
       text = Page.text("group", text),
       act = function()
-        Order.at, self.sorting = i, nil
+        self.order, self.sorting = i, nil
         self:refresh(true)
       end,
     }
   end
   rows[#rows + 1] = { text = Page.text("group", o.close) }
-  self.sorting = Menu.new(self, Page.text("group", o.title), rows, function() self.sorting = nil end, Order.at)
+  self.sorting = Menu.new(self, Page.text("group", o.title), rows, function() self.sorting = nil end, self.order)
 end
 
 function L:act(a)
@@ -188,6 +184,7 @@ function L:lower()
   local c = own.count
   Two.sheet(c.sheet, c.x, c.y, c.part)
   Page.cells(#self.list.rows .. "/" .. c.of, c.right, c.y, Page.inks.row)
+  if self.asked then return end
   if self.note then return self:refuse(self.note) end
   if self.sorting then return self.sorting:draw() end
   self:put(look.back)

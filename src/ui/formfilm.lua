@@ -7,7 +7,7 @@ local Two = require("src.ui.twoscreens")
 local Page = require("src.ui.page")
 local F = {}
 F.__index = F
-local WAITS = 3 -- steps from the button until the last words go
+local WAITS = 4 -- steps from the button until the last words go
 
 function F.new(times)
   return setmetatable({ times = times, film = App.content.film(0), look = App.content.game.lab.menu.film }, F)
@@ -61,7 +61,8 @@ function F:draw(t, old, new)
   lg.rectangle("fill", 0, films.y + films.h, Two.W, Two.H - films.y - films.h)
 end
 
--- Words that come in from a side, where they stand then, and go out again: -1 from or to the left, 1 the right; came, went: steps since
+-- Words that come in from a side and go out again: -1 from or to the left, 1 the right; came, went: steps since. Those
+-- above begin at the left edge, those below end at the right one
 function F:words(text, y, side, came, went, out)
   local look = self.look
   if came < 0 then return end
@@ -70,7 +71,11 @@ function F:words(text, y, side, came, went, out)
     if went >= #look.go then return end
     dx = out * look.go[went + 1]
   end
-  Two.text(look.font, text, { x = dx, y = y, w = Two.W, align = side > 0 and "right" or nil, ink = Page.inks.film })
+  Two.text(
+    look.font,
+    text,
+    { x = dx, y = y, w = Two.W, align = y == look.y.below and "right" or nil, ink = Page.inks.film }
+  )
 end
 
 -- The stage of m above and what it is now below, until some steps after the button
@@ -78,8 +83,8 @@ function F:ending(what, m, t, ended)
   local c, content, went = self.times, App.content, ended and t - ended - WAITS
   local sp = content.species[m.id]
   local y = self.look.y
-  self:words(content.filmText("stage", content.game.stages[sp.base.stage]), y.above, -1, t - c.over, went, -1)
-  self:words(content.filmText(what, sp.name), y.below, 1, t - c.over, went, 1)
+  self:words(" " .. content.filmText("stage", content.game.stages[sp.base.stage]), y.above, -1, t - c.over, went, 1)
+  self:words(content.filmText(what, sp.name), y.below, 1, t - c.over, went, -1)
 end
 
 return F

@@ -44,8 +44,7 @@ Different on purpose, or assumed:
 - **Page of the forms** (settled): one step back and one on, forms that lack a plate or a thing on the way are green shapes without a name
   and out of reach, going back has conditions as well. Read from the code (0x0210C354, 0x020F4DD0), agrees with pictures from melonDS.
 - **DigiLab of Lost Evolution.** All six parts are as in the original (`src/scenes/digilab.lua` opens them), and so are the gallery and the pages of a species. Not known:
-  whether what the Digimon given away in "DigiLoad" wears goes back into the bag (here it does), what "Target" says of a species (here nothing), and in which order equal
-  names stand in the lists (the comparison at 0x020CB308 takes all English names for equal; here they are sorted).
+  in which order equal names stand in the lists (the comparison at 0x020CB308 takes all English names for equal; here they are sorted).
 - **Setting DigiPlates** (`src/scenes/plateset.lua`, `src/ui/treeground.lua`, `src/scenes/treelist.lua`), read from the code (0x02106F00 to
   0x0210C284) and measured in melonDS (2026-12-27). Only a plate that is set counts for digivolving, techniques and scripts (`state.vars.set`). A
   Digimon from scan data brings its plates along, with one percent and set (0x020AD7C8, read only). Ours: in a save from before this, all plates it

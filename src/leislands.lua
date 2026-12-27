@@ -99,8 +99,8 @@ function I.turn(state, content, _, rng)
     if not m.egg and not m.job then free[#free + 1] = m end
   end
   if #free == 0 then return nil end
-  local m, e = free[rng(#free)], content.farm.goods[kind].levels[1].effect
-  local outcome = Islands.outcome(e.weights, rng)
+  local e = content.farm.goods[kind].levels[1].effect
+  local outcome, m = Islands.outcome(e.weights, rng), free[rng(#free)]
   local v, changes = e.values[outcome], {}
   if e.what ~= "exp" then
     changes = Islands.apply(state, content, m, e, outcome)
@@ -269,7 +269,8 @@ function I.day(state, content, rng)
       local item, exp = find(content, m, rng)
       if item then
         Items.add(state, content, item)
-        gain(m, exp)
+        m.gained = m.gained or {}
+        m.gained[0] = (m.gained[0] or 0) + exp -- here without the most of `gain`
         found[#found + 1] = { m = m, item = item }
       end
     end

@@ -12,8 +12,9 @@
 --   15 music   17 effect(n)   18 stop the effect
 --   21/22 (x, y): scroll the layer of 4 / 5 to there   23/24 (dx, dy): on by that much, a tick each   25/26 back to 0
 --   27 end
--- dat/bgeff/<id>d: { _, own, _, frames, tiles, width, height (tiles) }, then per frame { ticks, picture, eva, evb }
--- (the DS's blending: eva / 16 of the picture over evb / 16 of the background), -1 ends it. <id>c<n> tiles, <id>s<n>
+-- dat/bgeff/<id>d: { _, own, _, pictures, tiles, width, height (tiles) }, then per frame { ticks, picture, eva, evb }
+-- (the DS's blending: eva / 16 of the picture over evb / 16 of the background), -1 ends it: there are often more
+-- frames than pictures. <id>c<n> tiles, <id>s<n>
 -- screen, <id>p colours; own = 1: every picture has tiles of its own and all share screen 0; else they share tiles 0
 -- and have screens of their own (0x021FAD70, 0x021FB05C in Dawn). Files beyond that are left over and never read.
 local Bytes = require("src.rom.bytes")
@@ -23,10 +24,14 @@ local M = {}
 -- Words of each opcode with its arguments
 local WORDS = { [0] = 4, 4, 2, 2, 7, 7, 7, 7, 2, 2, 2, 2, 2, 2, 1, 2, 1, 2, 1, 1, 1, 3, 3, 3, 3, 1, 1, 1, 3, 1, 5 }
 
+-- How long a sequence of n ticks is seen. Its counter begins at 0 each time, so that the first picture stays one tick
+-- longer, and the last one stays another tick before it goes (0x021FD0B4; seen in melonDS).
+local function lasts(n, times) return (n + 1) * times + 1 end
+
 -- Plays one script on paper. words: numbers from 1; ticks(id, sprite): length of a sequence or of a menu sprite.
 -- Returns { length =, and lists with the tick `at` which something begins:
---   shows = { { at, id, x, y (pixels), times, ticks, column, columns, sprite = true for a menu sprite, layer = 1 or 2 }
---   }
+--   shows = { { at, id, x, y (pixels), times, ticks, over = ticks it is seen, column, columns, sprite = true for a menu
+--     sprite, layer = 1 or 2 } }
 --   moves = { [layer] = { { at, x, y } } }: how far its pictures stand off from then on
 --   effects = { { at, n } }, dims = { { at, level (-16 black .. 0), from, ticks } } }
 function M.timeline(words, ticks)
@@ -38,13 +43,17 @@ function M.timeline(words, ticks)
     if o == 27 or not WORDS[o] then break end
     if o == 4 or o == 5 then
       local slot, times = a(6), math.max(1, a(5))
+      local n = ticks(a(1))
+      local over = lasts(n, times)
       out.shows[#out.shows + 1] =
-        { at = t, id = a(1), x = 8 * a(3), y = 8 * a(4), times = times, ticks = ticks(a(1)), layer = o - 3 }
-      ends[slot] = t + times * ticks(a(1))
+        { at = t, id = a(1), x = 8 * a(3), y = 8 * a(4), times = times, ticks = n, over = over, layer = o - 3 }
+      ends[slot] = t + over
     elseif o == 6 or o == 7 then
       local times, n = math.max(1, a(5)), ticks(a(1), true)
-      out.shows[#out.shows + 1] = { at = t, id = a(1), x = a(3), y = a(4), times = times, ticks = n, sprite = true }
-      ends[100 + a(6)] = t + times * n
+      local over = times * (n + 1)
+      out.shows[#out.shows + 1] =
+        { at = t, id = a(1), x = a(3), y = a(4), times = times, ticks = n, over = over, sprite = true }
+      ends[100 + a(6)] = t + over
     elseif o == 8 or o == 9 then
       t = math.max(t, ends[a(1)] or t) + 1
     elseif o == 10 then
@@ -58,9 +67,9 @@ function M.timeline(words, ticks)
     elseif o == 13 then
       if t >= faded then -- else one is still on, and this one is passed over (0x021FFA8C)
         local by = a(1) - dark -- below 0 it goes down, else up; the wrong way it is there at once
-        local n = (a(1) < 0) == (by < 0) and math.abs(by) or 1
+        local n = by ~= 0 and (a(1) < 0) == (by < 0) and math.abs(by) or 0
         out.dims[#out.dims + 1] = { at = t, level = a(1), from = dark, ticks = n }
-        dark, faded = a(1), t + n
+        dark, faded = a(1), t + n + 1
       end
       t = t + 1
     elseif o == 14 then
@@ -105,11 +114,13 @@ end
 function M.sequence(s)
   local r = Bytes.new(s)
   local d = { own = r:s16(2) == 1, w = r:s16(10), h = r:s16(12), frames = {}, ticks = 0 }
-  for i = 1, r:s16(6) do
-    local p = 14 + 8 * (i - 1)
-    if p + 8 > r.n or r:s16(p) < 0 then break end
-    d.frames[i] = { ticks = r:s16(p), n = r:s16(p + 2), eva = r:s16(p + 4), evb = r:s16(p + 6) }
-    d.ticks = d.ticks + d.frames[i].ticks
+  for p = 14, r.n - 8, 8 do
+    if r:s16(p) < 0 then break end
+    local n, before = r:s16(p + 2), d.frames[#d.frames]
+    local same = before and before.n == n and before -- the console is told to mix otherwise only with a new picture
+    d.frames[#d.frames + 1] =
+      { ticks = r:s16(p), n = n, eva = same and same.eva or r:s16(p + 4), evb = same and same.evb or r:s16(p + 6) }
+    d.ticks = d.ticks + d.frames[#d.frames].ticks
   end
   return d
 end

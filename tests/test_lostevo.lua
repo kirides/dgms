@@ -457,7 +457,7 @@ do
   local one = I.turn(st, content, 1, rolls(1, 30, 1, 100, 1, 1))
   assert(one.m == a and one.good == 1 and a.gained[0] == 30, "30 EXP for everybody")
   farm.goods[1].levels[1].effect.race = own
-  assert(I.turn(st, content, 1, rolls(1, 31, 71, 2, 1)).m == b and b.gained[0] == 60, "twice for its own race")
+  assert(I.turn(st, content, 1, rolls(1, 31, 71, 1, 2)).m == b and b.gained[0] == 60, "twice for its own race")
   assert(not I.turn(st, content, 1, rolls(1, 40)), "mostly nothing")
   a.job, st.goods[1].farm = 4, nil
   assert(not I.turn(st, content, 1, rolls(1, 10)), "no goods, no luck")

@@ -288,10 +288,48 @@ end
 -- Using -----------------------------------------------------------------------
 local CURES = { confusion = 1, paralysis = 3, poison = 0, sleep = 4 }
 
--- Would it do something for this Digimon?
-function I.helps(it, m)
+-- Those it reaches in the menu when it is aimed at m: neighbours among the fighters (places 1 to 5) or among those in the
+-- reserve (three places). What it covers stays inside of them: it moves inwards at the edge (DS 0x02276EA0 on), and one
+-- for all reaches all of the reserve (Lost Evolution 0x020C446C).
+function I.reach(state, it, m)
+  local side, place, last = {}, m.place, 5
+  if place then
+    for _, p in ipairs(state.party) do
+      side[p.place] = p
+    end
+  else
+    last = 3
+    for i, r in ipairs(state.reserve or {}) do
+      side[i] = r
+      if r == m then place = i end
+    end
+  end
+  if not place then return { m } end
+  local mask, best = (it.targets or 0) == 0 and 4 or it.targets, nil
+  local low, high = 5, 1 -- the first and the last of its five places that it covers
+  for bit = 0, 4 do
+    if math.floor(mask / 2 ^ bit) % 2 == 1 then
+      low, high = math.min(low, 5 - bit), math.max(high, 5 - bit)
+    end
+  end
+  for at = 4 - low, last + 3 - high do -- where its middle can be
+    if not best or math.abs(at - place) < math.abs(best - place) then best = at end
+  end
+  local out = {}
+  for i = 1, last do
+    local bit = (best or 3) + 2 - i
+    if side[i] and (not best or bit >= 0 and bit <= 4 and math.floor(mask / 2 ^ bit) % 2 == 1) then
+      out[#out + 1] = side[i]
+    end
+  end
+  return out
+end
+
+-- Would it do something for this Digimon? battle: in a battle, the only place for what adds EXP to those it brings
+function I.helps(it, m, battle)
   if it.effect == "revive" then return m.hp <= 0 end
   if m.hp <= 0 then return false end
+  if it.effect == "exp" then return battle == true end
   if it.effect == "hp" then
     return m.hp < m.stats.hp
   elseif it.effect == "sp" then
@@ -310,11 +348,14 @@ end
 
 -- Use one on the Digimon it covers (Combat.reach(side, item, target) finds them). Takes it from the bag when it helped
 -- anyone. Returns the results in the form of Combat.use, or nil when it did nothing.
-function I.use(state, content, id, targets)
+function I.use(state, content, id, targets, battle)
   local it, r = content.items[id], {}
   if not it or it.category ~= "use" or I.count(state, id) < 1 then return nil end
   for _, m in ipairs(targets) do
-    if I.helps(it, m) then
+    if it.effect == "exp" and I.helps(it, m, battle) then -- once, whomever it reaches (0x02258584)
+      r[1] = { who = m, exp = it.value }
+      break
+    elseif I.helps(it, m) then
       local function heal(key, max)
         local n = math.min(max - m[key], Rules.heal(it, max))
         m[key] = m[key] + n

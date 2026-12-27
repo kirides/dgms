@@ -51,7 +51,8 @@ function Cast:dark()
   local now = 0
   for _, d in ipairs(self.line.dims) do
     if d.at <= self.t then
-      now = -(d.from + (d.level - d.from) * (d.ticks > 0 and math.min(1, (self.t - d.at) / d.ticks) or 1)) / 16
+      local done = d.ticks > 0 and math.min(1, (self.t - d.at) / d.ticks) or 1
+      now = -(d.from + (d.level - d.from) * done) / (self.line.depth or 16)
     end
   end
   return Num.clamp(now, 0, 1)
@@ -76,8 +77,14 @@ function Cast:sway(y)
   return math.floor(w.by * math.sin((y + 1 + math.floor(t) * w.speed) * math.pi / 60))
 end
 
--- The frame of a sequence `ticks` after its start
-function Cast.frame(seq, ticks, times)
+-- The frame of a sequence `ticks` after its start. over: how long it is seen, where the first picture of each round
+-- stays a tick longer and so does the very last one, see src/rom/skillfx.lua
+function Cast.frame(seq, ticks, times, over)
+  if over and seq.ticks > 0 then
+    if ticks < 0 or ticks >= over then return nil end
+    ticks = ticks == over - 1 and seq.ticks - 1 or math.max(0, math.floor(ticks) % (seq.ticks + 1) - 1)
+    times = 1
+  end
   if ticks < 0 or seq.ticks <= 0 or ticks >= seq.ticks * times then return nil end
   ticks = ticks % seq.ticks
   for _, f in ipairs(seq.frames) do
@@ -119,15 +126,25 @@ function Cast.slope(places, dx)
   return Num.clamp(dx / wide, -0.5, 0.5) * (b[2] - a[2])
 end
 
+-- eva / 16 of the picture and evb / 16 of what lies behind it, as the console mixes them: light where both are strong
+local function mix(f)
+  local a = math.min(1, f.eva / 16)
+  lg.setBlendMode("alpha", "premultiplied")
+  lg.setColor(a, a, a, 1 - math.min(1, f.evb / 16))
+end
+
 function Cast:fill(s, area)
   local t = self.t - s.at
-  local f = area and Cast.frame(self.fx.sequence(s.id), t, s.times)
+  local f = area and Cast.frame(self.fx.sequence(s.id), t, s.times, s.over)
   local im = f and picture(self.fx, s.id, f.n)
   if not im then return end
-  lg.setColor(1, 1, 1, math.min(1, f.eva / 16))
+  mix(f)
   local w, h = im:getDimensions()
   local wide, high = area[3] / w, area[4] / h
-  if not self.line.wave or self.t < self.line.wave.at then return lg.draw(im, area[1], area[2], 0, wide, high) end
+  if not self.line.wave or self.t < self.line.wave.at then
+    lg.draw(im, area[1], area[2], 0, wide, high)
+    return lg.setBlendMode("alpha")
+  end
   -- line by line; what leaves on one side comes in on the other
   rows[im] = rows[im] or {}
   for y = 0, h - 1 do
@@ -142,11 +159,12 @@ function Cast:fill(s, area)
       lg.draw(im, q[2], area[1] + (x > 0 and 0 or w + x) * wide, area[2] + y * high, 0, wide, high)
     end
   end
+  lg.setBlendMode("alpha")
 end
 
 function Cast:show(s, x, y, zoom)
   local t = self.t - s.at
-  if t < 0 or t >= s.ticks * s.times then return end
+  if t < 0 or t >= (s.over or s.ticks * s.times) then return end
   local ox, oy = self:moved(s.layer)
   x, y = math.floor(x + (s.x + ox - self.line.x) * zoom), math.floor(y + (s.y + oy - self.line.y) * zoom)
   if s.sprite then
@@ -157,11 +175,12 @@ function Cast:show(s, x, y, zoom)
     lg.pop()
     return
   end
-  local f = Cast.frame(self.fx.sequence(s.id), t, s.times)
+  local f = Cast.frame(self.fx.sequence(s.id), t, s.times, s.over)
   local im = f and picture(self.fx, s.id, f.n)
   if im then
-    lg.setColor(1, 1, 1, math.min(1, f.eva / 16))
+    mix(f)
     lg.draw(im, x, y, 0, zoom, zoom)
+    lg.setBlendMode("alpha")
   end
 end
 

@@ -1,8 +1,9 @@
 -- The evolution trees of Digimon Story: Lost Evolution. 35 of them, 24 bytes each: u32 where its places lie, then what
--- it is called and whose it is. A place has 12 bytes: u8 column, u8 row (0 on top), u8 kind, u8 1 or 2 in larger
--- frames, s16 id, s16 another tree and s16 the place there (u8 column, u8 row), u16 where lines go. Kinds: 0 a species,
--- 1 and 2 a DigiEgg or a spirit (a thing), 3 the way to another tree, which some thing opens; 255 ends the tree. Lines:
--- bit 0 to 4 columns of the row above, 5 to 9 of the row below, 10 to the left, 11 to the right.
+-- it is called and whose it is. A place has 12 bytes: u8 column, u8 row (0 on top), u8 kind, u8 how many DigiPlates of a
+-- species must be set until one reads its name, s16 id, s16 another tree and s16 the place there (u8 column, u8 row),
+-- u16 where lines go. Kinds: 0 a species, 1 and 2 a DigiEgg or a spirit (a thing), 3 the way to another tree, which some
+-- thing opens; 255 ends the tree. Lines: bit 0 to 4 columns of the row above, 5 to 9 of the row below, 10 to the left,
+-- 11 to the right.
 --
 -- What a species asks of the one that becomes it: 314 records of 28 bytes, s16 species, at 8 up to five u32, the kind
 -- in the lowest byte (255 none) and the value above; see data/games/lostevo/conditions.lua.
@@ -29,7 +30,7 @@ local function trees(a9, at)
         x = a9:u8(o),
         y = a9:u8(o + 1),
         kind = a9:u8(o + 2),
-        frame = a9:u8(o + 3),
+        asks = a9:u8(o + 3),
         id = a9:s16(o + 4),
         tree = a9:s16(o + 6),
         to = a9:s16(o + 8),

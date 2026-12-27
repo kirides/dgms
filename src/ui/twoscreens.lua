@@ -116,7 +116,7 @@ function T.text(n, text, o)
     if own then
       RomText.print(font, line, 0, 0, o.ink)
     else
-      G.text(line, 0, 0, o.ink[1], App.fonts.normal)
+      G.text(line, 0, 0, o.ink[o.ink[4] and 4 or 1], App.fonts.normal)
     end
     lg.pop()
     y = y + (o.line or LINE)

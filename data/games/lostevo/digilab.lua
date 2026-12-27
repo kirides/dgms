@@ -54,15 +54,30 @@ return {
   menu = { selected = 42, x = 82, grade = 18, tree = 20 },
   view = { selected = 50, x = 80, grade = 69, tree = 70 },
   -- DigiPlates that are to be set: the plate, then the tree
-  sets = { title = 23, head = 74, selected = 48, x = 82, grade = 18, tree = 20 },
-  trees = {
+  sets = {
     title = 23,
+    head = 74,
+    selected = 48,
+    x = 82,
+    grade = 18,
+    tree = 20,
+    view = { sprite = 38, x = 256, y = 168, w = 104 },
+  },
+  trees = {
+    title = 24,
     head = 75,
     sheet = 51,
     name = { part = { 0, 43, 32, 4 }, top = 40, x = 24, y = 48 },
     icon = { x = 8, y = 64 },
     text = { part = { 0, 47, 32, 6 }, top = 136, x = 16, y = 144 },
     shown = { x = 32, by = 38, y = 128, anim = 5 }, -- the Digimon that stand for it
+  },
+  -- The Digivolution Tree (0x02109100 to 0x0210A000); percent: beside the middle of the lower screen, in each row
+  tree = {
+    name = { right = 240, y = 16, font = 3 },
+    percent = { font = 1, x = { [0] = 26, 26, 26, 24, 16, 16 }, y = { [0] = 32, 32, 24, 20, 20, 16 } },
+    look = { sprite = 39, x = 256, y = 168, w = 104 },
+    warp = { sprite = 40, x = 256, y = 168, w = 104 },
   },
   -- A tree with its plate (0x02106F00 to 0x02108760)
   set = {
@@ -120,6 +135,7 @@ return {
     shines = 237,
     runs = 238,
     take = 252,
+    warp = 239,
     wrong = 253,
     place = 254,
   },

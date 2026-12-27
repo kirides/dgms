@@ -90,7 +90,7 @@ function L:ask()
   self:sound("yes")
   if self.sets then
     return self:darken(0, function()
-      Scenes.push(require("src.scenes.treelist").new(function(tree)
+      Scenes.push(require("src.scenes.treelist").new(self.title, function(tree)
         return require("src.scenes.plateset").new(tree, row.id, function() self.done = true end)
       end, function() return self.done end))
     end)
@@ -255,7 +255,7 @@ function L:lower()
   if self.note then return self:box(self.note) end
   if self.choice then return self:drawChoice() end
   self:put(look.back)
-  self:put(look.list.view)
+  self:put(self.sets and look.sets.view or look.list.view)
 end
 
 return L

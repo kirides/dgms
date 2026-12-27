@@ -10,6 +10,7 @@ local Bytes = require("src.rom.bytes")
 local lepak = require("src.rom.lepak")
 local nitro = require("src.rom.nitro")
 local UNKNOWN = 1 -- the name of what one has not seen yet
+local WARP = 3 -- that of a way to another tree without a thing that opens it
 local floor = math.floor
 local M = {}
 local SIZE, W, H, TALL = 0x74, 256, 128, 256
@@ -92,7 +93,7 @@ function M.load(rom, cfg)
     return (rom.message(cfg.texts[what], i, function() return name or "" end))
   end
 
-  out.unknown = rom.name(UNKNOWN)
+  out.unknown, out.warp = rom.name(UNKNOWN), rom.name(WARP)
 
   -- A sprite as a flat shape: `inside` and `outside` are the four bytes of a px where it has something and where not
   function out.flat(sprite, inside, outside)

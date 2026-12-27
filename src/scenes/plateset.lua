@@ -3,12 +3,12 @@
 -- Then what has a way to other Digimon now begins to shine. Numbers: data/games/lostevo/digilab.lua.
 --   With keys or a controller, where the original has nothing: "yes" takes the plate, the view goes from place to place
 --   under it, "yes" lets it go, "no" puts it back.
-local Input = require("src.core.input")
 local Scenes = require("src.core.scenes")
 local App = require("src.app")
 local Sound = require("src.sound")
 local Two = require("src.ui.twoscreens")
 local Page = require("src.ui.page")
+local Pen = require("src.ui.pen")
 local Tree = require("src.ui.treeview")
 local Ground = require("src.ui.treeground")
 
@@ -19,7 +19,6 @@ local ABOVE = 8 -- it drops from so high
 local WAITS = 30
 local FLASH, CYCLE, BY = 16, 8, 10 -- what shines first gets white twice, 10 of 31 brighter in each step
 local COLOUR = 4 -- steps for each of its 16 colours after that
-local LEAST = 2 -- the ground only follows a stylus that moved further
 local BOTH, SECOND = 4, 5 -- movements of the picture: the plate alone, its first half (and then its second)
 
 -- id: the DigiPlate; done(): it is set
@@ -260,7 +259,7 @@ function S:finish()
 end
 
 function S:move()
-  self:stylus()
+  Pen.follow(self)
   local next = NEXT[self.state]
   if next then next(self) end
   self.ground:move()
@@ -312,10 +311,7 @@ function S:held(x, y)
   if self.state == "held" and not self.keys then
     self.x, self.y = x - self.grip.x, y - self.grip.y
   elseif self.state == "free" and not self.skip and self.fromX then
-    local dx, dy = self.fromX - x, self.fromY - y
-    dx, dy = math.abs(dx) > LEAST and dx or 0, math.abs(dy) > LEAST and dy or 0
-    if dx ~= 0 or dy ~= 0 then
-      self.ground:drag(dx, dy)
+    if self.ground:follow(self.fromX - x, self.fromY - y) then
       self.fromX, self.fromY = x, y
     end
   end
@@ -330,47 +326,7 @@ function S:up(x, y)
   self.fromX, self.skip = nil, nil
 end
 
--- What it does in this step. A tap that began and ended between two steps is known from pointer() only
-function S:stylus()
-  local px, py, held = Input.stylus()
-  if self.busy then
-    self.presses, self.tapped = held, nil
-    return
-  end
-  local _, lower = Two.place()
-  local x, y
-  if px then
-    x, y = Two.at(lower, px, py)
-    x, y = math.floor(x), math.floor(y)
-  end
-  if px and held then
-    self.tapped, self.seen = nil, self.t
-    if not self.presses then
-      if not Two.holds(x, y) then return end
-      self.presses = true
-      self:down(x, y)
-    end
-    self.lastX, self.lastY = x, y
-    self:held(x, y)
-  elseif self.presses then
-    self.presses = false
-    if self.lastX then self:up(self.lastX, self.lastY) end
-  elseif self.tapped then
-    local tap = self.tapped
-    self.tapped = nil
-    self:down(tap[1], tap[2])
-    self:up(tap[1], tap[2])
-  end
-end
-
-local LATE = 3
-function S:pointer(px, py)
-  if self.busy or self.presses or self.seen and self.t - self.seen <= LATE then return end
-  local _, lower = Two.place()
-  local x, y = Two.at(lower, px, py)
-  if Two.holds(x, y) then self.tapped = { math.floor(x), math.floor(y) } end
-end
-function S:dragged() end
+S.pointer, S.dragged = Pen.pointer, Pen.dragged
 
 local STEP = { left = { -1, 0 }, right = { 1, 0 }, up = { 0, -1 }, down = { 0, 1 } }
 function S:act(a)

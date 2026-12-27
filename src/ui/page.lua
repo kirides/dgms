@@ -83,6 +83,13 @@ end
 local function ink(a, b, c, d, e, f)
   return { { a / 255, b / 255, c / 255 }, d and { d / 255, e / 255, f / 255 } or nil }
 end
+local function shaded(...)
+  local out = {}
+  for i, c in ipairs({ ... }) do
+    out[i] = { c[1] / 255, c[2] / 255, c[3] / 255 }
+  end
+  return out
+end
 P.inks = {
   plain = ink(255, 255, 255, 123, 156, 173),
   dark = ink(255, 255, 255, 99, 99, 99),
@@ -92,6 +99,9 @@ P.inks = {
   missing = ink(123, 132, 132, 74, 90, 99),
   question = ink(90, 90, 90),
   answer = ink(58, 66, 74, 123, 156, 173),
+  -- letters that change from line to line: the edge first
+  place = shaded({ 58, 123, 173 }, { 49, 239, 247 }, { 156, 255, 255 }, { 247, 255, 255 }),
+  percent = shaded({ 58, 123, 173 }, { 49, 255, 247 }, { 156, 255, 255 }, { 255, 255, 255 }),
 }
 
 -- r, g, b in 31sts

@@ -10,6 +10,7 @@ local V = {}
 V.__index = V
 local COLUMNS, ROWS = 5, 6
 local MIDDLE, HALF = Two.W / 2, Two.H / 2
+local LEAST = 2
 local TURNS = 12 -- steps until the colours of the ground go on
 
 -- Half of the way that is left, at least half a px
@@ -21,10 +22,13 @@ V.nearer = nearer
 
 local function limit(v, most) return math.max(0, math.min(most, v)) end
 
--- Looks at the first place of the species that stands for the tree, or at the first of all
-function V.new(tree)
+-- Looks at this place, else at the first one of the species that stands for the tree, or at the first of all
+function V.new(tree, column, row)
   local self = setmetatable({ tree = tree, column = 0, row = 0, t = 0 }, V)
-  local found
+  local found = column ~= nil
+  if found then
+    self.column, self.row = column, row
+  end
   for y = 0, ROWS - 1 do
     for x = 0, COLUMNS - 1 do
       local p = tree.places[x .. "/" .. y]
@@ -86,6 +90,14 @@ function V:drag(dx, dy)
   self.toX = limit(math.floor(self.toX) + dx, Tree.SIZE)
   self.toY = limit(math.floor(self.toY) + dy, Tree.SIZE)
   self.loose = true
+end
+
+-- The same as far as it moved more than two px. Returns whether it did
+function V:follow(dx, dy)
+  dx, dy = math.abs(dx) > LEAST and dx or 0, math.abs(dy) > LEAST and dy or 0
+  if dx == 0 and dy == 0 then return false end
+  self:drag(dx, dy)
+  return true
 end
 
 -- The stylus was lifted at x, y of the lower screen: that place comes into the middle. Returns whether it is another

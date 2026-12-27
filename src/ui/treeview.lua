@@ -1,6 +1,6 @@
 -- An evolution tree of Lost Evolution as the original shows it: frames for the Digimon and the things on the way, lines
 -- between them, all cut out of two pictures of the ROM (src/rom/letrees.lua reads where), each bright or dark. No keys
--- here, see src/scenes/trees.lua. Places are { x = column, y = row (0 on top), kind, id, frame, ... }.
+-- here, see src/ui/treeground.lua. Places are { x = column, y = row (0 on top), kind, id, asks, ... }.
 local App = require("src.app")
 local G = require("src.gfx")
 local Bit = require("bit")

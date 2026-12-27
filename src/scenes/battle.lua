@@ -916,7 +916,8 @@ local function spoils(beaten, all, gain, lines, law)
       if e.loot then -- Dawn and Dusk: it depends on the place
         local bits
         item, bits = Encounter.loot(content.loot[e.loot.list], e.loot.rare, rng)
-        money = money + math.floor((bits or 0) * (100 + more) / 100)
+        bits = math.floor((bits or 0) * (e.wild and e.wild.bits or 1)) -- one that a mod has raised: src/grown.lua
+        money = money + math.floor(bits * (100 + more) / 100)
       end
       if
         item

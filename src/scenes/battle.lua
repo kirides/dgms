@@ -284,15 +284,17 @@ function Battle:drawThumb()
   if shown and CHOICE[self.phase] then
     Input.drawButton({ x = x, y = y, r = size or at.shown, label = "A", tint = { 0.45, 1, 0.6 }, action = "primary" })
   end
+  Input.spots = {}
+  self:drawFast()
   local cross, back = nil, nil
   if CHOICE[self.phase] and self:look().pads then
     cross, back = self:look().pads(self)
   end
   if not cross then return end
-  Input.spots = { { x = cross.x, y = cross.y, r = cross.r, cross = true } }
+  table.insert(Input.spots, { x = cross.x, y = cross.y, r = cross.r, cross = true })
   Input.drawCross({ x = cross.x, y = cross.y, r = cross.shown })
   if self.phase == "command" then return end -- nothing to go back to
-  Input.spots[2] = { x = back.x, y = back.y, r = back.r, action = "secondary" }
+  table.insert(Input.spots, { x = back.x, y = back.y, r = back.r, action = "secondary" })
   Input.drawButton({
     x = back.x,
     y = back.y,
@@ -301,6 +303,23 @@ function Battle:drawThumb()
     tint = { 1, 0.62, 0.5 },
     action = "secondary",
   })
+end
+
+-- Does fast forward have a button or a sign on the screen? All the time while they fight, also while nothing is chosen
+function Battle:hasFast() return not self.opening and self.phase ~= "results" end
+
+-- The left edge of the sign at the top, w wide; nil: in the middle
+function Battle:fastSign(w)
+  if self:hasFast() then return self:look().fastSign(w) end
+end
+
+-- The button ">>" for a finger, beside A
+function Battle:drawFast()
+  if not self:hasFast() then return end
+  local at = self:look().fast and self:look().fast() or Layout.fast
+  local x, y = View.w - at.x, View.h - at.y
+  table.insert(Input.spots, { x = x, y = y, r = at.r, action = "fast" })
+  Input.drawButton({ x = x, y = y, r = at.shown, label = ">>", tint = { 1, 0.85, 0.4 }, action = "fast" })
 end
 
 -- A finger that moves goes through the skills and the bag, never through the commands.

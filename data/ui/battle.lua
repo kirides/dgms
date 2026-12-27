@@ -60,12 +60,15 @@ return {
   skills = { anchor = { 0, 1 }, offset = { 183, -52 }, width = 210, row = 17, touch = 28 },
   -- the button A for a finger, px: what counts as it; its size; its place in the looks of the original
   thumb = { r = 42, shown = 27, right = 46, bottom = 74 },
-  -- for a finger: A and B, their middles from the lower right corner; the cross of directions, which stands in the place
-  -- of the wheel once a command is chosen; r: what counts as each; how much of the width is kept free for A and B, and
-  -- the least width of a card then
+  -- fast forward there, its middle from the lower right corner
+  fast = { x = 114, y = 98, r = 24, shown = 19 },
+  -- for a finger: A, B and fast forward, their middles from the lower right corner; the cross of directions, which
+  -- stands in the place of the wheel once a command is chosen; r: what counts as each; how much of the width is kept
+  -- free for A and B, and the least width of a card then
   touch = {
     a = { x = 42, y = 44, r = 30 },
     b = { x = 82, y = 25, r = 21, shown = 17 },
+    fast = { x = 86, y = 65, r = 18, shown = 15 },
     cross = { r = 58, shown = 46 },
     corner = 100,
     team = 100, -- the least width of the team where the cards stand beside A

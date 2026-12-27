@@ -37,9 +37,9 @@ local function wide() return Settings.battle == "horizontal" end
 local function touch() return wide() and Input.touchMode end
 
 -- For a finger, in px of the view: height of the strip with the team, how much larger the buttons and the lists are, the
--- button A from the lower right corner, B and the cross of directions (r: what a finger hits, shown: what is seen), what
--- is free for A and B there and for the cross at the left, and how far a tap reaches beyond the ends of a list (px of
--- the list)
+-- button A from the lower right corner, B, fast forward and the cross of directions (r: what a finger hits, shown: what
+-- is seen), what is free for A and B there and for the cross at the left, and how far a tap reaches beyond the ends of a
+-- list (px of the list)
 local TOUCH = {
   strip = 40,
   buttons = 1.4,
@@ -47,6 +47,7 @@ local TOUCH = {
   bag = 1.25,
   thumb = { x = 38, y = 32, r = 26, shown = 20 },
   back = { x = 82, y = 21, r = 20, shown = 16 },
+  fast = { x = 84, y = 48, r = 15, shown = 11 }, -- between B and the list of skills
   cross = { x = 52, y = 42, r = 46, shown = 32 },
   corner = 100,
   foot = 84,
@@ -156,6 +157,15 @@ function M.thumb()
   end
   local at = require("data.ui.battle").thumb
   return View.w - at.right, View.h - at.bottom, at.r, true
+end
+
+-- The button for fast forward, see Battle:drawFast; nil: the usual place
+function M.fast() return touch() and TOUCH.fast or nil end
+
+-- Where the sign for fast forward of width w stands at the top: beside the two screens, where there is room
+function M.fastSign(w)
+  local x = layout().screen.x - w - 4
+  return not wide() and x >= 0 and x or nil
 end
 
 -- The cross of directions and the button B, nil where they have no room

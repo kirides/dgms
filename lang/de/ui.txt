@@ -881,6 +881,8 @@ name.space = Leer
 name.delete = Löschen
 name.done = Fertig
 name.password = Gib das Passwort ein
+name.sure = Mit dem Namen {1} weitermachen?
+name.suredigimon = Soll dieses {2} den Namen {1} tragen?
 name.farm = Ein Name für die Farm („{1}“ folgt)
 name.island = Ein Name für die Farminsel
 name.digimon = Ein Name für {1}
@@ -1019,6 +1021,8 @@ gate.new = NEU!!
 gate.boss = BOSS
 gate.where = Wähle dein Ziel
 gate.species = Dort leben
+gate.return = Zurück nach {1}?
+gate.move = Nach {1} gehen?
 gate.map = Weltkarte
 gate.base = Digibase
 

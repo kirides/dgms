@@ -45,6 +45,7 @@ function P:nickname(team, i)
     title = T("begin.nickname", own),
     max = max,
     text = short,
+    ask = own,
     back = true,
     done = function(name)
       if name and name ~= short then St.rename(App.content, m, name) end

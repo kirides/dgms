@@ -35,6 +35,7 @@ function W:choose()
     default = App.content.game.playerName,
     max = Rules.names.player,
     text = App.state.name,
+    ask = true,
     back = true,
     start = true,
     done = function(name)

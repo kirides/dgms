@@ -217,6 +217,7 @@ function E:naming(what, done)
         title = T("name.farm", tail.text),
         max = tail.max,
         text = "",
+        ask = true,
         back = true,
         done = function(name)
           if name and name ~= "" then f.name = name .. tail.text end
@@ -232,6 +233,7 @@ function E:naming(what, done)
           default = function()
             return Naming.cut(Farm.name({ farms = { { type = f.type } } }, content, 1), Rules.names.farm)
           end,
+          ask = true,
           back = true,
           done = function(name)
             f.name = name or f.name
@@ -247,6 +249,7 @@ function E:naming(what, done)
         max = Rules.names.digimon,
         text = Naming.cut(m.name, Rules.names.digimon),
         default = Naming.cut(content.species[m.id].name, Rules.names.digimon),
+        ask = content.species[m.id].name,
         back = true,
         done = function(name)
           if name then St.rename(content, m, name) end

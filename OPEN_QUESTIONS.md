@@ -283,8 +283,9 @@ Different on purpose, or assumed:
 - **Gate to the areas in Dawn and Dusk:** places, flags and names are the original's; it shows a list, the original a map with symbols.
   The entrance of the active quest is taken as soon as its area is chosen, and the second entrance in the table is never used (both 0x02046530).
 - **World map of Dawn and Dusk (the gate, 0x020CA154), new:** map, points, signs, pictures, species and tune 35 are the original's; this replaces the list
-  in the entry above. *Different on purpose:* the cursor jumps from area to area (there it moves freely and snaps to a point within 10 px), choosing
-  asks no "Move to ...?", and going back stays where one is (there the cursor goes to the city and one leaves by choosing it). Sprite 447 is a bar of
+  in the entry above. The cursor is the original's too (0x020CAEAC, measured in melonDS): 2 px in a sixtieth of a second, it
+  stays on an area below 10 px away, going back leads to the city by halves, and choosing asks "Return to ...?" or "Go to ...?" with "No" chosen.
+  As ours shows more of the map, the map follows the cursor in its own way. Sprite 447 is a bar of
   lines that wanders over the picture, sprite 442 a glowing swirl on areas 5 and 20 once they are open (0x020CA918).
 - **Reflections in water (ours, World DS):** 63 places have them. How high the ground lies above the water is measured in the picture (16 px in most
   places, steps of 16 px); high bridges are written down by hand from their shadow on the water. Guessed, as no shadow shows: the bridges at
@@ -442,8 +443,9 @@ Different on purpose, or assumed:
 - **Result of a deed on the farm.** The picture w_qa01 of each game, green in the first, orange in Dawn and Dusk (both seen in melonDS, Dusk's read from the
   ROM), no portrait. It comes in from the left in 8 steps, stays 120 and leaves to the right in 8 (Dawn 0x0202C294, the same in the first game,
   0x020AC884). *Changed on purpose:* ours stays longer, so that it can be read, and grows when a text has more than three lines.
-- **Beginning of Dawn.** Compared with melonDS: boy or girl, name, team, then a nickname for each Digimon, the middle one first. *Changed on
-  purpose:* no question after each name, and a Digimon whose suggested name is kept has its whole name, not the first eight letters.
+- **Beginning of Dawn.** Compared with melonDS: boy or girl, name, team, then a nickname for each Digimon, the middle one first. After every
+  name typed World DS, Dawn and Dusk ask whether it is right, with "No" chosen; so does ours. A Digimon whose suggested name is kept has its whole
+  name or its first eight letters, see "names" under "Fixes".
 - **Walking and wild battles in Dawn.** Measured in melonDS: 120 map pixels per second, diagonally 2 across and 1 down, as in the first
   game; a battle at 50000, and what a step adds is rolled again after 100 steps (0x022049C4), not after 30. A step there is one pixel, so
   120 a second, twice as many as in the first game: a battle came after 309 steps, 2.6 seconds of walking.

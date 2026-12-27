@@ -6,6 +6,7 @@ return {
   w = 64,
   h = 24, -- the map in tiles, wider than the screen
   home = 0, -- the area one starts from: the city (0x020CC8C4)
+  cities = 2, -- to so many of the first areas one "returns" (0x020CA154)
   area = { sprite = S.area }, -- the blinking point
   cursor = { sprite = S.cursor, way = 0, there = 1 }, -- on its way, on an area
   arrows = { sprite = S.arrows, left = 1, right = 3 }, -- there is more of the map

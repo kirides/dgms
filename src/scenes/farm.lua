@@ -215,6 +215,7 @@ function F:rename(title, max, text, set)
     title = title,
     max = max,
     text = #text <= max and text or "",
+    ask = true,
     back = true,
     done = function(name)
       if name then set(name) end

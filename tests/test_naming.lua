@@ -132,4 +132,13 @@ do
   n:close("x")
   App.content = content
 end
+
+-- The question at the end, as in World DS, Dawn and Dusk
+n = open({ title = "?", max = 8, text = "Agu", ask = "Agumon", back = true })
+do_(n, "finish")
+assert(n.question and n.question.cursor == 2 and not Input.typing, "\"No\" is chosen at first")
+do_(n, "primary")
+assert(n.question == nil and n.text == "Agu" and Input.typing, "back to the keyboard with the name")
+do_(n, "finish", "left", "primary")
+assert(n.question == nil and got == "Agu" and calls == 1, "yes")
 print("naming tests passed")

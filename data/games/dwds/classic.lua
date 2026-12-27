@@ -21,6 +21,10 @@ return {
   moveBack = { B.back, 192, 40 },
   buttonHeight = 24,
   windows = { skills = { B.skills, 4 }, items = { B.items, 0 }, side = B.side, note = { B.note, 2, 6, 125, 21 } },
+  bagUp = 67, -- the first line of the things, from the foot of the screen
+  -- numbers of INFORMATION and of the stock stand in columns of 8 px, and "stock" is written small (melonDS)
+  columns = 8,
+  none = "---", -- the effect of a skill that does no damage; nothing in Dawn and Dusk
   up = B.up,
   down = B.down,
   cursor = B.cursor,
@@ -76,12 +80,14 @@ return {
   },
   -- first battle picture of the panels 01, 02, ... with its small view (matched by their colours, then looked at)
   heads = { 0, 3, 6, 9, 12, 13, 16, 19, 22, 25, 28, 31, 34, 37, 40, 43, 46, 47, 50, 53, 54, 57, 60, 63, 66, 67, 68 },
-  fonts = { text = "font00", name = "font_dg", number = "font_s" },
+  fonts = { text = "font00", name = "font_dg", number = "font_s", level = "font_s2", light = "font_n" },
+  empty = { hp = { 2 / 31, 2 / 31, 17 / 31 }, mp = { 4 / 31, 9 / 31, 8 / 31 } },
   box = { fill = { 0.125, 0.255, 0.54 }, line = { 0.45, 0.78, 0.97 } },
   text = {
-    box = { { 1, 1, 1 }, { 0.26, 0.5, 0.7 } },
+    box = { { 30 / 31, 1, 1 }, { 7 / 31, 15 / 31, 21 / 31 } },
+    dim = { { 26 / 31, 26 / 31, 26 / 31 }, { 8 / 31, 23 / 31, 30 / 31 } },
     label = { { 1, 0.95, 0.4 }, { 0.5, 0.42, 0.1 } },
-    info = { { 0.22, 0.48, 0.62 }, { 0.27, 0.74, 0.96 } },
+    info = { { 6 / 31, 14 / 31, 18 / 31 }, { 8 / 31, 23 / 31, 30 / 31 } },
     card = { { 0.82, 0.94, 1 }, { 0.13, 0.45, 0.62 } },
   },
 }

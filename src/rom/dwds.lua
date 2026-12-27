@@ -177,6 +177,7 @@ local function readSpecies(rom)
       walker = r:u16(sprites + 16 * id - 4), -- its field sprite, for content.fieldSprite
     }
     Words.put(out[id], "name", rom.entry(game.arm9.nameTable, id), "species/" .. id .. "/name")
+    Words.put(out[id], "short", rom.entry(game.arm9.shortNames, id), "species/" .. id .. "/short")
   end
   for i, e in ipairs(rom.records(game.tables.dm)) do
     if out[i - 1] then out[i - 1].base = dmRecord(e.rec) end

@@ -461,6 +461,10 @@ local function readSpecies(rom, skills)
       base = own,
       listed = i >= game.firstSpecies,
     }, "name", rom.name(game.texts.species + i))
+    -- Cards have no room for "WereGarurumon (Black)": there it has the name of the game itself, where that is in Latin
+    -- letters (the Japanese names stay as the player's language has them)
+    local own = rom.name(game.texts.species + i)
+    if own:find("^[ -~]+$") then out[i].short = own end
   end
   return out
 end
@@ -485,6 +489,7 @@ local function addEnemies(rom, species)
       wild = wild,
     }
     Lang.follow(species[id], "name", own, "name")
+    species[id].short = own.short
   end
 end
 

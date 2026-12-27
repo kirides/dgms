@@ -3,9 +3,9 @@
 Points that analysis has not settled, each with what the engine assumes until the owner decides or checks.
 Add new ones at the top of their section. Move settled ones to the end with the answer.
 
-Count after round 20: 4 entries are for the owner. Settled by measuring in melonDS were music and effects, the view while walking and in battle, the
-second scene of Dawn and Dusk, the DigiDex, the world map and the saves for the originals. Left are how hard late fights are (World DS and Lost
-Evolution), the item list, numbers and results of the classic battle screen in World DS, and what is marked "Changed on purpose" or "Ours" below.
+Count after round 21: 4 entries are for the owner. Settled by measuring in melonDS were music and effects, the view while walking and in battle, the
+second scene of Dawn and Dusk, the DigiDex, the world map and the saves for the originals. Left is what is
+marked "Changed on purpose" or "Ours" below.
 
 ## For the owner to decide or try
 
@@ -30,7 +30,7 @@ story is proven, how hard it is is not. That every door can be walked to was wor
 
 The first battles were compared with the original in melonDS, 18 there and 24 here at Heritage Cape with the Agumon one has at the start of
 free play: damage, EXP, MP, level-ups and the number of enemies agree. The original won all 15 that were followed to their end, the rebuild
-23 of 24. Later places, bosses and tournaments were not compared.
+23 of 24. Later fights: all 582 wild Digimon and bosses were put into a fight there, their values are the same as ours.
 
 Different on purpose, or assumed:
 
@@ -71,7 +71,8 @@ Different on purpose, or assumed:
   (the fight of place 80, started in melonDS with the game's own script commands).
 - **How hard fights are (DS).** A team of Lv 51 to 59 that digivolved at the first chance loses some wild fights from place 88 on. With 8
   levels more in each form it lost none of 48 there and kept 99 % of its HP, so the numbers look right and the way of raising decides.
-  *Not checked:* one of these fights in the original; the save at hand is from an earlier part of the story.
+  All wild Digimon and bosses of World DS (406), Dawn and Dusk (761 each) were put into fights in melonDS: HP, MP, attack, defense, spirit,
+  skills and resistances are the same as ours. *Put right:* their speed is rolled up to 10 % more or less (4 % from 100 on), ours was only more.
 
 ## Settled
 
@@ -500,10 +501,22 @@ Different on purpose, or assumed:
   fight against Kokuwamon. The icon for earth is certain too (table at 0x02100F14).
 - **Classic battle screens.** Items, the choice of one's own Digimon, an item being used, hits, an enemy's turn, results and level pages were compared
   with Dawn in melonDS; Dusk has the same with its own parts, World DS the same code with other numbers (seen there: an enemy's turn, the start of
-  a story battle; *not compared on screen:* its item list, numbers and results). An item plays the picture of a skill (Dawn: +8 of its record, World DS: +0xC).
+  a story battle, and later its lists of skills and things, cards, numbers and results, see below). An item plays the picture of a skill (Dawn: +8 of its record, World DS: +0xC).
   The cards of a side come in with what happens to it: first the figure is hit and blinks, with "CRITICAL!", then the number rises over the card;
   other effects have pictures of words. Results: all EXP run down a point a tick, then a page with the values before and after for each new
   level (0x022444F4, 0x022465E8). *Ours:* that page names the skill learned, where Dawn only says that there is one; "On guard!" is our wording.
+- **Cards, lists and results of the classic battle screens**, compared px by px in all four games (round 21). *Put right:* boxes, words, arrows and
+  colours of the lists, "---" where there is nothing, the ground gets darker by a fixed amount while a skill plays; bars are 32 px with the colour of
+  what is missing behind them, at least 1 px, digits of HP and MP stand 4 px apart. On cards World DS has short names ("MAngemon", at most 8 letters, 0x0211A688)
+  and Lost Evolution its own ("WereGarurumonB"); under an enemy one aims at 64 px are seen of them. The page of a new level shows the values without what is worn
+  (World DS and Dawn; that of Lost Evolution was not looked at), and in Dawn and Dusk the sign of the stage. The descriptions of skills in Dawn and
+  Dusk belonged to the skill nine numbers further on. The original shows a Digimon by the name it had when it was named, ours by that of its present species.
+- **Who acts several times in a row (Lost Evolution)** gets the words "ACTION CHAIN" and "START!!" and a red number on its card that counts what is left
+  to do; for the next action the card comes from the left, and the order of turns stays as it is. Our rules did that already, the screen did not say so.
+  Times are measured to 1/60 s with a wild one and with one of the team.
+- **The sign in the middle of the menu (Lost Evolution)** is the last command of that Digimon, whatever it was, not only "Auto"; it opens the same list or
+  aiming again and does not repeat the skill. The four signs fly in together, 29/60 s after the card has landed; the one beside the chosen sign comes out from
+  behind it. *Not looked at:* the green label of "Item" there, and how the signs leave.
 - **Enemies move in battle.** The head file has three rows of pictures: standing, attacking, being hit, one tick is 1/60 s (0x021FDA1C). Both looks show them.
 - **Stripes on the ground:** the files `b_hani00` are the same byte for byte in all three games.
 - **Aiming on the classic and modern battle screen** follows Dawn: what a skill covers moves as a whole, stops at the edge and begins where the most

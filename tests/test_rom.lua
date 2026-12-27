@@ -131,6 +131,8 @@ assert(dmg == 22 and crit, "critical")
 skill.acc = 0
 assert(Rules.damage(A, D, skill, 14, fixed(6)) == nil, "miss")
 assert(Rules.wildSpeed(50, fixed(11)) == 55 and Rules.wildSpeed(200, fixed(11)) == 208, "wild speed")
+local rolls = { 11, 1 }
+assert(Rules.wildSpeed(50, function() return table.remove(rolls, 1) end) == 45, "they can be slower, too")
 -- script: place sprite 9 at 40, 50 in slot 4, turn it to the left
 local _, things = Maps.setup(Bytes.new(w(0x25, 9, 40, 50, 0, 0x100, 0, 4, 0x6D, 4, 5, 0x00)), ops, 0, {})
 assert(

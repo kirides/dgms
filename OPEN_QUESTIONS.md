@@ -59,8 +59,9 @@ Different on purpose, or assumed:
   the player. Names there are equal to the original's in every pixel. The pages of the forms and the film show the species instead. The
   keyboard holds "Shuu" for a boy and "Kizuna" for a girl from the beginning. A letter shows only as many columns as its font says.
   A name has room for 16 bytes (the player's 10), of which a typed letter takes two and one of the suggestion a single one. Long species have
-  their short name there ("MKabuterimonR"). *Not done:* after a suggestion with an odd number of letters the original takes no further
-  letter at all, and "DEL" first clears empty places behind it.
+  their short name there ("MKabuterimonR"). The keyboard fills cells of two bytes: after a suggestion with an odd
+  number of letters, typed ones stand behind the end of the name, unseen, and "DEL" removes two letters of a suggestion at once. "Letters after
+  the suggested name" under Fixes (on at first) puts both right; off, every step was the same as in melonDS.
   Not compared: typed names of islands, the credits and the gallery, which use the same letters. Ours: "no" to the question about the player's name goes
   back to boy or girl, in the original to the title, and that question begins on "no" there.
 - **Repairing Bug Plates** (`src/restore.lua`, `src/scenes/restore.lua`, `src/scenes/platelist.lua`). Rules, tools, plates, times and pictures are

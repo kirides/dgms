@@ -83,6 +83,67 @@ n:add("L")
 assert(n.kept == 0)
 n:default()
 assert(n.kept == 7)
+-- step by step as in the original's memory, without the fix
+local Fixes = require("src.fixes")
+content.game.fixes = { { id = "keyboard" } }
+local function play(own, keys, lines)
+  local k, i = Naming.new({ max = 8, text = own, default = own }), 0
+  for c in keys:gmatch(".") do
+    i = i + 1
+    if c == "d" then
+      k:delete()
+    elseif c == "c" then
+      k:clear()
+    else
+      k:add(c)
+    end
+    local got = Typed.letters(k.text, k.kept) .. " " .. k:reach()
+    local text, wide, cells = unpack(lines[i])
+    assert(got == text .. B(wide) .. " " .. cells, own .. " " .. keys:sub(1, i) .. ": " .. got)
+  end
+end
+Fixes.set(content.game, "keyboard", false)
+local K = "Koromon"
+play(K, "11111dddddddd", {
+  { K, "", 5 },
+  { K, "", 6 },
+  { K, "", 7 },
+  { K, "", 8 },
+  { K, "", 8 },
+  { K, "", 7 },
+  { K, "", 6 },
+  { K, "", 5 },
+  { K, "", 4 },
+  { "Koromo", "", 3 },
+  { "Koro", "", 2 },
+  { "Ko", "", 1 },
+  { "", "", 0 },
+})
+play(K, "1JdddJJ", {
+  { K, "", 5 },
+  { K, "", 6 },
+  { K, "", 5 },
+  { K, "", 4 },
+  { "Koromo", "", 3 },
+  { "Koromo", "J", 4 },
+  { "Koromo", "JJ", 5 },
+})
+play("Tsunomon", "ddJJYYY11d", {
+  { "Tsunom", "", 3 },
+  { "Tsun", "", 2 },
+  { "Tsun", "J", 3 },
+  { "Tsun", "JJ", 4 },
+  { "Tsun", "JJY", 5 },
+  { "Tsun", "JJYY", 6 },
+  { "Tsun", "JJYYY", 7 },
+  { "Tsun", "JJYYY1", 8 },
+  { "Tsun", "JJYYY1", 8 },
+  { "Tsun", "JJYYY", 7 },
+})
+play(K, "1cJ", { { K, "", 5 }, { "", "", 0 }, { "", "J", 1 } })
+Fixes.set(content.game, "keyboard", true)
+play(K, "1Jddd", { { K, "1", 5 }, { K, "1J", 6 }, { K, "1", 5 }, { K, "", 4 }, { "Koromo", "", 3 } })
+play("Tsunomon", "d", { { "Tsunomo", "", 4 } })
 local New = require("src.scenes.newgame")
 for i, name in ipairs({ "Shuu", "Kizuna" }) do
   local page = New.new(function() end)

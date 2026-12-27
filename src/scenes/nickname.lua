@@ -157,8 +157,8 @@ function S:lower()
   Two.text(4, Page.text("own", o.title), { x = 64, y = 8, w = 128, align = "center", ink = inks.question })
   local typed = self:letters(keys.text)
   Two.text(0, typed, { x = o.name.x, y = o.name.y, ink = inks.answer })
-  -- the lines below are for letters of one width, the one that is missing is where the next letter comes
-  local n = math.floor(Two.width(0, typed) / o.marks.w)
+  -- one line below for each cell of the name, the one that is missing is where the next letter comes
+  local n = keys:reach()
   for k = 0, keys.def.max - 1 do
     local now = k == math.min(n, keys.def.max - 1)
     local how = now and o.marks.now or o.marks.other

@@ -31,11 +31,11 @@ function M.common(text, own)
   return require("utf8").len(text:sub(1, n)) or n
 end
 
--- Is there room for another letter? The game counts bytes, of which a typed letter takes two and one that is left of
--- the suggestion a single one: "Agumon11111" is as long as a name of eight typed letters.
-function M.room(text, kept, max)
+-- How many cells of two bytes a name takes: a typed letter fills one, two that are left of the suggestion share one. So
+-- "Agumon11111" is as long as a name of eight typed letters.
+function M.cells(text, kept)
   local n = require("utf8").len(text) or #text
-  return 2 * n - kept + 2 <= 2 * max
+  return n - kept + math.ceil(kept / 2)
 end
 
 -- A name of which the first `kept` letters are not typed

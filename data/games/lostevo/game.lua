@@ -196,7 +196,7 @@ return {
   start = require("data.games.lostevo.start"),
   friendship = { 5, 20 }, -- of a new Digimon (0x020B01F8)
   legend = { points = 127500, quests = 48 }, -- see src/leworld.lua
-  fixes = { { id = "legend" }, { id = "defence" }, { id = "training" }, { id = "islands" } },
+  fixes = { { id = "legend" }, { id = "defence" }, { id = "training" }, { id = "islands" }, { id = "keyboard" } },
   union = { rules = "src.lequests" },
   special = "src.leworld",
   lab = { tune = 0, menu = require("data.games.lostevo.digilab") },

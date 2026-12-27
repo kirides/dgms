@@ -61,6 +61,8 @@ return {
     },
     ["skills>target"] = {
       over = 3,
+      under = { 17, 34 },
+      dark = 46,
       ready = 42,
       all = 42,
       leaves = true,
@@ -74,6 +76,8 @@ return {
     },
     ["bag>target"] = {
       over = 3,
+      under = { 17, 34 },
+      dark = 46,
       ready = 30,
       all = 30,
       leaves = true,
@@ -174,6 +178,7 @@ return {
   -- first battle picture of the panels 01, 02, ... with its small view (matched by their colours, then looked at)
   heads = { 0, 3, 6, 9, 12, 13, 16, 19, 22, 25, 28, 31, 34, 37, 40, 43, 46, 47, 50, 53, 54, 57, 60, 63, 66, 67, 68 },
   fonts = { text = "font00", name = "font_dg", number = "font_s", level = "font_s2", light = "font_n" },
+  hp = B.hp,
   empty = { hp = { 2 / 31, 2 / 31, 17 / 31 }, mp = { 4 / 31, 9 / 31, 8 / 31 } },
   box = { fill = { 0.125, 0.255, 0.54 }, line = { 0.45, 0.78, 0.97 } },
   text = {

@@ -223,5 +223,5 @@ return {
   befriendedCondition = 22,
   conditions = require("data.games.dawn.conditions"),
   starters = { "Agumon", "Gabumon", "Patamon" }, -- stand-ins, not the game's own starters
-  starterLevel = 10, -- a guess, until the choice of the first Digimon is decoded
+  starterLevel = 10, -- of these stand-ins, for tests and --quick; the scripts of the story give the real ones
 }

@@ -166,6 +166,16 @@ local function canvas(w, h)
   return pictures[#pictures]
 end
 
+-- What is nearer, for a canvas of this size. LÖVE can bring one of its own ({ canvas, depth = true }), but throws that
+-- away when it was not used for some frames. With Vulkan the next battle was then drawn with one that was gone: no Digimon
+-- was seen, or the game crashed. nil: this graphics chip has none that can be made, then it is the one of LÖVE.
+local function depthFor(w, h, msaa)
+  for _, format in ipairs({ "depth24", "depth16", "depth24stencil8" }) do
+    local ok, c = pcall(love.graphics.newCanvas, w, h, { format = format, msaa = msaa, dpiscale = 1, readable = false })
+    if ok then return c end
+  end
+end
+
 -- Where all models are drawn before they get their line: one canvas with room for the largest so far
 local function room(w, h, msaa)
   if not layer or layer.w < w or layer.h < h or layer.msaa ~= msaa then
@@ -175,7 +185,11 @@ local function room(w, h, msaa)
       w, h = math.max(w, old.w), math.max(h, old.h)
     end
     layer = made(math.min(LARGEST, math.ceil(w / 64) * 64), math.min(LARGEST, math.ceil(h / 64) * 64), msaa)
-    if old then old.canvas:release() end
+    layer.depth = depthFor(layer.w, layer.h, msaa)
+    if old then
+      old.canvas:release()
+      if old.depth then old.depth:release() end
+    end
   end
   return layer
 end
@@ -190,7 +204,7 @@ local function draw(model, all, out, name, back, share, zoom, msaa)
   s:send("place", { (back and model.w - model.fx or model.fx) * zoom, model.fy * zoom, model.scale * zoom, depth })
   local turn = model.turn + (back and math.pi or 0)
   s:send("turn", { math.sin(turn), math.cos(turn), math.sin(model.tilt), math.cos(model.tilt) })
-  lg.setCanvas({ on.canvas, depth = true })
+  lg.setCanvas(on.depth and { on.canvas, depthstencil = on.depth } or { on.canvas, depth = true })
   lg.clear(0, 0, 0, 0, true, true)
   lg.setShader(s)
   lg.setDepthMode("less", true)

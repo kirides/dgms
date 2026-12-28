@@ -131,5 +131,24 @@ files["cache/dwds/walk-1"] = "x"
 Disk = fresh()
 Disk.keeper("dwds")("a")
 assert(count("cache/dwds/walk") == 0 and files["cache/version"] == "4" and not code)
+-- A folder that was emptied but is still there, as on the Vita: what is not known is not looked for, and the store goes to a new folder
+able, love._os = true, "Vita"
+files["cache/dwds/pictures.bin"], files["cache/dwds/pictures.idx"], dirs["cache/dwds"] = "abc", "a 0 3\n", true
+local looked, read = 0, love.filesystem.read
+love.filesystem.read = function(p)
+  looked = looked + (p:match("^cache/dwds/[^p]") and 1 or 0)
+  return read(p)
+end
+Disk = fresh()
+local keep = Disk.keeper("dwds")
+keep("b")
+keep("c")
+assert(looked == 0 and files["cache/dwds/pictures.bin"] == "abc" and files["cache/dwds/pictures.idx"] == "a 0 3\n#\n")
+assert(has("cache-old1") == "directory" and count("cache-old1/") == 0)
+-- With files of their own beside it nothing changes
+files["cache/dwds/pictures.idx"], files["cache/dwds/b"] = "a 0 3\n", "x"
+Disk = fresh()
+Disk.keeper("dwds")("c")
+assert(looked == 1 and files["cache/dwds/pictures.idx"] == "a 0 3\n" and files["cache/dwds/b"])
 os.remove, os.rename = realRemove, realRename
 print("ok")

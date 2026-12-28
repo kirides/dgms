@@ -98,5 +98,5 @@ It replaces its own program, too, with a way back; [how](updates.md#the-c-of-the
 - `watch.cpp` writes `freeze.txt` in the save folder when no picture comes for 5 s: the last functions of LÖVE and OpenGL, the state of the
   threads, and the addresses on the stack, for `arm-vita-eabi-addr2line -f -C -e $WORK/build/love`. `src/step.lua` adds the steps of "Play".
 - Deleting a file takes the memory card 60 to 130 ms. Pictures of an older version are moved aside and deleted by a thread (`src/diskcache.lua`):
-  before that "Play" stood still for minutes after an update.
+  before that "Play" stood still for minutes after an update. Finding a name in a folder that has held thousands of files takes 127 ms, too.
 - `require("vita.memory")()` returns how much memory is in use and free.

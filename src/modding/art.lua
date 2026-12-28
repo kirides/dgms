@@ -384,6 +384,7 @@ local function load(kind, art, old)
   local out, why = A.make(kind, art)
   if not out then Log.warn("mod", "%s: %s", art.file, tostring(why)) end
   if out and old and art.over and FIT[kind] then FIT[kind](out, old, art) end
+  if out and kind == "figures" then out.over = art.over end
   return out or art.over and old
 end
 
@@ -396,7 +397,9 @@ function A.join(content, set)
     if not next(art[kind]) then return end
     set(content, name, function(n, ...)
       local a = n and art[kind][n]
-      if not a then return own and own(n, ...) end
+      -- the player wants the figures of the game, not those of resource packs
+      local classic = a and a.over and kind == "figures" and require("src.settings").models == "off"
+      if not a or classic then return own and own(n, ...) end
       if made[n] == nil and a.make then -- of a game
         local sp = a.make()
         made[n] = sp and a.tint and TINT[kind](sp, a.tint) or sp or false

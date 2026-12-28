@@ -280,14 +280,14 @@ All of it is optional. The sheets are those of [Pictures](#pictures). What the g
 
 ### 3D models
 
-A `model` takes the place of the `picture` in battles. The `picture` is needed all the same: it is shown in menus, with 3D models switched off, and where a model cannot be drawn.
+A `model` takes the place of the `picture` in battles. The `picture` is needed all the same: it is shown in menus, with "Resource sprites", and where a model cannot be drawn.
 
 - glTF 2.0 in one file (`.glb`) with its textures in it, as Blender exports it: triangles with normals, one skeleton, at most 80 bones (64 are safe on phones) and 60000 vertices.
   Position, rotation and scale of bones can move, shapes (morph targets) cannot. The model looks along +Z and stands at 0, 0, 0, with +Y up.
 - `scale`: how many px of the battle sheet one unit of the model is high. `turn` and `tilt`: from where it is seen, in degrees. The team is seen from behind by itself.
 - `animations`: the names in the file for `stand`, `attack`, `hurt` and, if there is one, `special`; without it the first three have just these names. Each takes as long as the same one of the `picture`, however long the animation is: `special` needs both.
 - `medium`, `low` and `lowest`: the same model with fewer triangles and smaller textures, for weaker devices. A missing one is replaced by another one, also when only its file is missing. As a rule of thumb: up to 8000, 3000, 1000 and
-  500 triangles, and textures of 1024, 512, 256 and 128 px. Players choose with "3D models in battle" in the settings: low at first on phones and in the browser, lowest on the PS Vita.
+  500 triangles, and textures of 1024, 512, 256 and 128 px. Players choose with "Battle sprites" in the settings: off (the figures of the game), resource sprites (the `picture`), or 3D low, medium or high. At first it is high, and low on phones, in the browser and on the PS Vita, where low is the `lowest` level.
 
 ## Battle effects
 

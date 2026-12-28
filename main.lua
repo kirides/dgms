@@ -12,6 +12,7 @@ local Engine = require("src.engine")
 Engine.begin() -- may hand over to a newer program and not come back
 local Web = require("src.web")
 local Batch = require("src.core.batch")
+local Cdraw = require("src.core.cdraw")
 local View = require("src.core.view")
 local Input = require("src.core.input")
 local Scenes = require("src.core.scenes")
@@ -20,6 +21,7 @@ local Fonts = require("src.fonts")
 local Settings = require("src.settings")
 local Sound = require("src.sound")
 local Speed = require("src.speed")
+local Power = require("src.power")
 local Pace = require("src.pace")
 local Perf = require("src.perf")
 local Slow = require("src.slow")
@@ -156,7 +158,11 @@ function love.load(args)
   if os == "Android" or os == "iOS" then Input.onPhone() end
   Settings.load()
   View.sharp = Settings.font == "modern"
+  Cdraw.choose(Settings.started)
+  if Cdraw.there then Log.info("drawing", "in C++: %s", Cdraw.names()) end
+  Batch.grouped = Settings.started.grouped
   Batch.install()
+  require("src.ui.paint").install()
   require("src.core.measure").install(love.graphics.getFont())
   Slow.install()
   View.resize()
@@ -209,7 +215,7 @@ local function step()
 end
 
 function love.update(dt)
-  if not auto then Pace.wait(Settings.fps) end
+  if not auto then Pace.wait(Power.limit(Settings.fps)) end
   Perf.begin()
   Slow.begin()
   Cache.tick()
@@ -218,6 +224,8 @@ function love.update(dt)
   Writer.update()
   Code.update()
   Engine.update(dt)
+  local first = Scenes.stack[1]
+  Power.update(dt, Input.held(), first ~= nil and first.events ~= nil and first.events.busy)
   dt = math.min(dt, 1 / 15) -- more than a picture takes at the lowest limit
   passed = dt
   for _ = 1, App.opts.fast or 1 do -- --fast also speeds up the script of a test
@@ -282,7 +290,7 @@ function prepare()
   View.setSharp(Settings.font == "modern")
   View.setTouch(Input.touchMode)
   View.fit(Scenes.view())
-  Batch.grouped = Settings.grouped
+  Cdraw.scale(View.density())
   Fonts.refresh()
   Input.begin()
   List.begin()

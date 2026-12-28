@@ -16,6 +16,7 @@ local Report = require("src.report")
 local Disk = require("src.diskcache")
 local Engine = require("src.engine")
 local Library = require("src.library")
+local Compiler = require("src.compiler")
 local Mods = require("src.mods")
 local Packs = require("src.modding.packs")
 local Kept = require("src.modding.kept")
@@ -86,6 +87,7 @@ end
 -- slot: the one to load, and to save in; nil: the newest, or the first free one for a new game
 function Title:start(content, fresh, slot)
   App.content = content
+  Compiler.play(true)
   require("src.slow").game(content)
   if not content.demo then
     local newest = Saves.newest(content.game.id)
@@ -189,6 +191,7 @@ function Title:goBack()
       self:soon(T("launch.starting", g.game.title), function()
         local ok, why = Log.try("rest", function()
           App.content = Library.open(g.game)
+          Compiler.play(true)
           App.content.slot = rest.slot
           App.state = St.restore(rest.state, App.content)
           Scenes.switch(require("src.scenes.field").new())
@@ -196,6 +199,7 @@ function Title:goBack()
         if ok then return end
         if App.content and App.content.close then App.content.close() end
         App.content, App.state = nil, nil
+        Compiler.play(false)
         Rest.drop()
         self:say(T("launch.unreadable", tostring(why)), true)
       end)
@@ -222,6 +226,7 @@ function Title:enter()
   G.cache:clear()
   if App.content and App.content.close then App.content.close() end
   App.content, App.state, App.farmReport = nil, nil, nil
+  Compiler.play(false)
   if jit then jit.flush() end -- compiled code keeps the tables it was made for, up to 25 MB of the game that was left
   collectgarbage()
   self:refresh()

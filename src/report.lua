@@ -49,6 +49,8 @@ function R.about()
         local out = {}
         if require("src.native").there then out[1] = "pictures" end
         if require("src.mixer").there then out[#out + 1] = "sound" end
+        local draws = require("src.core.cdraw").names()
+        if draws ~= "" then out[#out + 1] = "drawing (" .. draws .. ")" end
         return #out > 0 and table.concat(out, ", ") or "nothing"
       end,
     },
@@ -57,6 +59,15 @@ function R.about()
       function()
         if love._os ~= "Vita" then return nil end
         return ("processor %d MHz, graphics %d MHz"):format(select(10, require("vita.memory")()))
+      end,
+    },
+    {
+      "shaders",
+      function()
+        if love._os ~= "Vita" then return nil end
+        local P = require("vita.power")
+        if not P.shaderCount then return P.shaders end -- what compiles them; nil in older engines
+        return ("%s, %d compiled before, %d others"):format(P.shaders, P.shaderCount())
       end,
     },
     { "graphics", function() return table.concat({ love.graphics.getRendererInfo() }, ", ") end },

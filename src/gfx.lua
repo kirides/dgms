@@ -391,6 +391,42 @@ local function single(sp, im, n, f, x, y, alpha)
   end
 end
 
+-- All pictures of a sprite as one, below each other
+local function whole(sp)
+  local im = { image = G.compact(love.image.newImageData(sp.w, sp.h * sp.count, "rgba8", sp.rgba)), quads = {} }
+  im.image:setFilter("nearest", "nearest")
+  for i = 0, sp.count - 1 do
+    im.quads[i] = love.graphics.newQuad(0, i * sp.h, sp.w, sp.h, sp.w, sp.h * sp.count)
+  end
+  images[sp] = im
+  return im
+end
+
+-- The same in C++ where the engine can, see tools/vita/draw.cpp. false: in pieces, turned, or too tall for one
+-- picture
+local Cdraw, Late = require("src.core.cdraw"), require("src.core.late")
+local strips = setmetatable({}, { __mode = "k" })
+local function turned(sp)
+  for _, a in pairs(sp.anims) do
+    for _, f in ipairs(a) do
+      if f.turn then return true end
+    end
+  end
+end
+local function strip(sp)
+  local s = strips[sp]
+  if s == nil then
+    local below = sp.below and strip(sp.below)
+    if sp.pieces or sp.h * sp.count > TALL or below == false or turned(sp) then
+      s = false
+    else
+      s = Cdraw.sprites.strip((images[sp] or whole(sp)).image, sp.w, sp.h, sp.count, sp.anims, below)
+    end
+    strips[sp] = s
+  end
+  return s
+end
+
 -- Picture `image` of a sprite, or what f shows, as f has it
 local function show(sp, im, image, f, x, y, alpha)
   if im.single then return single(sp, im, image and image < sp.count and image or f.frame, f, x, y, alpha) end
@@ -404,6 +440,13 @@ end
 -- Draw a decoded field sprite (src/rom/fieldsprites.lua) with its feet at (x, y), `ticks` sixtieths of a second into an
 -- animation. image: this one instead of what the animation shows; bare: no shadow
 function G.fieldSprite(sp, anim, ticks, x, y, alpha, image, bare)
+  if Cdraw.sprites and G.shade == 1 then
+    local s = strip(sp)
+    if s then
+      Late.outside()
+      return Cdraw.sprites.sprite(s, anim, ticks, x, y, alpha, image, bare)
+    end
+  end
   local f = Sprites().at(sp, anim, ticks)
   if not f then return end
   if sp.below and not bare then G.fieldSprite(sp.below, 0, 0, x, y, alpha) end -- its shadow
@@ -412,12 +455,7 @@ function G.fieldSprite(sp, anim, ticks, x, y, alpha, image, bare)
     im = { single = {}, quads = {} }
     images[sp] = im
   elseif not im then
-    im = { image = G.compact(love.image.newImageData(sp.w, sp.h * sp.count, "rgba8", sp.rgba)), quads = {} }
-    im.image:setFilter("nearest", "nearest")
-    for i = 0, sp.count - 1 do
-      im.quads[i] = love.graphics.newQuad(0, i * sp.h, sp.w, sp.h, sp.w, sp.h * sp.count)
-    end
-    images[sp] = im
+    im = whole(sp)
   end
   if f.turn and not image then -- turned, larger or smaller, or beside its place
     local lg = love.graphics

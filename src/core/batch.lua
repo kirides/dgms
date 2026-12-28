@@ -12,6 +12,7 @@ if jit then jit.off(true, true) end -- many short loops of changing length: comp
 local Words = require("src.core.words")
 local Labels = require("src.core.labels")
 local Late = require("src.core.late")
+local Cdraw = require("src.core.cdraw")
 local B = { grouped = true, noted = 0, hidden = 0 }
 local lg = love and love.graphics
 local real = {} -- the functions of LÖVE
@@ -985,8 +986,16 @@ local UNKNOWN = { "applyTransform", "replaceTransform", "shear", "intersectSciss
 -- Takes the place of the functions of LÖVE, once
 function B.install()
   if real.draw then return end
-  Late.install()
   lg = love.graphics
+  if Cdraw.text then -- nothing is noted then, and all else goes to LÖVE itself
+    Cdraw.text.fallback(print)
+    real.print, real.printf, real.draw = lg.print, lg.printf, lg.draw
+    real.transformPoint, real.inverseTransformPoint = lg.transformPoint, lg.inverseTransformPoint
+    lg.print, lg.printf = Cdraw.text.print, printf
+    B.outlined, B.label = Cdraw.text.outlined, Cdraw.text.label
+    return
+  end
+  Late.install()
   Words.install(lg)
   for name, f in pairs(lg) do
     real[name] = f
@@ -1034,7 +1043,7 @@ end
 function B.begin()
   Words.tick()
   B.noted, B.hidden = 0, 0
-  if not real.draw or not B.grouped then return end
+  if not real.draw or not B.grouped or Cdraw.text then return end
   target, depth = real.getCanvas(), 0
   fresh() -- the rest is as the picture before left it, line widths for example
   now.canvas, now.font = target, real.getFont()

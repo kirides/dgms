@@ -4,16 +4,20 @@
 #   vdpm install luajit sdl2_vitagl vitaGL openal-soft freetype libmodplug mpg123 libvorbis libogg libtheora zlib libpng bzip2 curl
 #
 #   VITASDK=/path/to/sdk WORK=/path/outside/the/repository tools/vita/engine.sh      -> build/vita/eboot.bin
+#
+# SHADERS=vcg: a test, shaders are compiled by vcg of VitaGX and not by Sony's libshacccg.suprx, which the console then does not need.
 set -eu
 COMMIT=cc946c6d2d212d504e5e14942128d06c7dc9293e            # of https://github.com/L0Wigh/love-vita (LÖVE 11.5)
 VITAGL=a226645aa83088ec6824b3e2c695c9bdf5b51217            # of https://github.com/Rinnegatamante/vitaGL, as in VitaSDK's package
+VITAGX=0e883c2bbe6b1d334fc95fa5566c51ec7e4ea500            # of https://github.com/Code-Grub/VitaGX
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=$HERE/../../build/vita
 : "${VITASDK:?is not set}"
 WORK=${WORK:-$OUT/work}
 SRC=$WORK/love-vita
 GL=$WORK/vitaGL
-if command -v cygpath >/dev/null; then VITASDK=$(cygpath -m "$VITASDK") HERE=$(cygpath -m "$HERE") SRC=$(cygpath -m "$SRC") GL=$(cygpath -m "$GL"); fi
+GX=$WORK/VitaGX
+if command -v cygpath >/dev/null; then VITASDK=$(cygpath -m "$VITASDK") HERE=$(cygpath -m "$HERE") SRC=$(cygpath -m "$SRC") GL=$(cygpath -m "$GL") GX=$(cygpath -m "$GX"); fi
 export VITASDK
 mkdir -p "$OUT" "$WORK"
 if [ ! -d "$SRC" ]; then
@@ -30,15 +34,30 @@ if [ ! -d "$GL" ]; then
   git -C "$GL" apply "$HERE/gl.patch"
 fi
 [ "$(git -C "$GL" rev-parse HEAD)" = "$VITAGL" ] || { echo "$GL is not at $VITAGL" >&2; exit 1; }
+VCG=
+if [ "${SHADERS:-}" = vcg ]; then
+  if [ ! -d "$GX" ]; then
+    git init -q "$GX"
+    git -C "$GX" fetch -q --depth 1 https://github.com/Code-Grub/VitaGX "$VITAGX"
+    git -C "$GX" checkout -q FETCH_HEAD
+  fi
+  [ "$(git -C "$GX" rev-parse HEAD)" = "$VITAGX" ] || { echo "$GX is not at $VITAGX" >&2; exit 1; }
+  VCG=$GX/tools
+  # Compiled shaders fit only what they were made with
+  if [ -f "$HERE/shaders.bin" ] && [ "$(head -c 23 "$HERE/shaders.bin")" != "$(echo "$VITAGL" | cut -c1-11) $(echo "$VITAGX" | cut -c1-11)" ]; then
+    echo "shaders.bin was made with another vitaGL or VitaGX: delete it, build, and make it anew, see shaders.py" >&2; exit 1
+  fi
+fi
 # With ccache only what has changed is compiled again
 CACHE=
 if [ -z "${CCACHE_DISABLE:-}" ] && command -v ccache >/dev/null; then CACHE="-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"; fi
 { echo "L0Wigh/love-vita $COMMIT"; echo "Rinnegatamante/vitaGL $VITAGL"
+  if [ -n "$VCG" ]; then echo "Code-Grub/VitaGX $VITAGX (vcg)"; fi
   find "$VITASDK" -path '*/local/*/desc' | sed 's|/desc$||; s|.*/||' | LC_ALL=C sort; } > "$OUT/build.txt"     # the packages of VitaSDK
 # Which engine this is: made of all it is built from. The app fetches the one that the index of the update channel names (src/engine.lua)
-ID=$({ cat "$OUT/build.txt"; cd "$HERE" && for f in $(ls engine.sh CMakeLists.txt *.patch *.cpp *.h | LC_ALL=C sort); do echo "$f"; tr -d '\r' < "$f"; done; } | sha256sum | cut -c1-16)
+ID=$({ cat "$OUT/build.txt"; cd "$HERE" && for f in $(ls engine.sh CMakeLists.txt *.patch *.cpp *.h *.bin | LC_ALL=C sort); do echo "$f"; tr -d '\r' < "$f"; done; } | sha256sum | cut -c1-16)
 echo "engine $ID" >> "$OUT/build.txt"
-cmake -G Ninja -S "$HERE" -B "$WORK/build" -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake" -DLOVE_DIR="$SRC" -DVITAGL_DIR="$GL" -DENGINE_ID="$ID" -DCMAKE_BUILD_TYPE=Release $CACHE
+cmake -G Ninja -S "$HERE" -B "$WORK/build" -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake" -DLOVE_DIR="$SRC" -DVITAGL_DIR="$GL" -DVCG_DIR="$VCG" -DENGINE_ID="$ID" -DCMAKE_BUILD_TYPE=Release $CACHE
 cmake --build "$WORK/build"
 cp "$WORK/build/eboot.bin" "$OUT/eboot.bin"
 cat "$OUT/build.txt"

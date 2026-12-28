@@ -60,6 +60,12 @@ function I.reset()
 end
 I.reset()
 
+-- Any button, stick or finger counts as playing, see src/power.lua
+local function used() require("src.power").used() end
+
+-- Something is held down
+function I.held() return next(down) ~= nil or next(I.fingers) ~= nil end
+
 function I.emit(action, isRepeat)
   if I.onPressed then I.onPressed(action, isRepeat or false) end
 end
@@ -191,6 +197,7 @@ end
 
 -- LÖVE events -----------------------------------------------------------------
 function I.keypressed(scancode, isRepeat, key)
+  used()
   if I.editor and I.editor(key) then return I.use("key") end
   if isRepeat then return end
   if scancode ~= "acback" then I.use("key") end -- that is the back gesture of a phone
@@ -214,6 +221,7 @@ function I.keyreleased(scancode) feed("key:" .. scancode, "key:" .. scancode, ni
 
 -- Several controllers at once are fine: each is its own source.
 function I.gamepadpressed(js, button)
+  used()
   I.use("pad", js)
   feed("pad:" .. button, "pad" .. js:getID() .. ":" .. button, 1)
 end
@@ -363,6 +371,7 @@ local function touches(spot, vx, vy) return (vx - spot.x) ^ 2 + (vy - spot.y) ^ 
 -- spot: a button { x, y, r, action } that a scene has on the screen in this frame; it acts as soon as the finger is
 -- down. spots: more of them; one with `cross` instead of an action has the four directions
 function I.touch(id, x, y, kind)
+  used()
   local vx, vy = View.toVirtual(x, y)
   if waking(id, vx, vy, kind) then return end
   local source, finger = "touch:" .. tostring(id), I.fingers[id]

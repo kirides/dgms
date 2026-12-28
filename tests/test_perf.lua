@@ -2,7 +2,7 @@
 package.path = "./?.lua;" .. package.path
 local now = 0
 love = { timer = { getTime = function() return now end } }
-package.loaded["src.settings"] = { perf = "off" }
+package.loaded["src.settings"] = { perf = "off", started = {} }
 package.loaded["src.sound"] = { spent = 0 }
 local Settings, Sound = require("src.settings"), require("src.sound")
 local P = require("src.perf")
@@ -57,7 +57,9 @@ assert(near(most[1], 0.01))
 local file, appends = nil, 0
 love.filesystem = {
   getInfo = function() return file and { size = #file } end,
-  append = function(_, text) file, appends = (file or "") .. text, appends + 1 end,
+  append = function(_, text)
+    file, appends = (file or "") .. text, appends + 1
+  end,
 }
 love.graphics = { getStats = function() return { texturememory = 2 ^ 21, drawcalls = 7 } end }
 package.loaded["src.app"] = { state = { map = 12 } }

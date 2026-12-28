@@ -19,6 +19,12 @@ The workflow "Release" builds the VPK for every release (`.github/workflows/engi
 
        VITASDK=/path/to/sdk tools/vita/engine.sh
 
+   With `SHADERS=vcg` in front, shaders are compiled by vcg of [VitaGX](https://github.com/Code-Grub/VitaGX) (zlib licence) and not by Sony's
+   `libshacccg.suprx`, which the console then does not need. This is a test: in Vita3K the pictures are the same, on a real Vita it is untried.
+   The shaders of LÖVE and the game come compiled with this engine (`shaders.bin`, made by `tools/vita/shaders.py`). When one of them has
+   changed, the console compiles it once. The log says "shaders: vcg, 11 compiled before, 0 others"; more than 0 others in a bug report: make
+   `shaders.bin` anew.
+
    This makes `build/vita/eboot.bin`. It is needed again only when LÖVE, `love.patch`, `gl.patch`, a `.cpp` file or the libraries change.
 
 2. Pack the app:
@@ -43,7 +49,21 @@ It replaces its own program, too, with a way back; [how](updates.md#the-c-of-the
 
 ## Notes for developers
 
-- LuaJIT compiles here; LÖVE otherwise turns that off on ARM (`love.patch`, `vita.cpp`).
+- LuaJIT compiles in the launcher; LÖVE otherwise turns that off on ARM (`love.patch`, `vita.cpp`). While a game is played it is off, unless
+  the setting "Lua compiler during play" is on (`src/compiler.lua`). The column "compiler" of `perf.txt` says which it was.
+- While the performance overlay is on, `times.cpp` measures one picture in seven, and `perf.txt` gets the mean of them: Lua, LÖVE's own C++, the
+  C++ of the game, vitaGL's own work, beginning and ending scenes (the driver of the graphics chip, which may also wait there) and waiting
+  for the chip, the screen or the frame limit; also how often LÖVE and vitaGL are called. The overlay itself is left out, and so are pictures over
+  0.2 s. What measuring costs is subtracted.
+- `src/power.lua` saves the battery while a game is played: the setting "Screen off when idle" (on) lets the console go dark and fall asleep after
+  a minute without input, and "Save power" (off) means 30 pictures per second at the clocks the console gives an app by itself. A late picture or fast
+  forward brings the highest clocks back for some seconds. `perf.txt` has the battery's charge and the clocks in its last columns.
+- Text, the sprites of the field, and the boxes and panels of menus and battles are drawn by `draw.cpp` with LÖVE's own classes. It needs those
+  classes, so it only exists in this engine: elsewhere, and in older engines, the Lua code beside each use draws the same (`src/core/cdraw.lua`
+  names the files). Whoever changes one has to change the other.
+- The page "Speed" of the system menu has a switch for each of these, for the Lua compiler and for "Combine draw calls", which turns all drawing in
+  C++ off. They count from the next start on: `Settings.started`. `perf.txt` says in its last columns which were on.
+- What is drawn into a canvas with a scissor is not seen with vitaGL in Vita3K, so `src/core/labels.lua` leaves its labels to letters there.
 - The synthesizer runs in C++ on another core (`synth.cpp`, `mixer.cpp`), as on PCs. Changes in `src/synth.lua` have to be made there too;
   `lovec tools synth_compare` checks that both sound the same.
 - Unpacking, tiles, sprites, water, BC1 and what goes into the picture cache are done in C++ (`convert.cpp`, `pictures.cpp`, called through

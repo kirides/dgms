@@ -155,7 +155,12 @@ assert(list[3].name == "c" and list[3].here and list[4].name == "2026.01.01-0010
 -- The PS Vita takes only versions that say they are for it
 package.loaded["loader.versions"], love._os = nil, "Vita"
 local Vita = require("loader.versions")
-local both = { versions = { { code = 3, url = "a", sha256 = "b", wrapper = 1 }, { code = 2, url = "a", sha256 = "b", wrapper = 9, vita = 1 } } }
+local both = {
+  versions = {
+    { code = 3, url = "a", sha256 = "b", wrapper = 1 },
+    { code = 2, url = "a", sha256 = "b", wrapper = 9, vita = 1 },
+  },
+}
 assert(#Vita.offers(both) == 1 and Vita.newer(both, 0, {}).code == 2 and V.newer(both, 0, {}).code == 3)
 
 -- Its zip is read once: the bytes that were checked are what is mounted, in front of the save folder

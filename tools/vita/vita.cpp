@@ -33,14 +33,87 @@ void *vita_getProcAddress(const char *name)
 
 // vitaGL cannot draw anything without Sony's shader compiler, and would end the app without a word.
 // Without this the console runs an app at 333 MHz (graphics 111), to save power. These are the usual highest values for homebrew.
-void vita_clocks()
+struct Clocks { int arm, bus, gpu, xbar; };
+static const Clocks FULL = {444, 222, 222, 166};
+static Clocks usual; // what the console chose
+
+static void setClocks(const Clocks &c)
 {
-	scePowerSetArmClockFrequency(444);
-	scePowerSetBusClockFrequency(222);
-	scePowerSetGpuClockFrequency(222);
-	scePowerSetGpuXbarClockFrequency(166);
+	if (scePowerGetArmClockFrequency() != c.arm)
+		scePowerSetArmClockFrequency(c.arm);
+	if (scePowerGetBusClockFrequency() != c.bus)
+		scePowerSetBusClockFrequency(c.bus);
+	if (scePowerGetGpuClockFrequency() != c.gpu)
+		scePowerSetGpuClockFrequency(c.gpu);
+	if (scePowerGetGpuXbarClockFrequency() != c.xbar)
+		scePowerSetGpuXbarClockFrequency(c.xbar);
 }
 
+void vita_clocks()
+{
+	usual = {scePowerGetArmClockFrequency(), scePowerGetBusClockFrequency(), scePowerGetGpuClockFrequency(), scePowerGetGpuXbarClockFrequency()};
+	setClocks(FULL);
+}
+
+// require("vita.power").clocks(full): the highest clocks, or those the console chose for this app
+static int clocks(lua_State *L)
+{
+	if (lua_toboolean(L, 1))
+		setClocks(FULL);
+	else if (usual.arm > 0 && usual.bus > 0 && usual.gpu > 0 && usual.xbar > 0)
+		setClocks(usual);
+	return 0;
+}
+
+// battery() -> percent, mAh left, whether it is charging, MHz of the processor and of the graphics chip
+static int battery(lua_State *L)
+{
+	lua_pushinteger(L, scePowerGetBatteryLifePercent());
+	lua_pushinteger(L, scePowerGetBatteryRemainCapacity());
+	lua_pushboolean(L, scePowerIsBatteryCharging());
+	lua_pushinteger(L, scePowerGetArmClockFrequency());
+	lua_pushinteger(L, scePowerGetGpuClockFrequency());
+	return 5;
+}
+
+void vita_shaderCount(int &built, int &others); // shaders.cpp
+
+// shaderCount() -> how many come compiled with the engine, how many others were asked for
+static int shaderCount(lua_State *L)
+{
+	int built, others;
+	vita_shaderCount(built, others);
+	lua_pushinteger(L, built);
+	lua_pushinteger(L, others);
+	return 2;
+}
+
+extern "C" int luaopen_vita_power(lua_State *L)
+{
+	lua_newtable(L);
+	lua_pushcfunction(L, clocks);
+	lua_setfield(L, -2, "clocks");
+	lua_pushcfunction(L, battery);
+	lua_setfield(L, -2, "battery");
+#ifdef OWN_SHADERS
+	lua_pushliteral(L, "vcg");
+#else
+	lua_pushliteral(L, "libshacccg");
+#endif
+	lua_setfield(L, -2, "shaders"); // what compiles them
+	lua_pushcfunction(L, shaderCount);
+	lua_setfield(L, -2, "shaderCount");
+	return 1;
+}
+
+#ifdef OWN_SHADERS
+extern "C" void vglSetShaderCachePath(const char *path);
+bool vita_canDraw()
+{
+	vglSetShaderCachePath("ux0:data/shader_cache/DGWD00001-vcg"); // those that Sony's compiler made stay apart
+	return true;
+}
+#else
 bool vita_canDraw()
 {
 	SceIoStat info;
@@ -50,6 +123,7 @@ bool vita_canDraw()
 		"This app needs the shader compiler of the console at ur0:/data/libshacccg.suprx.", nullptr);
 	return false;
 }
+#endif
 
 // LuaJIT frees its memory for compiled code with the function for ordinary memory. The 16 MB an app may have for code would stay counted as
 // used, and after some rounds of throwing old code away the compiler would be off. (-Wl,--wrap in CMakeLists.txt puts these in between.)

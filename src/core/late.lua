@@ -222,6 +222,13 @@ function L.install()
   end
 end
 
+-- C++ draws next (src/core/cdraw.lua): LÖVE has to know everything before, and has another colour afterwards
+function L.outside()
+  if not real.draw then return end
+  if waits then ready() end
+  red, blend = nil, nil
+end
+
 -- After an error: what waits is not wanted any more
 function L.drop()
   forget()

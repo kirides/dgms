@@ -27,6 +27,9 @@ local S = {
   diskCache = not require("src.web").on, -- see src/diskcache.lua
   direct = false, -- large boxes of the menus are drawn anew in each frame, see P.box in src/ui/paint.lua
   compress = false, -- menu backgrounds as BC1, see P.ground in src/ui/paint.lua
+  compiler = false, -- LuaJIT while a game is played, only asked on the Vita, see src/compiler.lua
+  sleep = true, -- the Vita may go dark and fall asleep while nobody plays, see src/power.lua
+  saving = false, -- the Vita: 30 pictures per second and lower clocks, see src/power.lua
   grouped = false, -- fewer draw calls for more work in Lua, see src/core/batch.lua
   transparent = true, -- false: panels of the UI are opaque, and what is under them is not drawn
   perf = "off", -- numbers about speed and memory over the picture, see src/perf.lua
@@ -38,6 +41,7 @@ elseif love ~= nil and love._os == "Vita" then
   S.fullscreen, S.reflections = true, false -- what we add to the picture costs memory, and there is little
 end
 local FILE = "settings.lua"
+S.cppText, S.cppSprites, S.cppBoxes = true, true, true -- drawing in C++, see src/core/cdraw.lua
 if love ~= nil and love._os == "Vita" then
   S.places, S.direct = 8, true
 elseif require("src.web").on or love ~= nil and (love._os == "Android" or love._os == "iOS") then
@@ -112,12 +116,44 @@ if not require("src.web").on then
   S.list[#S.list + 1] = { key = "compress", label = "setting.compress", choices = SWITCH }
   S.list[#S.list + 1] = { key = "direct", label = "setting.direct", choices = SWITCH }
 end
-S.list[#S.list + 1] = { key = "grouped", label = "setting.grouped", choices = SWITCH }
+if love ~= nil and love._os == "Vita" then
+  S.list[#S.list + 1] = { key = "saving", label = "setting.saving", choices = SWITCH }
+  S.list[#S.list + 1] = { key = "sleep", label = "setting.sleep", choices = SWITCH }
+end
+-- Switches for speed: `restart`, the page "Speed" of the menu has them and they count from the next start on, so that
+-- whatever they choose stays the same while the game runs. S.started has the values that count now.
+local function speed(key)
+  S.list[#S.list + 1] = { key = key, label = "setting." .. key, choices = SWITCH, restart = true }
+end
+if require("src.core.cdraw").there then
+  speed("cppText")
+  speed("cppSprites")
+  speed("cppBoxes")
+end
+if love ~= nil and love._os == "Vita" then speed("compiler") end
+speed("grouped")
 S.list[#S.list + 1] = {
   key = "perf",
   label = "setting.perf",
   choices = { { "off", "choice.off" }, { "fps", "choice.perf.fps" }, { "all", "choice.perf.all" } },
 }
+
+S.started = {}
+local function start()
+  for _, item in ipairs(S.list) do
+    if item.restart then S.started[item.key] = S[item.key] end
+  end
+end
+start()
+
+-- Whether a switch waits for the next start; without an item: whether any does
+function S.waits(item)
+  if item then return item.restart == true and S[item.key] ~= S.started[item.key] end
+  for _, i in ipairs(S.list) do
+    if S.waits(i) then return true end
+  end
+  return false
+end
 
 -- Looks which languages there are; again when the launcher has taken one over from a ROM
 function S.languages() S.list[1].choices = Lang.list() end
@@ -133,6 +169,7 @@ local function apply()
     if App.state then require("src.state").names(App.state, App.content) end
   end
   require("src.places").trim()
+  require("src.compiler").apply()
   if love.window.getFullscreen() ~= S.fullscreen then love.window.setFullscreen(S.fullscreen) end
 end
 
@@ -222,6 +259,7 @@ function S.load()
       if data[item.key] == c[1] then S[item.key] = c[1] end
     end
   end
+  start()
   Fixes.off = {}
   for k, v in pairs(type(data.fixesOff) == "table" and data.fixesOff or {}) do
     if type(k) == "string" and v == true then Fixes.off[k] = true end

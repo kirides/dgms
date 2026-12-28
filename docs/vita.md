@@ -68,7 +68,7 @@ Without a network (Wi-Fi or 3G) there is no search and the game starts at once; 
 After another VPK has been installed, the version in it runs, also when it is older than the one before. `log.txt` says which version came with the
 app and whether another one was chosen.
 The VPK also holds a version of the game, so it starts without a connection. `package.py --server URL` sets another update channel.
-It replaces its own program, too, with a way back; [how](updates.md#the-c-of-the-game). Only a new loader or new root certificates need a new VPK. When the server cannot be reached, the launcher and `log.txt` say why.
+It replaces its own program, too, with a way back; [how](updates.md#the-c-of-the-game). Only a new loader or new root certificates need a new VPK. Apps from before 2026-12-28 need one, too: the console did not let them write into their own folder (`vita_folder` in `tools/vita/vita.cpp`). When the server cannot be reached, the launcher and `log.txt` say why.
 
 ## Notes for developers
 

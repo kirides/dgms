@@ -1,5 +1,6 @@
 -- Runs in a thread of src/engine.lua: fetches the program that belongs to a version of the game to the file `target`.
--- Answers on the channel `out`: { "ready", id }, { "none" } or { "error", why }. skip: ids that are not wanted.
+-- Answers on the channel `out`: { "ready", id }, { "none" } or { "error", why, true when the folder of the app is
+-- closed to it }. skip: ids that are not wanted.
 local out, address, version, target, skip = ...
 require("love.filesystem")
 require("love.data")
@@ -32,6 +33,16 @@ local function named(index)
   return e.id:match("^%x+$") and e or nil
 end
 
+-- Apps from before 2026-12-28 may not write into their folder. To know that before 7 MB are loaded:
+local function open()
+  local f = io.open(target .. ".try", "wb")
+  if f then
+    f:close()
+    os.remove(target .. ".try")
+  end
+  return f ~= nil
+end
+
 local function same(bytes)
   local f = io.open(target, "rb")
   if not f then return false end
@@ -50,6 +61,7 @@ local ok, why = pcall(function()
   if not index then error("index: " .. wrong, 0) end
   local e = named(index)
   if not e or skip[e.id] then return out:push({ "none" }) end
+  if not open() then return out:push({ "error", "can't write into the folder of the app", true }) end
   local bytes = get(V.resolve(address, e.url))
   if V.hash(bytes) ~= e.sha256:lower() then error("the download was damaged", 0) end
   if bytes:sub(1, 4) ~= "SCE\0" then error("this is not a program", 0) end

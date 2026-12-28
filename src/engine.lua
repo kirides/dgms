@@ -165,6 +165,7 @@ function E.update(dt)
     came(m[2])
   elseif m[1] == "error" then
     log("warn", "%s", m[2])
+    if m[3] then note = { "engine.byhand", true } end
   end
 end
 

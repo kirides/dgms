@@ -7,7 +7,8 @@ local VERSION = 1
 local engine = require("src.cpp").find("dgms.pictures")
 local N = { engine = type(engine) == "table" and engine.version == VERSION and engine or nil }
 N.there = N.engine ~= nil
-local tasks = setmetatable({}, { __mode = "k" }) -- the coroutines of N.task
+-- The coroutines of N.task -> their tasks. Both weak: a task holds its coroutine, so with weak keys alone none would ever go
+local tasks = setmetatable({}, { __mode = "kv" })
 
 -- To hand over what was made takes a while, too
 local function handed(...)

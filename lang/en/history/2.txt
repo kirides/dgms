@@ -1,0 +1,4 @@
+- Windows: a ready-made zip with everything the game needs, nothing to install.
+- PS Vita: every release now has a VPK.
+
+The game itself is the same as in the version before.

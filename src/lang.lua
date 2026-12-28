@@ -108,6 +108,22 @@ function L.file(name)
   return ok and plain or nil
 end
 
+-- A long text of our own that is not kept in memory, lang/<code>/<name>.txt, plain or packed: that of the language or the
+-- English one, nil when there is none
+function L.page(name)
+  for _, code in ipairs({ L.code, "en" }) do
+    local path = "lang/" .. code .. "/" .. name .. ".txt"
+    local text = read(path)
+    if text then return text end
+    local pack = love and love.data and read(path .. ".gz")
+    if pack then
+      local ok, plain = pcall(love.data.decompress, "string", "gzip", pack)
+      if ok then return plain end
+      Log.warn("lang", "%s.gz is damaged: %s", path, tostring(plain))
+    end
+  end
+end
+
 -- { { code, name }, ... } of all languages there are, English first. The name is the word "language.name" in it.
 function L.list()
   local out = { { "en", "English" } }

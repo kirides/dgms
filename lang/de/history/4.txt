@@ -1,0 +1,3 @@
+- Moderner Kampfbildschirm: Einzelne Bosse erscheinen mit ihrem Kampfbild. „Einzelne Bosse als Kampfbild“ in den Einstellungen schaltet das ab.
+- Menüs und Kämpfe brauchen weniger Arbeit pro Bild, was vor allem langsamen Geräten hilft.
+- Lost Evolution: Die Seiten der Inseln und die Tamer-Karte sind viel sparsamer.

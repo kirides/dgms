@@ -27,7 +27,7 @@ This is a prototype. [What works](docs/status.md), [open questions](OPEN_QUESTIO
 |---|---|---|
 | Windows (64 bit) | Download [digital-world-windows-x64.zip](https://github.com/kirides/dgms/releases/latest/download/digital-world-windows-x64.zip), unpack it and start `Digital World.exe` | |
 | Android (arm64) | [Build the APK](docs/android.md) and install it | |
-| PS Vita | Download [digital-world.vpk](https://github.com/kirides/dgms/releases/latest/download/digital-world.vpk) and install it with VitaShell ([details](docs/vita.md)) | homebrew, `libshacccg.suprx` |
+| PS Vita | Download [digital-world.vpk](https://github.com/kirides/dgms/releases/latest/download/digital-world.vpk) and install it with VitaShell ([details](docs/vita.md)) | homebrew |
 | Linux, macOS | Download [digital-world.love](https://github.com/kirides/dgms/releases/latest/download/digital-world.love) and open it with LÖVE; not tested regularly | LÖVE 12 |
 | Browser | `python tools/web/build.py --serve`, then open http://localhost:8000 ([hosting it](docs/web.md)) | Python |
 | From source | `love .` in this folder, or `love . --demo` to try it without a ROM | LÖVE 12 |

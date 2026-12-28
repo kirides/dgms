@@ -5,7 +5,7 @@ The app is LÖVE 11.5 from [love-vita](https://github.com/L0Wigh/love-vita), dra
 ## Requirements
 
 - A console that runs homebrew.
-- Sony's shader compiler at `ur0:/data/libshacccg.suprx`. Vita3K needs it as well.
+- Versions up to 2026.12.27-2152 also need Sony's shader compiler at `ur0:/data/libshacccg.suprx`.
 
 ## Installing
 
@@ -19,11 +19,10 @@ The workflow "Release" builds the VPK for every release (`.github/workflows/engi
 
        VITASDK=/path/to/sdk tools/vita/engine.sh
 
-   With `SHADERS=vcg` in front, shaders are compiled by vcg of [VitaGX](https://github.com/Code-Grub/VitaGX) (zlib licence) and not by Sony's
-   `libshacccg.suprx`, which the console then does not need. This is a test: in Vita3K the pictures are the same, on a real Vita it is untried.
-   The shaders of LÖVE and the game come compiled with this engine (`shaders.bin`, made by `tools/vita/shaders.py`). When one of them has
+   Shaders are compiled by vcg of [VitaGX](https://github.com/Code-Grub/VitaGX) (zlib licence), so the console needs no `libshacccg.suprx` of Sony.
+   Those of LÖVE and the game come compiled with the engine (`shaders.bin`, made by `tools/vita/shaders.py`). When one of them has
    changed, the console compiles it once. The log says "shaders: vcg, 11 compiled before, 0 others"; more than 0 others in a bug report: make
-   `shaders.bin` anew.
+   `shaders.bin` anew. With `SHADERS=sony` in front it is built with Sony's compiler, to compare; the console and Vita3K then need that file.
 
    This makes `build/vita/eboot.bin`. It is needed again only when LÖVE, `love.patch`, `gl.patch`, a `.cpp` file or the libraries change.
 
@@ -51,6 +50,7 @@ shaders are compiled by VitaGX's own compiler, so the console does not need `lib
 - `vitagx.txt` beside `log.txt` says when the chip refused something or did not finish a frame, with all that was drawn in it (`vgx/trace.cpp`). When no picture
   comes any more for another reason, `freeze.txt` says so, as with vitaGL.
 - In `perf.txt`, "vitaGL" is then the time spent in `vgx/`.
+- Releases are built with vitaGL. An app with VitaGX that updates itself fetches the program of the release, too, and draws with vitaGL from then on.
 
 ## Using it
 

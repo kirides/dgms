@@ -1,0 +1,3 @@
+- Modern battle screen: single bosses are shown with their battle art. "Single bosses in battle art" in the settings turns it off.
+- Menus and battles need less work for each picture, which helps slow devices most.
+- Lost Evolution: the pages of the islands and the Tamer card are much lighter.

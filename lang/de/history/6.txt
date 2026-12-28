@@ -1,0 +1,8 @@
+## Kampf auf dem Handy
+- Ein Steuerkreuz und ein B-Knopf neben A, in allen Kampfbildschirmen.
+- Der breite Kampfbildschirm wie im Original ist etwa anderthalbmal so groß, mit Zeilen, die ein Finger trifft.
+- Das Item-Fenster verdeckt die Reihenfolge der Züge nicht mehr.
+
+## Behoben
+- Kampfbildschirme wie im Original: Die meisten Digimon von World DS hatten das Porträt eines anderen.
+- Kampfbildschirme wie im Original: Besiegte Gegner tauchen während einer Technik nicht wieder auf.

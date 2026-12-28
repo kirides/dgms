@@ -1,0 +1,4 @@
+- Windows: ein fertiges Zip mit allem, was das Spiel braucht, ohne Installation.
+- PS Vita: Jede Veröffentlichung hat jetzt ein VPK.
+
+Das Spiel selbst ist dasselbe wie in der Version davor.

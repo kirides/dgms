@@ -1,0 +1,1 @@
+- Version history: every version since the first release has its notes here now.

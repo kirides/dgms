@@ -1,0 +1,43 @@
+Four new mods, mods made by others, the DigiLab of Lost Evolution, and many details that are now as in the originals.
+
+## Mods, all off at first
+- Boss Rematch (World DS, Dawn, Dusk): beaten bosses come back with each day on the farm, stronger every time and worth more.
+- Natural Growth: wild Digimon can have digivolved. They keep up with your team and give more EXP and bits.
+- Repel: shops sell an item that stops random encounters for a while.
+- Disk Restoration (Lost Evolution): repair Bug Plates in 10x time or with one click.
+- Mods of others can be imported as a .zip in the launcher. What a missing mod brought waits in your save.
+- Digimon and items that the mod "Digimon of Dawn and Dusk" brought into older saves stay stored there, but do not come back by themselves.
+
+## Battle
+- Fast forward has a button for touch, and controllers are shown theirs.
+- Classic battle screens: cards, lists, aiming and results look and move as in the originals.
+- Moving only goes to empty places, as in the originals.
+- "Back" from aiming leads to the skills again.
+- Wild Digimon can also be slower than their usual speed.
+- Dawn and Dusk: skills have their own descriptions, not those of other skills.
+- Skill pictures stay as long as in the originals.
+
+## Lost Evolution
+- DigiLab: repairing Bug Plates by hand, setting DigiPlates, the Digivolution Tree with its gallery, DigiConvert, Digivolve and DigiLoad work as in the original.
+- Battle figures move, attack and get hit instead of standing still.
+- 176 Digimon could learn wrong Techniques. That is corrected.
+- A Digimon learns its Techniques only as far as its DigiPlates are repaired.
+- Digimon take off their equipment when they digivolve or degenerate.
+- Names you type, the naming keyboard and island names are as in the original.
+- Credits and scenes show both screens and pictures that were missing.
+
+## World, farm and DigiDex
+- Every tune and sound effect plays as on the console.
+- The view runs ahead of you while you walk, and glides.
+- Dawn and Dusk: the cursor on the world map moves freely, and a question comes before the journey.
+- DigiDex: four orders, a page with habitat and how often you met and beat a Digimon, and Tamer Info.
+- World DS, Dawn and Dusk ask whether a name is right.
+- Farm: growth, food and eggs follow the rules of the originals more closely.
+
+## New switches under "Fixes"
+- "Names follow the form".
+- Lost Evolution: "Training suits the race it is made for", "No island is forgotten" and "Letters after the suggested name".
+
+## Launcher
+- Each playthrough has a seed, shown in the list of saves.
+- Demo: talking to a Digimon on the farm no longer stops the game.

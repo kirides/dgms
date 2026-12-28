@@ -2,6 +2,7 @@
 -- asked, and screens ask for the same words in every picture. Each answer is kept; font:getWidth(text), font:getHeight()
 -- and font:getWrap(text, w) are used as always. The lines of getWrap are the same table each time: never change it.
 --   Measure.install(font)   once, with any font: all fonts share their functions
+--   Measure.wrap(font, text, w)   once installed: getWrap that keeps nothing, for long texts that are laid out once
 local M = { MOST = 4000, WRAPS = 300 } -- texts that are kept, of all fonts
 local widths, heights = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
 local wraps = setmetatable({}, { __mode = "k" }) -- [font][w][text] = { width, lines }
@@ -12,7 +13,7 @@ function M.install(font)
   local all = type(kind) == "table" and kind.__index
   if type(all) ~= "table" or M.width then return end
   local width, height, wrap, fallbacks = all.getWidth, all.getHeight, all.getWrap, all.setFallbacks
-  M.width = width
+  M.width, M.wrap = width, wrap
 
   function all.getWidth(font, text)
     local of = widths[font]

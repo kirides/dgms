@@ -1,0 +1,11 @@
+The first release: Digimon World DS, Dawn, Dusk and Digimon Story: Lost Evolution on a single wide screen.
+
+- One screen instead of two, from 4:3 to 21:9, with several looks for the menus.
+- Keyboard, mouse, controller and touch. Hints show the buttons of the controller in use.
+- English and German.
+- Any number of saves with backups. Saves of the original games (.sav) can be imported and exported.
+- Fast forward up to 10x.
+- What needed wireless in the originals can be had alone.
+- The first mod brings the evolutions and skills of Dawn and Dusk to World DS.
+- New versions come through the update channel.
+- "Report a bug" collects the log and the settings, without ROM or saves. Nothing is sent by itself.

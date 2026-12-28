@@ -19,6 +19,9 @@ is shown. So a packed language can be corrected with a small `dwds.txt` that onl
 Here all files are plain, so that they can be read and corrected. The scripts that make the versions for players (`tools/release.py`,
 `tools/web/build.py`) pack every `.txt` of this folder.
 
+The notes of the versions, which the launcher shows, are files of their own: `en/history/<id>.txt`, see `data/versions.lua`. A language without them
+shows the English ones.
+
 ## Letters
 
 The font of the engine has the letters of all European languages (Latin, Cyrillic, Greek), of Vietnamese and the kana. A language that needs

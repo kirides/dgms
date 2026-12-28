@@ -75,7 +75,7 @@ the game code, and `src/games.lua` puts both together. Inside the engine every t
 | `data/rules.lua` | Formulas for stats, damage, EXP, scanning and fleeing |
 | `data/ui/` | Layout of the screens |
 | `data/input.lua` | Default controls |
-| `data/versions.lua` | Version history in the launcher, texts are `history.<id>.<n>` in `lang/<code>/ui.txt` |
+| `data/versions.lua` | Version history in the launcher. The notes of a version are in `lang/<code>/history/<id>.txt` and only read when it is looked at |
 | `data/areas/demo.lua` | The map for `--demo` |
 | `lang/` | [Languages](../lang/README.md) |
 

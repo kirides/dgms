@@ -1,0 +1,11 @@
+- Farm: „CALL!“ verschwindet, sobald du beantwortet hast, ob du den Bericht lesen willst, auch nach „Heute nicht“.
+- Vorspulen geht jetzt bis 20x.
+- Systemmenü: eine neue Seite „Tempo“ mit Schaltern, die nach einem Neustart gelten.
+
+## PS Vita
+- Texte, Felder und die Figuren auf der Karte werden schneller gezeichnet.
+- „Spielen“ scheint nach einem Update nicht mehr einzufrieren: Alte Bilder werden im Hintergrund weggeräumt.
+- Neue Orte warten nicht mehr über eine Sekunde auf Bilder aus der Zeit vor einem Update.
+- Der Bildschirm darf ausgehen, wenn niemand spielt, und „Strom sparen“ lässt das Spiel mit 30 FPS und niedrigerem Takt laufen.
+- Der Shader-Compiler von Sony (libshacccg.suprx) wird nicht mehr gebraucht.
+- Nach dem Installieren eines neueren VPK startet auch dessen Version.

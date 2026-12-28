@@ -1,0 +1,17 @@
+Fights were compared with the originals, and what differed is corrected.
+
+## World DS, Dawn and Dusk
+- Water and lights on the maps are as bright as in the originals.
+- Skill Adept and Skill Master only make a status last longer.
+- Wild Digimon choose whom to help and heal as in the original.
+- Dawn and Dusk: the order of turns and the chances of a status or changed stats are corrected.
+- New fixes: "Attacks can really knock out at once" and, in Dawn and Dusk, "All resistances really means all".
+
+## Lost Evolution
+- Wild Digimon leave items behind. They never did before.
+- EXP won on the highest level is no longer lost, and Digimon in the reserve get their friendship.
+- Bonuses for EXP and money from traits and equipment add up.
+- Effects no longer last one turn too long, and poison hurts once a turn.
+- A confused Digimon attacks the other side with its weakest skill.
+- Skills that throw a Digimon out of the fight work.
+- Draining gives back half of the damage.

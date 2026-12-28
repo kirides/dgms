@@ -1,0 +1,8 @@
+## Battle on phones
+- A d-pad and a B button beside A, in all battle screens.
+- The wide original battle screen is about one and a half times as large, with rows a finger can hit.
+- The item window no longer covers the turn order.
+
+## Fixes
+- Original battle screens: most Digimon of World DS had the portrait of another one.
+- Original battle screens: beaten enemies no longer come back while a skill plays.

@@ -68,7 +68,7 @@ Without a network (Wi-Fi or 3G) there is no search and the game starts at once; 
 After another VPK has been installed, the version in it runs, also when it is older than the one before. `log.txt` says which version came with the
 app and whether another one was chosen.
 The VPK also holds a version of the game, so it starts without a connection. `package.py --server URL` sets another update channel.
-It replaces its own program, too, with a way back; [how](updates.md#the-c-of-the-game). Only a new loader or new root certificates need a new VPK. When the server cannot be reached, the launcher and `log.txt` say why.
+It replaces its own program, too, with a way back; [how](updates.md#the-c-of-the-game). Only a new loader or new root certificates need a new VPK. Apps from before 2026-12-28 need one, too: the console did not let them write into their own folder (`vita_folder` in `tools/vita/vita.cpp`). When the server cannot be reached, the launcher and `log.txt` say why.
 
 ## Notes for developers
 
@@ -95,7 +95,7 @@ It replaces its own program, too, with a way back; [how](updates.md#the-c-of-the
   `simd.h` has the loops that use NEON, see [performance.md](performance.md#c-and-simd).
 - The app has its own TLS 1.3 (OpenSSL, `https.cpp`) and root certificates (`roots.bin`, made by `package.py`), so an old system needs no plugin.
 - `src/code.lua` keeps compiled Lua in `code.bin` in the save folder, so later starts are faster. The line `start:` in `log.txt` shows the times.
-- `watch.cpp` writes `freeze.txt` in the save folder when no picture comes for 5 s: the last functions of LÖVE and OpenGL, the state of the
+- `watch.cpp` writes `freeze.txt` in the save folder when no picture comes for 5 s, and for the first 24 pauses of a run after 0.4, 0.8 and 1.2 s: the last functions of LÖVE and OpenGL, the state of the
   threads, and the addresses on the stack, for `arm-vita-eabi-addr2line -f -C -e $WORK/build/love`. `src/step.lua` adds the steps of "Play".
 - Deleting a file takes the memory card 60 to 130 ms. Pictures of an older version are moved aside and deleted by a thread (`src/diskcache.lua`):
   before that "Play" stood still for minutes after an update. Finding a name in a folder that has held thousands of files takes 127 ms, too.

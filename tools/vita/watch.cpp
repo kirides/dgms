@@ -1,4 +1,5 @@
-// For faults that only the console has: a thread that writes to ux0:data/love2d/dwds-engine/freeze.txt when no picture comes any more.
+// For faults that only the console has: a thread that writes to ux0:data/love2d/dwds-engine/freeze.txt when no picture comes any more,
+// and for the first PAUSES pauses of a run what the program did after 0.4, 0.8 and 1.2 s.
 //   local watch = require("vita.watch")   watch.note("text")   a step, written at once with the time
 // Addresses are those of the ELF ($WORK/build/love) moved by "program at"; with -f -C -e of arm-vita-eabi-addr2line they get names.
 #include <stdarg.h>
@@ -23,6 +24,8 @@ namespace
 
 const char FILE_NAME[] = "ux0:data/love2d/dwds-engine/freeze.txt";
 const int MOST = 8;
+const int PAUSES = 24;
+const int TICK = 100; // ms
 SceUID mainThread = -1, others[MOST];
 volatile int otherCount = 0;
 bool begun = false;
@@ -80,26 +83,30 @@ void stack(uint32_t begin, uint32_t end)
 int watch(SceSize, void *)
 {
 	uint32_t seen = 0;
-	int still = 0;
+	int still = 0, pauses = 0; // ms
 	for (;;)
 	{
-		sceKernelDelayThread(1000000);
+		sceKernelDelayThread(TICK * 1000);
 		if (vita_pictures != seen)
 		{
-			if (still >= 5)
-				line("it goes on after %d s", still);
+			if (still >= 5000 || (still >= 400 && pauses <= PAUSES))
+				line("it goes on after %.1f s", still / 1000.0);
 			seen = vita_pictures;
 			still = 0;
 			continue;
 		}
-		if (++still != 5 && still != 8 && still != 20 && still != 60)
+		still += TICK;
+		if (still == 400)
+			pauses++;
+		const bool pause = pauses <= PAUSES && (still == 400 || still == 800 || still == 1200);
+		if (!pause && still != 5000 && still != 8000 && still != 20000 && still != 60000)
 			continue;
-		line("NO NEW PICTURE FOR %d s. Program at %08x to %08x, function of OpenGL %d at %p, %u calls of LÖVE, the last ones:", still, (unsigned) from,
+		line("NO NEW PICTURE FOR %.1f s. Program at %08x to %08x, function of OpenGL %d at %p, %u calls of LÖVE, the last ones:", still / 1000.0, (unsigned) from,
 			(unsigned) to, (int) vita_glLast, vita_glLast < 1024 ? vita_glTargets[vita_glLast] : nullptr, (unsigned) vita_callCount);
 		for (uint32_t i = VITA_CALLS; i > 0; i--)
 			line("  %p", vita_calls[(vita_callCount - i) % VITA_CALLS]);
 		SceKernelThreadInfo info;
-		if (describe(mainThread, info) && still != 60)
+		if (describe(mainThread, info) && still != 60000)
 		{
 			uint32_t low = (uint32_t) info.stack, high = low + info.stackSize, mark = vita_stackMark;
 			if (mark > low && mark < high)

@@ -1,0 +1,82 @@
+-- Cleaning up a little in each picture (src/memory.lua): luajit tests/test_cleanup.lua
+package.path = "./?.lua;" .. package.path
+local MB = 2 ^ 20
+local textures, now, whole = 0, 0, 0
+package.preload["src.places"] = function()
+  return { held = function() return 0 end }
+end
+love = {
+  graphics = { getStats = function() return { texturememory = textures } end },
+  timer = {
+    getTime = function()
+      now = now + 0.0005
+      return now
+    end,
+  },
+}
+local real = collectgarbage
+function collectgarbage(what, n)
+  if what == nil or what == "collect" then whole = whole + 1 end
+  return real(what or "collect", n)
+end
+real("stop") -- only what src/memory.lua does counts here
+local Memory = require("src.memory")
+
+local function picture(mb) -- an image: small for Lua, large on the card
+  local p = newproxy(true)
+  getmetatable(p).__gc = function() textures = textures - mb * MB end
+  textures = textures + mb * MB
+  return p
+end
+local ballast = {} -- so that one round takes many pictures
+for i = 1, 100000 do
+  ballast[i] = { i }
+end
+
+local kept = picture(3)
+for _ = 1, 10 do
+  picture(1)
+end
+for _ = 1, 100 do
+  Memory.update()
+end
+assert(textures == 13 * MB, "not worth it yet")
+
+for _ = 1, 5 do
+  picture(1)
+end
+local frames = 0
+while textures > 3 * MB do
+  Memory.update()
+  frames = frames + 1
+  assert(frames < 100000, "never cleaned up")
+end
+assert(whole == 0 and frames > 35, "spread over many pictures")
+assert(kept and textures == 3 * MB)
+
+-- What was let go while a round went on is found, too: more comes before the first is done
+for _ = 1, 100000 do
+  Memory.update()
+end
+for _ = 1, 13 do
+  picture(1)
+end
+for _ = 1, 40 do
+  Memory.update()
+end
+picture(1)
+for _ = 1, 100000 do
+  Memory.update()
+end
+assert(textures == 3 * MB and whole == 0)
+
+-- Much more than it can keep up with: at once
+for _ = 1, 50 do
+  picture(1)
+end
+for _ = 1, 30 do
+  Memory.update()
+end
+assert(whole == 1 and textures == 3 * MB)
+assert(#ballast == 100000)
+print("cleanup ok")

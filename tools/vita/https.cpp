@@ -41,7 +41,9 @@ extern "C" int __wrap_inet_pton(int family, const char *text, void *to)
 	return 1;
 }
 
-// Whom to trust: app0:/roots.bin, made by package.py. For each root certificate two lengths (32 bits), its subject and the certificate itself.
+const char *vita_folder(); // vita.cpp
+
+// Whom to trust: roots.bin beside the program, made by package.py. For each root certificate two lengths (32 bits), its subject and the certificate itself.
 // Unpacking all 120 for each connection took 2.4 s in Vita3K and many times that on the console, longer than a connection may take. So only
 // those are unpacked that have the name of an issuer that is asked for. Everything is checked as always.
 static std::string roots;
@@ -105,7 +107,7 @@ static void start()
 	started = true;
 	network();
 	curl_global_init(CURL_GLOBAL_ALL);
-	if (FILE *f = fopen("app0:/roots.bin", "rb"))
+	if (FILE *f = fopen((std::string(vita_folder()) + "roots.bin").c_str(), "rb"))
 	{
 		char part[16384];
 		for (size_t n; (n = fread(part, 1, sizeof(part), f)) > 0;)

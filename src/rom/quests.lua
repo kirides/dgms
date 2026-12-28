@@ -11,6 +11,7 @@ local Bytes = require("src.rom.bytes")
 local Script = require("src.rom.mapscript")
 local Words = require("src.rom.words")
 local M = {}
+local rest = require("src.slice").rest
 local ANY = 9999
 
 function M.selector(v)
@@ -61,6 +62,7 @@ end
 function M.scan(code, ops, start, quests, cfg)
   local p, wanted, left = start, nil, 2 * cfg.count - 2
   while left > 0 or wanted do
+    rest()
     local o = code:u16(p)
     local n = Script.size(code, p, ops)
     if not n then break end

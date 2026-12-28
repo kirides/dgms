@@ -21,8 +21,9 @@ Run the workflow "Release" from the Actions tab (`.github/workflows/release.yml`
 The page of the release shows the line typed as "What is new", the table of downloads, the pull requests merged since the last release and a link to all changes.
 Their titles appear as they are, so write them for players. The text can be edited afterwards on the Releases page; that starts no workflow and changes nothing for the apps.
 
-Each release holds the Windows zip, the VPK, `digital-world.love`, and what installed apps fetch: the zip of the game and the program of the Vita app. The APK is missing, because it needs the signing key.
-`.github/workflows/engines.yml` builds the engines for Windows and the Vita, once when something they are made of changes on `main`. They are kept between releases
+Each release holds the Windows zip, the APK, the VPK, `digital-world.love`, and what installed apps fetch: the zip of the game and the program of the Vita app. The APK needs the
+signing key in the [secrets of the repository](android.md#the-key-on-github); without it there is no release.
+`.github/workflows/engines.yml` builds the engines for Windows, Android and the Vita, once when something they are made of changes on `main`. They are kept between releases
 (GitHub drops them after a week without use); when they have to be built again, a release takes some minutes longer. Anyone can build a release again and compare,
 see [reproducible.md](reproducible.md).
 

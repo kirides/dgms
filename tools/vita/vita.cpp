@@ -2,6 +2,7 @@
 #include <malloc.h>
 #include <lua.hpp>
 #include <psp2/io/stat.h>
+#include <unistd.h>
 #include <psp2/kernel/sysmem.h>
 #include <psp2/appmgr.h>
 #include <psp2/power.h>
@@ -55,8 +56,25 @@ static void setClocks(const Clocks &c)
 		scePowerSetGpuXbarClockFrequency(c.xbar);
 }
 
+// The folder of the app, where its files are read. While app0: is mounted the console refuses to write there, also under its name on the card,
+// so src/engine.lua could not replace the program. VitaShell and Adrenaline give it back the same way. Once, before anything is open.
+const char *vita_folder()
+{
+	static const char *folder = nullptr;
+	if (!folder)
+	{
+		SceIoStat info;
+		folder = "app0:/";
+		if (sceIoGetstat("ux0:app/DGWD00001/game.love", &info) >= 0 && sceAppMgrUmount("app0:") >= 0)
+			folder = "ux0:app/DGWD00001/";
+	}
+	return folder;
+}
+
+// First of all in the program
 void vita_clocks()
 {
+	chdir(vita_folder()); // LÖVE looks for game.love in the working directory
 	usual = {scePowerGetArmClockFrequency(), scePowerGetBusClockFrequency(), scePowerGetGpuClockFrequency(), scePowerGetGpuXbarClockFrequency()};
 	setClocks(FULL);
 }

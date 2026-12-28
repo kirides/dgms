@@ -1,0 +1,11 @@
+- Farm: "CALL!" goes away once you have answered whether to read the report, also after "Not today".
+- Fast forward now goes up to 20x.
+- System menu: a new page "Speed" with switches that count after a restart.
+
+## PS Vita
+- Text, boxes and the figures on the map are drawn faster.
+- "Play" no longer seems to freeze after an update: old pictures are cleared away in the background.
+- New places no longer wait over a second for pictures from before an update.
+- The screen may switch off while nobody plays, and "Save power" runs the game at 30 FPS with lower clock speeds.
+- Sony's shader compiler (libshacccg.suprx) is no longer needed.
+- After you install a newer VPK, its version is the one that starts.

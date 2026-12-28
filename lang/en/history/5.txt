@@ -1,0 +1,4 @@
+## Modern battle screen
+- Single bosses are up to one and a half times as large and stand nearer to your team.
+- Giant bosses: only the part you aim at glows, with a clear pulse.
+- Your team always stands in front of the enemies.

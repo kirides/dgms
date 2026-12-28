@@ -2,7 +2,13 @@
 android {
     defaultConfig {
         externalNativeBuild {
-            cmake { targets "dgms_pictures", "dgms_synth" }
+            cmake {
+                targets "dgms_pictures", "dgms_synth"
+                // No folders of this machine in the libraries, so that the same source gives the same bytes (docs/reproducible.md)
+                def maps = ["-ffile-prefix-map=${rootDir}=love-android", "-ffile-prefix-map=${System.getenv("ANDROID_HOME")}=sdk"]
+                cFlags(*maps)
+                cppFlags(*maps)
+            }
         }
         // From 37 on, Android 17 blocks servers in the home network until the player allows it (ACCESS_LOCAL_NETWORK), and connections just hang.
         targetSdk 36

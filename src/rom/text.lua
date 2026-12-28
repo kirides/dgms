@@ -2,7 +2,9 @@
 -- cs: character code -> text, from the game's charset. Codes from 0xFFE0 up are control codes.
 -- cs.unset[text]: words that stand where there is nothing; they become "".
 -- insert: for script messages. Called with each control code, its result is inserted; the text then ends at 0xFFFE.
+local rest = require("src.slice").rest
 return function(r, q, stop, cs, insert)
+  rest()
   local out = {}
   while not stop or q < stop do
     local u = r:u16(q)

@@ -3,6 +3,7 @@
 --   R.new(read, size, close): read(offset, n) gives bytes, fewer at the end of the file
 --   R.file(f): from an open file, of LÖVE or of Lua
 local bytes = require("src.rom.bytes")
+local rest = require("src.slice").rest
 local R = {}
 R.__index = R
 R.times, R.reading = 0, 0 -- how often the file was read, and the seconds that took
@@ -43,6 +44,7 @@ function R.file(f)
     end
     local s = n > 0 and f:read(n) or ""
     R.times, R.reading = R.times + 1, R.reading + clock() - start
+    rest()
     return s
   end, size, function() f:close() end)
 end

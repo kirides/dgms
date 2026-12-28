@@ -164,6 +164,25 @@ assert(not look(start("dd")) and not have("engine.bin"))
 served = {}
 assert(not look(start("dd")) and have("eboot.bin") == d)
 
+-- An app from before 2026-12-28 may not write into its own folder: said to the player, and the program is not even loaded
+serve("v2", "ff")
+local asked, request = false, served[ROOT .. "ff.bin"]
+served[ROOT .. "ff.bin"] = nil
+setmetatable(served, {
+  __index = function(_, url)
+    if url == ROOT .. "ff.bin" then
+      asked = true
+      return request
+    end
+  end,
+})
+E = start("dd")
+E.FOLDER = DIR .. "closed/"
+text, bad = look(E)
+assert(text == "engine.byhand" and bad and not asked and have("eboot.bin") == d)
+-- one that may does load it, and leaves nothing else behind
+assert(look(start("dd")) == "engine.ready" and asked and not have("engine.bin.try"))
+
 -- Elsewhere nothing of this happens
 love._os = "Windows"
 assert(not look(start(nil)))

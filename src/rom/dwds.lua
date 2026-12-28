@@ -13,6 +13,7 @@ local decodeText = require("src.rom.text")
 local Words = require("src.rom.words")
 local Lang = require("src.lang")
 
+local rest = require("src.slice").rest
 local NONE = 0xFFFFFFFF
 local M = {}
 
@@ -219,6 +220,7 @@ end
 local function readGroups(rom, count)
   local byArea, byIndex = {}, {}
   for index, e in ipairs(rom.records(rom.game.tables.ec)) do
+    rest()
     local rec = e.rec
     local area = u16at(rec, 0)
     local g = { area = area, background = area, step = { u16at(rec, 1), u16at(rec, 2) }, slots = {}, raw = {} }

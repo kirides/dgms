@@ -6,6 +6,7 @@ local Locate = require("src.rom.locate")
 local Log = require("src.log")
 local Mods = require("src.mods")
 local Sense = require("src.rom.sense")
+local Slice = require("src.slice")
 local M = {}
 
 -- The game as it is in a region: game.editions[last letter of the code](game) -> what is other there. Always the same
@@ -76,7 +77,7 @@ function M.load(rom, places)
     Mods.close(content)
     if close then close() end
   end
-  M.adjust(content)
+  Slice.whole(M.adjust, content)
   return content
 end
 

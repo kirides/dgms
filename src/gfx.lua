@@ -88,9 +88,14 @@ function G.made(sp)
   return img, top, columns
 end
 
+-- With the setting "Battle sprites" the same species has another picture
+local function keyOf(content, id)
+  return tostring(content) .. (require("src.settings").models == "off" and "::" or ":") .. tostring(id)
+end
+
 -- The image of species id, its first line that is not empty, and { [x] = { first, last y } } of what is seen
 function G.image(content, id)
-  local key = tostring(content) .. ":" .. tostring(id)
+  local key = keyOf(content, id)
   local had = G.cache:get(key)
   if had == nil then
     local sp = content.sprite and content.sprite(id)
@@ -102,8 +107,15 @@ end
 
 -- Is species id shown as a 3D model in battle?
 function G.live(content, id)
-  local sp = require("src.settings").models ~= "off" and content.sprite and content.sprite(id)
+  local how = require("src.settings").models
+  local sp = how ~= "off" and how ~= "sprites" and content.sprite and content.sprite(id)
   return sp and sp.model ~= nil and not sp.model.broken
+end
+
+-- Has a resource pack a battle figure for species id that is shown, as a sprite or a 3D model?
+function G.replaced(content, id)
+  local sp = require("src.settings").models ~= "off" and content.sprite and content.sprite(id)
+  return sp and sp.over == true
 end
 
 -- Px of the screen for one of what is drawn now
@@ -143,7 +155,7 @@ function G.pose(content, id, pose, s)
     t, more = t - f[2] - more, 0
   end
   if n == 0 then return base, 0, 0, 1 end
-  local key = tostring(content) .. ":" .. tostring(id) .. ":" .. n
+  local key = keyOf(content, id) .. ":" .. n
   local p = G.cache:get(key)
   if p == nil then
     local ok, picture = pcall(sp.picture, n)

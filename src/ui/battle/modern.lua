@@ -173,9 +173,9 @@ function M.place(self, i) return online(teamLine(self), i) end
 -- parts and keeps its battle sprite, and so does the only enemy of a story battle unless the player wants it small too.
 local function small(m) return Settings.smallEnemies and not next(m.parts or NONE) and not (m.boss and Settings.bossArt) end
 
--- The walking sprite of m, or nil: then its battle sprite is used, or its 3D model.
+-- The walking sprite of m, or nil: then its battle sprite is used, or what a resource pack has for battles.
 local function walker(m)
-  if G.live(App.content, m.id) then return nil end
+  if G.replaced(App.content, m.id) then return nil end
   if m.enemy and not small(m) then return nil end
   local id = App.content.species[m.id].walker
   return id and App.content.fieldSprite and App.content.fieldSprite(id)

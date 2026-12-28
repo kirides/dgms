@@ -249,7 +249,7 @@ end
 
 -- 3D models of resource packs are drawn before the picture is begun, see Scenes.prepare
 function Battle:prepare()
-  if Settings.models == "off" or not App.content.sprite then return end
+  if Settings.models == "off" or Settings.models == "sprites" or not App.content.sprite then return end
   local party = Settings.battle ~= "classic" and self.party or {} -- the classic look shows only the enemies
   for _, list in ipairs({ self.enemies or {}, party }) do
     for _, m in ipairs(list) do

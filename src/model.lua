@@ -9,7 +9,7 @@ local Glb = require("src.glb")
 local Log = require("src.log")
 local M = {}
 
--- What a level of detail means. zoom: px of the picture for one of the sheet, at most; ticks: for so many sixtieths of a
+-- What a level of detail means; the Vita shows the lowest one as "low". zoom: px of the picture for one of the sheet, at most; ticks: for so many sixtieths of a
 -- second it stays the same
 local LEVELS = {
   lowest = { files = { "lowest", "low", "medium", "high" }, zoom = 2, ticks = 5, msaa = 0 },
@@ -213,6 +213,7 @@ end
 -- nil: the sheet is to be shown. back: seen from behind; wanted: how many px of the screen one of the sheet has; nil: as the last time
 function M.picture(model, name, back, share, ticks, wanted)
   local detail = require("src.settings").models
+  if detail == "low" and love._os == "Vita" then detail = "lowest" end
   local l = LEVELS[detail]
   if not l or model.broken then return nil end
   wanted = wanted or model.wanted or 1

@@ -641,6 +641,27 @@ end
 assert(seen.lowest == "robot.glb" and not seen.low and not seen.high)
 clear()
 
+-- "Battle sprites" off: the figures of the game, not those of resource packs
+do
+  local Settings = require("src.settings")
+  local before, old, new = Settings.models, { w = 1, h = 1 }, { w = 1, h = 1, over = true }
+  local function make() return new end
+  local host = { sprite = function() return old end, modArt = {} }
+  for _, kind in ipairs({ "walkers", "faces", "icons", "pictures", "looks", "items" }) do
+    host.modArt[kind] = {}
+  end
+  host.modArt.figures = { { over = true, make = make }, { make = make } }
+  require("src.modding.art").join(host, function(t, k, v) t[k] = v end)
+  local G = require("src.gfx")
+  for how, want in pairs({ off = old, sprites = new, low = new }) do
+    Settings.models = how
+    assert(host.sprite(1) == want, how)
+    assert(host.sprite(2) == new and host.sprite(3) == old, "what is not from a resource pack stays")
+    assert((G.replaced(host, 1) or false) == (how ~= "off") and not G.replaced(host, 3))
+  end
+  Settings.models = before
+end
+
 -- Sheets with lines for standing, walking and cheering
 local Art = require("src.modding.art")
 local sheet = { w = 5 * 2, h = 9 * 2, rgba = ("\1\2\3\255"):rep(5 * 2 * 9 * 2) }

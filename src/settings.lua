@@ -13,7 +13,7 @@ local S = {
   smallEnemies = true,
   bossArt = true, -- the only enemy of a story battle keeps its battle sprite all the same
   reflections = true,
-  models = "high", -- 3D models of resource packs in battle, see src/model.lua
+  models = "high", -- figures of resource packs in battle: "off", "sprites", or how fine the 3D models are (src/model.lua)
   partyCards = false,
   farm = false,
   farmEvents = true,
@@ -39,7 +39,7 @@ local S = {
 if love ~= nil and love._os == "Android" then
   S.fullscreen, S.fps, S.models = true, 60, "low"
 elseif love ~= nil and love._os == "Vita" then
-  S.fullscreen, S.reflections, S.models = true, false, "lowest" -- what we add to the picture costs memory, and there is little
+  S.fullscreen, S.reflections, S.models = true, false, "low" -- what we add to the picture costs memory, and there is little
 end
 local FILE = "settings.lua"
 S.cppText, S.cppSprites, S.cppBoxes = true, true, true -- drawing in C++, see src/core/cdraw.lua
@@ -96,11 +96,11 @@ S.list = {
     key = "models",
     label = "setting.models",
     choices = {
-      { "off", "choice.off" },
-      { "lowest", "choice.detail.lowest" },
-      { "low", "choice.detail.low" },
-      { "medium", "choice.detail.medium" },
-      { "high", "choice.detail.high" },
+      { "off", "choice.figures.off" },
+      { "sprites", "choice.figures.sprites" },
+      { "low", "choice.figures.low" },
+      { "medium", "choice.figures.medium" },
+      { "high", "choice.figures.high" },
     },
   },
   { key = "farm", label = "setting.farm", choices = SWITCH },
@@ -267,6 +267,7 @@ function S.load()
     return chunk()
   end)
   if not ok or type(data) ~= "table" then return Log.warn("settings", "damaged: %s", tostring(data)) end
+  if data.models == "lowest" then data.models = "low" end -- there were four levels once
   for _, item in ipairs(S.list) do
     for _, c in ipairs(item.choices) do
       if data[item.key] == c[1] then S[item.key] = c[1] end

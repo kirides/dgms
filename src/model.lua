@@ -18,7 +18,10 @@ local LEVELS = {
   high = { files = { "high", "medium", "low", "lowest" }, zoom = 6, ticks = 1, msaa = 4 },
 }
 local LARGEST = 1024 -- px of a side of a picture
-local KEPT = 12 -- pictures: more than can be seen at the same time
+-- Pictures: room for six Digimon in three poses each and some more, so that none has to go while a battle begins. In the
+-- emulator of the Vita, what was painted soon after a canvas went was wrong now and then: the wheel lost its ground.
+local KEPT = 24
+local ROOM = 512 -- px of a side of the canvas all are drawn on, at least: it need not be replaced by a larger one
 local SEEN = 16 -- a picture asked for among the last so many may be on the screen
 local pictures, layer = {}, nil -- { key, canvas, w, h, msaa, used }
 local clock = 0
@@ -167,6 +170,7 @@ end
 local function room(w, h, msaa)
   if not layer or layer.w < w or layer.h < h or layer.msaa ~= msaa then
     local old = layer
+    w, h = math.max(w, ROOM), math.max(h, ROOM)
     if old and old.msaa == msaa then
       w, h = math.max(w, old.w), math.max(h, old.h)
     end

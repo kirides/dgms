@@ -5,7 +5,7 @@
 #
 #   VITASDK=/path/to/sdk WORK=/path/outside/the/repository tools/vita/engine.sh      -> build/vita/eboot.bin
 #
-# SHADERS=vcg: a test, shaders are compiled by vcg of VitaGX and not by Sony's libshacccg.suprx, which the console then does not need.
+# Shaders are compiled by vcg of VitaGX. SHADERS=sony: by Sony's libshacccg.suprx, which then has to be on the console, to compare.
 set -eu
 COMMIT=cc946c6d2d212d504e5e14942128d06c7dc9293e            # of https://github.com/L0Wigh/love-vita (LÖVE 11.5)
 VITAGL=a226645aa83088ec6824b3e2c695c9bdf5b51217            # of https://github.com/Rinnegatamante/vitaGL, as in VitaSDK's package
@@ -35,7 +35,8 @@ if [ ! -d "$GL" ]; then
 fi
 [ "$(git -C "$GL" rev-parse HEAD)" = "$VITAGL" ] || { echo "$GL is not at $VITAGL" >&2; exit 1; }
 VCG=
-if [ "${SHADERS:-}" = vcg ]; then
+case "${SHADERS:=vcg}" in vcg|sony) ;; *) echo "SHADERS is vcg or sony" >&2; exit 1;; esac
+if [ "$SHADERS" = vcg ]; then
   if [ ! -d "$GX" ]; then
     git init -q "$GX"
     git -C "$GX" fetch -q --depth 1 https://github.com/Code-Grub/VitaGX "$VITAGX"

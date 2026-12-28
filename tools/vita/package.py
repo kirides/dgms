@@ -9,7 +9,7 @@ Like the Android app it starts with the loader (tools/android/loader), which fet
 tools/release.py. The version packed here comes along, so it also starts without a connection. The player can change the channel in the launcher.
 
 Needs only Python, and build/vita/eboot.bin, which tools/vita/engine.sh makes. Install the .vpk with VitaShell. The console has to run
-homebrew and to have Sony's shader compiler at ur0:/data/libshacccg.suprx, as every app with vitaGL.
+homebrew.
 """
 import argparse, pathlib, re, ssl, struct, sys
 

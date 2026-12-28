@@ -1,6 +1,6 @@
 name: Engines
 
-# Builds the engines of the packages for Windows and the PS Vita, and the C++ of the game for PCs and Android, for packages.yml and release.yml, which put the game into them.
+# Builds the engines of the packages for Windows, Android and the PS Vita, and the C++ of the game for PCs and Android, for packages.yml and release.yml, which put the game into them.
 #   An engine takes a while, so it is kept until something it is made of changes (GitHub also drops it after a week without use).
 #   fresh: builds a new engine from nothing, in another folder, to see whether it comes out the same. Nothing to do when one is kept: it has
 #   been compared before.
@@ -63,6 +63,38 @@ jobs:
         with:
           name: engine-windows${{ inputs.fresh && '-fresh' || '' }}
           path: build/windows/engine.zip
+          if-no-files-found: ${{ inputs.fresh && 'ignore' || 'error' }}
+          retention-days: 1
+
+  # Not signed: only release.yml has the key
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Look for a kept engine
+        id: kept
+        uses: actions/cache@v6
+        with:
+          lookup-only: ${{ inputs.fresh }}
+          path: build/android/engine.zip
+          # The files of tools/vita are those that engine.sh takes from there
+          key: android-${{ hashFiles('tools/android/engine.sh', 'tools/android/wrapper.gradle', 'tools/android/native/**', 'tools/android/overlay/**', 'tools/vita/pictures.cpp', 'tools/vita/convert.*', 'tools/vita/mixer.cpp', 'tools/vita/synth.*', 'tools/vita/threads.h', 'tools/vita/simd.h') }}
+
+      # Gradle fetches the NDK and the platform that LÖVE names
+      - name: Build it
+        if: steps.kept.outputs.cache-hit != 'true'
+        env:
+          FRESH: ${{ inputs.fresh }}
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          if [ "$FRESH" = true ]; then export LOVE_ANDROID="$RUNNER_TEMP/fresh/love"; fi
+          sh tools/android/engine.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: engine-android${{ inputs.fresh && '-fresh' || '' }}
+          path: build/android/engine.zip
           if-no-files-found: ${{ inputs.fresh && 'ignore' || 'error' }}
           retention-days: 1
 

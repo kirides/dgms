@@ -10,6 +10,8 @@ and later only when LÖVE, the loader or the icon change.
     python tools/android/wrapper.py                                   the same again, folder and address are remembered
     python tools/android/wrapper.py --apks FOLDER                     an APK for each processor in the engine package, and a universal one
 
+    python tools/android/wrapper.py --game --apk digital-world.apk    with this checkout's game in it, as in a release
+
 An APK is for 64-bit ARM; --abi x86_64 or --abi all makes it for others that the engine package has. Nothing is compiled for that. With --engine,
 named once for each, it takes the processors from several packages that were built apart.
 
@@ -21,11 +23,11 @@ Needs Python and Java (JAVA_HOME or on the PATH), and build/android/engine.zip, 
 ~/.digital-world-android (or --key DIR), never in the repository. Keep a copy of it: Android takes an update of the app only when it has the
 same key, otherwise it has to be uninstalled first, and the saves and imported ROMs go with it.
 """
-import argparse, datetime, hashlib, html, io, json, os, pathlib, secrets, shutil, struct, subprocess, sys, tempfile, urllib.parse, zipfile
+import argparse, hashlib, html, io, json, os, pathlib, secrets, shutil, struct, subprocess, sys, tempfile, urllib.parse, zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
-from release import commit, loader, version, write
+from release import clock, commit, loader, pack_game, version, write
 
 ENGINE = ROOT / "build" / "android" / "engine.zip"
 ICON = pathlib.Path(__file__).resolve().parent / "overlay" / "res" / "drawable-nodpi" / "icon.png"
@@ -164,11 +166,13 @@ class Engine:
                 raise SystemExit(f"{path} is missing: make it with tools/android/engine.sh")
             with zipfile.ZipFile(path) as z:
                 apk = zipfile.ZipFile(io.BytesIO(z.read("engine.apk")))
+                if "build.txt" in z.namelist():             # what the engine was built with
+                    self.files.setdefault("assets/build.txt", (z.read("build.txt"), False))
             abis = {processor(n) for n in apk.namelist()} - {None}
             if abis & set(self.abis):
                 raise SystemExit(f"{path}: another package has {', '.join(sorted(abis & set(self.abis)))} already")
             self.abis += sorted(abis)
-            shared = {n for n in self.files if not processor(n)}
+            shared = {n for n in self.files if not processor(n)} - {"assets/build.txt"}
             new = {i.filename: (apk.read(i), i.compress_type == zipfile.ZIP_STORED) for i in apk.infolist()}
             if shared and (shared != {n for n in new if not processor(n)} or any(self.files[n] != new[n] for n in shared)):
                 raise SystemExit(f"{path} does not belong to {paths[0]}: more than the libraries differs. Build both from the same state.")
@@ -184,7 +188,7 @@ class Engine:
         return wanted.split(",")
 
 
-def build(key, target, now, server, engine, abis):
+def build(key, target, now, server, engine, abis, game=None):
     manifest = Manifest(engine.files["AndroidManifest.xml"][0])
     manifest.set_version(*version(now))
     with tempfile.TemporaryDirectory() as t:
@@ -193,7 +197,7 @@ def build(key, target, now, server, engine, abis):
             for name, (data, stored) in sorted(engine.files.items()):
                 if processor(name) in (None, *abis):
                     put(out, name, bytes(manifest.data) if name == "AndroidManifest.xml" else data, stored)
-            put(out, "assets/game.love", loader(server), True)
+            put(out, "assets/game.love", loader(server, game), True)
         key.sign(raw, target)
     return Manifest(manifest.data), sorted(abis)
 
@@ -204,15 +208,14 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def publish(key, folder, url, server, engine, abis):
-    now = datetime.datetime.now(datetime.timezone.utc)
+def publish(key, folder, url, now, server, engine, abis, game):
     stamp, print_ = int(now.timestamp() * 1000), key.fingerprint()
     folder.mkdir(parents=True, exist_ok=True)
     index = folder / "index-v2.json"
     before = json.loads(index.read_text("utf-8")) if index.exists() else {"packages": {}}
     with tempfile.TemporaryDirectory() as t:
         apk = pathlib.Path(t) / "game.apk"
-        m, native = build(key, apk, now, server, engine, abis)
+        m, native = build(key, apk, now, server, engine, abis, game)
         data = apk.read_bytes()
     app, code = m.get("manifest", "package"), m.get("manifest", "versionCode")
     old = before["packages"].get(app, {})
@@ -289,6 +292,8 @@ def main():
     p.add_argument("--engine", type=pathlib.Path, action="append", help="engine package, instead of build/android/engine.zip")
     p.add_argument("--key", type=pathlib.Path, default=pathlib.Path.home() / ".digital-world-android", help="folder of the key")
     p.add_argument("--new-key", action="store_true")
+    p.add_argument("--signer", metavar="SHA256", help="stop when the certificate of the key is not this one")
+    p.add_argument("--game", action="store_true", help="put this checkout's game into the APK, so that the first start needs no connection")
     a = p.parse_args()
     key, kept = Key(a.key), a.key / "wrapper.json"
     if a.new_key:
@@ -296,23 +301,26 @@ def main():
         print(f"The key is in {a.key}. Keep a copy of this folder somewhere safe.")
         if not (a.apk or a.apks or a.repo):
             return
-    key.fingerprint()
+    print_ = key.fingerprint()
+    if a.signer and a.signer.lower() != print_:
+        raise SystemExit(f"This is another key: its certificate is {print_}, not {a.signer}. Installed apps would refuse the update.")
     known = json.loads(kept.read_text("utf-8")) if kept.exists() else {}
     known.update({k: v for k, v in (("repo", a.repo and str(pathlib.Path(a.repo).absolute())), ("url", a.url and address(a.url))) if v})
     print("Update channel: " + (a.server or "the releases on GitHub"))
     key.engine = a.engine[0] if a.engine else ENGINE
-    engine, now = Engine(a.engine or [ENGINE]), datetime.datetime.now(datetime.timezone.utc)
+    engine, now = Engine(a.engine or [ENGINE]), clock()
+    game = pack_game(now) if a.game else None
     if a.apks:
         a.apks.mkdir(parents=True, exist_ok=True)
         for name, abis in [(abi, [abi]) for abi in engine.abis] + ([("universal", engine.abis)] if len(engine.abis) > 1 else []):
             apk = a.apks / f"digital-world-{name}.apk"
-            build(key, apk, now, a.server, engine, abis)
+            build(key, apk, now, a.server, engine, abis, game)
             print(f"{apk} ({apk.stat().st_size / 1e6:.1f} MB)")
     elif a.apk:
-        build(key, a.apk, now, a.server, engine, engine.pick(a.abi))
-        print(a.apk)
+        build(key, a.apk, now, a.server, engine, engine.pick(a.abi), game)
+        print(f"{a.apk} ({a.apk.stat().st_size / 1e6:.1f} MB)")
     elif known.get("repo") and known.get("url"):
-        publish(key, pathlib.Path(known["repo"]), known["url"], a.server, engine, engine.pick(a.abi))
+        publish(key, pathlib.Path(known["repo"]), known["url"], now, a.server, engine, engine.pick(a.abi), game)
     else:
         raise SystemExit("The first time, --repo DIR and --url https://.../repo are needed, or --apk FILE")
     kept.write_text(json.dumps(known), "utf-8")

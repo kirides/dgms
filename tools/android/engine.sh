@@ -38,9 +38,21 @@ cd "$SRC"
 cd - >/dev/null
 TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 rm -f "$OUT/engine.zip"
-python3 - "$SRC/app/build/outputs/apk/embedNoRecord/release/app-embed-noRecord-release-unsigned.apk" "$TOOLS/lib/apksigner.jar" "$OUT/engine.zip" <<'PY'
-import sys, zipfile
-with zipfile.ZipFile(sys.argv[3], "w", zipfile.ZIP_DEFLATED) as z:
-    z.write(sys.argv[1], "engine.apk"); z.write(sys.argv[2], "apksigner.jar")
+# What it was built with; the APK has it as assets/build.txt (docs/reproducible.md)
+{
+  echo "love2d/love-android $COMMIT"
+  echo "Android NDK $(sed -n "s/^ *ndkVersion '\(.*\)'.*/\1/p" "$SRC/app/build.gradle")"
+  echo "Android build tools ${TOOLS##*/}"
+  "${JAVA_HOME:+$JAVA_HOME/bin/}javac" -version 2>/dev/null
+} > "$OUT/build.txt"
+cat "$OUT/build.txt"
+python3 - "$SRC/app/build/outputs/apk/embedNoRecord/release/app-embed-noRecord-release-unsigned.apk" "$TOOLS/lib/apksigner.jar" "$OUT/build.txt" "$OUT/engine.zip" "$HERE/.." <<'PY'
+import hashlib, pathlib, sys
+sys.path.insert(0, sys.argv[5])
+from release import write_zip
+files = [(name, pathlib.Path(file).read_bytes()) for name, file in zip(("engine.apk", "apksigner.jar", "build.txt"), sys.argv[1:4])]
+write_zip(sys.argv[4], files)
+for name, data in files:
+    print(name, len(data), hashlib.sha256(data).hexdigest())
 PY
 ls -l "$OUT/engine.zip"

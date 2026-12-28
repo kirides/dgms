@@ -506,11 +506,16 @@ function M.install(text)
     if not d then return end
     if not d.options and not d.areas then return Input.emit("primary") end
     local want = answers and answers[(at and at.answered or 0) + 1] or 0
-    if d.cursor - 1 == want then
+    if d.areas and d.question then return Input.emit(d.question.cursor == 2 and "left" or "primary") end
+    if d.cursor and d.cursor - 1 == want then
       if at then at.answered = (at.answered or 0) + 1 end
       return Input.emit("primary")
     end
-    Input.emit(d.areas and "tab_next" or "down")
+    if d.put then -- the world map of Dawn and Dusk
+      d:put(want + 1)
+    else
+      Input.emit(d.areas and "tab_next" or "down")
+    end
   end
 
   local last, count
@@ -543,7 +548,9 @@ function M.install(text)
         idle(top)
       end
     elseif name == "naming" then
-      if (top.text or "") == "" or not top.typing then
+      if top.question then
+        Input.emit(top.question.cursor == 1 and "primary" or "left") -- the name is right
+      elseif (top.text or "") == "" or not top.typing then
         if Input.onTyped then Input.onTyped("S") end
       else
         Input.emit("finish")

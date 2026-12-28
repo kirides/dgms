@@ -2,6 +2,7 @@
 -- One can be accepted at a time. The story flags keep what is known, accepted and done; the Digimon that asked has
 -- m.favor.
 local Items = require("src.items")
+local Typed = require("src.typed")
 local Q = {}
 
 local function cfg(content) return content.game.quests end
@@ -105,6 +106,61 @@ function Q.meet(state, content, id)
   end
   if never(save, id) then return end
   if sp and sp.listed ~= false then state.flags[save.met + first(content, id)] = true end
+end
+
+-- One more of a species was met (what = "seen") or defeated ("beaten"), up to 999, for the page with the scan data
+-- (World DS 0x020A0684 and 0x020A05E4, Dawn 0x02033A08 and 0x02033A94). A boss counts as one of its
+-- kind.
+function Q.tally(state, content, what, id)
+  local sp = content.species[id]
+  if sp and sp.of then
+    id = sp.of
+  elseif sp and sp.listed == false and id < content.count then
+    id = first(content, id)
+  end
+  state[what] = state[what] or {}
+  state[what][id] = math.min(999, (state[what][id] or 0) + 1)
+end
+
+-- { met, defeated } of a species; one that was had or gave scan data was met at least once
+function Q.tallied(state, id)
+  local known = state.owned and state.owned[id] or state.met and state.met[id] or (state.scan[id] or 0) > 0
+  local seen, beaten = state.seen and state.seen[id] or 0, state.beaten and state.beaten[id] or 0
+  return math.max(known and 1 or 0, seen), beaten
+end
+
+-- What "Tamer Info" counts: how much of the DigiDex and of the quests is done, in tenths of a percent, how many were
+-- defeated, the most damage at once and the highest level (World DS 0x0227C9D8, Dawn 0x022920EC)
+function Q.record(state, content)
+  local rows, _, had = Q.gallery(state, content)
+  local best, beaten, all, done = Q.best(state), 0, 0, 0
+  for _, g in ipairs(rows) do
+    beaten = beaten + (state.beaten and state.beaten[g.id] or 0)
+  end
+  for id = 0, content.quests and cfg(content).count - 1 or -1 do
+    all = all + 1
+    if Q.has(state, content, "done", id) then done = done + 1 end
+  end
+  for id = 0, content.union and #content.union or -1 do
+    local q = content.union[id]
+    if q.kind < 5 then -- those of the other city do not count
+      all = all + 1
+      if q.flags.done and state.flags[q.flags.done] then done = done + 1 end
+    end
+  end
+  return {
+    dex = #rows > 0 and math.floor(had * 1000 / #rows) or 0,
+    quests = all > 0 and math.floor(done * 1000 / all) or 0,
+    beaten = math.min(99999, beaten),
+    damage = best.damage or 0,
+    level = best.level,
+  }
+end
+
+-- The most damage at once that one of the team has done, up to 9999
+function Q.struck(state, n)
+  local best = Q.best(state)
+  best.damage = math.min(9999, math.max(best.damage or 0, n))
 end
 
 function Q.met(state, content)
@@ -278,7 +334,7 @@ function Q.talk(state, content, m, host)
     end,
     meets = function(quest) return (Q.meets(state, content, content.quests[quest], m)) end,
   })
-  if s then s.inserts[0] = m.name end
+  if s then s.inserts[0] = Typed.mon(content, m) end
   return s
 end
 

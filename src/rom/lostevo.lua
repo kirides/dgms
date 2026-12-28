@@ -22,6 +22,7 @@ local nds = require("src.rom.nds")
 local nitro = require("src.rom.nitro")
 local shiftjis = require("src.rom.shiftjis")
 local Words = require("src.rom.words")
+local Typed = require("src.typed")
 
 local M = {}
 local TABLES = 0x60000 -- all tables lie in the last bytes of the main program
@@ -65,7 +66,7 @@ end
 
 -- How good a species is on level 1, 56 bytes: 2 stage, 3 family, 4 type, 6 HP, 8 MP, 10 attack, 12 defence, 14 speed,
 -- 16 evasion, 17 its highest level, 18 how it grows (3 bits) and which personalities it can have (from bit 10 on), 20
--- the trait that helps those beside it, 22 four traits, 30 six skills
+-- the trait that helps those beside it, 22 four traits, 30 four skills, 38 up to two DigiPlates (src/rom/letrees.lua)
 local NO_TRAIT = { [44] = true, [71] = true }
 local function base(a9, at)
   local v = a9:u16(at + 18)
@@ -271,10 +272,10 @@ end
 -- What src/evolve.lua needs
 local function evolve(a9, at)
   local out = { up = shares(a9, at.up), down = shares(a9, at.down), aptitude = {}, scan = shares(a9, at.scan) }
-  for from = 0, 6 do -- going back does not raise the highest level
+  for from = 0, 6 do -- how much going back to a form of that stage raises the highest level, wherever it comes from
     out.aptitude[from] = {}
     for to = 0, 6 do
-      out.aptitude[from][to] = 0
+      out.aptitude[from][to] = a9:u8(at.down - 0x2B + to)
     end
   end
   for i, t in pairs(out.scan) do -- here in 100ths of a percent, src/evolve.lua counts in 1000ths
@@ -318,7 +319,7 @@ end
 -- Texts: file n of archive a is called a * 1000 + n in the ids. Each of these answers a text and its id:
 --   rom.raw(file, i, insert), rom.message (the same in the language of the player), rom.name(i), rom.place(i),
 --   rom.help(i): what a skill, a trait or a thing does; rom.called(i): only the name, in the language of the player
-local HELPS = 50 -- in each file
+local HELPS, ABOUTS = 50, 100 -- in each file
 local function archiveOf(a) return ("MSG/MESPAK%02d"):format(a) end
 local function openTexts(rom)
   local game, at = rom.game, rom.at
@@ -371,7 +372,7 @@ local function addLists(rom)
 end
 
 -- rom.look(n): who character n is, nil = nobody
-local WALKER, PORTRAIT, HEAD, FIGHTER, ICON, MEDAL, SHORT = 0, 1, 2, 3, 4, 5, 7 -- what is where in it, see the top
+local WALKER, PORTRAIT, HEAD, FIGHTER, ICON, MEDAL, SHORT, HABITAT = 0, 1, 2, 3, 4, 5, 7, 9 -- what is where in it, see the top
 local function addLooks(rom)
   local main, at, looks = rom.main, rom.at, {}
   function rom.look(n)
@@ -412,44 +413,59 @@ local function readTraits(rom)
 end
 
 -- What is strong and weak against whom goes by family and type: 6 x s8, both, then two elements it withstands and two
--- that it does not. As the other games have it: 500 is usual, more withstands (src/lecombat.lua asks only for that).
+-- that it does not (`against`, in this order). As the other games have it: 500 is usual, more withstands (src/lecombat.lua asks only for that).
 local STRONG, WEAK = 750, 250
 local function readResistances(rom)
   local main, at, out = rom.main, rom.at, {}
   for i = 0, at.elementCount - 1 do
-    local from, r = at.elements + 6 * i, {}
+    local from, r, against = at.elements + 6 * i, {}, { {}, {} }
     for k = 2, 5 do
       local e = main:s8(from + k)
-      if e >= 0 then r[e + 1] = k < 4 and STRONG or WEAK end
+      if e >= 0 then
+        r[e + 1] = k < 4 and STRONG or WEAK
+        table.insert(against[k < 4 and 1 or 2], e + 1)
+      end
     end
-    out[main:s8(from) .. "/" .. main:s8(from + 1)] = r
+    out[main:s8(from) .. "/" .. main:s8(from + 1)] = { r, against }
   end
   return out
 end
 
+-- How well its DigiPlates have to be repaired for each of its skills (0x020B14FC, 0x020AD768)
+local LEARNED = { 0, 50, 80, 100 }
 local function readSpecies(rom, skills)
   local main, at, game, out = rom.main, rom.at, rom.game, {}
   local resist = readResistances(rom)
   for i = 0, game.speciesCount - 1 do
     local look, from = rom.look(i), at.base + 56 * i
     local own = base(main, from)
-    own.resist = resist[own.race .. "/" .. own.type] or own.resist
-    for k = 0, 5 do -- its skills, the first at once, the others from the level the skill itself names
-      local id = main:s16(from + 30 + 2 * k)
-      if skills[id] then own.skills[#own.skills + 1] = { id = id, level = k == 0 and 1 or skills[id].level } end
+    local kind = resist[own.race .. "/" .. own.type]
+    if kind then
+      own.resist, own.against = kind[1], kind[2]
+    end
+    for k, percent in ipairs(LEARNED) do -- the first at once, the others on the level the skill itself names
+      local id = main:s16(from + 28 + 2 * k)
+      if skills[id] then
+        own.skills[#own.skills + 1] = { id = id, level = k == 1 and 1 or skills[id].level, percent = percent }
+      end
     end
     out[i] = Words.put({
       id = i,
       race = own.race,
       evolutions = {},
       walker = look[WALKER],
-      head = look[HEAD],
+      habitat = look[HABITAT],
+      face = look[HEAD] >= 0 and look[HEAD] or nil,
       sprite = look[FIGHTER],
       mini = look[ICON],
       medal = look[MEDAL],
       base = own,
       listed = i >= game.firstSpecies,
     }, "name", rom.name(game.texts.species + i))
+    -- Cards have no room for "WereGarurumon (Black)": there it has the name of the game itself, where that is in Latin
+    -- letters (the Japanese names stay as the player's language has them)
+    local own = rom.name(game.texts.species + i)
+    if own:find("^[ -~]+$") then out[i].short = own end
   end
   return out
 end
@@ -468,11 +484,13 @@ local function addEnemies(rom, species)
       of = own.id,
       walker = own.walker,
       sprite = own.sprite,
+      face = own.face,
       mini = own.mini,
       base = own.base,
       wild = wild,
     }
     Lang.follow(species[id], "name", own, "name")
+    species[id].short = own.short
   end
 end
 
@@ -511,7 +529,12 @@ local function addSprites(rom, content)
     local cells = pak("SPR_NCER").read(n)
     -- 13 of the English version say something else about how far apart tiles are; the console asks only the tiles
     if cells and #cells > 36 then cells = cells:sub(1, 32) .. "\2\0\0\0" .. cells:sub(37) end
-    return pak("SPR_NCGR").read(n), pak("SPR_NCLR").read(colours), cells, pak("SPR_NANR").read(n)
+    local row, first, count, by = tostring(colours):match("^(%d+),(%d+),(%d+),(%d+)$")
+    local pal = pak("SPR_NCLR").read(tonumber(row or colours))
+    if row then pal = nitro.turned(pal, tonumber(first), tonumber(count), tonumber(by)) end
+    local flat = rom.game.flatSprites[n]
+    local tiles = flat and nitro.intoTiles(pak("SPR_NCBR").read(flat), cells) or pak("SPR_NCGR").read(n)
+    return tiles, pal, cells, pak("SPR_NANR").read(n)
   end, rom.keep)
   content.fieldSprite = Shared.kept(function(n)
     local sp = content.menuSprite(n)
@@ -527,7 +550,8 @@ local function addSprites(rom, content)
     return nitro.fighter(
       nil,
       function() return pak("SPR_NCGR").read(n), pak("SPR_NCLR").read(n), pak("SPR_NCER").read(n) end,
-      function(i, make) return rom.keep("fighter-" .. n .. "-" .. i, make) end
+      function(i, make) return rom.keep("fighter-" .. n .. "-" .. i, make) end,
+      pak("SPR_NANR").read(n)
     )
   end)
   local effects
@@ -568,15 +592,15 @@ local function speaker(rom, content)
   local hero, lead = game.maps.hero, game.maps.lead
   return function(state)
     local out = { itemName = content.itemName }
-    local function player() return state.name or game.playerName end
+    local function player() return Typed.player(content, state) end
     function out.person(n)
       if n == lead then
         local m = state.party[1]
-        return m and { sprite = species[m.id].walker, name = m.name, species = m.id }
+        return m and { sprite = species[m.id].walker, name = Typed.mon(content, m), species = m.id }
       end
       local own
-      for _, first in ipairs(hero.characters) do -- the player: the boy comes behind, then the girl
-        if n >= first and n <= first + 2 then own = first + (state.flags[hero.girlFlag] and 2 or 1) end
+      for _, first in ipairs(hero.characters) do -- the player: the boy comes behind, then the girl (0x020A66CC)
+        if n == first then own = first + (state.flags[hero.girlFlag] and 2 or 1) end
       end
       local p = rom.person(own or n)
       if p and n < content.count then p.species = n end
@@ -632,6 +656,17 @@ local function addMaps(rom, content)
     local p = rom.person(n)
     return p and p.name or "?"
   end
+  -- What wild ones leave: 247 lists of six { weight out of 1000, item } (0x020B3838)
+  local left = Bytes.new(rom.pak("STAGE_DATA").read(1))
+  content.loot = {}
+  for i = 0, left.n / 48 - 1 do
+    local list = { of = 1000 }
+    for k = 0, 5 do
+      local item = left:s16(48 * i + 8 * k + 4)
+      list[k + 1] = { weight = left:u32(48 * i + 8 * k), item = item >= 0 and item or nil }
+    end
+    content.loot[i] = list
+  end
   content.groups = {}
   for index, st in pairs(content.maps.stage) do
     local wild = math.floor(st[8] / 16) % 2 == 1
@@ -648,7 +683,26 @@ local function addBattleParts(rom, content)
   content.battleParts = {
     panel = Shared.kept(function(n)
       local pic = sheet(n)
+      -- some have colours for one row only and are put into whichever row they name
+      for i = 16, pic.palette[16] and 0 or 255 do
+        pic.palette[i] = pic.palette[i % 16]
+      end
       return { w = pic.w, h = pic.h, rgba = Maps.rgba(pic) }
+    end),
+    waves = game.lab.menu.waves,
+    -- That ground in one of its steps: each of its last eight colours takes what the one before it had a step ago
+    wave = Shared.kept(function(step)
+      local o, colours = game.lab.menu.waves, {}
+      local pic = sheet(o.sheet)
+      for i = 0, 255 do
+        colours[i] = pic.palette[i % 16]
+      end
+      for i = 0, 7 do
+        local c = o.colours[(step - i) % #o.colours + 1]
+        local function byte(v) return math.floor(v * 255 / 31 + 0.5) end
+        colours[8 + i] = string.char(byte(c[1]), byte(c[2]), byte(c[3]), 255)
+      end
+      return { w = pic.w, h = pic.h, rgba = Maps.rgba({ w = pic.w, h = pic.h, index = pic.index, palette = colours }) }
     end),
     font = Shared.kept(function(n)
       local f =
@@ -685,6 +739,57 @@ local function addTrees(rom, content)
       dark[n] = { w = pic.w, h = pic.h, rgba = Maps.rgba(own) }
     end
     return dark[n]
+  end
+  -- A part of picture n, { x, y, w, h } in tiles, with other colours of its own: { [0] = none, { r, g, b }, ... to 15 }
+  -- in 31sts, as tones() gives them
+  function page.part(n, part, colours)
+    local pic, rows, bytes = sheet(n), {}, {}
+    local function byte(v) return math.floor(v * 255 / 31 + 0.5) end
+    for i = 1, 15 do
+      local c = colours[i]
+      bytes[i] = string.char(byte(c[1]), byte(c[2]), byte(c[3]), 255)
+    end
+    for y = 8 * part[2], 8 * (part[2] + part[4]) - 1 do
+      rows[#rows + 1] = pic.index:sub(y * pic.w + 8 * part[1] + 1, y * pic.w + 8 * (part[1] + part[3]))
+    end
+    return {
+      w = 8 * part[3],
+      h = 8 * part[4],
+      rgba = Maps.rgba({ w = 8 * part[3], h = 8 * part[4], index = table.concat(rows), palette = bytes }),
+    }
+  end
+  -- Its bright colours and its dark ones: { [i] = { r, g, b } } in 31sts
+  local function in31(v) return math.floor(v * 31 / 255 + 0.5) end
+  function page.tones(n)
+    local pic, out = sheet(n), { {}, {} }
+    for row = 0, 1 do
+      for i = 1, 15 do
+        local r, g, b = pic.palette[16 * row + i]:byte(1, 3)
+        out[row + 1][i] = { in31(r), in31(g), in31(b) }
+      end
+    end
+    return out[1], out[2]
+  end
+  -- The ground, whose last eight colours go round: step 0 to 7
+  local grounds = {}
+  function page.ground(step)
+    if not grounds[step] then
+      local pic, colours = sheet(page.cfg.ground), {}
+      for i = 0, 255 do
+        colours[i] = pic.palette[i]
+      end
+      for i = 0, 7 do
+        colours[8 + (i + step) % 8] = pic.palette[8 + i]
+      end
+      grounds[step] =
+        { w = pic.w, h = pic.h, rgba = Maps.rgba({ w = pic.w, h = pic.h, index = pic.index, palette = colours }) }
+    end
+    return grounds[step]
+  end
+  -- Where a finger holds the picture of a plate: x, y from its middle, how far around; half: 2 for its second half
+  function page.grip(n, half)
+    local m, k = nitro.marks(rom.pak("SPR_NCER").read(n)), half == 2 and 3 or 0
+    return { x = m[k + 1] or 0, y = m[k + 2] or 0, r = (m[k + 3] or 0) > 0 and m[k + 3] or 16 }
   end
   content.treepage = page
 end
@@ -731,7 +836,6 @@ function M.load(bytes, game)
     traits = readTraits(rom),
     items = items,
     shops = leitems.shops(overlay, from, game.shops, items),
-    loot = {},
     growth = growth(main, at),
     evolve = evolve(main, at),
     abilities = readAbilities(rom),
@@ -743,16 +847,21 @@ function M.load(bytes, game)
     words = { messages = function() return allTexts(rom) end },
   }
   content.trees, content.plates = letrees.load(main, at, species, game.plates)
+  -- What the DigiDex says of species id
+  function content.gallery.about(id) return (rom.message(T.about + math.floor(id / ABOUTS), id % ABOUTS)) end
   function content.gallery.text(id) return rom.message(T.help + math.floor(id / HELPS), id % HELPS) end
   function content.itemName(id) return rom.called(T.items + id) end
   function content.itemText(id) return items[id] and items[id].text end
   function content.skillText(id) return skills[id] and skills[id].text end
+  content.restoration = require("src.rom.lerestore").load(rom, game.restore)
   addSprites(rom, content)
   addMaps(rom, content)
   content.farm = lefarm.load(main, Bytes.new(overlay), from, game.farm, rom.name, items, function(i)
     local p = rom.person(i)
     return p and p.sprite
   end)
+  local names = game.farm.names
+  function content.farm.suggested(i) return rom.message(names[1], names[2] + i - 1) end
   addBattleParts(rom, content)
   addTrees(rom, content)
   content.film = require("src.rom.film").pak(game.films, lepak.open(rom.r, rom.files[game.films.file][1]))

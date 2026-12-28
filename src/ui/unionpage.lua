@@ -7,6 +7,7 @@ local App = require("src.app")
 local Union = function() return require("src.union").of(App.content) end
 local List = require("src.ui.list")
 local Icons = require("src.ui.icons")
+local ModQuests = require("src.ui.modquests")
 
 local P = {}
 P.__index = P
@@ -28,6 +29,7 @@ function P:refresh()
       q = q,
     }
   end
+  if not self.counter then ModQuests.rows(rows) end
   self.list:set(rows)
 end
 
@@ -64,7 +66,9 @@ function P:draw(x, y, w, h, active)
     say(title, { 1, 0.9, 0.5 })
     say(text)
   end
-  if row then
+  if row and row.ours then
+    ModQuests.tell(row, say, part)
+  elseif row then
     local q, s = row.q.quest, row.q
     say(q.title, nil, App.fonts.big)
     say(client(q) and T("quest.for", ("*"):rep(q.stars), client(q)) or ("*"):rep(q.stars), { 0.8, 0.9, 1 })

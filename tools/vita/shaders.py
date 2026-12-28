@@ -4,7 +4,7 @@
     python tools/vita/shaders.py FOLDER
 
 FOLDER is shader_cache/DGWD00001-vcg/v5 of Vita3K (portable/fs/ux0/data) after an engine without shaders.bin, built with SHADERS=vcg, has drawn
-with every shader: G.filled, G.shape with a part, G.lifted, G.darker, a map with numbers and one with water and its reflections. To be done again
+with every shader of the game (or only made them, love.graphics.newShader with the same text). To be done again
 when a shader of the game changes (until then the console compiles it) or when engine.sh takes another vitaGL or VitaGX (it says so).
 """
 import pathlib, re, struct, sys

@@ -2,6 +2,7 @@
 -- and that nothing of it stays when it is off. ROM paths: DWDS_ROM and DAWN_ROM (Dawn or Dusk).
 package.path = "./?.lua;" .. package.path
 local Games, Mods, Lang = require("src.games"), require("src.mods"), require("src.lang")
+local Numbers = require("src.modding.numbers")
 local function read(name)
   local f = assert(io.open(assert(os.getenv(name), "set " .. name .. " to the ROM path"), "rb"))
   local s = f:read("*a")
@@ -41,7 +42,7 @@ local content = Games.load(ds)
 local plain = os.clock() - start
 local before = state(content)
 local own = { sprite = content.sprite, sound = content.sound, fx = content.skillFx }
-assert(#content.more == 0 and not content.species[10157], "off at first")
+assert(#content.more == 0 and not content.species[Numbers.of("species", "dawndusk:157")], "off at first")
 
 local function try(lines, wild)
   Mods.values = { dawndusk = true, ["dawndusk.lines"] = lines, ["dawndusk.wild"] = wild }
@@ -125,7 +126,7 @@ for _, id in ipairs(content.more) do
   local sp = content.species[id]
   assert(content.sprite(id), "no picture of " .. sp.name)
   assert(content.fieldSprite(sp.walker), "no figure of " .. sp.name)
-  assert(content.menuSprite(content.game.classic.face + sp.sprite), "no face of " .. sp.name)
+  assert(content.menuSprite(sp.face), "no face of " .. sp.name)
   assert(sp.dex and #sp.dex > 5 and #sp.base.skills >= 1, sp.name)
   for _, list in ipairs({ sp.base.skills, sp.wild.skills }) do
     for _, s in ipairs(list) do

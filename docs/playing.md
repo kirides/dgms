@@ -36,7 +36,8 @@ Each game has any number of slots. A slot can be exported, copied, deleted and r
 | Performance overlay | F3 | |
 | Fullscreen | F11 | |
 
-Click or tap a spot to walk there. Touch screens also get a stick and buttons.
+Click or tap a spot to walk there. Touch screens also get a stick and buttons; `>>` turns fast forward on and off, also in battle.
+With a controller, battles show the button for it at the top.
 
 Controls can be changed in the settings. They are kept in `bindings.lua` in the save folder; the defaults are in `data/input.lua`.
 Button prompts follow the device used last: Xbox, PlayStation 3 to 5, Vita, Switch, Steam Deck, keyboard or touch.
@@ -51,3 +52,13 @@ your settings and where you are in the game. It holds no ROM and no save, and no
 - Browser: downloaded as a `.zip`, or shared as text.
 
 It can also be copied as text. The current log is `log.txt` in the save folder, older ones are in `logs/`.
+
+## Mods
+
+Under a game in the launcher, "Mods" lists the built-in ones and those you have imported. All are off at first. "Import a mod" takes a `.zip`; you can also drop it on the
+launcher. Mods are applied from top to bottom, and "Sort automatically" puts them into the order they ask for. (!) marks one with a problem; open it to read what is wrong.
+
+When a mod is off or gone, your save still works. The launcher says what is missing and which mod it is from; Digimon and items wait in the save and come back with the mod.
+A `.sav` for the original game leaves out everything from mods.
+
+[Writing mods](modding.md)

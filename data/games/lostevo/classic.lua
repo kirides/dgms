@@ -33,14 +33,19 @@ return {
     },
     {
       id = "middle",
-      command = "auto",
-      word = "battle.auto",
-      sprite = B.auto,
-      frame = 2,
       128,
       96,
-      label = { B.labelRight, 2, 17, -38, 26, -27 },
+      anim = 2,
       after = true,
+      labels = { -- by the command that stands there
+        skill = { B.labelRight, 2, 17, -38, 26, -27 },
+        auto = { B.labelRight, 2, 17, -38, 26, -27 },
+        guard = { B.labelRight, 3, 17, -38, 26, -27 },
+        run = { B.labelRight, 3, 17, -38, 26, -27 },
+        move = { B.labelUp, 3, -56, -57, 26, -45 },
+        change = { B.labelUp, 3, -56, -57, 26, -45 },
+        item = { B.labelUp, 2, -56, -57, 26, -45 },
+      },
     },
     cross = {
       skill = { left = "move", right = "item", down = "guard", up = "auto" },
@@ -68,12 +73,37 @@ return {
     up = B.more,
     down = B.more + 1,
   },
-  back = { B.back, 191, 161 },
-  bagBack = { B.back, 191, 100 },
-  moveBack = { B.back, 191, 62 },
+  back = { B.back, 190, 160 },
+  bagBack = { B.back, 191, 100 }, -- of the list of those who wait
+  moveBack = { B.back, 190, 160, touch = -52 }, -- touch: for a finger so far from the upper edge, below 0 from the lower one
+  ownUp = 88, -- the own cards from the lower edge while somebody moves
+  -- "Change": y of the cards of the team and of those who wait, the frame, and the empty card in other colours
+  relief = {
+    front = 16,
+    wait = 112,
+    frame = { B.relief, 24, 136 },
+    back = { B.back, 190, 160, touch = 58 },
+    empty = {
+      [0x1010] = { 0, 0, 0 },
+      [0x1008] = { 8, 40, 89 },
+      [0x0031] = { 0, 186, 251 },
+    },
+  },
   buttonHeight = 16,
+  -- the things: rows in the colour of what they do, two animations of the sprite each; x, y of the first one, how many
+  -- are seen, where the arrows are
+  rows = {
+    sprite = B.rows,
+    x = 48,
+    y = 8,
+    step = 16,
+    most = 9,
+    colours = { hp = 0, sp = 1, full = 2, exp = 4, other = 3 },
+    up = { B.more, 120, 0 },
+    down = { B.more + 1, 120, 160 },
+  },
   windows = { skills = { B.skills, 0 }, items = { B.items, 0 }, side = B.side, note = { B.note, 0, 4, 128, 24 } },
-  describe = { B.items, 28, 46 }, -- what a skill does, over the upper screen
+  describe = { B.items, 28, 47 }, -- what a skill does, over the upper screen
   up = B.up,
   down = B.down,
   cursor = B.cursor,
@@ -82,11 +112,16 @@ return {
   actorCard = B.ownActor,
   foeCard = B.foeActor,
   actorFrame = B.actorFrame,
-  actor = { down = 8, frame = 8, now = 3, most = -4 }, -- how far from the places of the older games
+  actor = { down = 8, frame = 8, now = 1, most = -3, up = 1, level = 1 }, -- how far from the places of the older games
+  plate = 4, -- HP and MP of INFORMATION, too
+  named = 2, -- and the names on cards
+  one = 6, -- a level of one digit is so far from the place of two
   lanes = { ground = { 0, 0, 0 }, from = 0.24, to = 0.71 }, -- what is added to the ground one aims at
   placeCard = { party = B.ownPlace, enemy = B.foePlaces },
   noCard = B.noCard,
+  chain = { word = B.chain, start = B.start, times = B.times }, -- who acts several times in a row
   support = S.signs.support,
+  lends = { { 16, -16 }, { -16, 48 } }, -- where its words stand on a card: to the right, to the left
   race = S.signs.race,
   raceSigns = S.badges.races,
   badges = S.badges,
@@ -95,7 +130,6 @@ return {
   recolour = {
     [S.results.more] = { [0xF7F7] = { 189, 115, 247 }, [0xFF9C] = { 255, 140, 239 }, [0xE621] = { 255, 214, 0 } },
   },
-  face = S.face,
   tamers = S.tamers, -- the portraits of the player: boy, girl
   words = S.signs,
   elements = S.signs.elements,
@@ -131,7 +165,7 @@ return {
   miss = S.words.miss,
   critical = S.words.critical,
   levelUp = S.words.levelUp,
-  marks = { tiles = P.mark },
+  marks = { tiles = P.mark, pulse = { from = 6, to = 16, half = 60 } }, -- of 16; ticks from one to the other
   effects = S.words,
   results = {
     team = P.team,
@@ -146,13 +180,30 @@ return {
     stages = S.badges.stages,
     levelSign = S.badges.level,
     skipAt = { 176, -4 },
+    -- src/ui/battle/results.lua; bright: ticks for each of 16 steps from black; the words of a new level: how long they
+    -- are seen and how many ticks they take for a px. The figures go on
+    -- cheering, with that animation, which begins some ticks after the page.
+    pace = {
+      wait = 0,
+      every = 2,
+      dark = 15,
+      black = 12,
+      late = true,
+      bright = 2,
+      words = 62,
+      rise = 4,
+      cheer = 100,
+      after = 6,
+    },
     one = true, -- EXP in one sum, a page of its own for a new level
     ink = { { 1, 1, 1 }, { 0.12, 0.42, 0.6 } },
   },
-  -- the patterns behind INFORMATION and NEXT DIGIMON wander: px a second to the left and up; and where enemies stand in
-  -- the small view: the first and the fourth place and the speeds are measured in a recording of melonDS, the others are between
+  wander = 60, -- px a second the view goes to and fro
+  ease = true, -- it slows down where it is going, see M.ease
+  -- the patterns behind INFORMATION and NEXT DIGIMON wander: px a second to the left and up (melonDS); and where enemies
+  -- stand in the small view (table 0x0225F270, which counts from the left edge of the screen)
   roll = { [P.info] = { 0, 30 }, [P.next] = { 60, 0 } },
-  miniPlaces = { { 29, 167 }, { 46, 167 }, { 64, 167 }, { 81, 167 }, { 98, 167 } },
+  miniPlaces = { { 29, 167 }, { 47, 167 }, { 63, 167 }, { 81, 167 }, { 99, 167 } },
   panels = { grid = P.grid, info = P.info, heads = P.heads, next = P.next, met = P.met, boss = P.warning },
   -- numbers in FONT_NFTR.PAK; ink: the colours of their values, edge: the value of the edge
   fonts = { text = 0, level = 1, number = 2, name = 3 },

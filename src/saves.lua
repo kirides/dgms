@@ -1,11 +1,14 @@
 -- The saved games of the player: any number for each game, with copies kept in backups/, and files to take elsewhere.
 -- Slot 1 is save-<game>.lua, the others are save-<game>-<n>.lua. Writing and reading the state itself: src/state.lua
 -- (content.slot is the one in use). A save here is { id = game, slot, file, name, time, place, saved = os.time, money,
--- team = { { id = species, level, name }, ... } }.
+-- seed, team = { { id = species, level, name }, ... } }.
 local Log = require("src.log")
 local T = require("src.lang").text
 local St = require("src.state")
+local Seed = require("src.seed")
 local Archive = require("src.archive")
+local Kept = require("src.modding.kept")
+local Numbers = require("src.modding.numbers")
 local S = {}
 S.ENDING = "dwsave"
 S.KEEP = 10 -- copies of each slot
@@ -33,10 +36,12 @@ local function describe(id, file, slot)
     place = kind(data.place, "string"),
     money = kind(data.money, "number") or 0,
     saved = kind(data.saved, "number") or info and info.modtime,
+    seed = Seed.saved(data),
     team = {},
   }
   for _, m in ipairs(kind(data.party, "table") or {}) do
-    local species = type(m) == "table" and kind(m.id, "number")
+    local species = type(m) == "table"
+      and (Numbers.isName(m.id) and Numbers.of("species", m.id) or kind(m.id, "number"))
     if species then
       save.team[#save.team + 1] = { id = species, level = kind(m.level, "number") or 1, name = kind(m.nick, "string") }
     end
@@ -142,14 +147,23 @@ end
 function S.export(save) return HEAD .. save.id .. "\n" .. fs().read(save.file), named(save, S.ENDING) end
 function S.isExport(bytes) return bytes:sub(1, #HEAD) == HEAD end
 
--- The same as a save of the original game, for flash cards and emulators such as melonDS. content: of its game. Returns
+-- The same as a save of the original game, for flash cards and emulators such as melonDS, without anything a mod brought:
+-- the original does not know it, and here it stays in the save. content: of its game. Returns
 -- the bytes, a name and { sentences about what the original has no place for }; or nil and why not.
 function S.exportSav(save, content)
-  local fine, foreign = pcall(function() return require("src.mods").used(fs().load(save.file)(), content) end)
-  if fine and foreign then return nil, T("mods.nosav", table.concat(foreign, ", ")) end
-  local ok, bytes, left = pcall(
-    function() return require("src.sav").write(St.restore(fs().load(save.file)(), content), content) end
-  )
+  local ok, bytes, left = pcall(require("src.games").plain, content, function()
+    local state = St.restore(fs().load(save.file)(), content)
+    local missing = Kept.missing(state, content)
+    local out, list = require("src.sav").write(state, content)
+    for _, mod in ipairs(missing) do
+      local names = {}
+      for i, thing in ipairs(mod.things) do
+        names[i] = thing.nick or thing.name
+      end
+      table.insert(list, T("mods.leftout", mod.title, table.concat(names, ", ")))
+    end
+    return out, list
+  end)
   if not ok then
     Log.warn("saves", "no .sav: %s", tostring(bytes))
     return nil, tostring(bytes)

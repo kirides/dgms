@@ -6,8 +6,10 @@ return {
   reader = "src.rom.lostevo",
   codes = { "BLEJ" },
   playerName = "Shuu",
+  heroNames = { girl = "Kizuna" }, -- suggested on the keyboard, whose own letters are wide: src/typed.lua
   speciesCount = 376,
   shadow = 194, -- sprite of the shadows on maps, movements 1 to 3 are its sizes (0x020A7AC4)
+  flatSprites = { [2508] = 56 }, -- "Repairing Failed...": the console takes it from SPR_NCBR, SPR_NCGR has other words
   firstSpecies = 54, -- the numbers before are DigiEggs
   -- Addresses in the running game; the tables are at the end of the main program
   arm9 = {
@@ -50,6 +52,7 @@ return {
     places = 1003,
     story = 3000,
     help = 4000,
+    about = 2000,
     quests = 1012,
     abilities = 2585, -- what some can do on the way: smash, cut, melt, dig, dive
     abilityCount = 5,
@@ -59,6 +62,7 @@ return {
       elements = { id = "element", at = 2591, count = 6, first = 1 },
       statTypes = { id = "stattype", at = 2572, count = 6 },
       stages = { id = "stage", at = 2578, count = 7 },
+      skillKinds = { id = "skillkind", at = 2651, count = 3 },
       families = { id = "family", at = 2606, count = 33 },
       ["quests.personalities"] = { id = "personality", at = 2639, count = 6 },
       ["progress.ranks"] = { id = "rank", at = 2645, count = 6 },
@@ -98,6 +102,7 @@ return {
     lead = 742, -- this character is the first Digimon of the team
     body = { w = 16, h = 10 }, -- what stops the player
   },
+  countsWins = true, -- those defeated count when the battle is won
   ownStages = true, -- the stage is part of each species: 1 In-Training, 2 Rookie, 3 Champion, 4 Ultimate, 5 Mega, 6 Ultra
   -- The film behind a Digimon that changes its form, in the form of data/games/dawn/game.lua: always the second one
   -- (0x020F6430; the program names the first and never shows it). times: see src/scenes/evolve.lua, measured in melonDS.
@@ -126,6 +131,7 @@ return {
       over = 336,
     },
   },
+  flags = require("data.games.lostevo.flags"), -- names of the story flags, for mods
   evolve = require("data.games.lostevo.evolve"),
   conditions = require("data.games.lostevo.conditions"),
   -- Things that bring a species back: from the first one on in the order of the species, two for each of `double`
@@ -137,6 +143,7 @@ return {
       363, 366,
     },
   },
+  restore = require("data.games.lostevo.restore"),
   -- The page of an evolution tree: tables of the program (0x0210C0B8, 0x0210B8D8), and pictures of the size of a screen
   treepage = {
     rows = 0x0214555C,
@@ -189,13 +196,15 @@ return {
   start = require("data.games.lostevo.start"),
   friendship = { 5, 20 }, -- of a new Digimon (0x020B01F8)
   legend = { points = 127500, quests = 48 }, -- see src/leworld.lua
-  fixes = { { id = "legend" }, { id = "defence" } },
+  fixes = { { id = "legend" }, { id = "defence" }, { id = "training" }, { id = "islands" }, { id = "keyboard" } },
   union = { rules = "src.lequests" },
   special = "src.leworld",
-  lab = { tune = 8 },
+  lab = { tune = 0, menu = require("data.games.lostevo.digilab") },
   slots = { "weapon", "armor" }, -- what a Digimon can wear
   autoGear = true, -- the page for it can put on the strongest things and take everything off
   protect = true, -- "Guard", see C.protect in src/combat.lua
+  moveEmpty = "last", -- one moves only to places where nobody stands, the cursor begins at the last one
+  bagTurns = true, -- in a battle the list of things goes on at its other end
   autoAndChange = true, -- the commands "Auto" and "Change"
   starters = { "Agumon", "Gabumon", "Patamon" }, -- for tests
   starterLevel = 10,

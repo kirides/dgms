@@ -1,0 +1,350 @@
+# Writing mods
+
+A mod can add items, equipment, Digimon, skills, traits, digivolutions, wild encounters, people, quests and field bosses, bring its own
+battle effects (burning, frozen, shielded, skills over several turns) and take the place of rules such as the damage formula. It works
+for World DS, Dawn, Dusk and Lost Evolution, is written in Lua, and never changes a ROM.
+
+[`examples`](../examples/README.md) has a small mod for each thing on this page, and a whole side story that opens as the story of World DS goes on.
+
+- [Files](#files), [mod.lua](#modlua), [names and numbers](#names-and-numbers)
+- [Things to add](#things-to-add), [the world](#the-world), [the story](#the-story), [pictures](#pictures), [battle effects](#battle-effects)
+- [Rules: override](#rules-override), [events](#events), [while the game runs](#while-the-game-runs)
+- [Several mods](#several-mods), [checks](#checks), [saves](#saves), [limits](#limits)
+
+## Files
+
+A mod is a folder, or a `.zip` of it, with at least two files:
+
+    my_mod/
+      mod.lua     what it is: only values, never run as a program
+      main.lua    what it does
+      slime.png   any pictures and more Lua files
+
+Players import the `.zip` under a game in the launcher ("Mods", "Import a mod") or drop it on the launcher, and switch it on there. While you
+write one, put the folder into `mods/` of the save folder (Windows: `%APPDATA%\LOVE\dwds-engine\mods\my_mod`) and start the
+engine again after a change.
+
+## mod.lua
+
+```lua
+return {
+  id = "my_mod",            -- a to z and _, at most 40 letters, your own; it is the name of the folder
+  api = 1,                  -- version of this interface
+  version = "1.0",
+  title = "My Mod",
+  author = "Me",
+  description = { en = "What it does.", de = "Was er tut." },
+  game = { "dawn", "dusk" },          -- dwds, dawn, dusk, lostevo; all of them without this line
+  uses = { "dwds" },                  -- games it borrows pictures from; the player must have imported all of them
+  requires = { other_mod = "1.2", "third_mod" }, -- have to be on, and before this one; the version is the lowest that will do
+  after = { "big_mod" }, before = { "small_mod" }, -- order, if they are there
+  conflicts = { "enemy_mod" },
+  options = {
+    { id = "wild", on = true, title = "New Digimon live in the wild" },
+    { id = "level", title = "Strength", choices = { { id = "usual", title = "Usual" }, { id = "hard", title = "Hard" } } },
+  },
+}
+```
+
+An option without `choices` is a switch, and `on = true` has it on at first. `description` says more about an option.
+
+Every text a player sees may be one text, or one for each language: `{ en = "...", de = "..." }`.
+
+## Names and numbers
+
+`main.lua` begins with `local mod = ...`. Each thing has an `id` of its own from `a-z`, `0-9` and `_`. The engine puts the id of the mod in
+front: `slime` of `my_mod` is `my_mod:slime`. Wherever something is named you can write
+
+- `"slime"`: a thing of this mod, also one that comes further down,
+- `"other_mod:slime"`: one of another mod that is on and comes before; the built-in ones have such names too: `"repel:repel"`,
+  `"dawndusk:177"` for number 177 of Dawn and Dusk,
+- `"Agumon"`: the English name in the game (the first one with that name),
+- `12`: the number in the game.
+
+`luajit tools/modlists.lua ROM FOLDER` writes a list of all numbers and names of a game, and pictures of all its map sprites with their
+numbers. What it writes belongs to the game, so keep it for yourself.
+
+## Things to add
+
+`like` takes over everything from another thing that you don't say yourself. Amounts can be a number or a share, `"20%"`.
+
+```lua
+mod.skill { id = "acid", name = "Acid", text = "It burns.", element = "Water", power = 40, mp = 6,
+  reach = 3, gives = { { "burning", chance = 30 } }, look = "Pepper Breath" }
+```
+
+| Skill | |
+|---|---|
+| `kind` | `"attack"` (usual), `"support"`, `"heal"` |
+| `power`, `mp`, `accuracy`, `critical`, `hits`, `turns`, `stagger` | `turns`: how long changed values last |
+| `target`, `reach` | `"enemies"`, `"team"`, `"self"`; 1, 2, 3, 5 places side by side or `"all"` |
+| `effects` | list of `{ "poison", chance = 30 }`, `{ "attack", value = "20%" }` and so on: `damage`, `drain_hp`, `drain_mp`, `attack`, `defense`, `spirit`, `speed`, `resistance`, `hp`, `mp`, `revive`, `counter`, `ko`, `confusion`, `poison`, `paralysis`, `sleep`, `cure_poison`, `cure` |
+| `gives`, `cures` | [effects of mods](#battle-effects) |
+| `rounds` | over several turns: `{ charge = 1, times = 3, rest = 1, grows = 25 }` gets ready for one turn, strikes in three, each 25 % stronger, and rests for one |
+| `look` | the skill whose animation and sounds it shows |
+
+```lua
+mod.item { id = "tea", name = "Hot Tea", text = "Warms.", effect = "hp", value = 80, price = 150, icon = "tea.png" }
+mod.sell { item = "tea" }                       -- in all shops for such things, or shops = { 0, 4 }
+mod.drop { digimon = "Agumon", item = "tea", percent = 5 }
+```
+
+| Item | |
+|---|---|
+| `effect` | `hp`, `mp`, `full`, `revive`, `cure`, `poison`, `paralysis`, `confusion`, `sleep`, `stress`, `exp`, `none` |
+| `value`, `reach`, `price`, `sell`, `gives`, `cures` | |
+| `kind = "key"` | cannot be used or sold |
+| `use = { ask, can, go }` | used from the bag on nobody in particular: `ask` is the question, `can(state)` says whether, `go(state)` does it and returns what to say |
+
+```lua
+mod.equipment { id = "ring", slot = "ring", name = "Ice Ring", level = 10, race = "Dragon", stats = { attack = 5 },
+  resist = { Fire = 50 }, protects = { poison = 30 }, guards = { burning = true }, skill = "acid" }
+mod.trait { id = "calm", name = "Calm", text = "...", stats = { defense = 10 }, immune = { "sleep" }, less_damage = { Fire = 20 } }
+```
+
+`slot`: `weapon`, `armor` or `ring` (nobody wears one in Lost Evolution). `stats`: `attack`, `defense`, `spirit`, `speed`, `accuracy`, `evasion`, `critical`, `run`, `damage`, `money`, `exp`.
+`protects`: percent against the ailments of the games. `guards`: percent, or `true`, against effects of mods.
+
+```lua
+mod.digimon { id = "slime", name = "Slimemon", like = "Agumon", text = "...", stage = "rookie", race = "Dragon",
+  stats = { hp = 140, mp = 60, attack = 50, defense = 40, spirit = 30, speed = 45 }, level = 5, aptitude = 30,
+  resist = { Fire = 700 },                       -- 500 is usual, less is weak
+  skills = { { "acid", level = 1 }, { "Pepper Breath", level = 12 } }, traits = { "calm" },
+  wild = { level = 8, exp = 60, money = 40, stats = { hp = 300 }, drops = { { "tea", percent = 10 } } },
+  picture = "slime.png" }
+mod.evolution { from = "Koromon", to = "slime", level = 11, needs = { { attack = 80 }, { friendship = 60 } } }
+```
+
+`like` is needed: it fills in all that a Digimon has besides. `wild` are its values as an enemy; left out, they come from `like`, and with
+`wild = false` it is never an enemy. Digivolving needs: `level`, `exp` (with `race = "Dragon"`), `attack`, `defense`, `spirit`, `speed`, `hp`, `mp`, `aptitude`,
+`stress`, `friendship`, `item`, `owned`, `known`, or `{ test = function(state, digimon) ... end, text = "..." }`. `most = true` turns "at least" into "at most".
+
+`mod.change("item", "HP Chip S", { price = 50 })` changes some values of what is there: a `digimon`, `skill`, `item` or `equipment`.
+With `picture`, `walker`, `face` or `tint` a Digimon of the game gets other pictures.
+
+## The world
+
+```lua
+mod.encounter { digimon = "slime", with = "Agumon", percent = 10, count = 2 }
+```
+
+One battle in ten becomes one with two slimes, wherever Agumon lives; or `areas = { 3 }` (World DS) or `groups = { 12, 13 }`. In Dawn and Dusk the
+percentage is its chance to be among the enemies drawn, and `count` does nothing there and in Lost Evolution. In Lost Evolution the wild ones
+are Digimon with numbers of their own (`tools/modlists.lua` marks them); by its name you mean both, the wild one and the one a player has, and groups have the
+numbers of the places.
+
+```lua
+mod.npc { place = 2, x = 260, y = 230, facing = "left", name = "Traveller", look = 100, words = { "Hello!", "Nice weather." },
+  needs = { { quest = "hunt" } } }
+
+mod.quest { id = "hunt", title = "Slime Hunt", text = "...", needs = { { level = 10 } },
+  giver = { place = 2, x = 260, y = 230, look = "watcher.png", name = "Watcher" },
+  goals = { { defeat = "slime", count = 5 }, { bring = "tea", count = 2 } },
+  reward = { money = 500, points = 10, items = { "ring", { "tea", count = 3 } }, digimon = { "slime", level = 5 } },
+  words = { ask = "...", accept = "...", busy = "...", done = "...", thanks = "..." } }
+
+mod.boss { id = "king", digimon = "slime", place = 2, x = 300, y = 230, level = 30, strength = 3,
+  needs = { { quest = "hunt" } }, reward = { money = 2000 }, returns = false, words = { hello = "...", won = "..." } }
+```
+
+The performance display (F3, all numbers) shows the place and where the player stands. `look` is a sprite file, the number of a figure of the game, a Digimon, or
+[something borrowed](#sprites-that-are-there-already); `face` is the portrait beside the words, and `distance` how many px further away than usual one can speak to somebody.
+A person stands there as long as `needs` holds: `level`, `rank`, `item`, `have` (a Digimon), `defeat`, `quest` (done), `accepted` (a quest that is running or done), `boss`, `flag` ([of the story](#the-story)) or `test = function(state)`.
+`is = false` turns any of them round: `{ quest = "hunt", is = false }`. Somebody who says something else later is a second `mod.npc` at the same spot with other `needs`,
+or has `talk = function(state) ... end`: the text or list of texts it returns is said in place of `words`.
+Goals are the same, and `bring` is an item that is taken. A quest of a mod is on the quest page of the menu once it is accepted.
+A boss can have company, with `members` in place of `digimon`: `members = { { "slime", level = 20, place = 2 }, { "slime", strength = 3, place = 3 } }`. It also takes `music` and `background`,
+numbers of the game, and with `returns = true` it can be fought again and again.
+
+## The story
+
+`mod.flags` has a name for everything that happens in the story of the game that runs, so that people, quests and bosses can come and go with it:
+
+```lua
+mod.npc { place = 5, x = 214, y = 196, look = 31, words = "You are a Silver Tamer!",
+  needs = { { flag = mod.flags.RANK_SILVER }, { flag = mod.flags.STORY_DONE, is = false } } }
+```
+
+| Game | All names | Good to know |
+|---|---|---|
+| World DS | [`data/games/dwds/flags.lua`](../data/games/dwds/flags.lua) | places that are done (`LAVA_RIVER_DONE`) or were visited (`SKY_PALACE_VISITED`), favours (`QUEST_GHOST_DONE`) |
+| Dawn, Dusk | [`data/games/dawn/flags.lua`](../data/games/dawn/flags.lua) | the same names in both, but for the beginning (`TOURNAMENT_…` in Dawn, `TRAINING_…` in Dusk): one mod can be for both |
+| Lost Evolution | [`data/games/lostevo/flags.lua`](../data/games/lostevo/flags.lua) | of `CHAPTER_1` to `CHAPTER_5` only the one that runs is there; take what happened last (`HOLE_FOUND`) for "from then on" |
+
+They stand in the order of the story. All games have `RANK_BRONZE`, `RANK_SILVER`, `RANK_GOLD`, `RANK_PLATINUM` and `STORY_DONE`.
+In functions it is `state.flags[mod.flags.RANK_SILVER]`. Only read them: a flag set by a mod can leave the story of the game stuck. A name that does not exist is an error.
+
+## More than one game
+
+Without `game` in `mod.lua` a mod is for all four, and `mod.game` says which one runs: `"dwds"`, `"dawn"`, `"dusk"` or `"lostevo"`. Names of items, places, elements and flags
+differ, so put them into a table at the top, as the [examples](../examples/README.md) do:
+
+```lua
+local here = ({
+  dwds = { place = 5, x = 214, y = 196, after = "LAVA_RIVER_DONE" },
+  lostevo = { place = 2020, x = 610, y = 220, after = "HOLE_FOUND" },
+})[mod.game]
+mod.npc { place = here.place, x = here.x, y = here.y, look = "Agumon", words = "Hello!", needs = { { flag = mod.flags[here.after] } } }
+```
+
+`mod.games[mod.game]` is the game that runs, to borrow pictures from. Lost Evolution has the elements `Light`, `Dark`, `Grappler`, `Flame`, `Water` and `Electric`,
+and neither rings nor spirit.
+
+## Pictures
+
+Pictures are `.png` with a transparent background, up to 2048 px a side. Their colours come out with 5 bits per channel as on the console, and a px is there or not.
+A sheet has pictures of the same size beside each other, `width` x `height` each, at most 256 px a side, counted from 1 line by line.
+
+| Where | Field | Sheet without `animations` |
+|---|---|---|
+| Map: `mod.digimon` | `walker` | 1, 4 (down, left, up, right) or 8 lines (down, down left, left, up left, up, up right, right, down right); the first picture of a line stands, the line is the walk |
+| Map: `mod.npc`, `mod.boss`, `giver` | `look` | the same |
+| Battle: `mod.digimon` | `picture` | up to 3 lines: stand, attack, hurt |
+| Portrait | `face` | one picture |
+| Items, equipment | `icon`, and `picture` for the large one | all pictures in turn |
+
+```lua
+walker = { file = "slime.png", width = 32, height = 32, ticks = 8,          -- sixtieths of a second for each picture
+  feet = { 16, 30 }, body = { 20, 12 },                                     -- where it stands, and how much room it takes
+  animations = { stand_down = { 1 }, walk_down = { 1, 2, 3, 2, ticks = 6 }, walk_left = { 5, 6 }, walk_right = { 5, 6, flip = true },
+    walk_up = { 9, 10 }, cheer = { 13, 14 } } }
+picture = { file = "slime_battle.png", width = 96, height = 80,
+  animations = { stand = { 1, 2, 3, 2, ticks = 12 }, attack = { 4, { 5, ticks = 20 } }, hurt = { 6 } } }
+```
+
+A boss is a Digimon, so give its `mod.digimon` both: `walker` for the map and `picture` for the battle. Without files a Digimon looks like
+`like`, and `tint = { hue = 120, light = 0.9, red = 1, green = 1, blue = 1.2 }` gives it other colours.
+
+### Sprites that are there already
+
+Simple mods need no pictures of their own. `mod.games.dwds`, `.dawn`, `.dusk` and `.lostevo` hand out those of a game, whichever game is played:
+
+```lua
+local dusk = mod.games.dusk                       -- mod.lua: uses = { "dusk" }, so the player needs Dusk imported
+mod.npc { place = 2, x = 260, y = 230, look = dusk.npc_sprite(12), face = dusk.portrait("Lunamon"), words = "I am from Dusk." }
+mod.digimon { id = "moon", name = "Moonchild", like = "Agumon", look = dusk.digimon("Lunamon") }
+mod.item { id = "tea", name = "Tea", effect = "hp", value = 80, icon = dusk.item_icon("Digiar150S") }
+```
+
+| Function | For |
+|---|---|
+| `npc_sprite(n)` | `look`, `walker`: any map sprite by its number |
+| `digimon_sprite(which)` | `look`, `walker`: a Digimon on the map |
+| `battle_sprite(which)` | `picture` of a Digimon, with its animations |
+| `portrait(which)`, `npc_portrait(n)` | `face` |
+| `item_icon(which)` | `icon` |
+| `digimon(which)` | `look` of a Digimon, NPC or boss: map, battle and portrait at once |
+
+Each takes a `tint` as a second value. The game that runs needs no line in `uses`. If one of the games is missing, the mod waits and the launcher says which to import.
+
+## Battle effects
+
+```lua
+mod.status { id = "burning", name = "Burning", turns = 3, stacks = 2, each_turn = { hp = "-5%" }, stats = { attack = "-20%" } }
+```
+
+| Field | |
+|---|---|
+| `kind` | `"status"` (usual; what cures everything takes it away), `"buff"`, `"debuff"` |
+| `turns` | of the one who has it; the whole battle without it |
+| `stats`, `resist` | `attack`, `defense`, `spirit`, `speed`; elements or `all` |
+| `deals`, `takes` | percent more damage given or taken |
+| `stops` | percent of turns that are lost, like sleep (100) or paralysis; `message = "{1} is frozen!"` is said then |
+| `wakes` | percent: being hit ends it |
+| `each_turn` | `hp`, `mp`; `kills = false` leaves 1 HP |
+| `stacks` | how often it adds up |
+| `on_start(unit, one)`, `on_turn(unit, one)`, `on_hit(unit, one, damage, attacker)`, `on_end(unit, one)` | functions of yours; `one.turns` and `one.n` are what is left and how often |
+
+Skills and items bring them with `gives = { "burning", { "frozen", chance = 20, turns = 2, to_self = true } }` and end them with `cures = { "burning" }`.
+
+## Rules: override
+
+```lua
+mod.override("damage", function(original, attacker, target, skill, power, rng, landed)
+  local damage, critical = original(attacker, target, skill, power, rng, landed)
+  if damage and target.level > 50 then damage = math.floor(damage * 0.8) end
+  return damage, critical
+end)
+```
+
+`original` is the function of the mod before, in the end that of the engine. Call it with what you got, or don't call it to replace the rule. `rng(n)` gives 1 to n:
+use it instead of `math.random`. A fighter has `level`, `hp`, `sp` (MP), `stats`, `resist`, `enemy`, `place`, `id`.
+
+| Name | Gets | Returns |
+|---|---|---|
+| `damage` | attacker, target, skill, power, rng, landed | damage or nil for a miss, critical |
+| `heal` | effect, most | HP |
+| `stat` | fighter, `"atk"`, `"def"`, `"spirit"` or `"spd"` | the value now |
+| `resistance` | fighter, element | what is added to its resistance |
+| `stats` | species, level, growth | `hp, sp, atk, def, spirit, spd` of a Digimon of the player |
+| `wild_stats`, `wild_speed` | species; speed, rng | the same for enemies |
+| `level_gain` | species, growth, rng | what a level adds |
+| `exp_needed`, `exp_reward` | level, species, growth; enemy, species | EXP |
+| `cost` | fighter, skill | MP |
+| `use_skill` | user, skill, targets, rng, ... | list of `{ who, damage, miss, ... }` |
+| `choose` | enemy, own side, other side, basic skill, rng, ... | skill and target of an enemy |
+| `next_turn`, `begin_turn`, `end_turn` | fighters; fighter, rng | who is next; what keeps it from acting; damage |
+| `can_run` | fighter, enemies, rng | true or false |
+| `bonus`, `can_wear` | content, Digimon, item | what equipment and traits add; true or false |
+| `loot`, `formation` | list, rare, rng; group, area, flags, rng | Dawn, Dusk, Lost Evolution |
+| `scan_gain`, `evolutions` | state, content, species, bonus; state, content, Digimon | scan percent; list of digivolutions |
+
+`content` is the game itself: read it, never change it.
+
+## Events
+
+| `mod.on(name, f)` | f gets | when |
+|---|---|---|
+| `battle` | state, wild, enemies, rng | a battle begins |
+| `used` | state, user, skill, results | a skill was used |
+| `defeated` | state, enemy | an enemy is down |
+| `day` | state | a day on the farm has passed |
+| `place` | state, field | the player can walk in a place |
+| `step` | state, field | each step, 60 a second; `return true` means no encounter comes of it |
+
+## While the game runs
+
+| Function | |
+|---|---|
+| `mod.data(state)` | a table for what your mod wants to keep in the save: texts, numbers, true and false, tables |
+| `mod.give(state, item, n)`, `mod.take(...)`, `mod.has(state, item)` | how many went in or out, how many there are |
+| `mod.quest_state(state, quest)` | `"accepted"`, `"done"` or nil |
+| `mod.afflict(unit, status, turns)`, `mod.afflicted(unit, status)`, `mod.cure(unit, status)` | effects of mods |
+| `mod.say(text)` | a line on the map |
+| `mod.option(id)` | what the player chose in the launcher |
+| `mod.get(kind, which)`, `mod.find(kind, name)` | a copy of a record to look at; whether there is one |
+| `mod.number(kind, which)`, `mod.name(number)`, `mod.element(name)` | to compare with ids that events and overrides get. Never keep such a number: it can be another one next time |
+| `mod.include("more.lua")`, `mod.file("data.txt")` | another file of the mod, run or read |
+| `mod.log(...)`, `print(...)` | a line in the log |
+| `mod.game`, `mod.id`, `mod.version`, `mod.api` | the id of the game that runs (`"dwds"`), and those of `mod.lua` |
+
+Kinds are `digimon`, `skill`, `item`, `equipment`, `trait` and `status`.
+
+## Several mods
+
+Mods are applied from top to bottom in the list of the launcher. The player can move them, or have them sorted by `requires`, `after` and `before`. When two change the
+same value, the later one has the last word; when two override the same function, the later one is called first and gets the other as `original`. Both are noted at the mod.
+
+## Checks
+
+The launcher marks a mod that has a problem with (!) and says what it is.
+
+- Before it runs: files, id, version of this interface, games, and other mods it needs, clashes with or stands wrongly to.
+- While it is read: kinds of values, names that don't exist, pictures that can't be divided. An error leaves out the whole mod, never half of it, and the game runs
+  without it. Numbers out of range are cut to what is possible, and unknown fields are noted.
+- During the game: a function that raises an error, or an override that returns nonsense, is switched off and noted; the original rule goes on.
+
+## Saves
+
+Saves hold names (`my_mod:slime`), not numbers. When a mod is off, deleted or broken, its Digimon, items, equipment and skills wait in the save and come back with it. The
+launcher says before the game begins what is missing and which mod it is from. A team that would be empty gets a stand-in of the player's game, who stays.
+A `.sav` for the original game leaves out everything that mods brought; what is left out is listed.
+
+Never rename the `id` of a mod or a thing after you have published it: for a save it would be another one.
+
+## Limits
+
+- `main.lua` runs in a box: no files, no network, no `require`, only `string`, `table`, `math` and the basic functions. That stops accidents and simple mischief, but it
+  is no guarantee against somebody who wants out, and an endless loop hangs the game. Install only mods of people you trust.
+- New animations of skills, new sounds and music, new places and changed scripts of the story are not possible yet. Use `look`, `music` and places of the game.
+- Don't put pictures, texts or sounds of the games into a mod you share. Borrow them with `mod.games`.

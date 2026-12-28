@@ -1,0 +1,389 @@
+-- Pictures of what mods of others add: files of the mod (.png), those of something in the game, or the same in other
+-- colours. content.modArt = { figures = { [species] = art }, walkers and faces = { [number] = art }, icons and pictures =
+-- { [item] = art }, looks = { [skill] = skill whose pictures and sounds it has } }, art = { file = "x.png", width, height
+-- (of one picture of a sheet), animations, ticks, feet, body, read = function(name) -> bytes, like = number in the game,
+-- tint = { hue, light, red, green, blue } }
+local Log = require("src.log")
+local A = {}
+local LARGEST, PICTURE = 2048, 256 -- px of a side: of a file, and of one picture in it
+local CHEER = require("data.games.frames").walker.cheer
+local DIRS = { up = 0, upright = 1, right = 2, downright = 3, upleft = 4, left = 5, downleft = 6, down = 7 }
+-- Lines of a sheet, from the top: 1, 4 or 8 of them. Each is one direction, its first picture stands.
+local LINES = {
+  [1] = { {} },
+  [4] = { { "down", "downleft", "downright" }, { "left" }, { "up", "upleft", "upright" }, { "right" } },
+  [8] = { { "down" }, { "downleft" }, { "left" }, { "upleft" }, { "up" }, { "upright" }, { "right" }, { "downright" } },
+}
+for name in pairs(DIRS) do
+  table.insert(LINES[1][1], name)
+end
+
+-- Is there a readable picture? Returns { w, h, rgba }, or nil and why not. Without LÖVE (tests) nobody can tell.
+function A.decode(bytes)
+  if not (love and love.image) then return nil, "no pictures here" end
+  local ok, out = pcall(function()
+    local data = love.image.newImageData(love.filesystem.newFileData(bytes, "picture.png"))
+    local w, h = data:getDimensions()
+    if w > LARGEST or h > LARGEST then error("larger than 2048 px", 0) end
+    if data:getFormat() ~= "rgba8" then
+      local plain = love.image.newImageData(w, h)
+      plain:mapPixel(function(x, y) return data:getPixel(x, y) end)
+      data = plain
+    end
+    return { w = w, h = h, rgba = data:getString() }
+  end)
+  if ok then return out end
+  return nil, tostring(out)
+end
+
+-- Colours turned by hue degrees, light times as bright, and each part times red, green, blue
+local function coloured(rgba, t)
+  local hue, light = math.rad(t.hue or 0), t.light or 1
+  local c, s = math.cos(hue), math.sin(hue)
+  local function row(a, b, d) return a + (1 - a) * c, b - b * c, d - d * c end
+  local r1, r2, r3 = row(0.299, 0.587, 0.114)
+  local rr, rg, rb = r1 + 0.168 * s, r2 + 0.330 * s, r3 - 0.497 * s
+  local gr, gg, gb = 0.299 - 0.299 * c - 0.328 * s, 0.587 + 0.413 * c + 0.035 * s, 0.114 - 0.114 * c + 0.292 * s
+  local br, bg, bb = 0.299 - 0.3 * c + 1.25 * s, 0.587 - 0.588 * c - 1.05 * s, 0.114 + 0.886 * c - 0.203 * s
+  local seen = {}
+  local function part(v, by) return math.max(0, math.min(255, math.floor(v * light * (by or 1) + 0.5))) end
+  return (
+    rgba:gsub("....", function(px)
+      local new = seen[px]
+      if not new then
+        local r, g, b, a = px:byte(1, 4)
+        new = a == 0 and px
+          or string.char(
+            part(rr * r + rg * g + rb * b, t.red),
+            part(gr * r + gg * g + gb * b, t.green),
+            part(br * r + bg * g + bb * b, t.blue),
+            a
+          )
+        seen[px] = new
+      end
+      return new
+    end)
+  )
+end
+A.coloured = coloured
+
+-- A battle figure in other colours, with all it does
+local function figure(sp, t)
+  if not sp.rgba then return sp end
+  local out = {}
+  for k, v in pairs(sp) do
+    out[k] = v
+  end
+  out.rgba = coloured(sp.rgba, t)
+  if sp.picture then
+    out.picture = function(n)
+      local p = sp.picture(n)
+      if not p then return nil end
+      local new = {}
+      for k, v in pairs(p) do
+        new[k] = v
+      end
+      new.rgba = p.rgba and coloured(p.rgba, t)
+      return new
+    end
+  end
+  return out
+end
+
+-- A walking or menu sprite in other colours
+local function sprite(sp, t)
+  local out = {}
+  for k, v in pairs(sp) do
+    out[k] = v
+  end
+  out.rgba, out.pieces = coloured(require("src.rom.fieldsprites").sheet(sp), t), nil
+  return out
+end
+
+-- Picture n of a sheet, from 0 on: beside each other, then line after line
+local function cut(p, w, h, n)
+  local across, out = math.floor(p.w / w), {}
+  local left, top = n % across * w, math.floor(n / across) * h
+  for y = 0, h - 1 do
+    local at = 4 * ((top + y) * p.w + left)
+    out[y + 1] = p.rgba:sub(at + 1, at + 4 * w)
+  end
+  return table.concat(out)
+end
+
+-- How a file is divided: the size of one picture, how many beside each other, and lines of them; raises an error when
+-- the size does not fit
+local function divided(p, art)
+  local w, h = art.width or p.w, art.height or p.h
+  if w < 1 or h < 1 or w ~= math.floor(w) or h ~= math.floor(h) or p.w % w ~= 0 or p.h % h ~= 0 then
+    error(("%dx%d cannot be divided into pictures of %sx%s"):format(p.w, p.h, tostring(w), tostring(h)), 0)
+  end
+  if w > PICTURE or h > PICTURE then error(("one picture is larger than %d px"):format(PICTURE), 0) end
+  return w, h, p.w / w, p.h / h
+end
+
+-- One animation of an author, { 1, 2, 3, ticks = 8, flip = true } or with { 2, ticks = 4, flip = true } for one
+-- picture, as a list of { n = picture from 0 on, ticks, flip }
+local function steps(list, name, count, ticks)
+  if type(list) == "number" then list = { list } end
+  if type(list) ~= "table" or #list == 0 then error(("animation %s: a list of pictures expected"):format(name), 0) end
+  local out = {}
+  for i, f in ipairs(list) do
+    if type(f) ~= "table" then f = { f } end
+    local n, t = f[1], f.ticks or list.ticks or ticks or 8
+    if type(n) ~= "number" or n ~= math.floor(n) or n < 1 or n > count then
+      error(("animation %s: there is no picture %s, only 1 to %d"):format(name, tostring(n), count), 0)
+    end
+    if type(t) ~= "number" or not (t >= 1 and t <= 3600) then
+      error(("animation %s: ticks are 1 to 3600"):format(name), 0)
+    end
+    local flip = f.flip
+    if flip == nil then flip = list.flip end
+    out[i] = { n = n - 1, ticks = math.floor(t), flip = flip == true }
+  end
+  return out
+end
+
+local function pair(v, x, y)
+  if type(v) ~= "table" then return x, y end
+  return tonumber(v[1]) or x, tonumber(v[2]) or y
+end
+
+-- A walking sprite from a sheet. Without `animations` there is a line for each direction, see LINES. With them:
+-- "stand" and "walk" for all directions, "walk_left" and so on for one, "cheer", or the number the game knows it by.
+function A.walker(p, art)
+  local w, h, across, down = divided(p, art)
+  local rgba, count = {}, across * down
+  for n = 0, count - 1 do
+    rgba[n + 1] = cut(p, w, h, n)
+  end
+  local sp = { w = w, h = h, count = count, rgba = table.concat(rgba), anims = {} }
+  local ax, ay = pair(art.feet, math.floor(w / 2), h - 1)
+  local bw, bh = pair(art.body, math.min(24, w), math.min(16, h))
+  local function put(anim, list)
+    local out = {}
+    for i, f in ipairs(list) do
+      out[i] = { ax = ax, ay = ay, bw = bw, bh = bh, flip = f.flip, frame = f.n, ticks = f.ticks }
+    end
+    sp.anims[anim] = out
+  end
+  if not art.animations then
+    local lines = LINES[down]
+    if not lines then error("a sheet has 1, 4 or 8 lines of pictures, or animations", 0) end
+    for line, dirs in ipairs(lines) do
+      local walk = {}
+      for k = 1, across do
+        walk[k] = { n = (line - 1) * across + k - 1, ticks = art.ticks or 8, flip = false }
+      end
+      for _, dir in ipairs(dirs) do
+        put(DIRS[dir], { walk[1] })
+        put(8 + DIRS[dir], walk)
+      end
+    end
+    return sp
+  end
+  local lists = {}
+  for name, list in pairs(art.animations) do
+    lists[name] = steps(list, tostring(name), count, art.ticks)
+    local kind, dir = tostring(name):match("^(%a+)_(%a+)$")
+    local known = name == "stand" or name == "walk" or name == "cheer" or type(name) == "number"
+    if not known and not ((kind == "stand" or kind == "walk") and DIRS[dir]) then
+      error(("there is no animation %s for a walking sprite"):format(tostring(name)), 0)
+    end
+  end
+  local function first(...) -- of several names
+    for _, name in ipairs({ ... }) do
+      if lists[name] then return lists[name] end
+    end
+  end
+  for dir, n in pairs(DIRS) do
+    local near = dir:match("left$") or dir:match("right$") or dir -- slanting: as to that side
+    local walk = first("walk_" .. dir, "walk_" .. near, "walk")
+    local stand = first("stand_" .. dir, "stand_" .. near) or walk and { walk[1] }
+    stand = lists.stand and not first("stand_" .. dir, "stand_" .. near) and lists.stand or stand
+    stand = stand or first("stand_down", "walk_down") or select(2, next(lists))
+    put(n, stand)
+    put(8 + n, walk or stand)
+  end
+  if lists.cheer then put(CHEER, lists.cheer) end
+  for name, list in pairs(lists) do
+    if type(name) == "number" then put(name, list) end
+  end
+  return sp
+end
+
+-- A battle figure, one picture or a sheet: `animations` has stand, attack and hurt, else the lines are these, from the
+-- top. As src/rom/nitro.lua makes them.
+local POSES = { "stand", "attack", "hurt" }
+function A.figure(p, art)
+  local w, h, across, down = divided(p, art)
+  local count, made, left = across * down, {}, -math.floor(w / 2) -- from its feet
+  local function picture(n)
+    made[n] = made[n] or { w = w, h = h, rgba = cut(p, w, h, n), x = left, y = -h }
+    return made[n]
+  end
+  local lists = {}
+  for name, list in pairs(art.animations or {}) do
+    if name ~= "stand" and name ~= "attack" and name ~= "hurt" then
+      error(("a battle figure has stand, attack and hurt, not %s"):format(tostring(name)), 0)
+    end
+    lists[name] = steps(list, name, count, art.ticks)
+  end
+  if not art.animations and count > 1 then
+    if down > #POSES then error("a battle figure has up to 3 lines: stand, attack, hurt", 0) end
+    for line = 1, down do
+      local list = {}
+      for k = 1, across do
+        list[k] = { n = (line - 1) * across + k - 1, ticks = art.ticks or 8 }
+      end
+      lists[POSES[line]] = list
+    end
+  end
+  local base = lists.stand and lists.stand[1].n or 0
+  local sp = { w = w, h = h, rgba = picture(base).rgba, x = left, y = -h, middle = { 0, -math.floor(h / 2) } }
+  if not next(lists) then return sp end
+  lists.stand = lists.stand or { { n = base, ticks = 60 } }
+  sp.poses = {}
+  for name, list in pairs(lists) do
+    local row = { ticks = 0, even = true }
+    for i, f in ipairs(list) do
+      row[i], row.ticks = { f.n + 1, f.ticks }, row.ticks + f.ticks
+    end
+    sp.poses[name] = row
+  end
+  function sp.picture(n) return picture(n - 1) end
+  return sp
+end
+
+-- A picture of an item; from a sheet it moves (src/ui/icons.lua)
+function A.item(p, art)
+  local w, h, across, down = divided(p, art)
+  local count = across * down
+  if count == 1 then return p end
+  local out = { w = w, h = h, rgba = cut(p, w, h, 0), frames = {} }
+  local list = art.animations and select(2, next(art.animations))
+  if not list then
+    list = {}
+    for k = 1, count do
+      list[k] = k
+    end
+  end
+  local made = {}
+  for i, f in ipairs(steps(list, "of the item", count, art.ticks)) do
+    made[f.n] = made[f.n] or { w = w, h = h, rgba = cut(p, w, h, f.n) }
+    out.frames[i] = { picture = made[f.n], ticks = f.ticks }
+  end
+  return out
+end
+
+-- A portrait beside what somebody says
+function A.portrait(p)
+  local f = { ax = 0, ay = 0, bw = p.w, bh = p.h, flip = false, frame = 0, ticks = 1 }
+  return { w = p.w, h = p.h, count = 1, rgba = p.rgba, anims = { [0] = { f } } }
+end
+
+-- The same in other colours
+local function thing(p, t)
+  if not p.rgba then return p end
+  return { w = p.w, h = p.h, rgba = coloured(p.rgba, t) }
+end
+local TINT = { figures = figure, walkers = sprite, faces = sprite, icons = thing, pictures = thing }
+
+local MAKE = { figures = A.figure, walkers = A.walker, faces = A.portrait, icons = A.item, pictures = A.item }
+
+-- Reads a file of a mod and makes of it what its kind needs, or returns nil and why not
+function A.make(kind, art)
+  local p, why = A.decode(art.read(art.file) or "")
+  if not p then return nil, why end
+  local ok, out = pcall(MAKE[kind], p, art)
+  if ok then return out end
+  return nil, tostring(out)
+end
+
+local function load(kind, art)
+  local out, why = A.make(kind, art)
+  if not out then Log.warn("mod", "%s: %s", art.file, tostring(why)) end
+  return out
+end
+
+-- The functions of the content that give pictures also answer for what mods have added
+function A.join(content, set)
+  local art = content.modArt
+  -- What comes back has to be the same table each time: the screens keep what they made of it
+  local function layer(name, kind, make)
+    local own, made = content[name], {}
+    if not next(art[kind]) then return end
+    set(content, name, function(n, ...)
+      local a = n and art[kind][n]
+      if not a then return own and own(n, ...) end
+      if made[n] == nil and a.make then -- of a game
+        local sp = a.make()
+        made[n] = sp and a.tint and TINT[kind](sp, a.tint) or sp or false
+      elseif made[n] == nil then
+        made[n] = make(a, own) or false
+      end
+      return made[n] or nil
+    end)
+  end
+  layer("sprite", "figures", function(a, own)
+    if a.file then return load("figures", a) end
+    local sp = own and own(a.like)
+    return sp and a.tint and figure(sp, a.tint) or sp
+  end)
+  layer("fieldSprite", "walkers", function(a, own)
+    if a.file then return load("walkers", a) end
+    local sp = own and own(a.like)
+    return sp and a.tint and sprite(sp, a.tint) or sp
+  end)
+  layer("menuSprite", "faces", function(a, own)
+    if a.file then return load("faces", a) end
+    local sp = own and own(a.like)
+    return sp and a.tint and sprite(sp, a.tint) or sp
+  end)
+  local function thing(a, own)
+    if a.file then return load("icons", a) end
+    return own and own(a.like)
+  end
+  local plain = content.itemPicture -- the game's own, not one of these icons
+  layer("itemIcon", "icons", thing)
+  if next(art.icons) or next(art.pictures) then
+    for id, a in pairs(art.icons) do
+      art.pictures[id] = art.pictures[id] or a
+    end
+    layer("itemPicture", "pictures", function(a)
+      if a.file then return load("pictures", a) end
+      return plain and plain(a.like) or content.itemIcon and content.itemIcon(a.like)
+    end)
+  end
+  local fx = content.skillFx
+  if fx and next(art.looks) then
+    local function look(id)
+      for _ = 1, 10 do -- one that looks like another one of a mod
+        if not art.looks[id] then break end
+        id = art.looks[id]
+      end
+      return id
+    end
+    local mine = setmetatable({}, { __index = fx })
+    function mine.timeline(id, party) return fx.timeline(look(id), party) end
+    set(content, "skillFx", mine)
+  end
+  local text = content.skillText
+  set(content, "skillText", function(id)
+    local s = content.skills[id]
+    if s and s.text then return s.text end
+    return text and text(id)
+  end)
+  local itemText, itemName = content.itemText, content.itemName
+  set(content, "itemText", function(id)
+    local it = content.items and content.items[id]
+    if it and art.items[id] then return it.text end
+    return itemText and itemText(id)
+  end)
+  set(content, "itemName", function(id)
+    if art.items[id] and content.items[id] then return content.items[id].name end
+    return itemName and itemName(id) or tostring(id)
+  end)
+end
+
+return A

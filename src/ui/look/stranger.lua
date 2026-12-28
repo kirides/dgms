@@ -475,6 +475,7 @@ end
 local B, WHEEL = M.battle, U.wheel
 local Center = require("data.ui.battle").wheel.center
 local Classic = require("src.ui.battle.wheel")
+local Pieces = require("src.ui.battle.pieces")
 
 -- Four pieces of a ring around a glowing disc
 B.wheel = {}
@@ -589,7 +590,7 @@ local function stackAt(n)
   local K, out = U.cards, {}
   for i = 1, n do
     local y = View.h - 8 - (n - i + 1) * (K.height + K.gap) + K.gap
-    out[i] = { View.w - K.width - 8 - (i - 1) * K.lean, y, K.width, K.height }
+    out[i] = { View.w - K.width - 8 - Pieces.corner() - (i - 1) * K.lean, y, K.width, K.height }
   end
   return out
 end

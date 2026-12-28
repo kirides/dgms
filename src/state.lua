@@ -2,8 +2,12 @@
 local Rules = require("data.rules")
 local Items = require("src.items")
 local Lang = require("src.lang")
+local Fixes = require("src.fixes")
 local Log = require("src.log")
 local Mods = require("src.mods")
+local Kept = require("src.modding.kept")
+local Seed = require("src.seed")
+local Typed = require("src.typed")
 local named
 local St = {}
 local function Farm() return require("src.farm") end -- it needs this module, too
@@ -49,8 +53,10 @@ end
 
 -- A wild Digimon: level and stats are fixed per species in the ROM. `levels` is only for demo data.
 -- In Dawn and Dusk most have traits, which count like those of the player's own (overlay 2, 0x0222A16C to 0x0222A410).
-function St.newWild(content, id, levels, rng)
+-- own: a record of its own instead of that of its species, kept as m.wild (src/grown.lua)
+function St.newWild(content, id, levels, rng, own)
   local sp = content.species[id]
+  if own then sp = setmetatable({ wild = own }, { __index = sp }) end
   if not sp.wild then return St.newMon(content, id, rng(levels[1], levels[2])) end
   local s, traits = Rules.wildStats(sp), sp.wild.traits or {}
   local g = traits[1] and Items.bonus(content, { traits = traits }) or nil
@@ -75,6 +81,7 @@ function St.newWild(content, id, levels, rng)
     resist = resistance(content, sp.wild.resist, g and g.resist or {}),
     weights = sp.wild.weights,
     healSkill = content.skills and content.skills[sp.wild.healSkill],
+    wild = own,
   }
 end
 
@@ -161,7 +168,7 @@ function St.new(content, quick, level)
     farm = {},
     scan = {},
     flags = {},
-    vars = {},
+    vars = content.plates and { set = {} } or {}, -- `set`: see src/leworld.lua
     items = {},
     money = 0,
     food = 0,
@@ -169,6 +176,7 @@ function St.new(content, quick, level)
     map = nil,
     pos = nil,
   }
+  Seed.of(s)
   constants(s, content)
   local story = not quick and not content.demo and content.game.maps and content.game.maps.story
   if story then
@@ -286,7 +294,7 @@ function St.join(s, content, id, level, m)
   return m, where
 end
 
--- Things worn go back into the bag when a Digimon of World DS moves to a farm.
+-- Things worn go back into the bag when a Digimon moves to a farm (not in Lost Evolution).
 local function undress(content, m)
   if m.equip and next(m.equip) and content and content.game and content.game.bareFarm then
     m.equip = nil
@@ -384,12 +392,23 @@ function St.count(s, content, what, of)
   end
 end
 
--- After another language was chosen: those without a nickname are called after their species.
-function named(content, m)
-  if m.egg and (not m.nick or m.nick == "DigiEgg") then return Lang.text("egg.name") end
-  return m.nick or content.species[m.id].name
+-- As the originals call it when the fix "names" is off: eight letters at most, and the name of the species it was when
+-- it got its name (m.called)
+local function short(content, m)
+  local name = (content.species[m.called] or content.species[m.id]).name -- the first may be one of a mod that is off
+  local past = require("utf8").offset(name, Rules.names.digimon + 1)
+  return past and name:sub(1, past - 1) or name
 end
 
+-- Those without a nickname are called after their species.
+function named(content, m)
+  if m.egg and (not m.nick or m.nick == "DigiEgg") then return Lang.text("egg.name") end
+  if m.nick then return m.nick end
+  local whole = Fixes.on(content.game, "names") or not Fixes.has(content.game, "names")
+  return whole and content.species[m.id].name or short(content, m)
+end
+
+-- After another language was chosen, or the fix was turned on or off
 function St.names(s, content)
   for _, l in ipairs({ s.party, s.reserve or {}, s.farm or {} }) do
     for _, m in ipairs(l) do
@@ -399,10 +418,13 @@ function St.names(s, content)
 end
 
 -- A name of the player's choice; the name of the species takes it away again.
-function St.rename(content, m, name)
-  local own = content.species[m.id].name
-  m.nick = name ~= own and name or nil
-  m.name = m.nick or own
+-- kept: how many of its letters were not typed (src/typed.lua)
+function St.rename(content, m, name, kept)
+  local own = content.species[m.id]
+  local same = name == own.name or Typed.has(content) and name == own.short
+  m.nick, m.called = not same and name or nil, nil
+  m.kept = m.nick and kept or nil
+  m.name = named(content, m)
 end
 
 -- Everyone but `keep` turns back into the rookie it came from, at the level of that species.
@@ -417,9 +439,8 @@ function St.rookies(s, content, keep)
       if id ~= m.id and m.id ~= keep then
         local new = St.newMon(content, id)
         new.place, new.loyalty, new.farm, new.personality = m.place, m.loyalty, m.farm, m.personality
-        if m.nick then
-          new.nick, new.name = m.nick, m.nick
-        end
+        new.nick, new.kept, new.called = m.nick, m.kept, m.called or m.id
+        new.name = named(content, new)
         l[i] = new
       end
     end
@@ -474,10 +495,62 @@ local function saveName(content)
   return content.demo and "demo.lua" or content.trial and "trial.lua" or St.file(content.game.id, content.slot)
 end
 
+-- What happened on the farms today, for the report: the original saves it as well (World DS 0x021DF9D0). In a file a deed
+-- says who did it by its list and number.
+local LISTS = { "party", "reserve", "farm" }
+local function deedsOut(s)
+  local out = {}
+  for _, d in ipairs(s.deeds or {}) do
+    for _, l in ipairs(LISTS) do
+      for i, m in ipairs(s[l] or {}) do
+        if m == d.m then
+          local c = { who = { l, i } }
+          for k, v in pairs(d) do
+            if k ~= "m" then c[k] = v end
+          end
+          out[#out + 1] = c
+        end
+      end
+    end
+  end
+  return #out > 0 and out or nil
+end
+
+local function deedsIn(data)
+  if type(data.deeds) ~= "table" then
+    data.deeds = nil
+    return
+  end
+  for _, d in ipairs(data.deeds) do
+    local who = type(d) == "table" and type(d.who) == "table" and data[d.who[1]]
+    if type(who) == "table" then
+      d.m, d.who = who[d.who[2]], nil
+    end
+  end
+end
+
+-- Without those whose Digimon or farm is gone
+local function knownDeeds(data, content)
+  local here, goods, out = {}, content.farm and content.farm.goods or {}, {}
+  for _, l in ipairs(LISTS) do
+    for _, m in ipairs(data[l] or {}) do
+      here[m] = true
+    end
+  end
+  for _, d in ipairs(data.deeds or {}) do
+    if type(d) == "table" and d.m and here[d.m] and type(d.changes) == "table" and (not d.good or goods[d.good]) then
+      out[#out + 1] = d
+    end
+  end
+  data.deeds = #out > 0 and out or nil
+end
+
 -- What a save holds of the state
-function St.copy(s)
+function St.copy(s, content)
   local copy = {
     scan = s.scan,
+    seen = s.seen, -- how many of each species were met and defeated
+    beaten = s.beaten,
     owned = s.owned,
     met = s.met, -- those met without a flag of the original, see src/quests.lua
     map = s.map,
@@ -493,6 +566,7 @@ function St.copy(s)
     shops = s.shops,
     rank = s.rank,
     name = s.name,
+    nameKept = s.nameKept,
     farms = s.farms,
     goods = s.goods,
     matches = s.matches,
@@ -503,6 +577,7 @@ function St.copy(s)
     newFarm = s.newFarm,
     best = s.best,
     place = s.place,
+    seed = s.seed, -- src/seed.lua
     away = s.away, -- those of a mod that is off (src/mods.lua)
     saved = os.time(),
   } -- for the list of saves: where one is, and when it was written
@@ -520,14 +595,19 @@ function St.copy(s)
         equip = m.equip,
         stress = m.stress,
         nick = m.nick,
+        kept = m.kept,
+        called = m.called,
         name = m.id >= Mods.FIRST and m.name or nil, -- also known while its mod is off
         extra = m.extra,
         aptitude = m.aptitude,
+        degree = m.degree,
+        degreeMost = m.degreeMost,
         traits = m.traits,
         moves = m.moves,
         wants = m.wants,
         forms = m.forms,
         lost = m.lost,
+        waiting = m.waiting, -- what it has of mods that are off (src/modding/kept.lua)
         highest = m.highest,
         sees = m.sees,
         raceExp = m.raceExp,
@@ -551,12 +631,13 @@ function St.copy(s)
       }
     end
   end
-  return copy
+  copy.deeds = deedsOut(s)
+  return Kept.out(copy, s, content)
 end
 
 function St.save(s, content)
   if s.vars then s.vars.saves = (s.vars.saves or 0) + 1 end -- the tamer card of Lost Evolution counts them
-  return love.filesystem.write(saveName(content), St.text(St.copy(s)))
+  return love.filesystem.write(saveName(content), St.text(St.copy(s, content)))
 end
 
 function St.load(content)
@@ -569,6 +650,10 @@ end
 
 -- Completes what a save holds, ours or one of the original (src/sav.lua), and gives it back.
 function St.restore(data, content)
+  data.seed = Seed.saved(data) -- before anything in it changes
+  Kept.back(data)
+  deedsIn(data)
+  Kept.park(data, content, Mods.FIRST)
   local wrong = require("src.heal").state(data, content)
   if #wrong > 0 then Log.warn("save", "%d things could not be: %s", #wrong, table.concat(wrong, " "):sub(1, 400)) end
   Mods.fit(data, content)
@@ -582,6 +667,7 @@ function St.restore(data, content)
       m.sp = math.min(m.sp or m.stats.sp, m.stats.sp)
     end
   end
+  knownDeeds(data, content)
   St.arrange(data.party)
   data.money, data.food = data.money or 0, data.food or 0
   data.scan, data.vars, data.items, data.rank = data.scan or {}, data.vars or {}, data.items or {}, data.rank or 0

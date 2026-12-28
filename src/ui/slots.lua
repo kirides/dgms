@@ -8,8 +8,10 @@ local App = require("src.app")
 local Disk = require("src.diskcache")
 local Library = require("src.library")
 local Saves = require("src.saves")
+local Seed = require("src.seed")
 local Games = require("src.games")
 local Mods = require("src.mods")
+local Packs = require("src.modding.packs")
 local Settings = require("src.settings")
 local Export = require("src.ui.export")
 local Layout = require("src.ui.layout")
@@ -112,37 +114,27 @@ function S:showBackups(slot)
   t:ask(T("slots.backups"), T("slots.restore"), rows)
 end
 
--- A mod of this game: on or off, and what it lets one choose. sel: the row to begin with
-function S:showMod(mod, sel)
-  local t, on, source, names = self.title, Mods.on(mod), Mods.source(mod)
-  local function row(label, key, now)
-    return {
-      label = label,
-      right = T(now and "choice.on" or "choice.off"),
-      act = function()
-        local at = t.modRow
-        Settings.mod(key, not now)
-        if self.content then pcall(Games.adjust, self.content) end
-        self:showMod(mod, at)
-      end,
-    }
+-- What is to be said about a mod, for its box: a few lines, more would not fit
+local MOST = 4
+local function told(list)
+  local out = {}
+  for i = 1, math.min(#list, MOST) do
+    local text = list[i].text
+    if #text > 220 then text = text:sub(1, text:find("[%z\1-\127\194-\244][\128-\191]*$", 217) - 1) .. " ..." end
+    out[i] = T(list[i].bad and "mods.problem" or "mods.hint") .. ": " .. text
   end
-  local rows = { row(T("mods.use"), mod.id, on) }
-  for _, o in ipairs(on and source and mod.options or {}) do
-    rows[#rows + 1] = row(T("mod." .. mod.id .. "." .. o.id), mod.id .. "." .. o.id, Mods.option(mod, o))
-  end
-  local text = T("mod." .. mod.id .. ".text") .. "\n\n"
-  if not source then
-    text = text .. T("mods.needs", table.concat(names, " " .. T("mods.or") .. " "))
-    rows[#rows + 1] = { label = T("launch.importrom"), act = function() t:askRom() end }
-  elseif self.content and self.content.modError then
-    text = text .. T("mods.failed", self.content.modError)
-  else
-    text = text .. T("mods.off")
-  end
-  t:ask(Mods.title(mod), text, rows)
+  if #list > MOST then out[MOST + 1] = T("mods.more", #list - MOST) end
+  return table.concat(out, "\n")
+end
+
+function S:adjust()
+  if self.content then Log.try("mods", Games.adjust, self.content) end
+end
+
+-- After the box closes on a choice it comes back where it was
+local function again(t, rows, sel)
   rows[#rows].label = T("mods.back")
-  for i, r in ipairs(rows) do -- the box closes on each choice and comes back where it was
+  for i, r in ipairs(rows) do
     local act = r.act
     r.act = function()
       t.modRow = i
@@ -152,17 +144,118 @@ function S:showMod(mod, sel)
   t.box.list.sel = math.min(sel or 1, #rows)
 end
 
-function S:showMods()
-  local list, rows = Mods.list(self.g.game), {}
-  if #list == 1 then return self:showMod(list[1]) end
-  for i, mod in ipairs(list) do
-    rows[i] = {
-      label = Mods.title(mod),
-      right = T(Mods.on(mod) and "choice.on" or "choice.off"),
-      act = function() self:showMod(mod) end,
+-- A mod of this game: on or off, what it lets one choose, and when it is loaded. sel: the row to begin with
+function S:showMod(mod, sel)
+  local t, on, source, names = self.title, Mods.on(mod), Mods.source(mod, self.g.game.id)
+  local game = self.g.game
+  local function row(label, key, right, becomes)
+    return {
+      label = label,
+      right = right,
+      act = function()
+        local at = t.modRow
+        Settings.mod(key, becomes)
+        self:adjust()
+        self:showMod(mod, at)
+      end,
     }
   end
-  self.title:ask(T("mods.title"), nil, rows)
+  local rows = { row(T("mods.use"), mod.id, T(on and "choice.on" or "choice.off"), not on) }
+  for _, o in ipairs(on and source and mod.options or {}) do
+    rows[#rows + 1] = row(Mods.optionTitle(mod, o), mod.id .. "." .. o.id, Mods.choice(mod, o), Mods.next(mod, o))
+  end
+  local text, list, place = Mods.about(mod), Mods.list(game), 1
+  if mod.version and mod.version ~= "" then
+    local by = mod.author and mod.author ~= "" and T("mods.by", mod.version, mod.author)
+      or T("mods.version", mod.version)
+    text = by .. "\n\n" .. text
+  end
+  if not source then
+    text = text .. "\n\n" .. T("mods.needs", table.concat(names, mod.external and ", " or " " .. T("mods.or") .. " "))
+    rows[#rows + 1] = { label = T("launch.importrom"), act = function() t:askRom() end }
+  else
+    local said = Mods.report(mod, self.content, game)
+    if #said > 0 then
+      text = text .. "\n\n" .. told(said)
+    elseif mod.from then
+      text = text .. "\n\n" .. T("mods.off")
+    end
+  end
+  for i, other in ipairs(list) do
+    if other == mod then place = i end
+  end
+  local function move(by, label)
+    rows[#rows + 1] = {
+      label = T(label),
+      right = T("mods.place", place, #list),
+      act = function()
+        local at = t.modRow
+        if Mods.move(mod, by, game) then
+          Settings.save()
+          self:adjust()
+        end
+        self:showMod(mod, at)
+      end,
+    }
+  end
+  if #list > 1 then
+    move(-1, "mods.earlier")
+    move(1, "mods.later")
+  end
+  if mod.external then rows[#rows + 1] = { label = T("mods.delete"), act = function() self:deleteMod(mod) end } end
+  t:ask(Mods.title(mod), text, rows)
+  t.box.back = function() self:showMods(mod) end
+  rows[#rows].act = t.box.back
+  again(t, rows, sel)
+end
+
+function S:deleteMod(mod)
+  local t = self.title
+  t:ask(Mods.title(mod), T("mods.deleteask", Mods.title(mod)), {
+    {
+      label = T("mods.delete"),
+      act = function()
+        local title, ok = Mods.title(mod), Packs.remove(mod.id)
+        Mods.scan()
+        self:adjust()
+        self:showMods()
+        t:say(T(ok and "mods.deleted" or "mods.notdeleted", title), not ok)
+      end,
+    },
+  })
+end
+
+-- All mods for this game in the order they are loaded in. mod: the one to begin with; note: said above the list
+function S:showMods(mod, note)
+  local t, game, rows, sel = self.title, self.g.game, {}, 1
+  for i, m in ipairs(Mods.list(game)) do
+    local bad = false
+    for _, o in ipairs(Mods.on(m) and Mods.report(m, self.content, game) or {}) do
+      bad = bad or o.bad
+    end
+    local title = Mods.title(m)
+    rows[i] = {
+      label = bad and T("mods.mark", title) or title,
+      right = T(Mods.on(m) and "choice.on" or "choice.off"),
+      act = function() self:showMod(m) end,
+    }
+    if m == mod then sel = i end
+  end
+  if #rows > 1 then
+    rows[#rows + 1] = {
+      label = T("mods.sort"),
+      act = function()
+        local moved = Mods.sort()
+        Settings.save()
+        self:adjust()
+        self:showMods(nil, T(moved and "mods.sorted" or "mods.sortedalready"))
+      end,
+    }
+  end
+  rows[#rows + 1] = { label = T("mods.import"), act = function() t:askMod() end }
+  t:ask(T("mods.title"), note or T("mods.about"), rows)
+  rows[#rows].label = T("mods.back")
+  t.box.list.sel = sel
 end
 
 function S:select(slot)
@@ -174,7 +267,7 @@ end
 -- What can be done with the chosen card
 function S:actions()
   local t, g, save = self.title, self.g, self:current()
-  local mods = #Mods.list(g.game) > 0 and { T("mods.title"), function() self:showMods() end } or nil
+  local mods = { T("mods.title"), function() self:showMods() end }
   local fill = Disk.on() and { T("slots.fill"), function() t:askFill(g.game) end } or nil
   if not save then
     return {
@@ -182,8 +275,8 @@ function S:actions()
       { T("launch.importsave"), function() t:askSave() end },
       { T("slots.backups"), function() self:showBackups() end },
       { T("slots.readagain"), function() t:readAgain(g.game) end },
-      mods or fill,
-      mods and fill,
+      mods,
+      fill,
     }
   end
   return {
@@ -336,7 +429,12 @@ function S:card(i, x, y, w)
   color(C.text, 0.85)
   lg.print(small:getWrap(save.place or "", free) <= free and save.place or "", x + 34, y + 24)
   color(C.mute)
-  lg.print(save.saved and os.date("%Y-%m-%d %H:%M", save.saved) or "", x + 34, y + 38)
+  local when, hex = save.saved and os.date("%Y-%m-%d %H:%M", save.saved) or "", Seed.text(save.seed)
+  local seed = T("slots.seed", hex)
+  if small:getWidth(when .. "  " .. seed) > free then seed = hex end
+  if small:getWidth(when .. "  " .. seed) > free then when = when:sub(1, 10) end -- without the time of day
+  lg.print(when, x + 34, y + 38)
+  lg.print(seed, x + 34 + free - small:getWidth(seed), y + 38)
 end
 
 -- Between the y of the launcher's head and `bottom`

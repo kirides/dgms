@@ -240,6 +240,26 @@ function M.open(layers)
   return n / #a.index
 end
 
+-- Fills the few px where no layer shows anything with colour c, in the lowest layer: its picture gets one more colour
+function M.plug(layers, c, moving)
+  local a, b = layers[1], layers[2]
+  if b and (a.w ~= b.w or a.h ~= b.h) then return end
+  local free = 255
+  while free > 0 and (moving[free] or a.index:find(char(free), 1, true)) do
+    free = free - 1
+  end
+  if free == 0 then return end
+  local out, from, at = {}, 1, a.index:find("\0", 1, true)
+  while at do
+    if not b or b.index:byte(at) == 0 then
+      out[#out + 1], out[#out + 2], from = a.index:sub(from, at - 1), char(free), at + 1
+    end
+    at = a.index:find("\0", at + 1, true)
+  end
+  a.index = table.concat(out) .. a.index:sub(from)
+  a.palette[free] = char(floor(c[1] * 255 + 0.5), floor(c[2] * 255 + 0.5), floor(c[3] * 255 + 0.5), 255)
+end
+
 -- Map picture n with all that belongs to it, as src/scenes/field.lua wants a map
 function M.picture(cfg, n)
   local a9 = cfg.a9
@@ -280,13 +300,20 @@ function M.picture(cfg, n)
       map.layers[2].blend = { floor(head.solid * 0.16) / 16, floor((100 - head.solid) * 0.16) / 16 }
     end
   end
-  -- Where no layer shows anything, there is the first of their colours (seen in melonDS). A picture without such places
-  -- has any colour there, which nobody was meant to see: black, since our view may reach beyond the picture.
-  map.back = cfg.keep("map-" .. n .. "-back", function()
-    if M.open(map.layers) < 0.01 then return false end
+  -- Where no layer shows anything, there is the first of their colours (seen in melonDS). Beyond a picture without such
+  -- places it is black, since our view may reach there; the single px some of them lack are filled.
+  local behind = cfg.keep("map-" .. n .. "-behind", function()
+    local open = M.open(map.layers)
+    if open == 0 then return false end
     local c = nitro.palette(part("MAP_NCLR", 4))[1]
-    return { c[1], c[2], c[3] }
-  end) or { 0, 0, 0 }
+    return { c[1], c[2], c[3], open }
+  end)
+  map.back = { 0, 0, 0 }
+  if behind and behind[4] < 0.01 then
+    M.plug(map.layers, behind, moving)
+  elseif behind then
+    map.back = { behind[1], behind[2], behind[3] }
+  end
   if a9:s16(at + 2) >= 0 then
     map.blocked, map.w, map.h = M.mask(part("MAP_COLL", 1))
   end

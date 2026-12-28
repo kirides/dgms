@@ -19,7 +19,8 @@ What differs between the games, and what can be modded, is in `data/`.
 | `src/walk.lua` | Walking and collision |
 | `src/num.lua` | Number helpers: `clamp`, `share`, `toward` |
 | `src/reuse.lua` | Lists that are filled anew in each picture without making garbage |
-| `src/mods.lua`, `data/mods/` | [Mods](../data/mods/README.md) |
+| `src/mods.lua`, `data/mods/` | [Built-in mods](../data/mods/README.md), order and checks of all mods |
+| `src/modding/`, `src/ails.lua`, `src/plans.lua` | [Mods of others](modding.md): interface, packages, saves; effects and skills over several turns |
 | `src/heal.lua` | Repairs damaged or edited saves when they are loaded |
 | `src/log.lua`, `src/report.lua`, `src/crash.lua` | Log, bug report, error screen |
 | `src/writer.lua` | Appends to the log and the picture cache on a thread |
@@ -137,7 +138,7 @@ A library that lies there is also used by tests and scripts that only want the L
     luajit tests/test_mixer.lua /tmp/dgms.so      sound: the same up to rounding
 
 **Checks with real ROMs**, all in `tests/`: `check_maps.lua`, `check_store.lua`, `check_offline.lua` (what is available without wireless) and `check_mods.lua` take
-the path of the ROM from the environment variable `DWDS_ROM`, `check_mods.lua` also from `DAWN_ROM`. `luajit tests/check_locate.lua ROM` finds the tables of any ROM by signatures alone; with `dawn` behind the ROM of Dusk it compares what it found with the known addresses. `luajit tests/check_content.lua ROM` writes checksums of everything a reader returns, to compare two versions.
+the path of the ROM from the environment variable `DWDS_ROM`, `check_mods.lua` also from `DAWN_ROM`, `check_modding.lua` (mods of others, .sav without them) also `SAVE`, a `save-dwds.lua`. `luajit tests/check_locate.lua ROM` finds the tables of any ROM by signatures alone; with `dawn` behind the ROM of Dusk it compares what it found with the known addresses. `luajit tests/check_content.lua ROM` writes checksums of everything a reader returns, to compare two versions.
 
 **Comparing two versions:** `python tests/shots.py OLD NEW` plays two folders of the code the same way and compares every picture.
 Use it for changes that must not be visible. `--game` and `--library` play an imported game instead of the demo.

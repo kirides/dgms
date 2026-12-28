@@ -10,6 +10,7 @@ local Icons = require("src.ui.icons")
 local lg = love.graphics
 local M = {}
 local Frames = require("data.games.frames")
+local Typed = require("src.typed")
 local TITLES, CHEER, STAND = Frames.titles, Frames.walker.cheer, Frames.walker.stand
 local UP = 30 -- ticks the words take to rise and they cheer
 local STATS = { "atk", "def", "spirit", "spd" }
@@ -26,8 +27,16 @@ end
 local function digits(D, n, x, y, ink)
   local s = tostring(n)
   for i = 1, #s do
-    D.text(s:sub(i, i), x - 8 * (#s - i + 1), y, ink or D.C.results.ink, "center", 8)
+    D.text(s:sub(i, i), x - 8 * (#s - i + 1), y, ink or D.C.results.ink)
   end
+end
+
+-- The animation of one that gained a level so many ticks ago, and how far that is
+local function cheering(D, sp, r, since)
+  local pace = D.C.results.pace
+  local n = pace and pace.cheer or CHEER
+  if not since or not pace and since >= UP or not (sp.anims and sp.anims[n]) then return end
+  return n, pace and math.max(0, r.t - pace.after) or since
 end
 
 local function team(D, r, X, Y)
@@ -41,19 +50,10 @@ local function team(D, r, X, Y)
     local walker = i <= 3 and App.content.species[m.id].walker
     local sp = walker and App.content.fieldSprite and App.content.fieldSprite(walker)
     if sp then
-      local cheers = since and since < UP and sp.anims and sp.anims[CHEER]
-      G.fieldSprite(
-        sp,
-        cheers and CHEER or STAND,
-        cheers and since or r.t,
-        x + 40,
-        y,
-        k.one.down and 0.5 or 1,
-        nil,
-        true
-      )
+      local cheer, cheers = cheering(D, sp, r, since)
+      G.fieldSprite(sp, cheer or STAND, cheer and cheers or r.t, x + 40, y, k.one.down and 0.5 or 1, nil, true)
     end
-    D.name(m.name, x + 8, y, "left", 72)
+    D.light(D.name, Typed.mon(App.content, m), x + 8, y, "left", 72)
     digits(D, k.level, x + 24, y + 16)
     if k.need > 0 then
       digits(D, k.need, x + 72, y + 24)
@@ -62,9 +62,11 @@ local function team(D, r, X, Y)
     end
   end
   for i, k in ipairs(r.team) do -- over all of them: it is as wide as two
-    if k.since and i <= 6 then
+    local pace, since = R.pace, k.since and r.t - k.since
+    if since and i <= 6 and not (pace and since >= pace.words) then
+      local up = pace and math.floor(since / pace.rise) or math.floor(8 * math.min(UP, since) / UP)
       local x, y = X + 8 + 80 * ((i - 1) % 3), Y + 72 + 64 * math.floor((i - 1) / 3)
-      D.part(D.C.levelUp, x + 8, y - (i <= 3 and 48 or 16) - math.floor(8 * math.min(UP, r.t - k.since) / UP))
+      D.part(D.C.levelUp, x + 8, y - (i <= 3 and 48 or 16) - up)
     end
   end
 end
@@ -118,7 +120,7 @@ local function won(D, r, X, Y)
 end
 
 local function values(D, m, was, x, y, t)
-  D.plate(setmetatable(was, { __index = m }), x - 16, y - 16, t, 44)
+  D.plate(setmetatable(was, { __index = m }), x - 16, y - 16, t, true)
   local R = D.C.results
   local own = Lang.code == "en" and R.labels -- World DS has the words as a picture; other languages write theirs
   if own then D.part(own[1], x + own[2], y + own[3], 0) end
@@ -152,7 +154,7 @@ local function grownLines(D, r, one, X, Y)
   local R, a, b, m = D.C.results, one.before, one.after, one.m
   local kind = App.content.species[m.id]
   window(D, R.window, X, Y)
-  D.name(m.name, X + 16, Y + 40, "left", 92)
+  D.name(Typed.mon(App.content, m), X + 16, Y + 40, "left", 92)
   D.part(R.badges, X + 112, Y + 41, R.stages + (kind.base and kind.base.stage or 0))
   D.part(R.badges, X + 128, Y + 41, D.C.raceSigns[kind.race])
   D.part(R.levelSign, X + 126, Y + 36)
@@ -161,8 +163,8 @@ local function grownLines(D, r, one, X, Y)
   D.part(R.more, X + 168, Y + 30, tick)
   local sp = kind.walker and App.content.fieldSprite and App.content.fieldSprite(kind.walker)
   if sp then
-    local cheers = r.t < UP and sp.anims and sp.anims[CHEER]
-    G.fieldSprite(sp, cheers and CHEER or STAND, r.t, X + 225, Y + 45, 1, nil, true)
+    local cheer, ticks = cheering(D, sp, r, 0)
+    G.fieldSprite(sp, cheer or STAND, ticks or r.t, X + 225, Y + 45, 1, nil, true)
   end
   local function value(s, key)
     if key == "friendship" then return s.loyalty and s.loyalty .. "%" end
@@ -210,7 +212,12 @@ end
 function M.draw(D, r, at, wide)
   local one, s = r.pages[r.page], at.screen
   local X, Y, LX, LY = s.x, s.y, at.low.x, at.low.y
-  if wide then -- one below the other, without the empty half of the upper one if there is no reserve
+  local beside = wide and s.w >= 512 and s.h < 121 + 172 -- on a phone: the team and what was won side by side
+  if beside then
+    X = math.floor((s.w - 512) / 2)
+    Y = math.floor((s.h - 192) / 2)
+    LX, LY = one and math.floor((s.w - 256) / 2) or X + 256, Y
+  elseif wide then -- one below the other, without the empty half of the upper one if there is no reserve
     local h = #r.team > 3 and 188 or 121
     X = math.floor((s.w - 256) / 2)
     LX = X
@@ -227,11 +234,11 @@ function M.draw(D, r, at, wide)
   end
   if r:runs() then
     local own = D.C.results.skipAt or { 184, 0 }
-    local beside = wide and not D.C.results.one
+    local aside = wide and not beside and not D.C.results.one
     D.part(
       D.C.results.skip,
-      LX + (beside and 264 or own[1]),
-      LY + (beside and 16 or own[2]),
+      LX + (aside and 264 or own[1]),
+      LY + (aside and 16 or own[2]),
       math.floor(r.t / 16) % (D.C.results.one and 1 or 2)
     )
   end

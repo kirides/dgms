@@ -30,6 +30,7 @@ return {
     ownPlace = 337,
     foePlaces = { 338, 339, 340, 341, 342 },
     noCard = 986,
+    hp = 1087, -- beside the bar of an enemy one aims at
     bars = 969, -- HP, MP and "Lv" of one line of INFORMATION
     scan = 357,
   },
@@ -54,6 +55,8 @@ return {
     mp = 329,
     effect = 330,
     element = 331,
+    narrow = 356, -- "Effect" beside the list of skills
+    large = { range = 970, mp = 971, effect = 972 }, -- those of the upper screen
     stock = 332,
     race = 343,
     elements = { [0] = 461, 460, 459, 458, 454, 455, 457, 456 }, -- in the order of `elements` in game.lua
@@ -64,7 +67,6 @@ return {
   trainings = 399,
   emotes = 0x21C, -- the bubbles over people's heads
   field = { boy = 0, girl = 1, shadows = 623 }, -- field sprites; shadows: the first of them (0x020C8110)
-  face = 597, -- of a Digimon: this number + that of its battle sprite
   results = {
     skip = 344,
     titles = 345,

@@ -106,12 +106,17 @@ function G.pose(content, id, pose)
   local sp = base and pose and content.sprite(id)
   if not (sp and sp.poses and sp.poses.stand) then return base, 0, 0 end
   local row, t, n = sp.poses[pose[1]], pose[2], 0
-  if not row or pose[1] ~= "stand" and t >= row.ticks then row = sp.poses.stand end
-  t = t % row.ticks
+  -- the ticks count from 0 to the last of them, so the first picture is seen one longer (0x021FDA1C in Dawn)
+  local more = row and row.even and 0 or 1
+  if not row or pose[1] ~= "stand" and t >= row.ticks + more then
+    row = sp.poses.stand
+    more = row.even and 0 or 1
+  end
+  t = t % (row.ticks + more)
   for _, f in ipairs(row) do
     n = f[1]
-    if t < f[2] then break end
-    t = t - f[2]
+    if t < f[2] + more then break end
+    t, more = t - f[2] - more, 0
   end
   if n == 0 then return base, 0, 0 end
   local key = tostring(content) .. ":" .. tostring(id) .. ":" .. n
@@ -349,10 +354,11 @@ local function image(im, key, w, h, rgba)
   end
   return im[key]
 end
+G.shade = 1 -- how bright field sprites are, 0 to 1
 local function single(sp, im, n, f, x, y, alpha)
   if n < 0 or n >= sp.count then return end
   x, y = x - f.ax, y - f.ay
-  love.graphics.setColor(1, 1, 1, alpha or 1)
+  love.graphics.setColor(G.shade, G.shade, G.shade, alpha or 1)
   -- half seen, one would see where pieces cover each other; what an older version has kept has no pieces
   if not sp.pieces or (alpha or 1) < 1 then
     local whole = im[n] or image(im, n, sp.w, sp.h, Sprites().box(sp, n))
@@ -361,9 +367,12 @@ local function single(sp, im, n, f, x, y, alpha)
   -- Where the middle of a px of the window falls on the border of two px of the picture, rounding would decide for each
   -- piece on its own, with gaps between them: 1/64 px of the window beside it there is nothing to round.
   local x0, y0 = love.graphics.transformPoint(0, 0)
-  local x1, y1 = love.graphics.transformPoint(1, 1)
-  if x1 ~= x0 and y1 ~= y0 then
-    x, y = x + 1 / 64 / (x1 - x0), y + 1 / 64 / (y1 - y0)
+  local ax, ay = love.graphics.transformPoint(1, 0)
+  local bx, by = love.graphics.transformPoint(0, 1)
+  ax, ay, bx, by = ax - x0, ay - y0, bx - x0, by - y0
+  local size = ax * by - ay * bx -- the picture may be turned
+  if math.abs(size) > 1e-6 then
+    x, y = x + (by - bx) / 64 / size, y + (ax - ay) / 64 / size
   end
   for w, h, top, left, up, across, down in Sprites().parts(sp, n) do
     local key = w .. "," .. h .. "," .. top
@@ -393,14 +402,22 @@ local function whole(sp)
   return im
 end
 
--- The same in C++ where the engine can, see tools/vita/draw.cpp. false: in pieces, or too tall for one picture
+-- The same in C++ where the engine can, see tools/vita/draw.cpp. false: in pieces, turned, or too tall for one
+-- picture
 local Cdraw, Late = require("src.core.cdraw"), require("src.core.late")
 local strips = setmetatable({}, { __mode = "k" })
+local function turned(sp)
+  for _, a in pairs(sp.anims) do
+    for _, f in ipairs(a) do
+      if f.turn then return true end
+    end
+  end
+end
 local function strip(sp)
   local s = strips[sp]
   if s == nil then
     local below = sp.below and strip(sp.below)
-    if sp.pieces or sp.h * sp.count > TALL or below == false then
+    if sp.pieces or sp.h * sp.count > TALL or below == false or turned(sp) then
       s = false
     else
       s = Cdraw.sprites.strip((images[sp] or whole(sp)).image, sp.w, sp.h, sp.count, sp.anims, below)
@@ -410,10 +427,20 @@ local function strip(sp)
   return s
 end
 
+-- Picture `image` of a sprite, or what f shows, as f has it
+local function show(sp, im, image, f, x, y, alpha)
+  if im.single then return single(sp, im, image and image < sp.count and image or f.frame, f, x, y, alpha) end
+  local n = image and im.quads[image] and image or f.frame
+  if im.quads[n] then
+    love.graphics.setColor(G.shade, G.shade, G.shade, alpha or 1)
+    love.graphics.draw(im.image, im.quads[n], x - f.ax + (f.flip and sp.w or 0), y - f.ay, 0, f.flip and -1 or 1, 1)
+  end
+end
+
 -- Draw a decoded field sprite (src/rom/fieldsprites.lua) with its feet at (x, y), `ticks` sixtieths of a second into an
 -- animation. image: this one instead of what the animation shows; bare: no shadow
 function G.fieldSprite(sp, anim, ticks, x, y, alpha, image, bare)
-  if Cdraw.sprites then
+  if Cdraw.sprites and G.shade == 1 then
     local s = strip(sp)
     if s then
       Late.outside()
@@ -430,12 +457,16 @@ function G.fieldSprite(sp, anim, ticks, x, y, alpha, image, bare)
   elseif not im then
     im = whole(sp)
   end
-  if im.single then return single(sp, im, image and image < sp.count and image or f.frame, f, x, y, alpha) end
-  local n = image and im.quads[image] and image or f.frame
-  if im.quads[n] then
-    love.graphics.setColor(1, 1, 1, alpha or 1)
-    love.graphics.draw(im.image, im.quads[n], x - f.ax + (f.flip and sp.w or 0), y - f.ay, 0, f.flip and -1 or 1, 1)
+  if f.turn and not image then -- turned, larger or smaller, or beside its place
+    local lg = love.graphics
+    lg.push()
+    lg.translate(x + f.dx, y + f.dy)
+    lg.rotate(f.turn)
+    lg.scale(f.sx, f.sy)
+    show(sp, im, f.frame, f, 0, 0, alpha)
+    return lg.pop()
   end
+  show(sp, im, image, f, x, y, alpha)
 end
 
 -- Picture n of a sprite, its upper left corner at x, y

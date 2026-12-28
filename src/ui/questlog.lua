@@ -7,6 +7,7 @@ local App = require("src.app")
 local Quests = require("src.quests")
 local List = require("src.ui.list")
 local Icons = require("src.ui.icons")
+local ModQuests = require("src.ui.modquests")
 
 local Log = {}
 Log.__index = Log
@@ -27,6 +28,7 @@ function Log:refresh()
       q = q,
     }
   end
+  ModQuests.rows(rows)
   self.list:set(rows)
 end
 
@@ -46,7 +48,7 @@ function Log:draw(x, y, w, h)
     return
   end
   Skin.card("green", dx - 9, y, x + w - dx + 9, h)
-  local q, s, small, dw = row.q.quest, row.q, App.fonts.small, x + w - dx - 9
+  local small, dw = App.fonts.small, x + w - dx - 9
   local yy = y + 7
   local function say(text, color, font)
     if text == "" then return end
@@ -62,6 +64,8 @@ function Log:draw(x, y, w, h)
     say(title, { 1, 0.9, 0.5 })
     say(text)
   end
+  if row.ours then return ModQuests.tell(row, say, part) end
+  local q, s = row.q.quest, row.q
   say(s.state == "unknown" and "???" or q.title, nil, App.fonts.big)
   if s.locked then return say(T("quest.needrank", s.locked)) end
   if s.state ~= "unknown" then say(q.text) end

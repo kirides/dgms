@@ -237,6 +237,16 @@ local hp = s.farm[2].stats.hp
 turn = I.turn(s, content, 1, numbers(1))
 assert(turn.m == s.farm[2] and turn.good == 0x55 and s.farm[2].stats.hp == math.floor(hp * 0.9))
 assert(I.turn(s, content, 1, numbers(1, 50, 1, 1, 50)).m == m) -- once a day
+do -- any of those that are cross, not always the first; an egg does nothing
+  local was = m.loyalty
+  m.loyalty, s.farm[2].moody = 5, nil
+  assert(I.turn(s, content, 1, numbers(2, 1)).m == s.farm[2] and s.farm[2].moody and not m.moody)
+  m.egg = {}
+  turn = I.turn(s, content, 1, numbers(1, 50, 1, 1, 50))
+  assert(not m.moody and (not turn or turn.m == s.farm[2]))
+  m.egg, m.loyalty = nil, was
+  assert(next(I.exp(s, content, 1, 8)) == nil, "without a race there is nothing to learn")
+end
 
 -- the clock: eight turns a day, then no more
 local function one() return 1 end

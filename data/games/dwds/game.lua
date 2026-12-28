@@ -9,6 +9,8 @@ return {
     { id = "wild", species = { 13, 9 } },
     { id = "routes", species = { 242, 71 } },
     { id = "heal", species = { 247, 274 } },
+    { id = "ko", skills = { 196, 65 } },
+    { id = "names", species = { 67, 193 } },
   },
   offline = require("data.games.dwds.offline"),
   title = "Digimon World DS",
@@ -19,12 +21,14 @@ return {
   codes = { "ADNE" }, -- accepted NDS game codes (header 0x0C)
   arm9 = {
     nameTable = 34731232, -- 0x0211F4E0: u32 offsets to species names
+    shortNames = 0x0211A688, -- the same with eight letters at most, on the cards of a battle
     spriteTable = 34675712, -- 16-byte entries, u16 = battle sprite index (dat/BTCHR/<n>.c/.p/.l)
     gainTable = 0x021357E0, -- stat gains per level: 7 stat types x 6 x {range, min}
     expTable = 0x02135B40, -- 3 growth curves x 99 u32
     skillTable = 0x02113698,
     skillCount = 435, -- 24 bytes each
     skillNames = 0x0211CBD0, -- u32 offsets to skill names
+    byName = { 0x0210C6A4, 399 }, -- the species by their names, for the DigiDex: u32 each
     placeNames = 0x0210B014, -- u32 offsets to 31 area names ("Data Forest", ...)
     fieldSprites = 0x02107F34, -- per field sprite 4 x u16: file numbers of its tiles, animation, palette, outline
     -- 3 x u16 per sprite: file numbers in dat/spr; u32 pointers to palette names
@@ -72,6 +76,7 @@ return {
   -- own tune.
   sounds = {
     file = "dat/SND/sound_data.sdat",
+    fade = 16, -- pictures until another tune begins
     battle = 16,
     win = 34,
     winWild = 30,
@@ -121,6 +126,8 @@ return {
       return p
     end)(),
   },
+  -- The DigiDex: a u16 for each place, its picture on the page with the scan data (0x0229BE94)
+  dex = { overlay = 6, pictures = 0x0229F36C, places = 31 },
   battlefields = "dat/BTMAP", -- pictures behind battles, see src/rom/battlemap.lua
   shadows = Sprites.field.shadows,
   -- src/rom/icons.lua
@@ -133,6 +140,7 @@ return {
   talk = require("data.games.dwds.talk"), -- speech balloons
   menu = require("data.games.dwds.menu"), -- parts of the original menus
   classic = require("data.games.dwds.classic"), -- parts of the original battle screens
+  moveEmpty = "first", -- one moves only to places where nobody stands, the cursor begins at the first one
   disk = { first = 230 }, -- the skills of the Digivolve Disk, see C.diskSkill in src/combat.lua
   bareFarm = true, -- on a farm nobody wears anything (overlay 5, 0x022942F8)
   skillFx = true, -- dat/wz and dat/bgeff, see src/rom/skillfx.lua
@@ -175,11 +183,14 @@ return {
   elements = { [0] = "None", "Dark", "Holy", "Energy", "Fire", "Thunder", "Water", "Wind" }, -- of skills
   charset = require("data.games.dwds.charset"),
   items = require("data.games.dwds.items"),
+  -- the scan at the start of a battle, see data/ui/battle.lua
+  scanning = { ready = 48, shape = 17, found = 78, colour = 128, gone = 144, each = 193, cards = 216 },
   shops = require("data.games.dwds.shops"),
   quests = require("data.games.dwds.quests"),
   evolve = require("data.games.dwds.evolve"),
   farm = require("data.games.dwds.farm"),
   progress = require("data.games.dwds.progress"),
+  flags = require("data.games.dwds.flags"), -- names of the story flags, for mods
   save = require("data.games.dwds.save"),
   conditions = require("data.games.dwds.conditions"),
   -- u32 each; the first one sets the flag, the next the one behind it

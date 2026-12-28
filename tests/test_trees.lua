@@ -69,7 +69,7 @@ local content = {
 }
 local t, u = content.trees[0], content.trees[1]
 local function shine(tr, ...)
-  local state = { items = {} }
+  local state = { items = {}, vars = {} }
   for _, id in ipairs({ ... }) do
     state.items[id] = 1
   end
@@ -95,7 +95,7 @@ assert(shine(u, 2, 3, 4, 6) == "e" and shine(u, 4, 6) == "")
 
 -- pictures
 local function pose(p, ...)
-  local state = { items = {} }
+  local state = { items = {}, vars = {} }
   for _, id in ipairs({ ... }) do
     state.items[id] = 1
   end
@@ -108,26 +108,75 @@ content.items[5], content.species[10] = { medal = 80 }, { medal = 90 }
 assert(Tree.picture(content, t.places["1/0"]) == 80 and Tree.picture(content, t.places["0/0"]) == 90)
 assert(Tree.picture(content, t.places["3/0"]) == 70 and Tree.picture(content, { kind = 2, id = -1, y = 1 }) == 75)
 
--- walking
-local S = setmetatable({ tree = t, place = t.places["0/1"] }, require("src.scenes.trees"))
-assert(S:towards("up") == t.places["0/0"] and S:towards("down") == nil and S:towards("left") == nil)
-S.place = t.places["2/0"]
-assert(S:towards("right") == t.places["3/0"] and S:towards("left") == t.places["1/0"])
-assert(S:towards("down") == t.places["0/1"], "nothing right below: the nearest of that row")
-S.place = t.places["3/0"]
-require("src.app").content = content
-local to, place = S:way()
-assert(to == u and place == u.places["0/1"])
-S.place = t.places["0/0"]
-assert(S:way() == nil)
-
--- slanted lines: the one in the middle is reached though others stand straight ahead
-local M = { x = 2, y = 2, kind = 0, id = 1, lines = 2 ^ 1 + 2 ^ 6 }
-S.tree = tree({ x = 1, y = 1, kind = 0, id = 1, lines = 2 ^ 7 }, M, { x = 1, y = 3, kind = 0, id = 1, lines = 2 ^ 2 })
-S.place = S.tree.places[1]
-assert(S:towards("down") == M)
-S.place = M
-assert(S:towards("down") == S.tree.places[3] and S:towards("up") == S.tree.places[1])
+-- walking: 5 x 6 places 96 x 80 px apart, the first in the middle of 64 x 64 px
+do
+  local rows = {}
+  for y = 0, 5 do
+    rows[y] = { at = {}, { 0, 0, 8, 8 } }
+    for x = 0, 4 do
+      rows[y].at[x] = { 12 * x, 10 * y }
+    end
+  end
+  content.treepage.rows = rows
+  content.restoration = { warp = "a way", unknown = "???" }
+  for _, id in ipairs({ 10, 11, 12, 13 }) do
+    content.species[id] = { name = "D" .. id }
+  end
+  content.items[6] = { name = "opens" }
+  t.sign = 11
+  local App, Walk = require("src.app"), require("src.scenes.treewalk")
+  App.content, App.state = content, { items = {}, vars = { set = {} } }
+  local g = require("src.ui.treeground").new(t)
+  assert(g.column == 2 and g.row == 0 and g:still(), "begins at the species that stands for the tree")
+  local w = setmetatable({ tree = t, ground = g }, Walk)
+  local p = g:at()
+  p.asks, t.places["0/1"].asks = 1, 0
+  assert(w:name(p) == "???" and w:choice() == nil, "without its plates neither a name nor the gallery")
+  App.state.vars.set[2] = true
+  assert(w:name(p) == "D11" and w:choice() == nil, "the name asks for one, the gallery for both")
+  App.state.vars.set[3] = true
+  assert(w:choice() == "look")
+  assert(g:step(1, 0) and w:choice() == "warp" and w:name(g:at()) == "a way", "one can go where nothing opens it yet")
+  assert(w:name(u.places["0/1"]) == "opens")
+  assert(g:step(0, 1) and g:at() == nil and w:choice() == nil, "empty places can be chosen")
+  g:choose(4, 5)
+  assert(not g:step(1, 0) and not g:step(0, 1), "it ends there")
+  g:choose(0, 0)
+  assert(not g:follow(2, -2) and not g.loose, "a stylus that trembles")
+  assert(g:follow(60, 0) and g.toX == 92 and g.loose and w:choice() == nil)
+  assert(not g:lift(200, 96) and g.loose and g.toX == 92, "it stays where the stylus left it")
+  assert(g:step(1, 0) and g.column == 1, "after that the first button goes to the nearest place only")
+  assert(g:lift(128 + 96, 96 + 80) and g.column == 2 and g.row == 1, "a tap chooses what lies there")
+  assert(not g:lift(128, 96))
+  -- the frames lie a px further where the view begins before the ground, and each screen has the ground of the other
+  local G, was, lg, draw = require("src.gfx"), require("src.gfx").picture, love and love.graphics, Tree.draw
+  local first, off
+  local image = { setFilter = function() end, getDimensions = function() return 256, 64 end }
+  love = love or {}
+  love.graphics = setmetatable({
+    draw = function(_, _, y) first = first or y end,
+  }, {
+    __index = function()
+      return function() end
+    end,
+  })
+  G.picture = function() return image end
+  Tree.draw = function(_, _, _, _, _, x, y) off = x .. "/" .. y end
+  content.treepage.ground = function() end
+  local function seen(x, y, upper)
+    first, g.x, g.y = nil, x, y
+    g:draw(upper)
+    return off, first
+  end
+  local lower, ground = seen(256, 248)
+  assert(lower == "0/0" and ground == -((248 - 96 - 192) / 2 % 64), "the lower screen")
+  lower, ground = seen(256, 248, true)
+  assert(lower == "0/1" and ground == -((248 - 96) / 2 % 64), "the upper one")
+  assert(seen(100, 64) == "1/1" and seen(128, 96) == "0/0")
+  G.picture, love.graphics, Tree.draw = was, lg, draw
+  local Page = require("src.ui.page")
+  assert(Page.broad("J1 z") == "\239\188\170\239\188\145 \239\189\154" and Page.broad("\195\1641") == "\195\1641")
+end
 
 -- a picture of 256 colours whose file has two palettes takes the one its cell asks for
 do

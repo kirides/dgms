@@ -6,16 +6,21 @@ local T = require("src.lang").text
 local Lang = require("src.lang")
 local Rules = require("data.rules")
 local Quests = require("src.quests")
+local Fixes = require("src.fixes")
+local Mods = require("src.mods")
 local NONE, NOBODY = 0xFFFF, 0xFFFFFFFF
 local CHIP = 0x10000
 local LONGEST = 359999 -- seconds that the clock of a save can show: 99:59:59
 local TILE, POINT = 8, 65536 -- pixels of a tile; positions of the view and the trail are 16.16
 
-local function copy(t)
+local function copy(t, had)
   if type(t) ~= "table" then return t end
+  had = had or {} -- a Digimon in two lists stays one
+  if had[t] then return had[t] end
   local out = {}
+  had[t] = out
   for k, v in pairs(t) do
-    out[k] = copy(v)
+    out[k] = copy(v, had)
   end
   return out
 end
@@ -252,6 +257,7 @@ local function writePlayer(w)
   local best = Quests.best(state)
   put(at.best, best.level, 2)
   put(at.best + 2, best.owned, 2)
+  put(at.best + 4, best.damage or 0, 2)
 end
 
 -- The eggs laid so far, see src/sav.lua
@@ -290,10 +296,10 @@ local function writeFlags(w)
   end
   for id = 0, math.min(w.content.count, at.scan.count) - 1 do
     local scan = clamp(state.scan[id] or 0, 0, 1023)
-    local met = at.met and flags[at.met + id] or scan > 0
-    put(at.scan.at + 4 * id, met and scan * 2 ^ 20 + 1 or 0, 4)
+    local seen = clamp(state.seen and state.seen[id] or 0, 0, 999)
+    local beaten = clamp(state.beaten and state.beaten[id] or 0, 0, 999)
+    put(at.scan.at + 4 * id, scan * 2 ^ 20 + beaten * 1024 + seen, 4)
   end
-  w.left[#w.left + 1] = T("sav.out.counts")
 end
 
 -- Four skills of its own, then those of the things it wears, and the numbers of these things
@@ -353,6 +359,11 @@ local function writeDay(w, p, m)
 end
 
 -- One Digimon at p
+local function called(content, m) -- with the fix "names" by its species, else by the one it had when it got its name
+  local id = Fixes.on(content.game, "names") and m.id or m.called or m.id
+  return m.nick or Lang.original(content.species[id], "name"):sub(1, Rules.names.digimon)
+end
+
 local function writeDigimon(w, p, m)
   local put, at, D, content = w.put, w.at, w.at.mons, w.content
   local sp = content.species[m.id]
@@ -360,7 +371,7 @@ local function writeDigimon(w, p, m)
   w.ids[m] = id
   put(p, id, 4)
   put(p + 4, m.id, 4)
-  w.name(p + 8, m.nick or Lang.original(sp, "name"):sub(1, Rules.names.digimon), Rules.names.digimon)
+  w.name(p + 8, called(content, m), Rules.names.digimon)
   put(p + 0x18, NONE, 2)
   put(p + 0x1A, base.race, 1)
   put(p + 0x1B, base.growth, 1)
@@ -478,7 +489,9 @@ local function writeBag(w)
   for _, id in ipairs(sorted(w.state.items)) do
     local n, it = w.state.items[id], content.items[id]
     local category = it and n > 0 and it.category -- false or nil: nothing to write
-    if category == "use" then
+    if category and id >= Mods.FIRST then
+      w.left[#w.left + 1] = T("mods.nosav", it.name)
+    elseif category == "use" then
       local p = free(at.use, 8, id)
       if p then
         put(p, w.number(), 4)
@@ -570,6 +583,16 @@ local function writeFarms(w)
         put(p + 0xF, g.left or 0, 1)
       end
       if spot then put(F.at + F.size * (g.farm - 1) + F.goodsIds + 4 * (spot - 1), id, 4) end
+    end
+  end
+  for i, d in ipairs(at.deeds and state.deeds or {}) do
+    local own = w.content.game.farm.events.goods
+    if i <= at.deeds.count and w.ids[d.m] and farms[d.farm] then
+      local p = at.deeds.at + 12 * (i - 1)
+      put(p, farms[d.farm], 4)
+      put(p + 4, w.ids[d.m], 4)
+      put(p + 8, d.good * G.levels + d.level - 1, 2)
+      put(p + 10, d.good >= own.bond and 2 or d.done == false and 0 or 1, 1)
     end
   end
 end

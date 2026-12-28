@@ -9,8 +9,10 @@ local Strip = require("src.ui.strip")
 local Upper = require("src.ui.upperscene")
 local Credits = require("src.scenes.credits")
 local Saves = require("src.saves")
+local Mods = require("src.mods")
 local Gate = require("src.ui.gate")
 local WorldMap = require("src.ui.worldmap")
+local PartMap = require("src.ui.partmap")
 local PortMap = require("src.ui.portmap")
 local Balloon = require("src.ui.balloon")
 local St = require("src.state")
@@ -26,6 +28,8 @@ local Rules = require("data.rules")
 local Num = require("src.num")
 
 local BUBBLE = 70 -- ticks that a bubble stays over a head
+local SCREEN = require("data.ui.field").screen
+local Typed = require("src.typed")
 local STILL = 150 -- so long the window stays over a picture in which nothing moves
 
 local E = {}
@@ -73,7 +77,15 @@ function E:go(answer)
   if q.type == "say" then
     self.dialog = Dialog.say(q.text, q.name, self:speaker(q))
   elseif q.areas and #q.areas > 0 then
-    local page = PortMap.fits(q.areas) and PortMap or WorldMap.fits(q.areas) and WorldMap or Gate
+    Mods.tell(App.content, "areas", App.state, App.content, q.areas)
+    local page = Gate
+    for _, p in ipairs({ PartMap, PortMap, WorldMap }) do
+      if p.fits(q.areas) then
+        page = p
+        break
+      end
+    end
+    q.areas.back = self.field.back
     self.dialog = page.new(q.areas)
   elseif q.type == "choice" then
     self.dialog = Dialog.choice(q.options, q.question and Dialog.say(q.question) or self.dialog)
@@ -87,6 +99,8 @@ function E:go(answer)
       self.field:arrive(q.map, q.trigger) -- replaces this object
     elseif q.type == "mode" then
       self:screen(q)
+    elseif not self.busy and self:hero() then
+      Mods.tell(App.content, "place", App.state, App.content, self.field)
     end
   end
 end
@@ -99,21 +113,26 @@ function E:jump(at)
   return true
 end
 
--- A question of the engine's own while no scene plays, in the same balloon: done(index of the option, from 0)
-function E:ask(text, options, done)
+-- A question of the engine's own while no scene plays, in the same balloon: done(index of the option, from 0). Without
+-- options something is only said, then done(). who: { slot, name, mon = species } of the speaker, else the player
+function E:ask(text, options, done, who)
   self.busy, self.asking = true, { options = options, done = done }
+  if who then
+    self.dialog = Dialog.say(text, who.name, self:speaker(who))
+    return
+  end
   local t = App.content.game.talk
   local p = t and t.player -- the player says it, as in the original
   self.dialog = Dialog.say(
     text,
-    p and (App.state.name or App.content.game.playerName),
+    p and Typed.player(App.content, App.state),
     { fixed = 4, face = p and (App.state.flags[p.flag] and p.girl or p.boy) }
   )
 end
 
 function E:asked(answer)
   local a = self.asking
-  if not self.dialog.options then
+  if a.options and not self.dialog.options then
     self.dialog = Dialog.choice(a.options, self.dialog)
     return
   end
@@ -149,7 +168,10 @@ function E:screen(q)
   if q.union and App.content.union then
     shop = require("src.scenes.union").new(Union.of(App.content).counter(App.content, q.union), done)
   end
-  if q.lab and App.content.lab then shop = require("src.scenes.lab").new(done) end
+  if q.lab and App.content.lab then
+    local menu = App.content.game.lab.menu
+    shop = require(menu and "src.scenes.digilab" or "src.scenes.lab").new(done)
+  end
   if q.name then shop = self:naming(q.name, done) end
   local credits = App.content.game.credits
   if credits and q.mode == 0x13 and q.sub == 15 and Credits.has() then
@@ -199,6 +221,7 @@ function E:naming(what, done)
         title = T("name.farm", tail.text),
         max = tail.max,
         text = "",
+        ask = true,
         back = true,
         done = function(name)
           if name and name ~= "" then f.name = name .. tail.text end
@@ -209,14 +232,16 @@ function E:naming(what, done)
     return f
         and Naming.new({
           title = T("name.island"),
-          max = Rules.names.farm,
-          text = f.name or "",
-          default = function()
-            return Naming.cut(Farm.name({ farms = { { type = f.type } } }, content, 1), Rules.names.farm)
-          end,
+          max = Farm.longest(content),
+          text = f.name or content.farm.suggested and content.farm.suggested(#st.farms) or "",
+          default = function() return Naming.cut(Farm.unnamed(st, content, #st.farms), Farm.longest(content)) end,
+          ask = true,
           back = true,
-          done = function(name)
-            f.name = name or f.name
+          kept = f.kept,
+          done = function(name, kept)
+            if name then
+              f.name, f.kept = name, kept
+            end
             done()
           end,
         })
@@ -229,17 +254,20 @@ function E:naming(what, done)
         max = Rules.names.digimon,
         text = Naming.cut(m.name, Rules.names.digimon),
         default = Naming.cut(content.species[m.id].name, Rules.names.digimon),
+        ask = content.species[m.id].name,
         back = true,
-        done = function(name)
-          if name then St.rename(content, m, name) end
+        kept = Typed.kept(content, m),
+        done = function(name, kept)
+          if name then St.rename(content, m, name, kept) end
           done()
         end,
       })
     or nil
 end
 
--- won: true, or false when the script goes on after a defeat. wild: against those that live here
-function E:battle(q)
+-- won: true, or false when the script goes on after a defeat. wild: against those that live here. done(won): for a
+-- battle that no script asked for; not called when the defeat leads elsewhere
+function E:battle(q, done)
   if q.wild then
     self.field:wild(function(won) self.result = won and "win" or "lose" end)
     return
@@ -253,11 +281,15 @@ function E:battle(q)
     locked = q.locked,
     music = q.music,
     background = q.background,
+    mod = q.mod,
   }
   self.field:fought()
   Scenes.push(require("src.scenes.battle").new(wild, function(won)
     self:fade(false) -- a scene that went dark before is seen again: no script says so itself
-    if won or q.mayLose or not self.field:defeat() then self.result = won and "win" or "lose" end
+    if won or q.mayLose or not self.field:defeat() then
+      if done then return done(won) end
+      self.result = won and "win" or "lose"
+    end
   end, nil, self.field:battlefield()))
 end
 
@@ -332,29 +364,42 @@ end
 
 -- What happens in one sixtieth of a second, in parts ---------------------------------------------------------------
 
+local function less(v, by) return v * (v - by) > 0 and v - by or 0 end
+local function glides(self, m)
+  local r = m.rest
+  r.x, r.y = less(r.x, m.dx), less(r.y, m.dy)
+  if r.x == 0 and r.y == 0 then
+    self.moves.camera, self.field.glide = nil, nil
+  end
+end
+
 -- People and the view go where a script sent them
 function E:moveAll()
   for key, m in pairs(self.moves) do
-    local o = m.who
-    if m.goal then
-      m.x, m.y = m.goal.x, m.goal.y
-    end
-    local dx, dy = m.x - o.x, m.y - o.y
-    if key ~= "camera" and (dx ~= 0 or dy ~= 0) and not o.fixed then
-      self:face(key, self.field.direction(dx, dy, m.straight))
-    end
-    local far = m.straight and math.sqrt(dx * dx + dy * dy) or math.max(math.abs(dx), math.abs(dy))
-    if self:talking(key) then
-      o.walking = false
-    elseif far <= m.speed then
-      o.x, o.y, o.walking = m.x, m.y, false
-      self.moves[key] = nil
-      if m.goal then self:center(m.slot) end
-    elseif m.straight then
-      o.x, o.y, o.walking = o.x + dx * m.speed / far, o.y + dy * m.speed / far, true
+    if m.rest then
+      glides(self, m)
     else
-      o.x, o.y, o.walking = Num.toward(o.x, m.x, m.speed), Num.toward(o.y, m.y, m.speed), true
+      self:toGoal(key, m)
     end
+  end
+end
+
+function E:toGoal(key, m)
+  local o = m.who
+  local dx, dy = m.x - o.x, m.y - o.y
+  if key ~= "camera" and (dx ~= 0 or dy ~= 0) and not o.fixed then
+    self:face(key, self.field.direction(dx, dy, m.straight))
+  end
+  local far = m.straight and math.sqrt(dx * dx + dy * dy) or math.max(math.abs(dx), math.abs(dy))
+  if self:talking(key) then
+    o.walking = false
+  elseif far <= m.speed then
+    o.x, o.y, o.walking = m.x, m.y, false
+    self.moves[key] = nil
+  elseif m.straight then
+    o.x, o.y, o.walking = o.x + dx * m.speed / far, o.y + dy * m.speed / far, true
+  else
+    o.x, o.y, o.walking = Num.toward(o.x, m.x, m.speed), Num.toward(o.y, m.y, m.speed), true
   end
 end
 
@@ -429,17 +474,30 @@ end
 
 function E:tick()
   if self.dialog then self.dialog:tick() end
+  if self.dialog and self.dialog.over then self:go(self.dialog.over) end -- a page that answers late
   if self.upper then self.upper:tick() end
   local upper = self.upper
   if upper and upper.still then -- only a picture, like the sky: gone after a while when nothing moves in it
-    upper.still = #upper.effects > 0 and 0 or upper.still + 1
+    local moves = #upper.effects > 0
+    for _, slide in pairs(upper.field.slides or {}) do
+      moves = moves or slide.to ~= nil
+    end
+    upper.still = moves and 0 or upper.still + 1
     if upper.still > STILL then upper = nil end
   end
   if self.window then self.window:tick(upper) end
+  local f = self.field
+  local o = f.look or f.p
+  local x, y = o.x, o.y
   self:walkRoutes()
   self:moveAll()
+  if self.busy or f.look then
+    local goes = o == (f.look or f.p) and o.walking
+    f:hurry(goes and o.x - x or 0, goes and o.y - y or 0)
+  end
   self:tickLooks()
   self:tickEffects()
+  self:tickSlides()
   self:tickScript()
 end
 
@@ -550,16 +608,21 @@ end
 
 -- The view leaves the person it follows and becomes a point of its own.
 local function point(f)
-  local at = f.look or f.p
-  f.look = { x = at.x, y = at.y }
+  local x, y = f:corner()
+  f.look, f.glide = { x = x + SCREEN.w / 2, y = y + SCREEN.h / 2, free = true }, nil
 end
 
+-- What is left of the way gets shorter by the same amount each step, however the one it goes to moves (0x020C2440).
+-- The game divides by the distance from the corner of the view instead of its centre, so it is slower than `speed`.
 function E:glide(slot, speed)
-  local o = who(self, slot)
+  local f, o = self.field, who(self, slot)
   if not o then return end
   if not speed then return self:center(slot) end
-  point(self.field)
-  self.moves.camera = { who = self.field.look, goal = o, slot = slot, speed = speed, straight = true }
+  local x, y = f:corner()
+  local far = math.max(1, math.floor(math.sqrt((o.x - x) ^ 2 + (o.y - y - SCREEN.h / 2) ^ 2)))
+  self:center(slot)
+  f.glide = { x = o.x - SCREEN.w / 2 - x, y = o.y - SCREEN.h / 2 - y }
+  self.moves.camera = { rest = f.glide, dx = f.glide.x * speed / far, dy = f.glide.y * speed / far }
 end
 
 function E:camera(x, y, speed, relative)
@@ -575,8 +638,17 @@ function E:camera(x, y, speed, relative)
   end
 end
 
+-- It no longer follows that person and stays where it is, also when it was still on its way there
+function E:unfollow(slot)
+  local f = self.field
+  if (f.look or f.p) == who(self, slot) then
+    self.moves.camera = nil
+    point(f)
+  end
+end
+
 function E:center(slot)
-  self.moves.camera, self.field.look = nil, slot ~= 0 and who(self, slot) or nil
+  self.moves.camera, self.field.glide, self.field.look = nil, nil, slot ~= 0 and who(self, slot) or nil
 end
 
 function E:music(n)
@@ -655,7 +727,18 @@ function E:effect(key, id, x, y, map, ghost)
   if not sprite then return end
   self:effectGone(key)
   self.effects[#self.effects + 1] =
-    { key = key, sprite = sprite, x = x, y = y, map = map, ghost = ghost, anim = 0, ticks = 0 }
+    { key = key, id = id, sprite = sprite, x = x, y = y, map = map, ghost = ghost, anim = 0, ticks = 0 }
+end
+
+-- The pictures of this row of colours show others: `count` of them from `first` on, `by` further round (Lost Evolution)
+function E:hue(row, first, count, by)
+  for _, p in ipairs(self.effects) do
+    if p.key.row == row then
+      p.hue = ((p.hue or 0) + by) % count
+      p.sprite = App.content.menuSprite(p.id, p.hue > 0 and ("%d,%d,%d,%d"):format(p.id, first, count, p.hue) or nil)
+        or p.sprite
+    end
+  end
 end
 
 local function find(self, key)
@@ -814,12 +897,13 @@ function E:carries(id) return App.state.items[id] or 0 end
 -- window at the top (src/ui/upperscene.lua) until they fade out. Told to such a scene: top(name, ...), the same names
 -- as above.
 -- n: number of a place, or a list of pictures of the size of a screen, from back to front (Lost Evolution)
-function E:stage(n)
+-- slots: the numbers scripts know them by, for E:slide
+function E:stage(n, slots)
   if type(n) == "table" then
     local layers = {}
     for i, k in ipairs(n) do
       layers[i] = App.content.maps.sheet(k)
-      layers[i].name = "a"
+      layers[i].name, layers[i].slot = "a", slots and slots[i]
     end
     n = { layers = layers, w = 256, h = 192, cycles = {} }
     if self.upper then
@@ -857,7 +941,65 @@ function E:sheet(layer, n)
   if n then
     local map = { layers = { App.content.maps.sheet(n) }, cycles = {} }
     list[layer] = require("src.ui.layers").prepare(map).layers[1]
+    list[layer].map = map
   end
+end
+
+-- Moving colours of these pictures, by a number to end them with; c as in Maps.shift
+function E:cycle(slot, c)
+  local f = self.field
+  f.cycles = f.cycles or {}
+  f.cycles[slot] = c
+end
+
+-- Such a picture, or one of the upper screen, stands so many px further right and down; speed: px a tick on the way
+-- there. Where one of the lower screen does, the words of the credits, both screens are shown side by side.
+function E:slide(layer, x, y, speed)
+  local f = self.field
+  f.slides = f.slides or {}
+  local s = f.slides[layer]
+  if not (s and speed) then
+    s = { x = x, y = y }
+    f.slides[layer] = s
+  end
+  s.to = speed and { x, y, speed } or nil
+  if not self.scene then f.pair = true end
+end
+
+function E:tickSlides()
+  for _, s in pairs(self.field.slides or {}) do
+    local to = s.to
+    if to then
+      s.x = s.x + math.max(-to[3], math.min(to[3], to[1] - s.x))
+      s.y = s.y + math.max(-to[3], math.min(to[3], to[2] - s.y))
+      if s.x == to[1] and s.y == to[2] then s.to = nil end
+    end
+  end
+end
+
+-- How much of a layer and of what lies behind it is seen, 0..1 each
+function E:mix(layer, own, behind)
+  local f = self.field
+  f.mixes = f.mixes or {}
+  f.mixes[layer] = { own, behind }
+end
+
+-- A part of such a picture on the map, from sx, sy to x, y, all in px; without a number it goes
+function E:patch(layer, n, sx, sy, w, h, x, y)
+  local f = self.field
+  f.patches = f.patches or {}
+  if not n then
+    f.patches[layer] = nil
+    return
+  end
+  local p = f.patches[layer]
+  if not (p and p.n == n) then
+    local map = { layers = { App.content.maps.sheet(n) }, cycles = {} }
+    p = { n = n, layer = require("src.ui.layers").prepare(map).layers[1] }
+    f.patches[layer] = p
+  end
+  p.part = love.graphics.newQuad(sx, sy, w, h, p.layer.w, p.layer.h)
+  p.x, p.y = x, y
 end
 
 -- The same window with a picture of a DS screen (game.maps.panels: their names) instead of a map. Another one takes its

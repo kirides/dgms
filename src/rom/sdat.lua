@@ -3,14 +3,15 @@
 --
 -- archive.tune(n), archive.effect(n) -> { code = Bytes, start = offset of its first command, base = what jumps count
 -- from,
---   bank = n, volume = 0..127 } or nil
+--   bank = n, volume = 0..127, channels = what it adds to the importance of its notes, priority, player } or nil
+-- archive.limit(player) -> how many of its songs can sound at once
 -- archive.instrument(bank, program, key) -> { kind = "sample", wave } , { kind = "pulse", duty = 0..7 } or { kind =
 -- "noise" }, with
 --   base (the key at which it sounds as recorded), attack, decay, sustain, release, pan; or nil
--- wave = { rate, loop = first sample of the loop or nil, n, [1..n] = -1..1 }
+-- wave = { rate, timer = what the sound unit counts for one sample, loop = first sample of the loop or nil, n, [1..n] = -1..1 }
 local bit = require("bit")
 local Bytes = require("src.rom.bytes")
-local band, rshift = bit.band, bit.rshift
+local band, rshift, floor, max = bit.band, bit.rshift, math.floor, math.max
 local M = {}
 local MOST = 1e6 -- numbers of samples that stay, 8 MB with LuaJIT
 
@@ -29,7 +30,8 @@ end
 function M.wave(r, p)
   local format, loops = r:u8(p), r:u8(p + 1) ~= 0
   local first, words = r:u16(p + 6), r:u16(p + 6) + r:u32(p + 8)
-  local w, d = { rate = r:u16(p + 2) }, p + 12
+  local w, d = { rate = r:u16(p + 2), timer = r:u16(p + 4) }, p + 12
+  if w.timer == 0 then w.timer = floor(16756991 / max(1, w.rate)) end
   local perWord = format == 0 and 4 or format == 1 and 2 or 8
   if format == 0 then
     for i = 0, words * 4 - 1 do
@@ -59,6 +61,7 @@ function M.wave(r, p)
     first = first - 1 -- the header counts as a word of the loop start
   end
   w.n = #w
+  w.lead = format == 2 and 11 or 3 -- so many samples pass before the first one is heard
   if loops then w.loop = math.max(0, first * perWord) end
   return w
 end
@@ -141,11 +144,20 @@ function M.open(s, first)
   local fx = not first and entry(1, 0)
   if fx then A.effects = file(r:u16(fx)):u32(0x1C) end
 
+  local function about(song, from, at)
+    song.bank, song.volume, song.channels = from:u16(at), from:u8(at + 2), from:u8(at + 3)
+    song.priority, song.player = from:u8(at + 4), from:u8(at + 5)
+    return song
+  end
+  function A.limit(player)
+    local e = entry(4, player)
+    return e and r:u8(e) or 1
+  end
   local function sequence(n)
     local e = entry(0, n)
     if not e then return nil end
     local code = file(r:u16(e))
-    return { code = code, base = code:u32(0x18), start = code:u32(0x18), bank = r:u16(e + 4), volume = r:u8(e + 6) }
+    return about({ code = code, base = code:u32(0x18), start = code:u32(0x18) }, r, e + 4)
   end
   function A.tune(n) return n >= 0 and sequence((first or 0) + n) or nil end
   function A.effect(n)
@@ -154,7 +166,7 @@ function M.open(s, first)
     local code = file(r:u16(fx))
     local e, base = 0x20 + 12 * n, code:u32(0x18)
     if code:u32(e) == 0xFFFFFFFF then return nil end
-    return { code = code, base = base, start = base + code:u32(e), bank = code:u16(e + 4), volume = code:u8(e + 6) }
+    return about({ code = code, base = base, start = base + code:u32(e) }, code, e + 4)
   end
 
   local waves, found, turn = {}, {}, 0 -- waves[k] = { wave, the turn it was asked for last }

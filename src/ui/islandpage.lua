@@ -16,35 +16,12 @@ local Parts = require("src.ui.parts")
 local Skin = require("src.ui.skin")
 local Badges = require("src.ui.badges")
 local Picture = require("src.ui.farmpicture")
+local Order = require("src.ui.digimonorder")
 local lg = love.graphics
 
 local P = {}
 P.__index = P
 local BAR = 26 -- height of the selector
-
--- In which order the lists are, as in the original: the highest level first, species by their family, and whoever is
--- equal stays as it was. Kept until the game ends.
-local ORDERS = { "bygroup", "bylevel", "byspecies", "byname" }
-local order = 1
-local BEFORE = {
-  bylevel = function(a, b) return a.level > b.level end,
-  byspecies = function(a, b)
-    local sp = App.content.species
-    return (sp[a.id].race or 99) < (sp[b.id].race or 99)
-  end,
-  byname = function(a, b) return a.name:lower() < b.name:lower() end,
-}
-local function sort(rows)
-  local before, at = BEFORE[ORDERS[order]], {}
-  if not before then return end
-  for i, r in ipairs(rows) do
-    at[r] = i
-  end
-  table.sort(rows, function(a, b)
-    if before(a.m, b.m) then return true end
-    return not before(b.m, a.m) and at[a] < at[b]
-  end)
-end
 
 function P.new() return setmetatable({ at = 1, t = 0, list = List.new(nil, true) }, P) end
 
@@ -95,9 +72,9 @@ function P:refresh()
         end
       end
     end
-    sort(rows)
+    Order.sort(rows)
     if #rows > 1 then
-      table.insert(rows, 1, { label = T("islands.order"), right = T("islands." .. ORDERS[order]), order = true })
+      table.insert(rows, 1, { label = T("islands.order"), right = T("islands." .. Order.name()), order = true })
     end
   end
   self.list:set(rows)
@@ -146,7 +123,7 @@ function P:pressed(a)
     return true
   elseif a == "primary" and row then
     if row.order then
-      order = order % #ORDERS + 1
+      Order.next()
       Sound.answer("choose")
       self:refresh()
     elseif row.i then

@@ -5,7 +5,9 @@ love = { _os = "Vita", window = { setDisplaySleepEnabled = function(on) dark = o
 local Settings, Speed, Compiler = { sleep = true, saving = false, fps = 0 }, { now = 1 }, { playing = true }
 package.loaded["src.settings"], package.loaded["src.speed"], package.loaded["src.compiler"] = Settings, Speed, Compiler
 package.loaded["vita.power"] = {
-  clocks = function(on) full, sets = on, sets + 1 end,
+  clocks = function(on)
+    full, sets = on, sets + 1
+  end,
   battery = function() return 80, 1500, false, 444, 222 end,
 }
 local P = require("src.power")

@@ -22,6 +22,7 @@ local Text = require("src.ui.farmtext")
 local Training = require("src.ui.training")
 local U = require("data.ui.farm")
 local Rules = require("data.rules")
+local Typed = require("src.typed")
 
 local F = {}
 F.__index = F
@@ -187,10 +188,15 @@ function F:farmRows(rows)
       act = function() self:open(self.create) end,
     })
   end
-  local function rename(name) self:farm().name = name end
+  local function rename(name, kept)
+    local f = self:farm()
+    f.name, f.kept = name, kept
+  end
   add({
     label = T("farm.rename"),
-    act = function() self:rename(T("farm.newname"), Rules.names.farm, Farm.name(st, content, self.i), rename) end,
+    act = function()
+      self:rename(T("farm.newname"), Farm.longest(content), Farm.name(st, content, self.i), rename, self:farm().kept)
+    end,
   })
   if App.farmReport then
     local function refresh() self:refresh() end
@@ -210,14 +216,16 @@ function F:main()
   return nil, rows
 end
 
-function F:rename(title, max, text, set)
+function F:rename(title, max, text, set, kept)
   Scenes.push(require("src.scenes.naming").new({
     title = title,
     max = max,
     text = #text <= max and text or "",
+    kept = #text <= max and kept or nil,
+    ask = true,
     back = true,
-    done = function(name)
-      if name then set(name) end
+    done = function(name, kept)
+      if name then set(name, kept) end
       self:refresh()
     end,
   }))
@@ -260,7 +268,8 @@ function F:one(m)
       T("farm.nameone", content.species[m.id].name),
       Rules.names.digimon,
       m.name,
-      function(name) St.rename(content, m, name) end
+      function(name, letters) St.rename(content, m, name, letters) end,
+      Typed.kept(content, m)
     )
   end)
   if Farm.team(st, content) and not m.egg then
@@ -635,7 +644,7 @@ function F:chat()
   end
   if self.script then return self:go() end
   local first = Farm.greet(st, content, m)
-  self:say(first and T("farm.happy", m.name) or T("farm.nonews", m.name), m.name)
+  self:say(first and T("farm.happy", m.name) or T("farm.nonews", m.name), Typed.mon(content, m))
 end
 
 function F:go(answer)
@@ -643,7 +652,7 @@ function F:go(answer)
   self.ticks = nil
   self.spoke = self.spoke or q.type == "say" or q.type == "choice"
   if q.type == "say" then
-    self.dialog = Dialog.say(q.text, q.name or self.talker.name)
+    self.dialog = Dialog.say(q.text, q.name or Typed.mon(App.content, self.talker))
   elseif q.type == "choice" then
     self.dialog = Dialog.choice(q.options, self.dialog)
   elseif q.type == "wait" then

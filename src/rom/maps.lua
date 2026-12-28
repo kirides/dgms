@@ -15,7 +15,7 @@
 --   <id><layer>.s  u16 w, u16 h in pixels, then one u16 per tile, row by row
 --   <id>.0t        u32 w, u32 h, then 1 bit per PIXEL, lowest bit first, 1 = blocked (0x022008C8)
 --   <id>.a         u32 w/8, u32 h/8, then one byte per 8x8 cell, low 4 bits = encounter zone (0x02201A64)
---   <id>.d         3 layers x {u16 on, s16 x, y, drifts, size, blends}, u16 eva, evb, character priority, then up to
+--   <id>.d         3 layers x {u16 on, s16 x, y, drifts, size, blends}, u16 evb, eva, character priority, then up to
 --                  8 x {bank, first, last colour, step, kind, ticks}: colours that move (-1 = none). "drifts" would
 --                  let a layer move by itself with x, y; it is 0 everywhere, so all layers follow the camera.
 --   Blending (Dawn 0x02200D3C): colour * eva/16 + what lies below * evb/16, where the layer is not empty.
@@ -266,7 +266,7 @@ function M.read(file, n, names, keep)
     local pic = p and (names or "abc"):find(l) and (keep and keep("map-" .. n .. l, make) or not keep and make())
     if pic then
       pic.name, pic.palette = l, map.palette
-      if cfgd:u16(12 * i - 2) ~= 0 then pic.blend = { cfgd:u16(0x24) / 16, cfgd:u16(0x26) / 16 } end
+      if cfgd:u16(12 * i - 2) ~= 0 then pic.blend = { cfgd:u16(0x26) / 16, cfgd:u16(0x24) / 16 } end
       map.layers[#map.layers + 1] = pic
     end
   end

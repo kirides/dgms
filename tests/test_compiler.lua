@@ -2,7 +2,12 @@
 package.path = "./?.lua;" .. package.path
 local on, flushed, said = true, 0, {}
 local real = jit
-jit = { status = function() return on end, on = function() on = true end, off = function() on = false end, flush = function() flushed = flushed + 1 end }
+jit = {
+  status = function() return on end,
+  on = function() on = true end,
+  off = function() on = false end,
+  flush = function() flushed = flushed + 1 end,
+}
 local Settings = { started = { compiler = false } }
 package.loaded["src.settings"] = Settings
 package.loaded["src.log"] = { info = function(_, text, ...) said[#said + 1] = text:format(...) end }

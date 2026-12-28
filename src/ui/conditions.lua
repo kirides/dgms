@@ -7,8 +7,7 @@ return function(need, kinds)
   if need.type == 1 then return T("condition.level", need.value) end
   local game = App.content.game
   local c = (kinds or game.conditions)[need.type]
-  if c and c.say then return T(c.say, need.value) end -- a kind that a mod added
-  if not c or not c.text then return T("condition.unknown", need.type, need.value) end
+  if not c or not (c.text or c.say) then return T("condition.unknown", need.type, need.value) end
   local v = need.value * (c.scale or 1)
   if c.ref == "item" then
     v = game.items and game.items[need.value]
@@ -18,5 +17,6 @@ return function(need, kinds)
     local sp = App.content.species[need.value]
     v = sp and sp.name or ("species " .. need.value)
   end
+  if c.say then return T(c.say, v) end -- a kind that a mod added
   return c.text:format(tostring(v))
 end

@@ -104,7 +104,7 @@ do
   assert(vm.locals[3] == 2, "the number of the port, not of the row")
   assert(flags[330] and not flags[332], "one has been there")
   assert(
-    r.type == "choice" and #r.options == 3 and r.options[2] == "port 2" and not r.areas,
+    r.type == "choice" and #r.options == 3 and r.options[2] == "port 2" and r.areas[2].part == 2,
     "the base and one continent"
   )
   vm:resume(2) -- back
@@ -307,13 +307,53 @@ local content = {
 do
   local World = require("src.leworld")
   local st = player()
-  Items.add(st, content, 3, 1)
-  assert(not World.clean(st, content, 3), "nothing to clean it with")
+  content.items[20] = { id = 20, category = "goods", name = "Leftover Plate" }
   Items.add(st, content, 5, 1)
   assert(st.flags[2540], "things of the story set their flag")
-  local ok, what = World.clean(st, content, 3)
-  assert(ok and what == 4 and Items.count(st, 3) == 0 and Items.count(st, 4) == 1)
-  assert(World.query(st, content, 6, 3) == 1 and World.query(st, content, 2, 4) == 1)
+  -- a Bug Plate is gone as soon as one begins with it; it can break, and the best result is kept
+  assert(World.quality(st, content, 4) == 0, "a DigiPlate that one does not have")
+  for _, try in ipairs({
+    { 0, "broken", 0 },
+    { 60, "new", 60 },
+    { 50, "worse", 60 },
+    { 60, "worse", 60 },
+    { 90, "better", 90 },
+  }) do
+    Items.add(st, content, 3, 1)
+    assert(#World.bugs(st, content) == 1 and World.bugs(st, content)[1].id == 3)
+    World.take(st, 3)
+    assert(Items.count(st, 3) == 0 and #World.bugs(st, content) == 0)
+    assert(World.repaired(st, content, 3, try[1]) == try[2], try[1])
+    assert(World.quality(st, content, 4) == try[3], try[1])
+  end
+  assert(Items.count(st, 20) == 2, "a spare plate each time it was not better")
+  assert(World.query(st, content, 6, 3) == 5 and World.query(st, content, 2, 4) == 1)
+  -- a save from before plates were set: all it has are; a new one begins with none
+  content.items[6] = { id = 6, category = "plate" }
+  World.set(st, content, 6)
+  assert(st.vars.set[4] and st.vars.set[6] and not st.vars.set[5], "only plates are in trees")
+  st.vars.set = {}
+  assert(#World.loose(st, content) == 1 and World.loose(st, content)[1].id == 4, "what can be put into a tree")
+  assert(World.query(st, content, 1, 4) == 1 and World.query(st, content, 2, 4) == 0 and not World.isSet(st, 4))
+  content.plates = { [77] = { 4 }, [78] = { 4, 6 } }
+  assert(World.percent(st, content, 77) == 0, "nothing is learnt from a plate that is not in its tree")
+  World.bring(st, content, 78)
+  assert(World.isSet(st, 4) and World.quality(st, content, 4) == 90 and World.quality(st, content, 6) == 1)
+  assert(World.percent(st, content, 78) == 45)
+  st.items[6], st.vars.set, content.items[6] = nil, nil, nil
+  -- both plates of a Digimon count for what it can learn, half each
+  content.plates = { [77] = { 4 }, [78] = { 4, 6 } }
+  assert(World.percent(st, content, 77) == 90 and World.percent(st, content, 78) == 45)
+  assert(World.percent(st, content, 79) == 100, "without plates it knows everything")
+  st.vars.repaired = nil
+  assert(World.percent(st, content, 77) == 100, "a plate from before this was counted")
+  -- Lopmon: better by a quarter of what is missing, or a little worse
+  local function always(n)
+    return function(most) return n or most end
+  end
+  assert(World.lopmon(st, content, 60, always(1)) == 71 and World.lopmon(st, content, 100, always()) == 100)
+  assert(World.lopmon(st, content, 60, always()) == 55 and World.lopmon(st, content, 3, always()) == 0)
+  content.plates, content.items[20] = nil, nil
   st.party, st.reserve = { { id = 78 } }, { { id = 77 } }
   assert(World.able(st, content, 4) == 77 and World.able(st, content, 5) == -1)
   Items.lose(st, content, 5)
@@ -457,13 +497,29 @@ do
   local one = I.turn(st, content, 1, rolls(1, 30, 1, 100, 1, 1))
   assert(one.m == a and one.good == 1 and a.gained[0] == 30, "30 EXP for everybody")
   farm.goods[1].levels[1].effect.race = own
-  assert(I.turn(st, content, 1, rolls(1, 31, 71, 2, 1)).m == b and b.gained[0] == 60, "twice for its own race")
+  assert(I.turn(st, content, 1, rolls(1, 31, 71, 1, 2)).m == b and b.gained[0] == 60, "twice for its own race")
   assert(not I.turn(st, content, 1, rolls(1, 40)), "mostly nothing")
   a.job, st.goods[1].farm = 4, nil
   assert(not I.turn(st, content, 1, rolls(1, 10)), "no goods, no luck")
   one = I.turn(st, content, 1, rolls(1, 5, 71, 1, 1))
   assert(one.good == 1 and one.m == b, "who works does nothing else")
   a.job, st.goods[1].farm = nil, 1
+  -- behind an island without Digimon, and training for two races mixed up: src/fixes.lua "islands", "training"
+  local Fixes, game = require("src.fixes"), content.game
+  content.game = setmetatable({ id = "x", fixes = { { id = "islands" }, { id = "training" } } }, { __index = game })
+  local farms, train = st.farms, I.trainings
+  st.farms, a.farm, b.farm, st.goods[1].farm = { farms[1], farms[1] }, 2, 2, 2
+  local effect = { what = "exp", race = own, asked = own + 1, weights = { 0, 0, 100, 0 }, values = { 0, 0, 10, 0 } }
+  I.trainings = function() return { { id = 1, effect = effect } } end
+  local roll = function() return 1 end
+  cfg.trainings_a_day, cfg.trained = 5, 2
+  assert(I.turn(st, content, 1, roll).farm == 2 and select(2, I.train(st, content, b, 1, roll)).value == 20)
+  Fixes.set(content.game, "islands", false)
+  Fixes.set(content.game, "training", false)
+  assert(not I.turn(st, content, 1, roll) and select(2, I.train(st, content, b, 1, roll)).value == 10, "as it was")
+  Fixes.off, content.game, st.farms, I.trainings = {}, game, farms, train
+  a.farm, b.farm, st.goods[1].farm, a.gained, b.gained, b.trained, st.deeds, b.loyalty =
+    1, 1, 1, nil, nil, nil, nil, nil
   -- its clock: every period a turn, however long the player was away
   cfg.day, cfg.period = 40, 10
   assert(not I.pass(st, content, 25, function() return 1 end) and #st.deeds == 2 and st.dayTime == 25)
@@ -573,15 +629,61 @@ do
   assert(L.next(units, slow) == a and L.next(units, slow) == c and L.next(units, slow) == b, "the fastest first")
   local soon = L.preview(units, 4)
   assert(soon[1] == a and soon[2] == c and soon[3] == b and soon[4] == a)
+  units.last.ahead = 2
+  assert(
+    L.preview(units, 3)[2] == b and L.preview(units, 1, true)[1] == a,
+    "the column of the original shows nobody twice"
+  )
+  units.last.ahead = nil
   b.hp = 0
   L.next(units, slow)
   assert(L.next(units, slow) == c and L.next(units, slow) == a, "who fell is left out")
-  a.status = { id = require("src.combat").POISON, turns = 1 }
-  assert(L.endTurn(a) == 10 and a.hp == 90 and not a.status)
+  a.status, a.mods = { id = require("src.combat").POISON, turns = 2 }, { atk = { add = 5, turns = 1 } }
+  assert(L.endTurn(a) == 10 and a.hp == 90 and a.status.turns == 2, "what lasts gets older when a turn begins")
+  assert(not L.beginTurn(a, slow) and a.status.turns == 1 and not a.mods.atk)
+  assert(not L.beginTurn(a, slow) and not a.status and not L.endTurn(a))
+  a.ahead, a.again, a.status = 1, true, { id = require("src.combat").POISON, turns = 2 }
+  assert(not L.beginTurn(a, slow) and a.ahead == 0 and a.status.turns == 2, "one turn, however much it does in it")
   a.stunned = true
   assert(L.beginTurn(a, slow) == "stunned" and not L.beginTurn(a, slow))
   a.loyalty = 10
   assert(L.beginTurn(a, function() return 1 end) == "disobeys")
+end
+do -- what a victory gives: traits first, then what they wear; who fell counts for nothing
+  local L = require("src.lecombat")
+  local function wears(hp, own, worn) return { hp = hp, gear = { exp = own + worn, shares = { exp = { own } } } } end
+  assert(L.reward({ wears(5, 10, 0), wears(5, 0, 50), wears(0, 90, 90) }, "exp", 101) == 166)
+  assert(L.reward({ wears(5, 0, 20), wears(5, 0, 10), wears(5, 0, 30) }, "exp", 100) == 150, "only what is more")
+end
+do -- "Auto": the cheapest attack it has the MP for, a best friend the strongest; without any it guards
+  local L, C = require("src.lecombat"), require("src.combat")
+  local function skill(id, sp, power)
+    return { id = id, sp = sp, targets = 4, effects = { { type = 1, value = power } } }
+  end
+  local cheap, strong, dear = skill(1, 3, 10), skill(2, 9, 60), skill(3, 99, 90)
+  local a = { hp = 9, sp = 20, loyalty = 50, place = 3, stats = { hp = 9 }, skills = { strong, cheap, dear } }
+  local foe = { enemy = true, hp = 50, place = 2, stats = { hp = 50 } }
+  local s, target = L.auto(a, { a }, { foe })
+  assert(s == cheap and C.reach({ foe }, s, target)[1] == foe)
+  a.loyalty = 100
+  assert(L.auto(a, { a }, { foe }) == strong)
+  a.sp = 0
+  assert(not L.auto(a, { a }, { foe }))
+  -- a confused one takes its weakest attack, still against the other side
+  a.sp = 20
+  s, target = L.confused(a, { a }, { foe }, function() return 1 end)
+  assert(s == cheap and C.reach({ foe }, s, target)[1] == foe)
+end
+do -- what wild ones leave: weights out of 1000
+  local loot = require("src.encounter").loot
+  local list = { of = 1000, { weight = 300, item = 7 }, { weight = 100, item = 8 } }
+  local function draws(v)
+    return function(n)
+      assert(n == 1000)
+      return v
+    end
+  end
+  assert(loot(list, nil, draws(300)) == 7 and loot(list, nil, draws(301)) == 8 and not loot(list, nil, draws(401)))
 end
 do -- a wild battle: a single one or the most of the place, each by its weight, only those that can come now
   local Encounter, seen = require("src.encounter"), {}
@@ -625,9 +727,9 @@ do -- friendship after a battle, and what weakness is called
   local to = { stats = { atk = 1, def = 5, spd = 10 }, level = 5, hp = 9, resist = { [4] = 400, [5] = 600 } }
   local function one() return 1 end
   local s4, s5, s1 = { element = 4, crit = 0 }, { element = 5, crit = 0 }, { element = 1, crit = 0 }
-  local weak, _, m4 = L.damage(at, to, s4, 10, one)
-  local less, _, m5 = L.damage(at, to, s5, 10, one)
-  local usual, _, m1 = L.damage(at, to, s1, 10, one)
+  local weak, m4 = L.damage(at, to, s4, 10, one)
+  local less, m5 = L.damage(at, to, s5, 10, one)
+  local usual, m1 = L.damage(at, to, s1, 10, one)
   assert(m4 == "weak" and m5 == "resist" and m1 == nil and weak > usual and usual > less)
   -- a battle that begins changes nothing of that; who comes from the reserve waits for the next round
   local c, d =
@@ -693,6 +795,13 @@ do -- a hit ends a sleep; on several places it hurts at each, but the rest happe
   assert(foe.status.id == C.SLEEP, "the second place does not wake it")
   L.use(a, hit, C.reach({ foe }, hit, foe), one)
   assert(not foe.status, "it had that one, so it wakes and stays awake")
+  hit.effects = { { type = 0x0A, value = 1000 } }
+  local function knock(who)
+    a.hp = who
+    L.use(a, hit, C.reach({ foe }, hit, foe), one, { foe }, nil, { { a }, { foe } })
+    return foe.hp
+  end
+  assert(knock(0) > 0 and knock(1) == 0, "the last one standing is not knocked out at once")
 end
 do -- the cross of the menu: every way leads to a sign there is, every sign can be reached
   local menu, there, reached = require("data.games.lostevo.classic").menu, {}, { skill = true }
@@ -728,6 +837,13 @@ do
   end
   assert(nitro.mirrored and nitro.mirrored(1, u16(3, 0, 0xF000, 0xFFFF, 0x1000, 0), 0))
   assert(not nitro.mirrored(1, u16(3, 0, 0x1000, 0, 0x1000, 0), 0) and not nitro.mirrored(0, u16(3), 0))
+  local f, B = {}, require("src.rom.bytes")
+  nitro.shifted(1, B.new(u16(3, 0x4000, 0xF800, 0xFFFF, 0x800, 0, 0xFFFE, 5)), 0, f)
+  assert(math.abs(f.turn - math.pi / 2) < 1e-9 and f.sx == 0.5 and f.sy == 0.5 and f.dx == -2 and f.dy == 5)
+  f = {}
+  nitro.shifted(1, B.new(u16(3, 0, 0xF000, 0xFFFF, 0x1000, 0, 0, 0)), 0, f)
+  nitro.shifted(2, B.new(u16(3, 0, 0, 0)), 0, f)
+  assert(next(f) == nil, "only mirrored")
 end
 -- The page of the forms: one step back and one on; what lacks a plate is only a shape and comes last
 do
@@ -738,7 +854,11 @@ do
     return more
   end
   local content = {
-    game = { evolve = { near = true, oneStep = true }, conditions = {}, ownStages = true },
+    game = {
+      evolve = { near = true, oneStep = true, isSet = require("src.leworld").isSet },
+      conditions = {},
+      ownStages = true,
+    },
     evolve = {
       aptitude = setmetatable({}, {
         __index = function()
@@ -765,7 +885,7 @@ do
     },
   }
   local m = { id = 3, level = 6, aptitude = 10, forms = { [0] = 1, [1] = 3 } }
-  local state = { items = {}, party = { m }, flags = {} }
+  local state = { items = {}, party = { m }, flags = {}, vars = { set = {} } }
   local c = Evolve.columns(state, content, m, {}, 2)
   assert(#c == 3 and #c[1].forms == 2 and c[2].forms[1].now and #c[3].forms == 3, "one step each way")
   assert(c[1].forms[1].ok and not c[1].forms[2].ok, "going back has conditions")
@@ -773,6 +893,8 @@ do
   assert(first.id == 5 and first.open and not first.ok, "known, but its level is missing")
   assert(second.id == 4 and second.unknown and not second.ok and third.id == 6 and third.unknown)
   state.items[900] = 1
+  assert(Evolve.columns(state, content, m, {}, 2)[3].forms[2].unknown, "a plate has to be in its tree")
+  state.vars.set[900] = true
   c = Evolve.columns(state, content, m, { [3] = 5 }, 3)
   assert(c[3].forms[1].id == 4 and c[3].forms[1].ok and c[3].at == 2 and c[3].forms[3].unknown)
 end
@@ -810,6 +932,16 @@ do
   assert(
     LeMaps.open({ a }) == 0.5 and LeMaps.open({ a, b }) == 0.25 and LeMaps.open({ { w = 1, h = 1, index = "\1" } }) == 0
   )
+end
+
+-- the few px where no layer of a map shows anything get the colour behind, one that neither the picture nor a cycle uses
+do
+  local Lemaps = require("src.rom.lemaps")
+  local function layer(index) return { w = 2, h = 2, index = index, palette = {} } end
+  local a, b = layer("\0\255\0\1"), layer("\0\0\2\0")
+  Lemaps.plug({ a, b }, { 1, 0, 0 }, { [254] = true })
+  assert(a.index == "\253\255\0\1" and b.index == "\0\0\2\0")
+  assert(a.palette[253] == "\255\0\0\255" and Lemaps.open({ a, b }) == 0)
 end
 
 print("Lost Evolution tests passed")

@@ -161,12 +161,48 @@ end
 
 -- ms are the mean of a picture, but for the worst one; free: for pictures, only on the Vita; empty: not known
 P.COLUMNS = table.concat({
-  "time", "fps", "ms", "worst ms", "game ms", "sound ms", "drawing ms", "overlay ms", "waiting ms", "Lua MB", "new MB/s", "program MB",
-  "free MB", "textures MB", "draw calls", "screen", "place", "worst: game",
-  "sound", "drawing", "overlay", "waiting", "compiler",
+  "time",
+  "fps",
+  "ms",
+  "worst ms",
+  "game ms",
+  "sound ms",
+  "drawing ms",
+  "overlay ms",
+  "waiting ms",
+  "Lua MB",
+  "new MB/s",
+  "program MB",
+  "free MB",
+  "textures MB",
+  "draw calls",
+  "screen",
+  "place",
+  "worst: game",
+  "sound",
+  "drawing",
+  "overlay",
+  "waiting",
+  "compiler",
   -- only on the Vita, the mean of the pictures that were measured; "waits": for the graphics chip, the screen or the limit
-  "measured", "Lua ms", "LÖVE ms", "C++ ms", "vitaGL ms", "scenes ms", "waits ms", "LÖVE calls", "vitaGL calls",
-  "battery %", "battery mAh", "charging", "processor MHz", "graphics MHz", "saving", "speed", "C++ drawing", "combined",
+  "measured",
+  "Lua ms",
+  "LÖVE ms",
+  "C++ ms",
+  "vitaGL ms",
+  "scenes ms",
+  "waits ms",
+  "LÖVE calls",
+  "vitaGL calls",
+  "battery %",
+  "battery mAh",
+  "charging",
+  "processor MHz",
+  "graphics MHz",
+  "saving",
+  "speed",
+  "C++ drawing",
+  "combined",
 }, "\t")
 
 local function parts(t)
@@ -181,7 +217,10 @@ end
 local function battery()
   local percent, left, charging, cpu, gpu = require("src.power").battery()
   if not percent then return "\t\t\t\t\t\t" end
-  return table.concat({ percent, left, charging and "yes" or "no", cpu, gpu, Settings.saving and "on" or "off", require("src.speed").now }, "\t")
+  return table.concat(
+    { percent, left, charging and "yes" or "no", cpu, gpu, Settings.saving and "on" or "off", require("src.speed").now },
+    "\t"
+  )
 end
 
 local function note()
@@ -193,14 +232,33 @@ local function note()
   local function of(v) return ("%.1f"):format(v * 1000) end
   local function mb(bytes) return bytes and bytes > 0 and ("%.1f"):format(bytes / 2 ^ 20) or "" end
   rows[#rows + 1] = table.concat({
-    os.date("%H:%M:%S"), ("%.1f"):format(sum.n / sum.all), ms(sum.all), of(w[1]), ms(sum.update),
-    ms(sum.synth), ms(sum.draw), ms(sum.overlay),
-    ms(math.max(0, sum.all - sum.update - sum.draw - sum.overlay)), mb(collectgarbage("count") * 1024),
-    ("%.1f"):format(sum.waste / 1024 / sum.all), mb(program), mb(free), mb(s.texturememory), s.drawcalls,
-    scene and require("src.report").sceneName(scene) or "", App.state and App.state.map or "", of(w[2]),
-    of(w[4]), of(w[3]), of(w[5]), of(math.max(0, w[1] - w[2] - w[3] - w[5])),
+    os.date("%H:%M:%S"),
+    ("%.1f"):format(sum.n / sum.all),
+    ms(sum.all),
+    of(w[1]),
+    ms(sum.update),
+    ms(sum.synth),
+    ms(sum.draw),
+    ms(sum.overlay),
+    ms(math.max(0, sum.all - sum.update - sum.draw - sum.overlay)),
+    mb(collectgarbage("count") * 1024),
+    ("%.1f"):format(sum.waste / 1024 / sum.all),
+    mb(program),
+    mb(free),
+    mb(s.texturememory),
+    s.drawcalls,
+    scene and require("src.report").sceneName(scene) or "",
+    App.state and App.state.map or "",
+    of(w[2]),
+    of(w[4]),
+    of(w[3]),
+    of(w[5]),
+    of(math.max(0, w[1] - w[2] - w[3] - w[5])),
     require("src.compiler").on() and "on" or "off",
-    parts(sum.parts), battery(), require("src.core.cdraw").names(), Settings.started.grouped and "on" or "off",
+    parts(sum.parts),
+    battery(),
+    require("src.core.cdraw").names(),
+    Settings.started.grouped and "on" or "off",
   }, "\t")
   sum = nil
   if clock() - written >= WRITE then save() end
@@ -255,7 +313,9 @@ local function read(mean, most, passed)
 
   local App, scene = require("src.app"), require("src.core.scenes").top()
   local name = scene and require("src.report").sceneName(scene) or "-"
-  add("perf.scene", App.state and App.state.map and T("perf.at", name, App.state.map) or name)
+  local p = scene and scene.field and scene.field.p or scene and scene.p -- where the player stands, for authors of mods
+  local spot = type(p) == "table" and p.x and p.y and (", x %d, y %d"):format(p.x, p.y) or ""
+  add("perf.scene", (App.state and App.state.map and T("perf.at", name, App.state.map) or name) .. spot)
   local w, h = love.graphics.getPixelDimensions()
   add("perf.window", ("%d x %d"):format(w, h))
   return lines

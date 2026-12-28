@@ -17,6 +17,9 @@ local Disk = require("src.diskcache")
 local Engine = require("src.engine")
 local Library = require("src.library")
 local Compiler = require("src.compiler")
+local Mods = require("src.mods")
+local Packs = require("src.modding.packs")
+local Kept = require("src.modding.kept")
 local Archive = require("src.archive")
 local Saves = require("src.saves")
 local Slots = require("src.ui.slots")
@@ -73,6 +76,12 @@ end
 local function clock(seconds) return ("%d:%02d"):format(math.floor(seconds / 3600), math.floor(seconds / 60) % 60) end
 local function fileName(path) return path:match("[^/\\]+$") or path end
 
+local function byId(self, id)
+  for _, g in ipairs(self.games) do
+    if g.game.id == id then return g end
+  end
+end
+
 -- Into a game -----------------------------------------------------------------
 
 -- slot: the one to load, and to save in; nil: the newest, or the first free one for a new game
@@ -99,6 +108,8 @@ function Title:start(content, fresh, slot)
   content.trial = o.fresh and (o.fight or o.battle) and true or nil
   App.state = saved or St.new(content, quick, o.level)
   local function begin() Scenes.switch(require("src.scenes.field").new()) end
+  local missing = saved and Kept.missing(saved, content) or {}
+  if #missing > 0 then return self:askMissing(missing, begin) end
   local maps = content.game.maps
   if saved or quick or not (maps and maps.story and maps.hero and content.maps.script) then return begin() end
   local function team()
@@ -106,6 +117,50 @@ function Title:start(content, fresh, slot)
     Scenes.switch(require("src.scenes.packs").new(begin))
   end
   Scenes.switch(require("src.scenes.newgame").new(team))
+end
+
+-- Some of what is in the save belongs to mods that are not there: what, and of which. Nothing is written yet, so one can
+-- still turn back.
+function Title:askMissing(missing, begin)
+  local content, lines, LINES, THINGS = App.content, {}, 4, 5
+  for i, mod in ipairs(missing) do
+    if i > LINES then
+      lines[#lines + 1] = T("mods.more", #missing - LINES)
+      break
+    end
+    local names = {}
+    for k, thing in ipairs(mod.things) do
+      if k > THINGS then
+        names[k] = T("mods.more", #mod.things - THINGS)
+        break
+      end
+      local name = thing.name
+      if thing.nick and thing.nick ~= name then name = thing.nick .. " (" .. name .. ")" end
+      if thing.level then name = T("mods.level", name, thing.level) end
+      if thing.form then name = T("mods.form", name) end
+      if (thing.n or 1) > 1 then name = name .. " x" .. thing.n end
+      names[k] = name
+    end
+    lines[#lines + 1] = T("mods.from", mod.title, T(("mods.why.%s"):format(mod.state)))
+      .. " "
+      .. table.concat(names, ", ")
+  end
+  local function leave()
+    App.content, App.state = nil, nil
+    if content.close then content.close() end
+  end
+  self:ask(T("mods.missing"), table.concat(lines, "\n") .. "\n\n" .. T("mods.missingabout"), {
+    { label = T("mods.play"), act = begin },
+    {
+      label = T("mods.manage"),
+      act = function()
+        leave()
+        self:open(byId(self, content.game.id), content.slot)
+        self.slots:showMods()
+      end,
+    },
+  })
+  self.box.back = leave
 end
 
 function Title:demo() self:start(require("src.demo").load(require("data.games.dwds.game"))) end
@@ -274,9 +329,10 @@ end
 function Title:gotRom(bytes, source)
   local close = type(bytes) == "table" and bytes.close or function() end
   if type(bytes) == "string" and Archive.kind(bytes) == "zip" then -- it may hold a save instead
-    local save = Saves.unpack(bytes, true)
+    local save = not Packs.isMod(bytes) and Saves.unpack(bytes, true)
     if save then return self:gotSave(save) end
   end
+  if type(bytes) == "string" and Packs.isMod(bytes) then return self:gotMod(bytes) end
   if type(bytes) == "string" and Archive.kind(bytes) then return self:unpack(bytes, source, fileName(source or "")) end
   local again = self.again
   self.again = nil
@@ -386,12 +442,6 @@ function Title:askSave(looked)
   self:explain(T("launch.importsave"), text, function() self:askSave(true) end)
 end
 
-local function byId(self, id)
-  for _, g in ipairs(self.games) do
-    if g.game.id == id then return g end
-  end
-end
-
 -- A save this engine has exported
 function Title:gotExport(bytes)
   local id, data = Saves.parse(bytes)
@@ -464,10 +514,54 @@ function Title:takeSave(bytes, slot, g)
   end)
 end
 
+-- Import a mod ----------------------------------------------------------------
+
+function Title:askMod(looked)
+  self.box = nil
+  local ok, folder = self:choose(T("mods.choose"), T("mods.filetype"), "zip", function(path, why)
+    reading(self, path, why, function(bytes) self:gotMod(bytes) end)
+  end)
+  if ok then return end
+  if not folder then return self:say(T("mods.drop")) end
+  local text = T("mods.copy", folder)
+  if looked then text = T("launch.stillnone") .. "\n\n" .. text end
+  self:explain(T("mods.import"), text, function() self:askMod(true) end)
+end
+
+-- A packed mod: what it says about itself, and only then it is written
+function Title:gotMod(bytes)
+  local pack, why = Packs.open(bytes, Mods.own)
+  if not pack then return self:say(why, true) end
+  local mod, old = pack.mod, Mods.find(pack.mod.id)
+  local by = T("mods.by", mod.version or "?", mod.author or T("mods.somebody"))
+  self:ask(Mods.title(mod), by .. "\n\n" .. Mods.about(mod) .. "\n\n" .. T("mods.trust"), {
+    {
+      label = old and T("mods.update", old.version or "?") or T("mods.install"),
+      act = function()
+        local ok, wrong = Packs.install(pack)
+        Mods.scan()
+        local s = self.slots
+        if s and s.showMods then
+          s:adjust()
+          s:showMods(Mods.find(mod.id))
+        end
+        self:say(ok and T(old and "mods.updated" or "mods.installed", Mods.title(mod)) or wrong, not ok)
+      end,
+    },
+  })
+end
+
 -- Boxes -----------------------------------------------------------------------
 
+-- Closes the box; box.back is what comes then
+function Title:shut()
+  local back = self.box and self.box.back
+  self.box = nil
+  if back then back() end
+end
+
 function Title:ask(title, text, rows)
-  rows[#rows + 1] = { label = T("launch.cancel"), act = function() self.box = nil end }
+  rows[#rows + 1] = { label = T("launch.cancel"), act = function() self:shut() end }
   self.box = { title = title, text = text, list = List.new(rows) }
   self:say(nil)
 end
@@ -629,11 +723,11 @@ function Title:pressed(a)
     if a == "up" or a == "down" then
       b.list:move(a == "up" and -1 or 1)
     elseif a == "secondary" then
-      self.box = nil
+      self:shut()
     elseif a == "primary" then
       local r = b.list:current()
       if r then
-        self.box = nil
+        self.box = r == b.list.rows[#b.list.rows] and b or nil -- the last one shuts it
         r.act()
       end
     end
@@ -667,7 +761,7 @@ function Title:pointer(x, y)
   if self.box then
     if self.box.list:click(x, y) ~= nil then return self:pressed("primary") end
     local o = self.box.at
-    if o and (x < o[1] or y < o[2] or x >= o[1] + o[3] or y >= o[2] + o[4]) then self.box = nil end
+    if o and (x < o[1] or y < o[2] or x >= o[1] + o[3] or y >= o[2] + o[4]) then self:shut() end
     return
   end
   if self.slots then return self.slots:pointer(x, y) end

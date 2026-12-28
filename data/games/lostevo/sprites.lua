@@ -31,6 +31,7 @@ return {
     cards = 1789,
     back = 1807,
     more = 1779,
+    rows = 1778, -- a thing in the list of a battle, two animations for each colour
     up = 1766,
     down = 1767,
     cursor = 1765,
@@ -52,6 +53,10 @@ return {
     side = 1750,
     items = 1763,
     note = 1769,
+    relief = 1808, -- "ReliefDigimon" and the frame around those who wait
+    chain = 1801, -- "ACTION CHAIN", "START!!" and how often it still acts, from 1 on
+    start = 1802,
+    times = { 1803, 1804, 1805, 1806 },
   },
   words = {
     miss = 1687,
@@ -85,7 +90,6 @@ return {
     arrow = 53,
     races = { [0] = 2, 3, 0, 1, 6, 5, 4, 7, 8 },
   },
-  face = 976, -- and the number of its sprite
   -- the screens of a battle; heads: with the small view of each backdrop
   battleSheets = {
     window = 86,

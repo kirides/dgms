@@ -67,8 +67,10 @@ function M.maps()
     }
   end
   function maps.picture() return { layers = { picture() }, w = cols * T, h = rows * T } end
-  -- A guide to talk to on the first map; the requests are those of src/rom/mapscript.lua.
+  -- A guide to talk to on the first map; the requests are those of src/rom/mapscript.lua. Nil for all other scripts,
+  -- like the talk on the farm: the demo has none.
   function maps.script(i, state, host)
+    if i ~= 0 and i ~= 1 then return nil end
     local ask = coroutine.yield
     local function talk()
       ask({ type = "say", name = "Guide", text = "Welcome to the demo field.\nI can show you a few things." })

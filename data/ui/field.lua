@@ -7,7 +7,10 @@ return {
   speed = 2, -- map pixels per step (120 per second); a diagonal moves 2 across and 1 down
   body = { w = 6, h = 5 }, -- half the size of the box that collides, centred on the feet (12 x 10 pixels)
   raise = 0.15, -- share of the way per step when the view makes room for a balloon
-  lift = 15, -- the view is centred this far above the feet, as in the original
+  -- The view runs ahead of the one it follows, by a pixel each step he walks: so far to the sides, up and down. The same
+  -- in all four games (World DS 0x021FCB90, Dawn 0x02201BA0, Lost Evolution 0x020A6344).
+  ahead = { side = 30, up = 15, down = 0 },
+  screen = { w = 256, h = 192 }, -- what the DS shows: where a scene moves the view, it counts from there
   reach = { x = 8, y = 5 }, -- how far around the box of a person one can speak to them, in map pixels
   -- steps between the player and the first Digimon behind, and between the Digimon: 20 pixels in the original (melonDS)
   follow = 10,
@@ -44,11 +47,11 @@ return {
     size = 172,
     fade = 30,
     patience = 20, -- so many frames of a scene pass before the view makes way for it
-    stay = 200,
+    stay = 120,
     longest = 900, -- how long the result of a deed is shown, and a deed at most
     -- the box with the result (0x02286D18): the picture `panel` of the game, its part pic = { x, y, w, h } stands at
     -- `at`; in a higher box the row `cut` is repeated. It moves `speed` px per step for `come` steps on its way in and
-    -- out (the original stays 120 steps, ours longer). x, y, w, h, round, edge, fill: the box without that picture.
+    -- out (0x0202C294). x, y, w, h, round, edge, fill: the box without that picture.
     -- text: where, how wide, px from line to line, { letter, edge }; Dawn and Dusk have their own in farm.screen.result
     result = {
       panel = "w_qa01",

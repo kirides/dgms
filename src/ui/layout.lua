@@ -77,4 +77,21 @@ function L.fit(text, w, ...)
   return text .. "...", f
 end
 
+-- Two screens of a console, 256 x 192 each, as large as they fit in w x h in whole px of the window: the upper one above
+-- or to the left. Returns { { x, y }, { x, y } } and px of the view for one of theirs. density: px of the window for one
+-- of the view.
+function L.screens(w, h, density)
+  local function zoom(cols, rows)
+    local k = math.min(w / (256 * cols), h / (192 * rows)) * density + 0.001
+    return (k < 1 and k or math.floor(k)) / density -- in a tiny window rather blurred than cut off
+  end
+  local wide, high = zoom(2, 1), zoom(1, 2)
+  if high > wide then
+    local x, y = (w - 256 * high) / 2, (h - 384 * high) / 2
+    return { { x, y }, { x, y + 192 * high } }, high
+  end
+  local x, y = (w - 512 * wide) / 2, (h - 192 * wide) / 2
+  return { { x, y }, { x + 256 * wide, y } }, wide
+end
+
 return L

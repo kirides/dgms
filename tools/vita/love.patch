@@ -57,6 +57,19 @@ index 3f029f0..7955404 100644
  #include <semaphore.h>
  #include <assert.h>
  #include <errno.h>
+diff --git a/src/libraries/physfs/physfs_platform_vita.c b/src/libraries/physfs/physfs_platform_vita.c
+index 4ef74e9..e11bcfb 100644
+--- a/src/libraries/physfs/physfs_platform_vita.c
++++ b/src/libraries/physfs/physfs_platform_vita.c
+@@ -206,6 +206,8 @@ void __PHYSFS_platformClose(void *opaque)
+ int __PHYSFS_platformDelete(const char *path)
+ {
+     int ret = sceIoRemove(path);
++    if (ret < 0 && sceIoRmdir(path) >= 0) /* dgms: folders, too, as on other systems */
++        return(1);
+     BAIL_IF(ret < 0, errcodeFromRet(ret), 0);
+     return(1);
+ } /* __PHYSFS_platformDelete */
 diff --git a/src/love.cpp b/src/love.cpp
 index 593759c..91cd5b0 100644
 --- a/src/love.cpp

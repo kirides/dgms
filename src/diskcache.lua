@@ -140,15 +140,20 @@ end
 ]]
 local sweeper, halt
 
-local function aside()
-  if not (love.thread and fs().getSaveDirectory) or love._os == "Web" then return false end
-  if not fs().getInfo(DIR) then return true end
+-- A new name for what is to be deleted
+local function spare()
   local n = 1
   while fs().getInfo(OLD .. n) do
     n = n + 1
   end
+  return OLD .. n
+end
+
+local function aside()
+  if not (love.thread and fs().getSaveDirectory) or love._os == "Web" then return false end
+  if not fs().getInfo(DIR) then return true end
   local base = fs().getSaveDirectory() .. "/"
-  return os.rename(base .. DIR, base .. OLD .. n) and not fs().getInfo(DIR) or false
+  return os.rename(base .. DIR, base .. spare()) and not fs().getInfo(DIR) or false
 end
 
 -- Also what is left of the last time, when the game ended before all was gone
@@ -184,6 +189,25 @@ local function begin()
   sweep()
 end
 
+-- Whether there are files of their own at all: each picture that is not known would be looked for among them. Engines of the Vita before
+-- 2026-12-28 could not delete a folder, so one that had been emptied was taken for one with such files. Finding a name in it took 127 ms even
+-- then, so there the two files also get a folder that never held thousands.
+local function settle(folder)
+  for _, name in ipairs(fs().getDirectoryItems(folder)) do
+    if "/" .. name ~= BIN and "/" .. name ~= IDX then return false end
+  end
+  if love._os == "Vita" and fs().getSaveDirectory then
+    local base, away = fs().getSaveDirectory() .. "/", spare()
+    if os.rename(base .. folder, base .. away) then
+      fs().createDirectory(folder)
+      for _, file in ipairs({ BIN, IDX }) do
+        os.rename(base .. away .. file, base .. folder .. file)
+      end
+    end
+  end
+  return fs().append(folder .. IDX, "#\n") and true or false
+end
+
 local function open(folder)
   local book = books[folder]
   if book then return book end
@@ -194,6 +218,8 @@ local function open(folder)
     if not fs().getInfo(folder) then
       fs().createDirectory(folder)
       fs().write(folder .. IDX, "#\n")
+      book.loose = false
+    elseif settle(folder) then
       book.loose = false
     end
     return book
@@ -206,6 +232,7 @@ local function open(folder)
       book.loose = false
     end
   end
+  if book.loose and settle(folder) then book.loose = false end
   return book
 end
 

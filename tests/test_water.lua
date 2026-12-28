@@ -81,7 +81,7 @@ do
   love.graphics.newImage = function()
     return { setFilter = function() end }
   end
-  love.image = { newImageData = function() end }
+  love.image = { newImageData = function() return { release = function() end } end }
   local function map() return { layers = { { name = "a", w = 1, h = 1, rgba = blue } } } end
   Settings.reflections = false
   local m = Water.prepare(map(), rule)

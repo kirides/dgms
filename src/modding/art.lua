@@ -5,6 +5,7 @@
 -- tint = { hue, light, red, green, blue }, over = true: takes the place of the one with this number, model: as in
 -- src/model.lua }
 local Log = require("src.log")
+local Cache = require("src.cache")
 local A = {}
 local LARGEST, PICTURE = 2048, 256 -- px of a side: of a file, and of one picture in it
 local CHEER = require("data.games.frames").walker.cheer
@@ -36,9 +37,12 @@ function A.decode(bytes)
     if data:getFormat() ~= "rgba8" then
       local plain = love.image.newImageData(w, h)
       plain:mapPixel(function(x, y) return data:getPixel(x, y) end)
+      data:release()
       data = plain
     end
-    return { w = w, h = h, rgba = data:getString() }
+    local out = { w = w, h = h, rgba = data:getString() }
+    data:release() -- Lua does not know how large it is, and would keep it for long
+    return out
   end)
   if ok then return out end
   return nil, tostring(out)
@@ -246,9 +250,11 @@ end
 -- room for its movements, and does not count when it is fitted into a place.
 local POSES = { "stand", "attack", "hurt", "special" }
 local IS = { stand = true, attack = true, hurt = true, special = true }
-function A.figure(p, art)
+-- again() -> p: reads the file once more, so that it need not stay in memory for poses that are seen later or never
+function A.figure(p, art, again)
   local w, h, across, down = divided(p, art)
-  local count, made = across * down, {}
+  local count = across * down
+  again = again or function() return p end
   local fx, fy = pair(art.feet, math.floor(w / 2), h)
   local bw, bh = pair(art.body, w, h)
   local left, top = math.floor(fx) - math.floor(bw / 2), math.floor(fy) - bh
@@ -256,8 +262,7 @@ function A.figure(p, art)
     error("body and feet: there is less room in one picture", 0)
   end
   local function picture(n)
-    made[n] = made[n] or { w = w, h = h, rgba = cut(p, w, h, n), x = -math.floor(bw / 2) - left, y = -bh - top }
-    return made[n]
+    return { w = w, h = h, rgba = cut(again(), w, h, n), x = -math.floor(bw / 2) - left, y = -bh - top }
   end
   local lists = {}
   for name, list in pairs(art.animations or {}) do
@@ -341,11 +346,19 @@ local TINT = { figures = figure, walkers = sprite, faces = sprite, icons = thing
 
 local MAKE = { figures = A.figure, walkers = A.walker, faces = A.portrait, icons = A.item, pictures = A.item }
 
+-- The files of battle figures read last, whole. One can be 16 MB, and each pose is cut out only when it is first seen.
+local sheets = Cache.sized(8, 24 * 2 ^ 20, function(p) return #p.rgba end)
+
 -- Reads a file of a mod and makes of it what its kind needs, or returns nil and why not
 function A.make(kind, art)
   local p, why = A.decode(art.read(art.file) or "")
   if not p then return nil, why end
-  local ok, out = pcall(MAKE[kind], p, art)
+  local again
+  if kind == "figures" then
+    sheets:put(art, p)
+    function again() return sheets:get(art) or sheets:put(art, assert(A.decode(art.read(art.file) or ""))) end
+  end
+  local ok, out = pcall(MAKE[kind], p, art, again)
   if ok then return out end
   return nil, tostring(out)
 end
@@ -370,12 +383,9 @@ function FIT.figures(sp, old)
   local down, picture = old.y + old.h - (sp.y + sp.h), sp.picture
   sp.y, sp.middle[2], sp.shadow = sp.y + down, sp.middle[2] + down, old.shadow
   if sp.model then sp.model.y = sp.model.y + down end
-  local moved = {}
   function sp.picture(n)
-    local p = picture and picture(n)
-    if p and not moved[p] then
-      moved[p], p.y = true, p.y + down
-    end
+    local p = picture and picture(n) -- a new one each time
+    if p then p.y = p.y + down end
     return p
   end
 end
@@ -388,25 +398,37 @@ local function load(kind, art, old)
   return out or art.over and old
 end
 
+-- As many as of the game's own stay in memory (src/rom/shared.lua), and no more than so many bytes of each kind: a mod
+-- can bring pictures for every Digimon there is.
+local KEPT, BYTES = { figures = 40, walkers = 80, faces = 40, icons = 160, pictures = 40 }, 16 * 2 ^ 20
+local function sizeOf(p)
+  local n = #(p.rgba or "")
+  for _, f in ipairs(p.frames or {}) do
+    n = n + #(f.picture.rgba or "")
+  end
+  return n
+end
+
 -- The functions of the content that give pictures also answer for what mods have added
 function A.join(content, set)
   local art = content.modArt
-  -- What comes back has to be the same table each time: the screens keep what they made of it
+  -- What comes back has to be the same table for as long as it is seen: the screens keep what they made of it
   local function layer(name, kind, make)
-    local own, made = content[name], {}
+    local own, made = content[name], Cache.sized(KEPT[kind], BYTES, sizeOf)
     if not next(art[kind]) then return end
     set(content, name, function(n, ...)
       local a = n and art[kind][n]
       -- the player wants the figures of the game, not those of resource packs
       local classic = a and a.over and kind == "figures" and require("src.settings").models == "off"
       if not a or classic then return own and own(n, ...) end
-      if made[n] == nil and a.make then -- of a game
+      local had = made:get(n)
+      if had == nil and a.make then -- of a game
         local sp = a.make()
-        made[n] = sp and a.tint and TINT[kind](sp, a.tint) or sp or false
-      elseif made[n] == nil then
-        made[n] = make(a, own) or false
+        had = made:put(n, sp and a.tint and TINT[kind](sp, a.tint) or sp or false)
+      elseif had == nil then
+        had = made:put(n, make(a, own) or false)
       end
-      return made[n] or nil
+      return had or nil
     end)
   end
   layer("sprite", "figures", function(a, own)

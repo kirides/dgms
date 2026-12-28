@@ -159,7 +159,7 @@ function W.prepare(map, rule)
   -- from the disk if the map says how (src/diskcache.lua); map.fill: they are only put there
   local m = map.keep and map.keep("water-" .. map.number .. "-" .. mark(rule), make) or make()
   if map.fill then return map end
-  local mask = love.graphics.newImage(love.image.newImageData(w, h, "r8", m.water))
+  local mask = G.plain(w, h, "r8", m.water)
   mask:setFilter("nearest", "nearest")
   map.water = { mask = mask, w = w, h = h, rule = rule, last = {} }
   if not rule.high then map.water.rise = W.rise(w, h, map.blocked, m.water, m.dark) end

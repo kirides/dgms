@@ -6,6 +6,8 @@
 --   Cache.images(160, function() return bytes end)
 -- is one for images, which is also limited by their size on the graphics card. Those that go are freed before the next
 -- frame, so that nobody may hold one for longer than the frame he got it in.
+--   Cache.sized(40, 16 * 2 ^ 20, function(value) return bytes end, free)
+-- is one that is also limited by the size of its values; free(value), if there is one, is called for each that goes.
 local C = {}
 C.__index = C
 local RECENT = 120 -- frames
@@ -31,6 +33,12 @@ function C.images(most, limit)
   local c = C.new(most)
   c.limit, c.recent = limit, 10 -- what is on the screen is asked for in each frame
   ofImages[c] = true
+  return c
+end
+
+function C.sized(most, limit, size, free)
+  local c = C.new(most)
+  c.limit, c.size, c.free = function() return limit end, size, free
   return c
 end
 
@@ -62,7 +70,9 @@ function C:put(key, value)
     end
     self:drop(key)
   end
-  local size = self.limit and value and value:getWidth() * value:getHeight() * (BYTES[value:getFormat()] or 4) or 0
+  local size = self.size and value and self.size(value)
+    or not self.size and self.limit and value and value:getWidth() * value:getHeight() * (BYTES[value:getFormat()] or 4)
+    or 0
   self.bytes = self.bytes + size
   if self.count >= self.most or self.limit and self.bytes > self.limit() then self:thin() end
   self.held[key], self.count = { value = value, at = now, size = size }, self.count + 1
@@ -85,7 +95,8 @@ end
 function C:drop(key)
   local h = self.held[key]
   self.held[key], self.count, self.bytes = nil, self.count - 1, self.bytes - h.size
-  if self.limit and h.value then gone[#gone + 1] = h.value end
+  if ofImages[self] and h.value then gone[#gone + 1] = h.value end
+  if self.free and h.value then self.free(h.value) end
 end
 
 function C:clear()

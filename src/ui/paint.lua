@@ -94,7 +94,9 @@ function P.ground(name, w, h, paint, ...)
   local pw, ph = image:getDimensions()
   local job = jobs[name]
   if not job then
-    local px = (lg.readbackTexture and lg.readbackTexture(image) or image:newImageData()):getString()
+    local read = lg.readbackTexture and lg.readbackTexture(image) or image:newImageData()
+    local px = read:getString()
+    read:release()
     local key = "ground-" .. love.data.encode("string", "hex", love.data.hash("md5", px)) -- whatever it shows
     local data = grounds(key, function() end)
     if data then return shrunk(name, data, pw, ph) end

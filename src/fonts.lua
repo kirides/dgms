@@ -6,6 +6,7 @@ local App = require("src.app")
 local View = require("src.core.view")
 local Lang = require("src.lang")
 local LangFont = require("src.langfont")
+local Cache = require("src.cache")
 local F = {
   FILE = "assets/fonts/NotoSans-Regular.ttf", -- not the built-in font: that differs between versions; with kana (tools/kana.py)
   SIGNS = "assets/fonts/signs.ttf", -- star, note, heart, arrows (tools/signs.py)
@@ -17,7 +18,10 @@ local TOUCH = { tiny = 9, small = 11, normal = 13 } -- on a phone
 local GAMES = { small = 10, normal = 10, talk = 12 }
 local MOST = 600 -- letters beyond the usual ones
 local made, now = {}, nil -- { { key, fonts }, ... }, the ones in use first
-local larger = {} -- the same for parts of the screen that are drawn larger or smaller, by their scale
+-- The same for parts of the screen that are drawn larger or smaller, by their scale. A message that is too long for the
+-- screen has a scale of its own, and each set is nine sizes with four more files for signs: only the last ones stay.
+local LARGER = 6
+local larger = Cache.new(LARGER)
 
 -- A font file for love.graphics.newFont. All sizes share it: by its name LÖVE would read and unpack it again for each,
 -- and keep a copy with each.
@@ -44,7 +48,7 @@ function F.refresh()
     .. " "
     .. Lang.turn
   if key == now then return end
-  now, larger = key, {}
+  now, larger = key, Cache.new(LARGER)
   -- The last ones stay as well: with a finger letters are larger, and one may change to buttons and back at any time.
   -- A window that is being resized does not pile them up.
   if made[2] and made[2][1] == key then
@@ -113,8 +117,7 @@ end
 function F.scaled(scale, paint, ...)
   local lg, usual = love.graphics, App.fonts
   if scale ~= 1 and View.sharp then
-    larger[scale] = larger[scale] or F.make(View.density() * scale)
-    App.fonts = larger[scale]
+    App.fonts = larger:get(scale) or larger:put(scale, F.make(View.density() * scale))
   end
   lg.push()
   lg.scale(scale)

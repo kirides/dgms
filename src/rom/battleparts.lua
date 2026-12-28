@@ -3,12 +3,14 @@
 -- (content.menuSprite).
 local nitro = require("src.rom.nitro")
 local font = require("src.rom.font")
+local Cache = require("src.cache")
+local KEPT = 40 -- panels, 192 KB each, as in src/rom/shared.lua
 local M = {}
 
 -- file(path under dat/) returns the unpacked file or nil. Returns { panel(name, colours, swap, tiles), font(name) }, a
--- font with its own colours as .palette; each is read once, nil when missing.
+-- font with its own colours as .palette; nil when missing.
 function M.new(file, charset)
-  local panels, fonts = {}, {}
+  local panels, fonts = Cache.new(KEPT), {}
   return {
     -- colours, tiles: names of the files with these, where they differ from the name of the screen; swap: { [colour] =
     -- colour of the same table to take instead }; cols, rows: tiles of a screen of another size than 32 x 32
@@ -19,14 +21,18 @@ function M.new(file, charset)
       end
       table.sort(other)
       key = key .. ":" .. table.concat(other, ",")
-      if panels[key] == nil then
+      local had = panels:get(key)
+      if had == nil then
         local c, p, s =
           file("bg/" .. (tiles or name) .. ".NCGR"),
           file("bg/" .. (colours or name) .. ".NCLR"),
           file("bg/" .. name .. ".NSCR")
-        panels[key] = c and p and s and nitro.screen(c, p, s, cols or 32, rows or 32, swap and { swap = swap }) or false
+        had = panels:put(
+          key,
+          c and p and s and nitro.screen(c, p, s, cols or 32, rows or 32, swap and { swap = swap }) or false
+        )
       end
-      return panels[key] or nil
+      return had or nil
     end,
     font = function(name)
       if fonts[name] == nil then

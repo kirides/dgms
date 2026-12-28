@@ -262,11 +262,12 @@ do
     function s.setVolume(_, v) s.volume = v end
     function s.getFreeBufferCount() return 1 end
     function s.queue() end
+    function s.release() end
     made[#made + 1] = s
     return s
   end
   local function data(n)
-    return { n = n, setSample = function() end, getSample = function() return 0 end }
+    return { n = n, setSample = function() end, getSample = function() return 0 end, release = function() end }
   end
   love = {
     timer = { getTime = function() return now end },
@@ -323,6 +324,7 @@ do
   local now, queued, waiting = 0, {}, 0
   local function data(n)
     local d = { n = n }
+    function d:release() self.gone = true end
     function d:setSample(i, c, v) self[2 * i + c] = v end
     function d:getSample(i, c) return self[2 * i + c] end
     return d
@@ -385,6 +387,7 @@ do
   local now, kept, streams = 0, {}, {}
   local function data(n)
     local d = { n = n }
+    function d:release() self.gone = true end
     function d:setSample(i, c, v) self[2 * i + c] = v end
     function d:getSample(i, c) return self[2 * i + c] end
     return d
@@ -398,9 +401,11 @@ do
       self.playing, self.plays = true, self.plays + 1
     end
     function s:setVolume() end
+    function s:release() self.gone = true end
     function s:isPlaying() return self.playing end
     function s:getFreeBufferCount() return 12 - self.waiting end
     function s:queue(d)
+      assert(not d.gone and not self.gone, "what was let go is not used again")
       self.waiting = self.waiting + 1
       for i = 1, 2 * d.n do
         self.queued[#self.queued + 1] = d[i]
@@ -487,6 +492,7 @@ do
   local now, streams, kept, closed = 0, {}, {}, 0
   local function data(n)
     local d = { n = n }
+    function d:release() self.gone = true end
     function d:setSample(i, c, v) self[2 * i + c] = v end
     function d:getSample(i, c) return self[2 * i + c] end
     function d:getPointer() return self end
@@ -499,9 +505,11 @@ do
     end
     function s:play() self.playing = true end
     function s:setVolume() end
+    function s:release() self.gone = true end
     function s:isPlaying() return self.playing end
     function s:getFreeBufferCount() return self.most - self.waiting end
     function s:queue(d)
+      assert(not d.gone and not self.gone, "what was let go is not used again")
       self.waiting = self.waiting + 1
       for i = 1, 2 * d.n do
         self.queued[#self.queued + 1] = d[i]

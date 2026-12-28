@@ -78,7 +78,7 @@ function B.picture(p, x, y, w, h, sx, sy)
   local lg = love.graphics
   local image = images[p]
   if not image then
-    image = G.compact(love.image.newImageData(p.w, p.h, "rgba8", p.rgba))
+    image = G.fresh(p.w, p.h, p.rgba)
     image:setFilter("nearest", "nearest")
     images[p] = image
   end

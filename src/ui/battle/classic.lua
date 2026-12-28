@@ -435,6 +435,8 @@ local function pictures(id, colours)
       apart:paste(all, 0, i * (sp.h + 1), 0, i * sp.h, sp.w, sp.h)
     end
     q = { image = G.compact(apart) }
+    all:release()
+    apart:release()
     q.image:setFilter("nearest", "nearest")
     for i = 0, sp.count - 1 do
       q[i] = lg.newQuad(0, i * (sp.h + 1), sp.w, sp.h, sp.w, (sp.h + 1) * sp.count)

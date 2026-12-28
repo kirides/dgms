@@ -47,7 +47,9 @@ local function atlas(font, style)
   local byStyle = made[font] or {}
   made[font] = byStyle
   if not byStyle[style] then
-    local image = lg.newImage(love.image.newImageData(font.width, font.height, "rgba8", font.rgba(style)))
+    local data = love.image.newImageData(font.width, font.height, "rgba8", font.rgba(style))
+    local image = lg.newImage(data)
+    data:release()
     image:setFilter("nearest", "nearest")
     local quads = {}
     for i = 0, font.count - 1 do

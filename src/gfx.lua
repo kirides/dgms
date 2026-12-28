@@ -61,6 +61,23 @@ function G.compact(data)
   return image
 end
 
+-- An image with all its colours, or of the numbers in `format`, from pixels as a string. The ImageData in between is let
+-- go: Lua does not know how large one is, and would keep it for long.
+function G.plain(w, h, format, px)
+  local data = love.image.newImageData(w, h, format, px)
+  local image = love.graphics.newImage(data)
+  data:release()
+  return image
+end
+
+-- As G.compact, for pixels as a string that nobody has made an ImageData of yet
+function G.fresh(w, h, rgba)
+  local data = love.image.newImageData(w, h, "rgba8", rgba)
+  local image = G.compact(data)
+  data:release()
+  return image
+end
+
 -- Also counted by src/slow.lua, like G.compact
 function G.made(sp)
   local data = sp.rgba and love.image.newImageData(sp.w, sp.h, "rgba8", sp.rgba) or love.image.newImageData(sp.w, sp.h)
@@ -177,7 +194,7 @@ end
 -- A picture of a reader { w, h, rgba } as an image, made once.
 local pictures = setmetatable({}, { __mode = "k" })
 function G.picture(p)
-  pictures[p] = pictures[p] or G.compact(love.image.newImageData(p.w, p.h, "rgba8", p.rgba))
+  pictures[p] = pictures[p] or G.fresh(p.w, p.h, p.rgba)
   return pictures[p]
 end
 
@@ -389,7 +406,7 @@ end
 local TALL = 4096 -- lines, what every graphics card takes
 local function image(im, key, w, h, rgba)
   if not im[key] then
-    im[key] = G.compact(love.image.newImageData(w, h, "rgba8", rgba))
+    im[key] = G.fresh(w, h, rgba)
     im[key]:setFilter("nearest", "nearest")
   end
   return im[key]
@@ -433,7 +450,7 @@ end
 
 -- All pictures of a sprite as one, below each other
 local function whole(sp)
-  local im = { image = G.compact(love.image.newImageData(sp.w, sp.h * sp.count, "rgba8", sp.rgba)), quads = {} }
+  local im = { image = G.fresh(sp.w, sp.h * sp.count, sp.rgba), quads = {} }
   im.image:setFilter("nearest", "nearest")
   for i = 0, sp.count - 1 do
     im.quads[i] = love.graphics.newQuad(0, i * sp.h, sp.w, sp.h, sp.w, sp.h * sp.count)

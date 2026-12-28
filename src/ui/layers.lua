@@ -8,10 +8,6 @@ local shader
 -- Is layer l drawn before the people?
 function M.below(map, l) return l.name == "a" or l.name == "b" and map.spriteOver or false end
 
-local function strip(pal, cycles, frames)
-  return love.image.newImageData(256, 1, "rgba8", Maps.colours(pal, cycles or {}, frames))
-end
-
 -- Turns the pixels into images, once per map. Those of a picture in 256 colours are the numbers of its colours, one byte
 -- each; the colours come from a strip of 256.
 function M.prepare(map)
@@ -21,14 +17,14 @@ function M.prepare(map)
     if l.index then
       local pal = l.palette
       if not strips[pal] then
-        strips[pal] = love.graphics.newImage(strip(pal, map.cycles, 0))
+        strips[pal] = G.plain(256, 1, "rgba8", Maps.colours(pal, map.cycles or {}, 0))
         strips[pal]:setFilter("nearest", "nearest")
       end
-      l.numbers = love.graphics.newImage(love.image.newImageData(l.w, l.h, "r8", l.index))
+      l.numbers = G.plain(l.w, l.h, "r8", l.index)
       l.numbers:setFilter("nearest", "nearest")
       l.strip, l.index = strips[pal], nil
     else
-      l.image = love.graphics.newImage(love.image.newImageData(l.w, l.h, "rgba8", l.rgba))
+      l.image = G.plain(l.w, l.h, "rgba8", l.rgba)
       l.image:setFilter("nearest", "nearest")
       l.rgba = nil
     end
@@ -50,7 +46,9 @@ function M.turn(map, frames)
   for _, l in ipairs(map.layers) do
     if l.moves and not done[l.strip] then
       done[l.strip] = true
-      l.strip:replacePixels(strip(l.palette, map.cycles, frames))
+      local data = love.image.newImageData(256, 1, "rgba8", Maps.colours(l.palette, map.cycles, frames))
+      l.strip:replacePixels(data)
+      data:release()
     end
   end
 end

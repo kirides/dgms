@@ -47,6 +47,7 @@ local function image(font)
   end
   local data = love.image.newImageData(font.width, font.height, "rgba8", font.rgba(colours))
   local out = lg.newImage(data)
+  data:release()
   out:setFilter("nearest", "nearest")
   return out
 end

@@ -4,3 +4,4 @@
 - World DS: Die Mitte des Teleportfelds im Drain Tunnel heilt dein Team bei der Heimkehr jetzt wie der Rest des Feldes, ebenso eine Zeit lang in der Geschichte auf dem Training Peak. Im Original tut sie das nicht, siehe „Jedes Teleportfeld heilt“ unter „Korrekturen“.
 - World DS: Wer im Drain Tunnel gleich nach der Ankunft drückt, wird nicht mehr sofort zurückgeschickt.
 - PS Vita: Dem Spiel geht nicht mehr der Speicher aus, während der Film einer Digitation läuft oder ihre letzte Seite offen bleibt.
+- Der Speicher füllt sich nicht mehr mit der Zeit durch Sprites und 3D-Modelle aus Ressourcenpaketen, durch Geräusche und durch Meldungen, die zu lang für den Bildschirm sind.

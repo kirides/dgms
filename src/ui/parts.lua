@@ -44,6 +44,8 @@ local function picture(name, p, w, h)
       to:paste(from, c[3], c[4], c[1], c[2], c[5], c[6])
     end
     image = made:put(key, G.compact(to))
+    from:release()
+    to:release()
     image:setFilter("nearest", "nearest")
   end
   return image

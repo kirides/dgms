@@ -251,6 +251,15 @@ local function feed(j)
   end
 end
 
+-- What a job leaves goes at once; sources copy what they are handed
+local function forget(n, j)
+  for _, data in pairs(j.parts) do
+    data:release()
+  end
+  if j.source then j.source:release() end
+  jobs[n] = nil
+end
+
 -- The next samples of effect n, at least `count`. At the end it becomes one sound that is kept; what is heard of it at
 -- that moment goes on from its blocks.
 local function make(n, j, count)
@@ -281,9 +290,14 @@ local function make(n, j, count)
   end
   lengths[n] = j.whole * BLOCK / Synth.RATE
   local ok, made = pcall(love.audio.newSource, all)
+  all:release() -- the source has a copy; Lua does not know how large it is, and would keep it for long
   effects[n] = ok and made or false
   order[#order + 1] = n
-  if #order > 40 then effects[table.remove(order, 1)] = nil end
+  if #order > 40 then
+    local old = table.remove(order, 1)
+    if effects[old] then effects[old]:release() end -- one that is heard goes on to its end
+    effects[old] = nil
+  end
 end
 
 -- Begins to make effect n, unless it is there or being made
@@ -319,7 +333,7 @@ function Sound.update()
     -- twice as fast as it is heard, but after a long picture not all of it at once
     make(n, j, math.max(2 * PART, math.ceil(2 * math.min(passed, 1 / 15) * Synth.RATE)))
     feed(j)
-    if j.over and not j.wanted then jobs[n] = nil end
+    if j.over and not j.wanted then forget(n, j) end
   end
 end
 

@@ -20,7 +20,7 @@ local function picture(fx, id, n)
   local image = images:get(key)
   if image == nil then
     local p = fx.picture(id, n)
-    image = images:put(key, p and G.compact(love.image.newImageData(p.w, p.h, "rgba8", p.rgba)) or false)
+    image = images:put(key, p and G.fresh(p.w, p.h, p.rgba) or false)
     if image then image:setFilter("nearest", "nearest") end
   end
   return image or nil

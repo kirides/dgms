@@ -102,5 +102,46 @@ for _ = 1, 30 do
   Memory.update()
 end
 assert(whole == 1 and textures == 3 * MB)
+
+-- On the Vita pixels and sounds that somebody forgot to let go count as well, although they are no textures
+local bytes, asked = 50 * MB, 0
+package.preload["vita.memory"] = function()
+  return function()
+    asked = asked + 1
+    return bytes, 0
+  end
+end
+local function sound(mb)
+  local p = newproxy(true)
+  getmetatable(p).__gc = function() bytes = bytes - mb * MB end
+  bytes = bytes + mb * MB
+end
+sound(30)
+for _ = 1, 1000 do
+  Memory.update()
+end
+assert(asked == 0 and bytes == 80 * MB, "nobody tells elsewhere")
+love._os = "Vita"
+for _ = 1, 100000 do
+  Memory.update()
+end
+assert(whole == 1 and bytes == 50 * MB, "a little in each picture")
+for _ = 1, 10 do
+  sound(1)
+end
+for _ = 1, 10000 do
+  Memory.update()
+end
+assert(bytes == 60 * MB, "not worth it yet")
+sound(110)
+for _ = 1, 30 do
+  Memory.update()
+end
+assert(whole == 2 and bytes == 50 * MB, "at once where it gets tight")
+bytes = 170 * MB -- needed, all of it
+for _ = 1, 10000 do
+  Memory.update()
+end
+assert(whole == 3, "but not again and again")
 assert(#ballast == 100000)
 print("cleanup ok")

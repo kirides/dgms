@@ -4,7 +4,7 @@ package.path = "./?.lua;" .. package.path
 local shown, draws = nil, 0
 local function nothing() end
 love = {
-  image = { newImageData = function(w, h, _, rgba) return { w = w, h = h, rgba = rgba } end },
+  image = { newImageData = function(w, h, _, rgba) return { w = w, h = h, rgba = rgba, release = nothing } end },
   graphics = setmetatable({
     transformPoint = function(x, y) return x * 2 + 5, y * 2 + 5 end,
     newQuad = function(x, y, w, h) return { x = x, y = y, w = w, h = h } end,

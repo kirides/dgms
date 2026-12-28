@@ -7,6 +7,7 @@
 --     the feet in it }
 local Glb = require("src.glb")
 local Log = require("src.log")
+local Cache = require("src.cache")
 local M = {}
 
 -- What a level of detail means; the Vita shows the lowest one as "low". zoom: px of the picture for one of the sheet, at most; ticks: for so many sixtieths of a
@@ -25,6 +26,16 @@ local ROOM = 512 -- px of a side of the canvas all are drawn on, at least: it ne
 local SEEN = 16 -- a picture asked for among the last so many may be on the screen
 local pictures, layer = {}, nil -- { key, canvas, w, h, msaa, used }
 local clock = 0
+-- The meshes and textures of so many models stay on the graphics chip, and of all that were seen a moment ago
+local MODELS = 12
+local numbers, given = setmetatable({}, { __mode = "k" }), 0 -- of the models: never the same twice, unlike tostring(model)
+local function numberOf(model)
+  if not numbers[model] then
+    given = given + 1
+    numbers[model] = given
+  end
+  return numbers[model]
+end
 
 -- What a vertex has. LÖVE 12 wants to know it by numbers, LÖVE 11 by names
 local FORMAT, INPUT = {}, ""
@@ -111,13 +122,14 @@ local function outline()
   return edge
 end
 
--- The meshes of a file, made once: { model = ..., { mesh, colour }, ... }
+-- The meshes of a file: { model = ..., images = { [key] = image }, { mesh, colour }, ... }
 local function meshes(model, file)
   local names = {}
   for _, name in pairs(model.animations) do
     names[name] = true
   end
-  local out, images = { model = Glb.read(model.read(file) or "", names) }, {}
+  local images = {}
+  local out = { model = Glb.read(model.read(file) or "", names), images = images }
   for i, p in ipairs(out.model.parts) do
     local mesh = love.graphics.newMesh(FORMAT, p.vertices, "triangles", "static")
     mesh:setVertexMap(p.map)
@@ -125,6 +137,7 @@ local function meshes(model, file)
       if not images[p.key] then
         local data = love.image.newImageData(love.filesystem.newFileData(p.picture, "model.png"))
         images[p.key] = love.graphics.newImage(data, { mipmaps = true })
+        data:release() -- Lua does not know how large it is, and would keep it for long
         images[p.key]:setWrap("repeat", "repeat")
       end
       mesh:setTexture(images[p.key])
@@ -135,12 +148,21 @@ local function meshes(model, file)
   return out
 end
 
+local kept = Cache.new(MODELS)
+function kept.free(all)
+  for _, p in ipairs(all) do
+    p.mesh:release()
+  end
+  for _, image in pairs(all.images) do
+    image:release()
+  end
+end
+
 local function loaded(model, l)
   for _, name in ipairs(l.files) do
     if model[name] then
-      model.made = model.made or {}
-      model.made[name] = model.made[name] or meshes(model, model[name])
-      return model.made[name]
+      local key = numberOf(model) .. ":" .. name
+      return kept:get(key) or kept:put(key, meshes(model, model[name]))
     end
   end
 end
@@ -236,7 +258,7 @@ function M.picture(model, name, back, share, ticks, wanted)
   local zoom = math.max(1, math.min(l.zoom, math.ceil(wanted - 0.01), fits))
   local steps = math.max(1, math.floor(ticks / l.ticks))
   local step = math.min(steps - 1, math.floor(share * steps))
-  local key = ("%s:%s:%s:%d:%d:%s"):format(tostring(model), name, tostring(back), step, zoom, detail)
+  local key = ("%d:%s:%s:%d:%d:%s"):format(numberOf(model), name, tostring(back), step, zoom, detail)
   clock = clock + 1
   for _, c in ipairs(pictures) do
     if c.key == key then

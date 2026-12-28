@@ -4,3 +4,4 @@
 - World DS: the middle of the transfer pad in Drain Tunnel heals your team on the way home, like the rest of the pad. The same goes for Training Peak in a part of the story. In the original it does not, see "Every transfer pad heals" under Fixes.
 - World DS: pressing the button right after arriving on a pad no longer sends you straight back in Drain Tunnel.
 - PS Vita: the game no longer runs out of memory while the film of a digivolution plays or its last page stays open.
+- Memory no longer fills up over time with the sprites and 3D models of resource packs, with sounds, and with messages too long for the screen.

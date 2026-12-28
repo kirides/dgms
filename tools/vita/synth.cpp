@@ -7,7 +7,8 @@
 namespace synth
 {
 
-static const int CLOCK = 192, SILENT = -723;
+static const int SILENT = -723, PULSE_TIMER = 8006;
+static const double UNIT = 16756991, CLOCK = 33513982 / 64.0 / 2728, LOOKS = 0.0001, EACH = 0.000011;
 static const float LOUDNESS = 0.8f, KNEE = 0.75f;
 static const double FASTEST = 32767, HIGHEST = 1024; // as in synth.lua: broken files would keep it busy for ever
 
@@ -17,13 +18,30 @@ static struct Tables
 	int level[128], change[89][16]; // by a nibble of IMA ADPCM at each of its 89 steps
 	uint8_t next[89][16]; // the step that follows
 	float gain[724];
+	int weight[724], wave[128], step[768]; // as WEIGHT, WAVE and STEP there
 	Tables()
 	{
 		level[0] = SILENT;
 		for (int i = 1; i < 128; i++)
 			level[i] = std::max(SILENT, (int) floor(400 * log10(i / 127.0) + 0.5));
-		for (int i = 0; i < 724; i++)
-			gain[i] = (float) pow(10.0, -i / 200.0) * LOUDNESS;
+		for (int i = 0; i < 723; i++)
+		{
+			const int shift = i > 240 ? 16 : i > 120 ? 4 : i > 60 ? 2 : 1;
+			int v = (int) floor(128 * shift * pow(10.0, -i / 200.0) + 0.5);
+			if (v >= 127)
+				v = i == 0 || shift == 16 ? 127 : 126;
+			weight[i] = v * 16 / shift;
+			gain[i] = (v == 127 ? 128 : v) / 128.0f / shift * LOUDNESS;
+		}
+		weight[723] = 0;
+		gain[723] = 0;
+		for (int i = 0; i < 128; i++)
+		{
+			const int v = (int) floor(127 * sin(i % 64 * 3.14159265358979323846 / 64) + 0.5);
+			wave[i] = i < 64 ? v : -v;
+		}
+		for (int i = 0; i < 768; i++)
+			step[i] = (int) floor(65536 * pow(2.0, i / 768.0) + 0.5);
 		static const int sizes[] = {7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107,
 			118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411,
 			1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487,
@@ -45,7 +63,7 @@ static int level(int v) { return T.level[clamp(v, 0, 127)]; }
 
 static int attackRate(int v)
 {
-	static const uint8_t quick[] = {0, 1, 5, 14, 26, 38, 51, 63, 73, 84, 92, 100, 109, 118, 123, 127, 132, 137, 143};
+	static const uint8_t quick[] = {0, 1, 5, 14, 26, 38, 51, 63, 73, 84, 92, 100, 109, 116, 123, 127, 132, 137, 143};
 	return v >= 109 && v <= 127 ? quick[127 - v] : 255 - v;
 }
 
@@ -79,7 +97,8 @@ static Wave *decode(const Bytes &r, size_t p)
 	bool loops = r.u8(p + 1) != 0;
 	size_t d = p + 12, words = std::min<size_t>(first + (size_t) r.u32(p + 8), (r.size > d ? r.size - d : 0) / 4);
 	Wave *w = new Wave;
-	w->rate = r.u16(p + 2);
+	w->timer = r.u16(p + 4) ? r.u16(p + 4) : (int) (UNIT / std::max(1, r.u16(p + 2)));
+	w->lead = format == 2 ? 11 : 3;
 	std::vector<int16_t> &s = w->samples;
 	if (format == 0)
 	{
@@ -174,7 +193,7 @@ bool Song::instrument(int program, int key, Instrument &d)
 
 // The sequencer ----------------------------------------------------------------------------------------------------------------------------------
 
-Song::Song(const Data &d) : data(d), volume(level(d.volume))
+Song::Song(const Data &d) : data(d), volume(d.volume > 0 ? (int) floor(200 * log10(d.volume / 127.0) + 0.5) : SILENT)
 {
 	tracks.emplace_back(new Track);
 	tracks[0]->pc = d.start;
@@ -192,7 +211,7 @@ int Song::channel(Kind kind, int priority) const
 	static const int8_t sample[] = {4, 5, 6, 7, 2, 0, 3, 1, 8, 9, 10, 11, 14, 12, 15, 13}, pulse[] = {8, 9, 10, 11, 12, 13}, noise[] = {14, 15};
 	const int8_t *list = kind == SAMPLE ? sample : kind == PULSE ? pulse : noise;
 	int n = kind == SAMPLE ? 16 : kind == PULSE ? 6 : 2, best = -1, least = 0;
-	double quietest = 0;
+	int quietest = 0;
 	for (int i = 0; i < n; i++)
 	{
 		const Voice *v = channels[list[i]].get();
@@ -209,6 +228,32 @@ int Song::channel(Kind kind, int priority) const
 	return priority < least ? -1 : best;
 }
 
+// What a note takes over from its track. One that fades away no longer does.
+void Song::follow(Voice &v) const
+{
+	const Track &t = *v.track;
+	v.bend = (int) floor(t.bend * t.range / 2.0);
+	v.pan = t.pan;
+	v.volume = level(t.volume) + level(t.expression) + level(master);
+	v.modType = t.modType;
+	v.modDepth = t.modDepth;
+	v.modRange = t.modRange;
+	v.modSpeed = t.modSpeed;
+	v.modDelay = t.modDelay;
+}
+
+// All notes of a track fade away now, whatever length they had
+void Song::releaseAll(const Track &t)
+{
+	for (auto &v : sounding)
+		if (v->track == &t && v->stage != RELEASE)
+		{
+			follow(*v);
+			v->timed = false;
+			v->stage = RELEASE;
+		}
+}
+
 std::shared_ptr<Voice> Song::note(Track &t, int key, int velocity, int length)
 {
 	key = clamp(key + t.transpose, 0, 127);
@@ -218,7 +263,8 @@ std::shared_ptr<Voice> Song::note(Track &t, int key, int velocity, int length)
 	else
 	{
 		Instrument d;
-		int c = instrument(t.program, key, d) ? channel(d.kind, t.priority) : -1;
+		const int priority = std::min(255, data.important + t.priority);
+		int c = instrument(t.program, key, d) ? channel(d.kind, priority) : -1;
 		if (c < 0)
 		{
 			t.portaKey = key;
@@ -233,14 +279,24 @@ std::shared_ptr<Voice> Song::note(Track &t, int key, int velocity, int length)
 		v->track = &t;
 		v->def = d;
 		v->key = key;
-		v->priority = t.priority;
-		v->attack = attackRate(t.attack >= 0 ? t.attack : d.attack);
-		v->decay = fallRate(t.decay >= 0 ? t.decay : d.decay);
-		v->sustain = level(t.sustain >= 0 ? t.sustain : d.sustain) * 128;
-		v->release = fallRate(t.release >= 0 ? t.release : d.release == 255 ? 0 : d.release);
+		v->priority = priority;
+		v->channel = c;
+		v->lead = d.wave ? d.wave->lead : 0;
+		v->attack = attackRate(d.attack);
+		v->decay = fallRate(d.decay);
+		v->sustain = level(d.sustain) * 128;
+		v->release = fallRate(d.release == 255 ? 0 : d.release);
 		sounding.push_back(v);
 		channels[c] = v;
 	}
+	if (t.attack >= 0)
+		v->attack = attackRate(t.attack);
+	if (t.decay >= 0)
+		v->decay = fallRate(t.decay);
+	if (t.sustain >= 0)
+		v->sustain = level(t.sustain) * 128;
+	if (t.release >= 0)
+		v->release = fallRate(t.release);
 	v->velocity = level(velocity);
 	// An instrument with the release 255, usually a drum, does not care when its note ends: the sample rings out.
 	v->timed = !t.tie && length > 0 && v->def.release != 255;
@@ -391,12 +447,8 @@ void Song::command(Track &t)
 		case 0xC7: t.noteWait = v != 0; break;
 		case 0xC8:
 			t.tie = v != 0;
-			if (t.tied)
-			{
-				t.tied->timed = true;
-				t.tied->length = 0;
-				t.tied.reset();
-			}
+			releaseAll(t);
+			t.tied.reset();
 			break;
 		case 0xC9: t.portaKey = v + t.transpose; t.porta = true; break;
 		case 0xCA: t.modDepth = v; break;
@@ -454,11 +506,8 @@ void Song::tick()
 {
 	for (auto &v : sounding)
 	{
-		if (v->timed && --v->length <= 0)
-		{
-			v->timed = false;
-			v->stage = RELEASE;
-		}
+		if (v->timed)
+			v->length--;
 		if (v->sweepBySong && v->swept < v->sweepLength)
 			v->swept++;
 	}
@@ -478,6 +527,8 @@ void Song::tick()
 				if (steps > 2000)
 					t.ended = true;
 			}
+			if (t.ended)
+				releaseAll(t);
 		}
 		playing = playing || !t.ended;
 	}
@@ -487,7 +538,6 @@ void Song::tick()
 // Envelope, vibrato and pitch of a voice, 192 times a second. false: it is silent now.
 bool Song::shape(Voice &v)
 {
-	const Track &t = *v.track;
 	if (v.stage == ATTACK)
 	{
 		v.amp = -(-v.amp * v.attack / 256);
@@ -509,41 +559,48 @@ bool Song::shape(Voice &v)
 	else if (v.stage == RELEASE)
 	{
 		v.amp -= v.release;
-		if (v.amp <= SILENT * 128)
-			return false;
 	}
-	double pitch = (v.key - v.def.base) * 64 + t.bend * t.range / 2.0;
+	int pitch = (v.key - v.def.base) * 64 + v.bend;
 	if (v.sweep != 0 && v.swept < v.sweepLength)
 	{
-		pitch += (double) v.sweep * (v.sweepLength - v.swept) / v.sweepLength;
+		pitch += (int) ((int64_t) v.sweep * (v.sweepLength - v.swept) / v.sweepLength);
 		if (!v.sweepBySong)
 			v.swept++;
 	}
-	double loud = v.amp / 128.0 + v.velocity + level(t.volume) + level(t.expression) + level(master) + volume;
-	double pan = v.def.pan - 64 + t.pan;
-	if (t.modDepth > 0)
+	int loud = (int) floor(v.amp / 128.0) + v.velocity + v.volume + volume, pan = v.def.pan - 64 + v.pan;
+	// The vibrato goes on where nobody hears it, so that one that comes in the middle of a note begins anywhere
+	if (v.lfoWait < v.modDelay)
+		v.lfoWait++;
+	else
 	{
-		if (v.lfoWait < t.modDelay)
-			v.lfoWait++;
-		else
+		if (v.modDepth > 0)
 		{
-			double wave = sin(v.lfo * 2 * 3.14159265358979323846) * 127 * t.modDepth * t.modRange;
-			v.lfo += t.modSpeed / 512.0;
-			v.lfo -= floor(v.lfo); // fmod would ask for a newer Linux
-			if (t.modType == 0)
-				pitch += wave / 256;
-			else if (t.modType == 1)
-				loud += wave * 60 / 16384;
+			const int wave = T.wave[v.lfo / 256] * v.modDepth * v.modRange;
+			if (v.modType == 0)
+				pitch += (int) floor(wave / 256.0);
+			else if (v.modType == 1)
+				loud += (int) floor(wave * 60 / 16384.0);
 			else
-				pan += wave / 256;
+				pan += (int) floor(wave / 256.0);
 		}
+		v.lfo = (v.lfo + 64 * v.modSpeed) % 32768;
 	}
-	float g = loud <= SILENT ? 0 : T.gain[clamp((int) floor(-loud), 0, -SILENT)];
-	v.loud = loud;
-	float p = (float) (std::max(0.0, std::min(127.0, pan + 64)) / 127);
+	if (loud <= SILENT && v.stage == RELEASE)
+		return false;
+	const int quiet = clamp(-loud, 0, -SILENT);
+	const float g = T.gain[quiet];
+	v.loud = T.weight[quiet];
+	pan = clamp(pan + 64, 0, 127);
+	const float p = (pan == 127 ? 128 : pan) / 128.0f;
 	v.left = g * (1 - p);
 	v.right = g * p;
-	v.step = std::min(HIGHEST, (v.def.wave ? v.def.wave->rate : 16756991.0 / 8006) * pow(2.0, pitch / 768) / RATE);
+	// the steps of an octave stand in a table of 16 bits
+	const int octave = (int) floor(-pitch / 768.0);
+	double timer = floor((double) (v.def.wave ? v.def.wave->timer : PULSE_TIMER) * T.step[-pitch - 768 * octave] * pow(2.0, octave - 16));
+	timer = std::max(16.0, std::min(65535.0, timer));
+	if (v.def.kind == PULSE)
+		timer -= (int) timer % 4;
+	v.step = std::min(HIGHEST, UNIT / timer / RATE);
 	return true;
 }
 
@@ -554,11 +611,25 @@ static void sample(Voice &v, float *__restrict L, float *__restrict R, int n)
 {
 	const Wave &w = *v.def.wave;
 	const int16_t *s = w.samples.data();
+	if (v.ended)
+		return;
+	int i = 0;
+	if (v.lead > 0)
+	{
+		i = std::min(n, (int) ceil(v.lead / v.step));
+		v.lead -= i * v.step;
+		if (v.lead < 0)
+		{
+			v.place = (int) -v.lead;
+			v.part = (uint32_t) ((-v.lead - v.place) * 4294967296.0);
+			v.lead = 0;
+		}
+	}
 	const int whole = (int) v.step;
 	const uint32_t rest = (uint32_t) ((v.step - whole) * 4294967296.0);
 	const uint64_t step = (uint64_t) whole << 32 | rest;
 	const float l = v.left / 32768, r = v.right / 32768;
-	int k = v.place, i = 0;
+	int k = v.place;
 	uint32_t part = v.part;
 	while (i < n)
 	{
@@ -566,7 +637,7 @@ static void sample(Voice &v, float *__restrict L, float *__restrict R, int n)
 		{
 			if (w.loop < 0 || w.loop >= w.count)
 			{
-				v.done = true;
+				v.ended = true;
 				break;
 			}
 			k = w.loop + (k - w.count) % (w.count - w.loop);
@@ -630,16 +701,31 @@ static void noise(Voice &v, float *L, float *R, int n)
 
 void Song::update()
 {
-	count += tempo;
 	while (count >= 240 && !over)
 	{
 		count -= 240;
 		tick();
 	}
+	count += tempo;
+	for (auto &v : sounding)
+		if (v->stage != RELEASE)
+		{
+			follow(*v);
+			if (v->timed && v->length <= 0)
+			{
+				v->timed = false;
+				v->stage = RELEASE;
+			}
+		}
 	for (size_t i = sounding.size(); i-- > 0;)
 	{
 		Voice &v = *sounding[i];
-		if (v.done || !shape(v))
+		// The console notices only at the second step after it that a sample is over; until then no note gets its channel
+		const Wave *w = v.def.wave;
+		const bool over = v.closing;
+		v.closing = v.ended || (w && (w->loop < 0 || w->loop >= w->count) && v.lead == 0
+			&& w->count - v.place - v.part / 4294967296.0 < (LOOKS + EACH * v.channel) * v.step * RATE);
+		if (over || !shape(v))
 		{
 			v.done = true;
 			sounding.erase(sounding.begin() + i);
@@ -694,7 +780,7 @@ void Song::render(int16_t *out, int n)
 #define SHOWN extern "C" __attribute__((visibility("default")))
 #endif
 // files: SSEQ or SSAR, SBNK and four SWAR, nullptr for none
-SHOWN synth::Song *synth_new(const uint8_t *const *files, const int *sizes, int start, int base, int volume)
+SHOWN synth::Song *synth_new(const uint8_t *const *files, const int *sizes, int start, int base, int volume, int important)
 {
 	synth::Song::Data d;
 	synth::Bytes *all[] = {&d.code, &d.bank, &d.waves[0], &d.waves[1], &d.waves[2], &d.waves[3]};
@@ -706,6 +792,7 @@ SHOWN synth::Song *synth_new(const uint8_t *const *files, const int *sizes, int 
 	d.start = start;
 	d.base = base;
 	d.volume = volume;
+	d.important = important;
 	return new synth::Song(d);
 }
 SHOWN void synth_render(synth::Song *s, int16_t *out, int n) { s->render(out, n); }

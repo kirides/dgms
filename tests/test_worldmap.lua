@@ -8,7 +8,7 @@ View.density = function() return View.scale end
 local W, H = 512, 192
 local clear = string.char(0, 0, 0, 0)
 require("src.app").content = {
-  game = { maps = { gates = { screen = { panel = "map", w = W / 8, h = H / 8, home = 1, sounds = {} } } } },
+  game = { maps = { gates = { screen = { panel = "map", w = W / 8, h = H / 8, home = 1, cities = 2, sounds = {} } } } },
   battleParts = { panel = function() return { w = W, h = H, rgba = clear:rep(W * H) } end },
   menuPart = function(name) return name == "map.card" and { w = 103, h = 74, rgba = clear:rep(103 * 74) } or nil end,
 }
@@ -35,34 +35,52 @@ assert(
 )
 local function open() return Map.new(areas) end
 
-local m = open()
-assert(m.cursor == 2, "it starts at home")
-local seen, todo, n = { [2] = true }, { 2 }, 1
-while #todo > 0 do
-  local i = table.remove(todo)
-  for _, d in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
-    m.cursor = i
-    local j = m:towards(d[1], d[2])
-    if j and not seen[j] then
-      seen[j] = true
-      todo[#todo + 1] = j
-      n = n + 1
-    end
+local Input = require("src.core.input")
+local held = { 0, 0 }
+Input.move = function() return held[1], held[2] end
+local function run(m, n, x, y)
+  held = { x or 0, y or 0 }
+  for _ = 1, n do
+    m:tick()
   end
+  held = { 0, 0 }
 end
-assert(n == #areas, "all areas can be reached")
+
+-- The numbers were seen in the original (melonDS): 2 px in a sixtieth, on an area below 10 px away, home by halves
+local m = open()
+assert(m.cursor == 2 and m.home == 2, "it starts at home")
+run(m, 4, -1)
+assert(m.x == 252 and m.cursor == 2 and m.lit[1] == 260, "still on the area")
+run(m, 1, -1)
+assert(m.x == 250 and m.cursor == nil and m.lit == nil, "10 px away it is not")
+assert(m:pressed("primary") == nil and m.question == nil, "nothing to choose there")
+run(m, 1, 0.9)
+assert(m.x == 260 and m.cursor == 2, "it jumps on the area")
+run(m, 300, -1, 1)
+assert(m.x == 8 and m.y == 184, "the edge of the map")
+m:pressed("secondary")
+m:tick()
+assert(m.x == 134 and m.y == 122, "half of the way home")
+run(m, 3, 1)
+run(m, 9)
+assert(m.cursor == 2 and m.x == 260 and m.target == nil, "at home")
+assert(m:pressed("secondary") == nil and m.target == nil, "where one leaves by choosing it")
+
+-- The question: "No" is chosen at first
+assert(m:pressed("primary") == nil and m.question.cursor == 2)
+run(m, 9, 1)
+assert(m.x == 260, "nothing moves meanwhile")
+assert(m:pressed("primary") == nil and m.question == nil)
+m:pressed("primary")
+assert(m:pressed("left", true) == nil and m.question.cursor == 2 and m:pressed("left") == nil)
+assert(m:pressed("primary") == 1 and m.question == nil, "the area, counted from 0")
 m = open()
-for _ = 1, #areas do
-  m:pressed("tab_next")
-end
-assert(m.cursor == 2, "tab goes round")
-m:pressed("right")
-assert(m.cursor == 3 and m.x == 260, "on its way")
-for _ = 1, U.glide do
-  m:tick()
-end
-assert(m.x == 276 and m.left == 0 and m:pressed("primary") == 2)
-assert(open():pressed("secondary") == #areas, "back is behind the last one")
+m:pressed("primary")
+assert(m:pressed("secondary") == nil and m.question == nil and m.cursor == 2)
+-- without the city one can only leave
+m = Map.new({ areas[1] })
+assert(m.cursor == 1 and m:pressed("secondary") == 1, "back is behind the last one")
+assert(m.range[1] == 8 and m.range[2] == 376, "no further than the screen of the original goes")
 
 for _, size in ipairs({ { 1280, 720 }, { 640, 480 }, { 720, 720 }, { 1255, 906 }, { 2400, 1080 }, { 1920, 1080 } }) do
   View.w, View.h = View.usualSize(size[1], size[2])
@@ -73,7 +91,7 @@ for _, size in ipairs({ { 1280, 720 }, { 640, 480 }, { 720, 720 }, { 1255, 906 }
   assert(h * z + U.band + C.footer <= View.h + 0.01 and top <= 16, "room for the band")
   for i, a in ipairs(areas) do
     m = open()
-    m.cursor = i
+    m:put(i)
     local camera, right = m:aim(w)
     assert(camera >= 0 and camera <= W - w, "inside of the map")
     local x, cx, _, cw = a.x - camera, m:card(z, w, left)
@@ -83,20 +101,25 @@ for _, size in ipairs({ { 1280, 720 }, { 640, 480 }, { 720, 720 }, { 1255, 906 }
       assert(x - 20 >= (cx - left + cw) / z, "nor on the left")
     end
     m.camera = camera
-    assert(m:pointer(left + x * z, (a.y - top) * z) == i - 1, "a tap on the chosen area enters")
+    assert(m:pointer(left + x * z, (a.y - top) * z) == nil and m.question, "a tap on the chosen area enters")
     m = open()
-    m.cursor = i
+    m:put(i)
     m.camera = camera
-    assert(m:pointer(cx + 5, 12 * z) == i - 1, "so does one on its picture")
+    assert(m:pointer(cx + 5, 12 * z) == nil and m.question, "so does one on its picture")
     m = open()
-    m.cursor = i == 1 and 2 or 1
+    m:put(i == 1 and 2 or 1)
     m.camera = camera
     if ({ m:aim(w) })[2] == right then
       m:pointer(left + x * z, (a.y - top) * z)
+      run(m, 12)
       assert(m.cursor == i, "a tap on another one goes there")
     end
   end
-  assert(open():pointer(5, View.h - 5) == #areas, "the sign goes back")
+  m = open()
+  m:put(1)
+  assert(m:pointer(5, View.h - 5) == nil and m.target.home, "the sign goes back")
+  m = open()
+  assert(m:pointer(5, View.h - 5) == nil and m.question, "from the city out of the map")
 end
 
 -- The map has a tune of its own; staying brings the one of the place back, a journey leaves that to the next place
@@ -105,11 +128,13 @@ local tune
 Sound.music, Sound.playing = function(n) tune = n end, function() return tune end
 require("src.app").content.game.maps.gates.screen.tune = 35
 tune = 7
-m = open()
+m = Map.new({ areas[1] })
 assert(tune == 35)
 m:pressed("secondary")
 assert(tune == 7, "the old tune goes on")
 m = open()
+m:pressed("primary")
+m:pressed("left")
 m:pressed("primary")
 assert(tune == 35 and not Sound.own)
 print("world map tests passed")

@@ -14,46 +14,50 @@
 -- (0x0208ED34 is the part of the program that follows them.)
 -- The middle of the target is at 128, 96, for the party, whose cards stand at the lower edge, at 128, 160.
 --
--- A file of BTLEFFPK.PAK: "FRMD", u32 frames, _, _, u32 width, u32 height (tiles), then 12 bytes per frame: s16 ticks
--- (0: as many as the one before), screen, tiles, colours (-1: those of the one before), eva, evb. Behind that the
--- parts, each with a name of eight letters and u32 size (filled up to four): "[SCRN..]" screens, "[NCGD..]" tiles,
+-- A file of BTLEFFPK.PAK: "FRMD", u32 frames, x, y (added to its place), width, height (tiles), then 12 bytes per
+-- frame: s16 ticks (n are shown for 2 n + 2), screen, tiles, colours (-1: those of the one before), eva, evb. Behind that
+-- the parts, each with a name of eight letters and u32 size (filled up to four): "[SCRN..]" screens, "[NCGD..]" tiles,
 -- "[NCLD..]" colours.
 local Bytes = require("src.rom.bytes")
 local nitro = require("src.rom.nitro")
 local M = {}
 local SPRITES = 1339 -- 1001 is the first of its sprites
+local NORMAL = 31 -- the background is as bright as (31 + level) / 31 (0x02244820)
 local KINDS = { ["[SCRN"] = "screens", ["[NCGD"] = "tiles", ["[NCLD"] = "colours" }
 
 -- Plays one script on paper, see M.timeline in src/rom/skillfx.lua; besides that wave = { at, by, speed, over = the
 -- tick it ends }, and `whole` on what fills the screen. sounds: the table for 6.
 function M.timeline(rows, ticks, sounds)
-  local out = { shows = {}, effects = {}, dims = {}, moves = { {}, {} }, length = 0 }
-  local t, ends, dark, faded = 0, 0, 0, 0
+  local out = { shows = {}, effects = {}, dims = {}, moves = { {}, {} }, length = 0, depth = NORMAL }
+  local t, ends, dark, to = 0, 0, 0, 0
   local function show(id, x, y, sprite, whole)
-    local n = ticks(id, sprite)
+    local n, dx, dy = ticks(id, sprite)
+    x, y = x + 8 * (dx or 0), y + 8 * (dy or 0)
     out.shows[#out.shows + 1] =
       { at = t, id = id, x = x, y = y, times = 1, ticks = n, sprite = sprite, whole = whole, layer = 1 }
-    ends = math.max(ends, t + n)
+    ends = math.max(ends, t + n + 1)
   end
   for _, r in ipairs(rows) do
     local o = r[1]
     if o == 0 then
-      local n = math.abs(r[2] - dark)
-      out.dims[#out.dims + 1] = { at = t, level = r[2], from = dark, ticks = n }
-      dark, faded = r[2], t + n
-    elseif o == 1 then
-      t = math.max(t, faded) + 1
+      to = r[2]
+    elseif o == 1 then -- one level a tick, from the next one on
+      local n = math.abs(to - dark)
+      if n > 0 then out.dims[#out.dims + 1] = { at = t + 1, level = to, from = dark, ticks = n } end
+      dark, t = to, t + math.max(1, n) + 1
     elseif o == 4 then
-      show(SPRITES + r[2], r[3], r[4], true)
+      show(SPRITES + r[2], r[3] + 2, r[4], true)
     elseif o == 5 then
       show(r[2], 8 * r[3], 8 * r[4])
     elseif o == 8 then
       show(r[2], 0, 0, nil, true)
+    elseif o == 9 then
+      t = t + 2
     elseif o == 6 then
       local n = sounds[r[2]] or -1
       if n >= 0 then out.effects[#out.effects + 1] = { at = t, n = n } end
     elseif o == 7 then
-      t = math.max(t, ends) + 1
+      t = math.max(t + 1, ends) + 1
     elseif o == 10 then
       out.wave = out.wave or { at = t, by = r[3], speed = r[4] / 10 }
     elseif o == 11 and out.wave then
@@ -75,18 +79,22 @@ function M.timeline(rows, ticks, sounds)
   return out
 end
 
+-- Sixteenths as the program tells them the console: made percent and back, cut off each time, so that 14 is 13 (0x0208E000)
+local function share(v) return math.floor(math.floor(v * 100 / 16) * 16 / 100) end
+
 -- { w, h (tiles), frames = { { ticks, n, eva, evb, screen, tiles, colours } }, ticks, and the parts by kind }; n: the
 -- number of the first frame with the same picture
 function M.sequence(s)
   local r = Bytes.new(s)
   if r:str(0, 4) ~= "FRMD" then return nil end
-  local d = { w = r:u32(16), h = r:u32(20), frames = {}, ticks = 0, screens = {}, tiles = {}, colours = {} }
+  local d = { x = r:s16(8), y = r:s16(12), w = r:u32(16), h = r:u32(20), frames = {}, ticks = 0 }
+  d.screens, d.tiles, d.colours = {}, {}, {}
   local count = r:u32(4)
-  local before, known = { ticks = 1, 0, 0, 0 }, {}
+  local before, known = { 0, 0, 0 }, {}
   for i = 1, count do
     local p = 24 + 12 * (i - 1)
-    local f = { ticks = r:s16(p), eva = r:s16(p + 8), evb = r:s16(p + 10) }
-    if f.ticks <= 0 then f.ticks = before.ticks end
+    -- shown for twice as many ticks and two more (0x0208E000)
+    local f = { ticks = math.max(1, 2 * r:s16(p) + 2), eva = share(r:s16(p + 8)), evb = share(r:s16(p + 10)) }
     for k = 1, 3 do
       f[k] = r:s16(p + 2 * k)
       if f[k] < 0 then f[k] = before[k] end
@@ -138,7 +146,8 @@ function M.new(scripts, read, sprite, sounds)
               return s and s.anims[0] and s.anims[0].length or 0
             end
             s = fx.sequence(id)
-            return s and s.ticks or 0
+            if not s then return 0 end
+            return s.ticks - 1, s.x, s.y -- it goes in the tick its last frame is over
           end, sounds)
         or false
       if rows then

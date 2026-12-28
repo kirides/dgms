@@ -22,7 +22,7 @@ The workflow "Release" builds the VPK for every release (`.github/workflows/engi
    With `SHADERS=vcg` in front, shaders are compiled by vcg of [VitaGX](https://github.com/Code-Grub/VitaGX) (zlib licence) and not by Sony's
    `libshacccg.suprx`, which the console then does not need. This is a test: in Vita3K the pictures are the same, on a real Vita it is untried.
    The shaders of LÖVE and the game come compiled with this engine (`shaders.bin`, made by `tools/vita/shaders.py`). When one of them has
-   changed, the console compiles it once. The log says "shaders: vcg, 9 compiled before, 0 others"; more than 0 others in a bug report: make
+   changed, the console compiles it once. The log says "shaders: vcg, 11 compiled before, 0 others"; more than 0 others in a bug report: make
    `shaders.bin` anew.
 
    This makes `build/vita/eboot.bin`. It is needed again only when LÖVE, `love.patch`, `gl.patch`, a `.cpp` file or the libraries change.
@@ -48,7 +48,8 @@ shaders are compiled by VitaGX's own compiler, so the console does not need `lib
   `ux0:data/shader_cache/DGWD00001-vgx`. The line `shaders` in `log.txt` counts both; when "others" is not 0, make the file anew.
 - The chip cuts a scissor only at tiles of 32 px. For all others the pixel shader leaves out the rest, with a second version of each shader.
 - `vgx/device.cpp` has the few functions of vitaGL that SDL calls, so `Window.cpp` and SDL stay as they are.
-- `vitagx.txt` beside `log.txt` says when the chip refused something or did not finish a frame, with all that was drawn in it (`vgx/trace.cpp`).
+- `vitagx.txt` beside `log.txt` says when the chip refused something or did not finish a frame, with all that was drawn in it (`vgx/trace.cpp`). When no picture
+  comes any more for another reason, `freeze.txt` says so, as with vitaGL.
 - In `perf.txt`, "vitaGL" is then the time spent in `vgx/`.
 
 ## Using it
@@ -62,6 +63,10 @@ shaders are compiled by VitaGX's own compiler, so the console does not need `lib
 ## Updates
 
 The app updates itself like the one on Android, see [updates.md](updates.md). Press any button during the search for the menu, where a version can be chosen.
+Without a network (Wi-Fi or 3G) there is no search and the game starts at once; hold a button during the start for the menu.
+
+After another VPK has been installed, the version in it runs, also when it is older than the one before. `log.txt` says which version came with the
+app and whether another one was chosen.
 The VPK also holds a version of the game, so it starts without a connection. `package.py --server URL` sets another update channel.
 It replaces its own program, too, with a way back; [how](updates.md#the-c-of-the-game). Only a new loader or new root certificates need a new VPK. When the server cannot be reached, the launcher and `log.txt` say why.
 
@@ -90,4 +95,8 @@ It replaces its own program, too, with a way back; [how](updates.md#the-c-of-the
   `simd.h` has the loops that use NEON, see [performance.md](performance.md#c-and-simd).
 - The app has its own TLS 1.3 (OpenSSL, `https.cpp`) and root certificates (`roots.bin`, made by `package.py`), so an old system needs no plugin.
 - `src/code.lua` keeps compiled Lua in `code.bin` in the save folder, so later starts are faster. The line `start:` in `log.txt` shows the times.
+- `watch.cpp` writes `freeze.txt` in the save folder when no picture comes for 5 s: the last functions of LÖVE and OpenGL, the state of the
+  threads, and the addresses on the stack, for `arm-vita-eabi-addr2line -f -C -e $WORK/build/love`. `src/step.lua` adds the steps of "Play".
+- Deleting a file takes the memory card 60 to 130 ms. Pictures of an older version are moved aside and deleted by a thread (`src/diskcache.lua`):
+  before that "Play" stood still for minutes after an update.
 - `require("vita.memory")()` returns how much memory is in use and free.

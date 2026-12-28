@@ -57,7 +57,9 @@ assert(near(most[1], 0.01))
 local file, appends = nil, 0
 love.filesystem = {
   getInfo = function() return file and { size = #file } end,
-  append = function(_, text) file, appends = (file or "") .. text, appends + 1 end,
+  append = function(_, text)
+    file, appends = (file or "") .. text, appends + 1
+  end,
 }
 love.graphics = { getStats = function() return { texturememory = 2 ^ 21, drawcalls = 7 } end }
 package.loaded["src.app"] = { state = { map = 12 } }

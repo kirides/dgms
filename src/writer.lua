@@ -5,8 +5,10 @@
 --   Writer.update()   once for each frame
 --   Writer.wait()     until all is written
 --   Writer.stop()     the same, and the thread ends
+-- A thread that does not answer for PATIENCE seconds is given up, and all else is written at once: the game must not stand still for ever.
 -- While something may still be written to a file, it must not be opened, changed or removed elsewhere: wait first.
 local Writer = {}
+local PATIENCE = 5
 local WORK = [[
 require("love.filesystem")
 local todo, over = ...
@@ -73,10 +75,18 @@ function Writer.update()
 end
 
 function Writer.wait()
+  local since = love.timer and love.timer.getTime()
   while first <= last do
     local r = over:demand(0.1)
     if r then
       finish(r[1], r[2])
+      since = love.timer and love.timer.getTime()
+    elseif first <= last and since and love.timer.getTime() - since > PATIENCE then
+      thread = false
+      while first <= last do
+        finish(false, "the thread does not answer")
+      end
+      Writer.stuck = true
     elseif first <= last and not thread:isRunning() and over:getCount() == 0 then
       thread = false -- from now on without it
       while first <= last do

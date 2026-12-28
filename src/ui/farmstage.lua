@@ -5,6 +5,7 @@
 local App = require("src.app")
 local G = require("src.gfx")
 local Events = require("src.events")
+local Gaze = require("src.gaze")
 local Picture = require("src.ui.farmpicture")
 local Sprites = require("src.rom.fieldsprites")
 local U = require("data.ui.field").farm
@@ -38,6 +39,11 @@ function S.new(deed, i, map, places)
     triggers = {},
     groups = {},
     direction = require("src.scenes.field").direction,
+    middle = Gaze.middle,
+    corner = Gaze.corner,
+    hurry = Gaze.hurry,
+    ahead = Gaze.still(),
+    map = map,
     events = self,
     dir = 7,
   }
@@ -60,7 +66,7 @@ function S.new(deed, i, map, places)
     place, spot, slots = 1, places.other or places.goods[1], { GOODS, -1 }
     self.field.slots[GOODS] = { x = spot[1], y = spot[2], dir = 0, hidden = true, depth = 0 }
   end
-  self.spot, self.field.look = spot, { x = spot[1], y = spot[2] }
+  self.spot, self.field.look = spot, { x = spot[1], y = spot[2], free = true }
   local walk, use = farm.scene(deed, App.state.farms[i].type, place, App.state, self, spot, slots)
   if not (walk and use) then return nil end
   self.scripts = { walk, use }
@@ -139,8 +145,8 @@ end
 
 -- Where the view looks: at the goods, or where the script wants it
 function S:look()
-  local l = self.field.look or { x = self.spot[1], y = self.spot[2] }
-  return l.x, l.y
+  if not self.field.look then return self.spot[1], self.spot[2] end
+  return self.field:middle()
 end
 
 function S:center(slot)

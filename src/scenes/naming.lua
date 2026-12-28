@@ -2,7 +2,9 @@
 -- def = { title, max = letters, text = what stands there first, digits = only numbers, exact = all letters are needed,
 -- default = what the key "Default" of the original's keyboard writes, or a function that returns it; else the text that
 -- stands there first,
--- back = may be left without an answer, start = of a new game (its ground lies behind), done = function(text or nil) }
+-- ask = is asked at the end whether the name is right, as in World DS, Dawn and Dusk: true, or whose nickname it is,
+-- kept = how many letters of `text` nobody typed (src/typed.lua), else those that `default` begins with, too;
+-- back = may be left without an answer, start = of a new game (its ground lies behind), done = function(text or nil, kept) }
 local T = require("src.lang").text
 local utf8 = require("utf8")
 local View = require("src.core.view")
@@ -11,15 +13,20 @@ local Scenes = require("src.core.scenes")
 local G = require("src.gfx")
 local App = require("src.app")
 local Skin = require("src.ui.skin")
+local Sound = require("src.sound")
 local Layout = require("src.ui.layout")
 local Keyboard = require("src.ui.keyboard")
+local Question = require("src.ui.question")
+local Typed = require("src.typed")
+local Fixes = require("src.fixes")
 local U = require("data.ui.naming")
 
 local N = { overlay = true }
 N.__index = N
 
 function N.new(def)
-  local self = setmetatable({ def = def, text = def.text or "", row = 1, col = 1, t = 0 }, N)
+  local self = setmetatable({ def = def, text = def.text or "", lost = "", row = 1, col = 1, t = 0 }, N)
+  self.kept = def.kept or Typed.has(App.content) and Typed.common(self.text, self:own()) or 0
   if Keyboard.get() then -- the one of the original
     self:turn(def.digits and "digits" or "capitals")
     self.row = self:ready() and #self.rows or 1
@@ -54,15 +61,17 @@ end
 -- in the end.
 function N.digimon(m, done)
   local own, max = App.content.species[m.id].name, require("data.rules").names.digimon
-  local text = N.cut(m.nick or own, max)
+  local text = N.cut(m.nick or m.name or own, max)
   Scenes.push(N.new({
     title = T("begin.nickname", own),
     max = max,
     text = text,
     default = N.cut(own, max),
+    ask = own,
     back = true,
-    done = function(name)
-      if name and name ~= text then require("src.state").rename(App.content, m, name) end
+    kept = Typed.kept(App.content, m),
+    done = function(name, kept)
+      if name and name ~= text then require("src.state").rename(App.content, m, name, kept) end
       done()
     end,
   }))
@@ -82,7 +91,20 @@ function N:ready()
   return n > 0 and (not self.def.exact or n == self.def.max)
 end
 
-function N:room() return length(self.text) < self.def.max end
+-- How far the name reaches, in letters or, in Lost Evolution, in cells
+function N:reach()
+  if not Typed.has(App.content) or self.def.digits then return length(self.text) end
+  return Typed.cells(self.text, self.kept) + length(self.lost)
+end
+function N:room() return self:reach() < self.def.max end
+
+-- The keyboard of Lost Evolution fills and clears whole cells (0x0223A948 while it is open). When the suggestion has an
+-- odd number of letters, the next one comes after the end of the name: it takes up room, but is not seen and not part
+-- of the name. And "DEL" takes two letters of the suggestion at once.
+local function byCells()
+  local game = App.content and App.content.game
+  return Typed.has(App.content) and Fixes.has(game, "keyboard") and not Fixes.on(game, "keyboard")
+end
 
 -- Another page of the keyboard of the original
 function N:turn(page)
@@ -90,29 +112,78 @@ function N:turn(page)
 end
 function N:capitals() self:turn("capitals") end
 function N:small() self:turn("small") end
-function N:clear() self.text = "" end
-function N:default()
+function N:clear()
+  self.text, self.kept, self.lost = "", 0, ""
+end
+function N:own()
   local own = self.def.default or self.def.text or ""
-  self.text = type(own) == "function" and own() or own
+  return type(own) == "function" and own() or own
+end
+function N:default()
+  self.text = self:own()
+  self.kept, self.lost = length(self.text), ""
 end
 
 function N:add(c)
-  if length(self.text) < self.def.max then self.text = self.text .. c end
+  if not self:room() then
+    if self.def.digits then return end
+    self:replace() -- the originals write over the last one
+  end
+  if byCells() and self.kept % 2 == 1 and self.kept == length(self.text) then
+    self.lost = self.lost .. c
+  else
+    self.text = self.text .. c
+  end
 end
 
+local function shorter(text, n)
+  local at = utf8.offset(text, -n)
+  return at and text:sub(1, at - 1) or ""
+end
+-- Takes the last cell away, whatever is in it
+function N:replace()
+  local own = self.kept > 0 and self.kept == length(self.text)
+  if self.lost ~= "" then
+    self.lost = shorter(self.lost, 1)
+  else
+    self.text = shorter(self.text, own and self.kept % 2 == 0 and 2 or 1)
+  end
+  self.kept = math.min(self.kept, length(self.text))
+end
 function N:delete()
-  local at = utf8.offset(self.text, -1)
-  if at then self.text = self.text:sub(1, at - 1) end
+  if self.lost ~= "" then
+    self.lost = shorter(self.lost, 1)
+    return
+  end
+  local two = byCells() and self.kept > 0 and self.kept == length(self.text) and self.kept % 2 == 0
+  self.text = shorter(self.text, two and 2 or 1)
+  self.kept = math.min(self.kept, length(self.text))
 end
 
 function N:close(answer)
   Input.typing = false
   Scenes.pop()
-  if self.def.done then self.def.done(answer) end
+  if self.def.done then self.def.done(answer, self.kept) end
 end
 
 function N:finish()
-  if self:ready() then self:close(trim(self.text)) end
+  if not self:ready() then return end
+  local ask, name = self.def.ask, trim(self.text)
+  if ask and not self.page then -- Lost Evolution asks in its own way, or not
+    self.question = Question.new(ask == true and T("name.sure", name) or T("name.suredigimon", name, ask))
+    Input.typing = false
+  else
+    self:close(name)
+  end
+end
+
+-- What the player says to the question whether the name is right
+function N:answered(yes)
+  if yes == nil then return end
+  if yes == "move" then return Sound.answer("move") end
+  self.question, Input.typing = nil, true
+  Sound.answer(yes and "ok" or "back")
+  if yes then self:close(trim(self.text)) end
 end
 
 function N:press(key)
@@ -157,6 +228,7 @@ function N.label(key)
 end
 
 function N:pressed(a, isRepeat)
+  if self.question then return self:answered(self.question:pressed(a, isRepeat)) end
   local r = self.rows[self.row]
   if a ~= "finish" and a ~= "delete" then self.typing = false end
   if a == "left" then
@@ -193,6 +265,7 @@ function N:pressed(a, isRepeat)
 end
 
 function N:pointer(x, y)
+  if self.question then return self:answered(self.question:pointer(x, y)) end
   for _, k in ipairs(self.keys or {}) do
     if x >= k.x and x <= k.x + k.w and y >= k.y and y <= k.y + k.h then
       self.row, self.col = k.row, k.col
@@ -268,6 +341,7 @@ function N:draw()
       lg.printf(N.label(k), key.x, key.y + (last and 7 or 5), key.w, "center")
     end
   end
+  if self.question then return self.question:draw() end
   if touch then return end
   G.text(
     Input.named(

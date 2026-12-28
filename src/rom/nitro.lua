@@ -50,6 +50,14 @@ function M.palette(pl)
   return pal
 end
 
+-- An NCLR in which `count` colours from `first` on (0 = the first of all) stand `by` further round
+function M.turned(pl, first, count, by)
+  local at = pl:find("TTLP", 1, true) + 8 + M.sections(pl).TTLP:u32(12) + 2 * first
+  local part = pl:sub(at, at + 2 * count - 1)
+  local cut = 2 * (count - by % count)
+  return pl:sub(1, at - 1) .. part:sub(cut + 1) .. part:sub(1, cut) .. pl:sub(at + 2 * count)
+end
+
 -- The colours of a palette as the four bytes of a px, from 1 on like the palette
 local function bytes(pal)
   local out = {}
@@ -109,6 +117,11 @@ local function parts(sp, cell)
     local x = band(a1, 0x1ff)
     if x >= 256 then x = x - 512 end
     local wh = SHAPES[rshift(a0, 14) .. "," .. rshift(a1, 14)] or { 8, 8 }
+    -- a part that may be turned in a box of twice its size (bits 8 and 9): this is the corner of the box, the part is in
+    -- the middle of it
+    if band(a0, 0x300) == 0x300 then
+      x, y = x + wh[1] / 2, y + wh[2] / 2
+    end
     oams[#oams + 1] = {
       x = x,
       y = y,
@@ -140,6 +153,37 @@ local function parts(sp, cell)
     end
   end
   return oams, W, H, x0, y0
+end
+
+-- An NCGR whose pictures lie there line by line instead of in tiles, as those have that the 3D part of the console
+-- draws: the same file in tiles. ce: the cells of the sprite.
+function M.intoTiles(cg, ce)
+  local rh = M.sections(cg).RAHC
+  local sp, done = { bpp4 = rh:u32(4) == 3, pal = {}, cells = M.sections(ce).KBEC, first = 0 }, {}
+  local out, from = {}, #cg - rh:u32(16) -- the tiles are at the end of the file
+  local line = sp.bpp4 and 4 or 8 -- bytes of a row of a tile
+  for i = 1, rh:u32(16) do
+    out[i] = cg:sub(from + i, from + i)
+  end
+  for cell = 0, sp.cells:u16(0) - 1 do
+    sp.moved = firstTile(sp.cells, cell)
+    for _, o in ipairs(parts(sp, cell) or {}) do
+      if not done[o.start] then
+        done[o.start] = true
+        local across, to = o.w / 8, o.start
+        for tile = 0, across * o.h / 8 - 1 do
+          for y = 0, 7 do
+            local at = from + o.start + (floor(tile / across) * 8 + y) * across * line + tile % across * line
+            for b = 1, line do
+              if to + b <= #out and at + b <= #cg then out[to + b] = cg:sub(at + b, at + b) end
+            end
+            to = to + line
+          end
+        end
+      end
+    end
+  end
+  return cg:sub(1, from) .. table.concat(out)
 end
 
 -- For Native.call("objects"): those parts one after the other, dx, dy px further
@@ -203,6 +247,7 @@ end
 function M.sprite(cg, pl, ce, cell, first)
   local sp = open(cg, pl, ce)
   sp.first = first or 0
+  sp.moved = firstTile(sp.cells, cell or 0)
   local n = sp.cells:u16(0)
   if n == 0 then return nil end
   cell = math.min(cell or 0, n - 1)
@@ -244,9 +289,27 @@ end
 -- are made at once and kept as "all": one file on the disk instead of several, and what they are made of is unpacked
 -- once. Without make keep looks for one that an older version has kept. Adds
 -- poses = { stand, attack, hurt = { { n, ticks }, ... } } and picture(n), like M.sprite.
-function M.fighter(head, files, keep)
+-- moves: the animations of its cells instead of a head file, the first three are the same three rows (Lost Evolution).
+function M.fighter(head, files, keep, moves)
   local h = head and #head >= 8 and Bytes.new(head) or nil
   local size, poses, numbers = h and 64 * h:s16(0) or 0, {}, { 0 }
+  if moves then
+    local a, seen = M.sections(moves).KNBA, { [0] = true }
+    local seqs, frames, data = a:u32(4), a:u32(8), a:u32(12)
+    for i, name in ipairs({ "stand", "attack", "hurt" }) do
+      if i > a:u16(0) then break end
+      local q, row = seqs + 16 * (i - 1), { ticks = 0, even = true }
+      for f = 0, a:u16(q) - 1 do
+        local p = frames + a:u32(q + 12) + 8 * f
+        local n, ticks = a:u16(data + a:u32(p)), a:u16(p + 4)
+        row[#row + 1], row.ticks = { n, ticks }, row.ticks + ticks
+        if not seen[n] then
+          seen[n], numbers[#numbers + 1] = true, n
+        end
+      end
+      if row.ticks > 0 then poses[name] = row end
+    end
+  end
   if h then
     local p, seen = 12, { [0] = true }
     for _, name in ipairs({ "stand", "attack", "hurt" }) do
@@ -289,7 +352,10 @@ function M.fighter(head, files, keep)
   if not sp then return nil end
   sp.y = sp.y - 96
   if h then
-    sp.shadow, sp.middle, sp.poses = h:s16(2), { h:s16(4), h:s16(6) }, poses
+    sp.shadow, sp.middle = h:s16(2), { h:s16(4), h:s16(6) }
+  end
+  if h or moves then
+    sp.poses = poses
     for n, other in pairs(all) do
       if n ~= 0 and other then other.y = other.y - 96 end
     end
@@ -303,6 +369,25 @@ end
 function M.mirrored(kind, a, at)
   if kind ~= 1 then return false end
   return (type(a) == "string" and Bytes.new(a) or a):u32(at + 4) >= 0x80000000
+end
+
+-- An s32 with 12 bits behind the point
+local function fixed(a, at)
+  local v = a:u32(at)
+  return (v >= 0x80000000 and v - 0x100000000 or v) / 4096
+end
+
+-- Adds to a picture of an animation how it is turned (clockwise, radians), how large it is and how far beside its place,
+-- if that is not as usual: turn, sx, sy, dx, dy
+function M.shifted(kind, a, at, to)
+  local x = kind == 1 and 12 or 4
+  if kind ~= 1 and kind ~= 2 then return end
+  local dx, dy, turn, sx, sy = a:s16(at + x), a:s16(at + x + 2), 0, 1, 1
+  if kind == 1 then
+    turn, sx, sy = a:u16(at + 2), math.abs(fixed(a, at + 4)), fixed(a, at + 8)
+  end
+  if dx == 0 and dy == 0 and turn == 0 and sx == 1 and sy == 1 then return end
+  to.dx, to.dy, to.turn, to.sx, to.sy = dx, dy, turn * math.pi / 32768, sx, sy
 end
 
 -- The parts of all cells, each different one only once. pieces[w]: rgba of all that are w px wide, below each other;
@@ -409,6 +494,7 @@ function M.animated(cg, pl, ce, an)
         frame = a:u16(what),
         ticks = a:u16(first + 8 * f + 4),
       }
+      M.shifted(kind, a, what, list[#list])
     end
     out.anims[i] = list
   end

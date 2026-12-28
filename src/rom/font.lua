@@ -156,7 +156,8 @@ local function drawn(f, value, free)
     for y = 0, f.height - 1 do
       for x = 0, f.width - 1 do
         local i, X, Y = math.floor(y / h) * M.cols + math.floor(x / w), x % w, y % h
-        out[#out + 1] = i < f.count and c[made[i] and (made[i][Y * w + X] or 0) or value(i, X, Y)] or clear
+        local there = i < f.count and X < (f.shows and f.shows[i] or w)
+        out[#out + 1] = there and c[made[i] and (made[i][Y * w + X] or 0) or value(i, X, Y)] or clear
       end
     end
     return table.concat(out)
@@ -223,12 +224,14 @@ function M.nftr(s, decode, edge)
   local cell, widths, map = r:u32(0x20) - 8, r:u32(0x24) - 8, r:u32(0x28)
   local w, h, size, bits = r:u8(cell + 8), r:u8(cell + 9), r:u16(cell + 10), r:u8(cell + 14)
   local count = math.floor((r:u32(cell + 4) - 16) / size)
+  if bits == 1 then edge = nil end -- letters without one
   local f = { w = w + 2, h = h, count = count, edge = edge, advance = {}, code = {}, given = count }
   local left = {}
+  f.shows = {} -- the console draws no more columns of a letter than this
   while widths > 0 do
     for i = r:u16(widths + 8), math.min(r:u16(widths + 10), count - 1) do
       local at = widths + 16 + 3 * (i - r:u16(widths + 8))
-      left[i], f.advance[i] = r:s8(at), r:u8(at + 2)
+      left[i], f.shows[i], f.advance[i] = r:s8(at), r:s8(at) + r:u8(at + 1), r:u8(at + 2)
     end
     local after = r:u32(widths + 12)
     widths = after > 0 and after - 8 or 0
@@ -267,6 +270,12 @@ function M.nftr(s, decode, edge)
     f.code[ch] = f.code[ch] or f.code[wide]
   end
   f.code[" "] = f.code[" "] or f.code["\227\128\128"]
+  -- What stands for a letter that is missing, FINF: in some it is empty and also the space
+  local other = r:u16(0x1A)
+  local empty = other < count and not r:str(cell + 16 + other * size, size):find("[^%z]")
+  if empty and not f.code[" "] then
+    f.code[" "], f.missing = other, other
+  end
   local function value(i, x, y)
     x = x - left[i]
     if i >= count or x < 0 or x >= w or i == f.code[" "] then return 0 end -- some have a block for the space

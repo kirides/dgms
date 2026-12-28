@@ -14,6 +14,7 @@ typedef unsigned char GLboolean;
 #else
 #include <vitaGL.h>
 #endif
+#include "watch.h"
 
 extern "C" int vita_timing; // the detours read it
 int vita_timing = 0;
@@ -29,6 +30,7 @@ int outer = -1;                     // LOVE or GAME while Lua waits for it
 int depth = 0;
 bool drawing = false;               // in vitaGL
 uint32_t outerSince, glSince, began, held, holding;
+const void *watched = nullptr;      // the same, for watch.cpp
 const void *ours = nullptr;         // the Lua state of the main thread
 SceUID thread = -1;
 double inside = 0, whole = 0;       // us that measuring takes: of these inside what is measured, and all in all
@@ -58,6 +60,12 @@ inline void end()
 template <int part> int called(lua_State *L)
 {
 	lua_CFunction f = (lua_CFunction) lua_touserdata(L, lua_upvalueindex(1));
+	if (lua_topointer(L, LUA_REGISTRYINDEX) == watched)
+	{
+		vita_calls[vita_callCount % VITA_CALLS] = (const void *) f;
+		vita_callCount = vita_callCount + 1;
+		vita_stackMark = (uint32_t) &f;
+	}
 	if (!vita_timing || lua_topointer(L, LUA_REGISTRYINDEX) != ours) // threads have a Lua of their own
 		return f(L);
 	begin(part);
@@ -113,6 +121,8 @@ extern "C" void vita_glEnd()
 #define DETOURS 1024
 extern "C" void *vita_glTargets[DETOURS];
 void *vita_glTargets[DETOURS];
+extern "C" volatile uint32_t vita_glLast; // which was called last
+volatile uint32_t vita_glLast = DETOURS;
 extern "C" char vita_glDetours[]; // 8 bytes each
 
 // They don't know what the functions take, so all registers that may hold arguments are kept, and the stack is as the caller left it. OpenGL is
@@ -133,6 +143,9 @@ vita_glDetours:
 	.endr
 detoured:
 	push {r0, r1}
+	movw r0, #:lower16:vita_glLast
+	movt r0, #:upper16:vita_glLast
+	str ip, [r0]
 	movw r0, #:lower16:vita_timing
 	movt r0, #:upper16:vita_timing
 	ldr r0, [r0]
@@ -225,6 +238,7 @@ extern "C" void __wrap_vglSwapBuffers(GLboolean dialog)
 	if (now)
 		vita_glBegin();
 	__real_vglSwapBuffers(dialog);
+	vita_pictures = vita_pictures + 1;
 	if (now)
 		vita_glEnd();
 }
@@ -335,6 +349,7 @@ static int cost(lua_State *L)
 
 extern "C" int luaopen_vita_times(lua_State *L)
 {
+	watched = lua_topointer(L, LUA_REGISTRYINDEX);
 	ours = nullptr; // after a "restart" it is another Lua
 	vita_timing = 0;
 	static const luaL_Reg functions[] = {{"frame", frame}, {"hold", hold}, {"cost", cost}, {nullptr, nullptr}};

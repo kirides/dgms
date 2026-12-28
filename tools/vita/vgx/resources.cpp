@@ -210,17 +210,10 @@ void Image::create()
 	if (texType != TEXTURE_2D || !getFormat(format, f))
 		throw love::Exception("Only plain 2D images are supported here.");
 	validateDimensions(true);
-	if (is16())
-		f = SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR;
 	picture.texture = device.newTexture(pixelWidth, pixelHeight, f, isCompressed() ? VGX_TEX_SWIZZLED : VGX_TEX_LINEAR);
 	applyState();
 	setGraphicsMemorySize(isCompressed() ? (int64) ((pixelWidth + 3) / 4) * ((pixelHeight + 3) / 4) * picture.texture->blockBytes
 		: (int64) picture.texture->stride * pixelHeight);
-}
-
-bool Image::is16() const
-{
-	return device.wide && (format == PIXELFORMAT_RGB5A1 || format == PIXELFORMAT_RGBA4 || format == PIXELFORMAT_RGB565);
 }
 
 void Image::applyState()
@@ -256,23 +249,6 @@ void Image::uploadByteData(PixelFormat, const void *data, size_t, int level, int
 	const uint8 *from = (const uint8 *) data;
 	uint8 *to = (uint8 *) t->data + r.y * t->stride + r.x * t->bytesPerTexel;
 	size_t row = (size_t) r.w * t->bytesPerTexel;
-	if (is16())
-	{
-		const uint16_t *s = (const uint16_t *) data;
-		for (int y = 0; y < r.h; y++, to += t->stride)
-			for (int x = 0; x < r.w; x++)
-			{
-				uint32_t c = *s++, R, G, B, A = 255;
-				if (format == PIXELFORMAT_RGB565)
-					R = (c >> 11) * 255 / 31, G = (c >> 5 & 63) * 255 / 63, B = (c & 31) * 255 / 31;
-				else if (format == PIXELFORMAT_RGBA4)
-					R = (c >> 12) * 17, G = (c >> 8 & 15) * 17, B = (c >> 4 & 15) * 17, A = (c & 15) * 17;
-				else
-					R = (c >> 11) * 255 / 31, G = (c >> 6 & 31) * 255 / 31, B = (c >> 1 & 31) * 255 / 31, A = (c & 1) * 255;
-				((uint32_t *) to)[x] = R | G << 8 | B << 16 | A << 24;
-			}
-		return;
-	}
 	if (row == t->stride)
 		memcpy(to, from, row * r.h);
 	else

@@ -175,6 +175,7 @@ local function readPlayer(f)
   if at.farmDays then s.farmDays = math.max(0, r:u16(at.farmDays) - 1) end
   if at.matches then s.matches = r:u16(at.matches) end
   if at.quest then s.vars.quest = r:s16(at.quest) end
+  s.best = { level = r:s16(at.best), owned = r:s16(at.best + 2), damage = r:s16(at.best + 4) }
 end
 
 -- The eggs laid so far, 8 bytes per kind: bits of the forms that hatched, how many, both parents of the biggest, its
@@ -220,8 +221,11 @@ local function readFlags(f)
   end
   for i = 0, f.content.count - 1 do
     if s.flags[at.owned + i] then s.owned[i] = true end
-    local scanned = i < at.scan.count and math.floor(r:u32(at.scan.at + 4 * i) / 2 ^ 20) % 1024 or 0
+    local known = i < at.scan.count and r:u32(at.scan.at + 4 * i) or 0 -- met, defeated and scanned, ten bits each
+    local scanned = math.floor(known / 2 ^ 20) % 1024
     if scanned > 0 then s.scan[i] = scanned end
+    if known % 1024 > 0 then s.seen[i] = known % 1024 end
+    if math.floor(known / 1024) % 1024 > 0 then s.beaten[i] = math.floor(known / 1024) % 1024 end
   end
 end
 
@@ -291,6 +295,7 @@ local function readFarms(f)
     local p = F.at + F.size * i
     if r:u32(p) ~= 0 then
       s.farms[#s.farms + 1] = readFarm(f, p)
+      f.farmOf[r:u32(p)] = #s.farms
       for k = 0, 7 do
         local id = r:u32(p + F.monIds + 4 * k)
         if id ~= 0 and not f.home[id] then f.home[id] = #s.farms end
@@ -327,7 +332,10 @@ local function readForms(f, p, m, sp)
   local r, D = f.r, f.at.mons
   local nick, own = text(r, p + 8, 16, f.game), (sp.name or ""):lower()
   -- the name of its species is no nickname, also when it had to be cut off
-  if nick ~= "" and nick:lower() ~= own and nick:lower() ~= own:sub(1, 8) then m.nick = nick end
+  if nick ~= "" and nick:lower() ~= own and nick:lower() ~= own:sub(1, 8) then
+    m.called = f.names()[nick:lower()] -- the species it was when it got its name
+    m.nick = not m.called and nick or nil
+  end
   m.forms = {}
   for k = 0, 4 do
     local form = s32(r, p + D.forms + 4 * k)
@@ -437,7 +445,37 @@ local function readDigimon(f, p)
       m.favor, m.favorQuest = true, q.id
     end
   end
+  f.byId[id] = m
   return m, id
+end
+
+-- What was done on the farms today. A growth counts until the end of the day, the rest is for the report.
+local function readDeeds(f)
+  local r, at, s, goods = f.r, f.at.deeds, f.s, f.content.farm and f.content.farm.goods
+  if not (at and goods) then return end
+  for i = 0, at.count - 1 do
+    local p = at.at + 12 * i
+    local number, went = r:u16(p + 8), r:u8(p + 10)
+    local kind, level = math.floor(number / f.at.goods.levels), number % f.at.goods.levels + 1
+    local farm, m = f.farmOf[r:u32(p)], f.byId[r:u32(p + 4)]
+    local good = farm and m and goods[kind]
+    local e = good and (good.levels[level] or {}).effect
+    if e then
+      local d = { m = m, farm = farm, good = kind, level = level, kind = e.what, outcome = 2, changes = {} }
+      d.done = went ~= 0
+      if e.what == "rate" and d.done then
+        local today = s.farms[farm].spurt or {}
+        for k = 0, 7 do
+          if e.race == "all" or e.race == k then today[k] = (today[k] or 0) + e.value end
+        end
+        s.farms[farm].spurt = today
+        d.changes[1] = { what = "rate", race = e.race, value = e.value }
+      end
+      if d.done and e.what ~= "event" then d.outcome = 3 end
+      s.deeds = s.deeds or {}
+      s.deeds[#s.deeds + 1] = d
+    end
+  end
 end
 
 -- All Digimon, each into the team, behind it or on its farm
@@ -474,7 +512,19 @@ function Sav.read(bytes, slot, content)
   local r, ok = copy(bytes, at, slot)
   assert(r and ok, T("sav.damaged"))
   local s = { vars = {} }
-  for _, k in ipairs({ "party", "reserve", "farm", "scan", "owned", "flags", "items", "farms", "goods" }) do
+  for _, k in ipairs({
+    "party",
+    "reserve",
+    "farm",
+    "scan",
+    "seen",
+    "beaten",
+    "owned",
+    "flags",
+    "items",
+    "farms",
+    "goods",
+  }) do
     s[k] = {}
   end
   local left, said = {}, {}
@@ -485,14 +535,26 @@ function Sav.read(bytes, slot, content)
     end
   end
 
-  local f = { r = r, at = at, game = game, content = content, s = s, skip = skip, worn = {}, home = {} }
+  local f =
+    { r = r, at = at, game = game, content = content, s = s, skip = skip, worn = {}, home = {}, farmOf = {}, byId = {} }
+  local names
+  function f.names() -- { [name of a species, as a Digimon can have it] = its number }
+    if names then return names end
+    names = {}
+    for id = content.count - 1, 0, -1 do
+      local sp = content.species[id]
+      if sp and sp.name and sp.name ~= "" and sp.listed ~= false then names[sp.name:lower():sub(1, 8)] = id end
+    end
+    return names
+  end
   readPlayer(f)
   readEggs(f)
   readPlace(f)
   readFlags(f)
   readBag(f)
   readFarms(f)
-  readAllDigimon(f) -- last: it asks who wears what and who lives where
+  readAllDigimon(f) -- late: it asks who wears what and who lives where
+  readDeeds(f)
   if #s.party == 0 then error(T("sav.noteam"), 0) end
 
   if at.farms.terrains and #s.farms > 1 then skip(T("sav.island")) end

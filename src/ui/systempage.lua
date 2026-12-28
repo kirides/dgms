@@ -148,7 +148,8 @@ function P:refresh()
   end
   for _, item in ipairs(Settings.list) do
     if not item.restart then
-      rows[#rows + 1] = { label = T(item.label), right = Settings.label(item), act = function() Settings.cycle(item) end }
+      rows[#rows + 1] =
+        { label = T(item.label), right = Settings.label(item), act = function() Settings.cycle(item) end }
     end
   end
   local game = App.content.game
@@ -157,16 +158,16 @@ function P:refresh()
     rows[#rows + 1] = fixRow(game, f)
   end
   for _, mod in ipairs(App.content.demo and {} or Mods.list(game)) do -- on or off as a whole: only in the launcher
-    if Mods.on(mod) and Mods.source(mod) then
+    if mod.options and Mods.on(mod) and Mods.source(mod, game.id) then
       rows[#rows + 1] = { title = T("system.mod", Mods.title(mod)) }
       for _, o in ipairs(mod.options) do
-        local id, on = "mod." .. mod.id .. "." .. o.id, Mods.option(mod, o)
+        local title = Mods.optionTitle(mod, o)
         rows[#rows + 1] = {
-          label = T(id),
-          right = T(on and "choice.on" or "choice.off"),
-          about = { T(id), T(id .. ".text") },
+          label = title,
+          right = Mods.choice(mod, o),
+          about = { title, Mods.optionAbout(mod, o) },
           act = function()
-            Settings.mod(mod.id .. "." .. o.id, not on)
+            Settings.mod(mod.id .. "." .. o.id, Mods.next(mod, o))
             adjust()
           end,
         }

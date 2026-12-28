@@ -15,7 +15,14 @@ local actors = Sprites.field.actors
 local e = dawn.evolve
 return copy(dawn, {
   id = "dusk",
-  fixes = { { id = "wild", species = { 86, 100 } }, { id = "gates", species = { 149, 493 } }, dawn.fixes[3] },
+  fixes = {
+    { id = "wild", species = { 86, 100 } },
+    { id = "gates", species = { 149, 493 } },
+    dawn.fixes[3],
+    dawn.fixes[4],
+    dawn.fixes[5],
+    dawn.fixes[6],
+  },
   title = "Digimon World Dusk",
   tint = { 0.47, 0.50, 0.55 },
   codes = { "A6RE" },
@@ -31,6 +38,7 @@ return copy(dawn, {
     lift = 0x0211C544, -- the towns of Dusk; those of Dawn follow behind (0x020E0264 names this one)
     areas = 0x0211BFE8,
     questFlags = 0x0211CE7C,
+    byName = { 0x020F0874, 397 },
     placeNames = 0x020F0EA8,
     placeOfMap = 0x02101048,
     peopleNames = 0x02112A94,
@@ -43,6 +51,7 @@ return copy(dawn, {
   credits = copy(dawn.credits, { title = "ec_bg01_m", back = "ec_bg02_m", parade = copy(dawn.credits.parade, actors) }),
   writer = { flag = 0x46, set = true },
   defeat = { map = 33, flag = 0xC25 },
+  flags = require("data.games.dawn.flags").dusk,
   gate = dawn.gate,
   wildWhen = 0xA, -- groups of wild ones have conditions of their own for each game (0x02054390)
   maps = copy(dawn.maps, {
@@ -94,6 +103,7 @@ return copy(dawn, {
   talk = require("data.games.dawn.talk"), -- speech balloons
   classic = require("data.games.dusk.classic"),
   skillFx = true,
+  bareFarm = true,
   eggs = copy(dawn.eggs, { table = 0x02101440 }),
   lab = copy(dawn.lab, { dna = { 0x0228D040, 1119 }, armor = { 0x0228CD80, 16 } }),
   evolve = copy(e, {

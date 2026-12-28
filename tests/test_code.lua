@@ -1,6 +1,7 @@
 -- The compiled files that are kept for the next start (src/code.lua):  luajit tests/test_code.lua
 package.path = "./?.lua;" .. package.path
-local files, reads, now = { ["version.txt"] = "1", ["here/a.lua"] = "return { ... }", ["here/bad.lua"] = "return +" }, {}, 0
+local files, reads, now =
+  { ["version.txt"] = "1", ["here/a.lua"] = "return { ... }", ["here/bad.lua"] = "return +" }, {}, 0
 love = {
   _os = "Vita",
   timer = { getTime = function() return now end },

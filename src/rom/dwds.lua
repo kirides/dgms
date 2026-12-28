@@ -50,6 +50,7 @@ local function dmRecord(rec)
     trait = r:u8(0x27),
     support = r:u8(0x28),
     personalities = r:u8(0x26), -- bit mask; a new one gets one of them at random (0x020A2F3C)
+    habitat = r:u8(0x39), -- number of the place where the DigiDex says it lives
     listed = r:u8(0x3B) ~= 0, -- counted by the dex total at boot
   }
   for i = 0, 6 do
@@ -134,6 +135,7 @@ local function skillRecord(rec)
     targets = mask % 32,
     own = math.floor(mask / 64) % 2 == 1,
     all = mask >= 128,
+    itself = mask >= 128 and r:s16(0x10) == 1 or nil, -- a wild one uses it for itself (0x0224F82C)
     turns = r:u8(0x14),
     acc = r:u8(0x15),
     crit = r:u8(0x16),
@@ -164,16 +166,18 @@ local function readSpecies(rom)
         }
       end
     end
-    local degen = u32at(rec, 21)
+    local degen, face = u32at(rec, 21), r:u16(sprites + 16 * id + 4)
     out[id] = {
       id = id,
       evolutions = evolutions,
       degeneratesTo = degen ~= NONE and degen or nil,
       sprite = r:u16(sprites + 16 * id),
+      face = face ~= 0xFFFF and face or nil, -- the menu sprite of its portrait; not every species has a battle sprite
       mini = r:u16(sprites + 16 * id + 6), -- the menu sprite of the small view of a battlefield
       walker = r:u16(sprites + 16 * id - 4), -- its field sprite, for content.fieldSprite
     }
     Words.put(out[id], "name", rom.entry(game.arm9.nameTable, id), "species/" .. id .. "/name")
+    Words.put(out[id], "short", rom.entry(game.arm9.shortNames, id), "species/" .. id .. "/short")
   end
   for i, e in ipairs(rom.records(game.tables.dm)) do
     if out[i - 1] then out[i - 1].base = dmRecord(e.rec) end

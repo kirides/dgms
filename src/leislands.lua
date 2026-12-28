@@ -3,12 +3,14 @@
 -- have levels: f.type and f.music are the ones in use, f.terrains and f.tunes those the player owns.
 local Items = require("src.items")
 local F = require("src.farm")
+local Fixes = require("src.fixes")
 local Islands = require("src.islands")
 local Num = require("src.num")
 local Rules = require("data.rules")
 local I = setmetatable({}, { __index = Islands })
 
 local function cfg(content) return content.game.farm end
+function I.unnamed(_, content, i) return content.farm.suggested(i) end
 local function board(content, id) return cfg(content).levels * id end
 
 -- t: number of a board of the ground, as the script has it
@@ -87,11 +89,16 @@ local function deed(state, content, i, rng)
 end
 
 -- Somebody on one of the islands does something, nobody who works (0x02112094). The original forgets the islands behind
--- one without Digimon. Returns { m, farm, good = kind, outcome, changes }, or nil.
+-- one without Digimon (src/fixes.lua "islands"). Returns { m, farm, good = kind, outcome, changes }, or nil.
 function I.turn(state, content, _, rng)
   local islands, free = {}, {}
+  local all = Fixes.on(content.game, "islands")
   for i = 1, #state.farms do
-    if #F.digimon(state, i) > 0 then islands[#islands + 1] = i end
+    if #F.digimon(state, i) > 0 then
+      islands[#islands + 1] = i
+    elseif not all then
+      break
+    end
   end
   local i = islands[1] and islands[rng(#islands)]
   local kind = i and deed(state, content, i, rng)
@@ -99,8 +106,8 @@ function I.turn(state, content, _, rng)
     if not m.egg and not m.job then free[#free + 1] = m end
   end
   if #free == 0 then return nil end
-  local m, e = free[rng(#free)], content.farm.goods[kind].levels[1].effect
-  local outcome = Islands.outcome(e.weights, rng)
+  local e = content.farm.goods[kind].levels[1].effect
+  local outcome, m = Islands.outcome(e.weights, rng), free[rng(#free)]
   local v, changes = e.values[outcome], {}
   if e.what ~= "exp" then
     changes = Islands.apply(state, content, m, e, outcome)
@@ -146,7 +153,8 @@ function I.train(state, content, m, id, rng)
   local v = e.values[outcome]
   if v == 0 then return true, nil, 0, outcome end
   if e.what ~= "exp" then return true, Islands.apply(state, content, m, e, outcome)[1], 0, outcome end
-  if e.race == content.species[m.id].base.race then v = 2 * v end
+  local race = not Fixes.on(content.game, "training") and e.asked or e.race
+  if race == content.species[m.id].base.race then v = 2 * v end
   gain(m, v)
   return true, { what = "exp", race = "all", value = v }, 0, outcome
 end
@@ -269,7 +277,8 @@ function I.day(state, content, rng)
       local item, exp = find(content, m, rng)
       if item then
         Items.add(state, content, item)
-        gain(m, exp)
+        m.gained = m.gained or {}
+        m.gained[0] = (m.gained[0] or 0) + exp -- here without the most of `gain`
         found[#found + 1] = { m = m, item = item }
       end
     end

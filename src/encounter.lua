@@ -89,10 +89,10 @@ function M.formation(group, area, flags, rng)
 end
 
 -- What one beaten enemy leaves (Dawn: overlay 2, 0x0224B6D4): an item id or nil, and bits. list = { { weight, item or
--- bits }, ... }; the weights are out of 200, and the rare thing comes nine times out of 210.
+-- bits }, ... }; the weights are out of 200 (Lost Evolution: 1000, `of`), and the rare thing comes nine times out of 210.
 function M.loot(list, rare, rng)
   if rare and rng(210) > 201 then return rare end
-  local roll = rng(200) - 1
+  local roll = rng(list and list.of or 200) - 1
   for _, l in ipairs(list or {}) do
     roll = roll - l.weight
     if roll < 0 then return l.item, l.bits end

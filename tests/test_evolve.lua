@@ -410,4 +410,108 @@ do
   assert(St.baseStats(content, x).atk == 999)
   gains.atk = { min = 10, range = 1 }
 end
+
+-- Lost Evolution: the stages it went are counted up to its own limit, it takes off what it wears, the preview says what comes
+do
+  local game, was = content.game, content.game.evolve
+  game.evolve = { maxTraits = 4, degrees = 100, floor = true, isSet = function(st, i) return st.set[i] end }
+  local x = St.newMon(content, 1, 10)
+  x.equip, x.degree = { 5 }, 99
+  local p = E.preview(content, x, 2)
+  E.turn(s, content, x, 2)
+  assert(x.degree == 100 and p.degree == 100 and x.equip == nil and p.atk == St.baseStats(content, x).atk)
+  assert(p.aptitude == x.aptitude)
+  x.degreeMost = 177
+  p = E.preview(content, x, 1, true)
+  E.back(s, content, x, 1)
+  assert(x.degree == 101 and p.degree == 101 and p.hp == St.baseStats(content, x).hp and p.aptitude == x.aptitude)
+  local kept = St.copy({ party = { x } }).party[1]
+  assert(kept.degree == 101 and kept.degreeMost == 177, "both are saved")
+  -- what a species asks, line by line
+  content.plates, S[2].asks = { [2] = { 7, 8 } }, { { type = 1, value = 10 }, { type = 11, value = 2 } }
+  local lines, all = E.lines({ set = { [7] = true } }, content, { id = 1, level = 10 }, 2)
+  assert(lines[1] and not lines[2] and not all)
+  lines, all = E.lines({ set = { [7] = true, [8] = true } }, content, { id = 1, level = 10 }, 2)
+  assert(lines[2] and all)
+  content.plates, S[2].asks, game.evolve = nil, nil, was
+end
+
+-- why none can be made from scan data, and how often a species was met
+do
+  local Quests = require("src.quests")
+  local game, was = content.game, content.game.evolve
+  game.evolve = { convertAt = 100, refuses = function(st) return st.shut and "plates" end }
+  local t = { party = {}, reserve = {}, farm = {}, scan = { [2] = 99 }, vars = {}, shut = true }
+  assert(E.refused(t, content, 2) == "plates")
+  t.shut = nil
+  assert(E.refused(t, content, 2) == "scan")
+  t.scan[2] = 100
+  assert(E.refused(t, content, 2) == nil)
+  for i = 1, require("data.rules").partySize.all do
+    t.farm[i] = {}
+  end
+  assert(E.refused(t, content, 2) == "full")
+  assert(Quests.tallied(t, 1) == 0 and Quests.tallied(t, 2) == 1, "scan data means met")
+  Quests.tally(t, content, "seen", 1)
+  Quests.tally(t, content, "beaten", 1)
+  local met, won = Quests.tallied(t, 1)
+  assert(met == 1 and won == 1)
+  game.evolve = was
+end
+
+-- Digimon Load: numbers of the original
+do
+  local game, was = content.game, content.game.evolve
+  game.evolve = { degrees = 100, load = { alike = 5, most = 255 } }
+  local function mon(id, level, v)
+    local m = { id = id, level = level, extra = {}, loyalty = 100, exp = 0, aptitude = 30 }
+    local usual = St.baseStats(content, m)
+    for i, k in ipairs({ "hp", "sp", "atk", "def", "spd" }) do
+      m.extra[k] = v[i] - usual[k]
+    end
+    return m
+  end
+  local a, b = mon(1, 30, { 7780, 7458, 192, 595, 301 }), mon(1, 1, { 2454, 7576, 495, 160, 725 })
+  local n = E.loaded(content, a, b)
+  assert(n.hp == 8093 and n.sp == 7916 and n.atk == 215 and n.def == 620 and n.spd == 334)
+  assert(n.degreeMost == 115, "the same species is alike in all three")
+  local t = { party = { a }, reserve = {}, farm = { b } }
+  a.degreeMost = 250
+  assert(E.loadRefused(t, a) == nil and E.loadRefused(t, b, a) == nil)
+  assert(E.loadRefused({ party = { a }, reserve = { b }, farm = {} }, b, a) == "party", "all five are the party")
+  assert(E.loadRefused(t, a, a) == "same" and E.loadRefused(t, a, b) == "party")
+  b.loyalty = 99
+  assert(E.loadRefused(t, b, a) == "friend")
+  b.favor = true
+  assert(E.loadRefused(t, b, a) == "favor", "the last reason counts")
+  E.load(t, content, a, b)
+  assert(#t.farm == 0 and a.degreeMost == 255 and St.baseStats(content, a).hp == 8093 and a.hp == a.stats.hp)
+  assert(E.loadRefused(t, a) == "few")
+  game.evolve = was
+end
+
+-- the lists of Digimon in the DigiLab
+do
+  package.loaded["src.app"] = package.loaded["src.app"] or {}
+  local App, Order = require("src.app"), require("src.ui.digimonorder")
+  App.content = { species = { { race = 2 }, { race = 1 } } }
+  local function sorted(at)
+    local rows = {
+      { m = { id = 1, level = 3, name = "B" }, place = 1 },
+      { m = { id = 2, level = 9, name = "C" }, place = 1 },
+      { m = { id = 1, level = 5, name = "A" }, place = 0 },
+    }
+    Order.at = at
+    Order.sort(rows)
+    return rows[1].m.name .. rows[2].m.name .. rows[3].m.name
+  end
+  assert(sorted(1) == "ACB" and sorted(2) == "CAB" and sorted(3) == "CAB" and sorted(4) == "ABC")
+  Order.at = 1
+  local one, two = { m = { id = 1, level = 3, name = "B" } }, { m = { id = 1, level = 3, name = "A" } }
+  local rows = { one, two }
+  Order.sort(rows, true)
+  assert(rows[1] == one, "the DigiLab takes all names for equal")
+  Order.sort(rows)
+  assert(rows[1] == two)
+end
 print("evolve tests passed")

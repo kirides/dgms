@@ -38,9 +38,9 @@ n:typed("%")
 n:typed(" ")
 n:typed("y")
 n:typed("z")
-assert(n.text == "ABx y", "at most five, only what the keyboard has")
+assert(n.text == "ABx z", "at most five, the last one is written over; only what the keyboard has")
 do_(n, "finish")
-assert(got == "ABx y" and calls == 1 and not Input.typing)
+assert(got == "ABx z" and calls == 1 and not Input.typing)
 
 -- up from the first row is the last one: Space, Delete, Done
 n = open({ title = "?", max = 8, text = "Bo", back = true })
@@ -132,4 +132,13 @@ do
   n:close("x")
   App.content = content
 end
+
+-- The question at the end, as in World DS, Dawn and Dusk
+n = open({ title = "?", max = 8, text = "Agu", ask = "Agumon", back = true })
+do_(n, "finish")
+assert(n.question and n.question.cursor == 2 and not Input.typing, '"No" is chosen at first')
+do_(n, "primary")
+assert(n.question == nil and n.text == "Agu" and Input.typing, "back to the keyboard with the name")
+do_(n, "finish", "left", "primary")
+assert(n.question == nil and got == "Agu" and calls == 1, "yes")
 print("naming tests passed")

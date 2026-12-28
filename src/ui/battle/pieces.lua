@@ -4,6 +4,7 @@
 -- `wheel.colours` and `pieces` in data/ui/battle.lua.
 local T = require("src.lang").text
 local View = require("src.core.view")
+local Input = require("src.core.input")
 local G = require("src.gfx")
 local App = require("src.app")
 local Paint = require("src.ui.paint")
@@ -17,15 +18,20 @@ local M = { wheel = require("src.ui.battle.wheel") }
 
 -- Places ----------------------------------------------------------------------
 
+-- What the buttons A and B of a finger need at the right
+function M.corner() return Input.device == "touch" and L.touch.corner or 0 end
+
 -- Where the cards of n fighters are: a list of { x, y, w, h }, and whether they are stacked at the right, as on narrow
 -- screens
 function M.cards(n)
   local P = L.party
   local x, y = View.w * P.anchor[1] + P.offset[1], View.h * P.anchor[2] + P.offset[2]
-  local w = math.min(P.width, math.floor((View.w - x - 8 - (n - 1) * P.gap) / n))
-  if w >= P.least then return Layout.row(n, x, y, w, P.height, P.gap), false end
+  local w = math.min(P.width, math.floor((View.w - x - 8 - M.corner() - (n - 1) * P.gap) / n))
+  if w >= (Input.device == "touch" and L.touch.least or P.least) then
+    return Layout.row(n, x, y, w, P.height, P.gap), false
+  end
   local top = View.h - 8 - n * (P.height + P.gap) + P.gap
-  return Layout.column(n, View.w - P.width - 8, top, P.width, P.height, P.gap), true
+  return Layout.column(n, View.w - P.width - 8 - M.corner(), top, P.width, P.height, P.gap), true
 end
 
 -- Drawing ---------------------------------------------------------------------

@@ -13,6 +13,7 @@ local Rules = require("data.rules")
 local Sound = require("src.sound")
 local Parts = require("src.ui.parts")
 local Keyboard = require("src.ui.keyboard")
+local Typed = require("src.typed")
 
 local W = {}
 W.__index = W
@@ -30,16 +31,18 @@ function W:update(dt) self.t = self.t + dt end
 function W:choose()
   local hero = App.content.game.maps.hero
   App.state.flags[hero.girlFlag] = self.sel == 2 or nil
+  local own = Typed.suggested(App.content, self.sel == 2)
   Scenes.push(require("src.scenes.naming").new({
     title = T("begin.name"),
-    default = App.content.game.playerName,
+    default = own,
     max = Rules.names.player,
-    text = App.state.name,
+    text = App.content.game.heroNames and own or App.state.name,
+    ask = true,
     back = true,
     start = true,
-    done = function(name)
+    done = function(name, kept)
       if name then
-        App.state.name = name
+        App.state.name, App.state.nameKept = name, kept
         if not Keyboard.get() then return self.done() end
         self.sure = 1
       end

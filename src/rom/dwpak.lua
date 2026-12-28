@@ -65,6 +65,7 @@ function M.base(rec, skillLevel)
     personalities = r:u8(0x27),
     statType = r:u8(0x2D),
     growth = r:u8(0x3C),
+    habitat = r:u8(0x39),
     listed = r:u8(0x3B) ~= 0,
   }
   for e = 1, ELEMENTS do
@@ -214,6 +215,11 @@ local function readSpecies(rom, skills)
   local r, a9, game, at, out = rom.r, rom.a9, rom.game, rom.game.arm9, {}
   -- the menu sprite of the small view of a battlefield
   local function mini(id) return rom.picture(r:u16(a9(at.walkers) + 16 * id + 10)) end
+  -- the one of its portrait
+  local function face(id)
+    local n = r:u16(a9(at.walkers) + 16 * id + 8)
+    return n ~= 0xFFFF and rom.picture(n) or nil
+  end
   local function walker(id, word) return r:u32(a9(at.walkers) + 16 * id + 4 * word) end
   local evolving, enemies = rom.records(game.tables.sk), rom.records(game.tables.en)
   local count = #evolving
@@ -222,12 +228,12 @@ local function readSpecies(rom, skills)
     local evo, degen, needs = M.evolutions(evolving[i + 1].rec)
     out[i] =
       { id = i, name = name, evolutions = evo, degeneratesTo = degen, degenerateNeeds = needs, walker = walker(i, 0) }
-    out[i].mini = mini(i)
+    out[i].mini, out[i].face = mini(i), face(i)
     Lang.bind(out[i], "name", "species/" .. i .. "/name")
   end
   for i = count, #enemies - 1 do
     out[i] = { id = i, evolutions = {}, boss = true, walker = walker(i, 0), sprite = walker(i, 1) }
-    out[i].mini = mini(i)
+    out[i].mini, out[i].face = mini(i), face(i)
     Words.put(out[i], "name", rom.entry(at.peopleNames, i), "people/" .. i .. "/name")
     out[i].width = r:u16(rom.files["dat/btchr/chrsize.bin"][1] + 4 * out[i].sprite + 2)
   end
@@ -328,7 +334,8 @@ local function addTexts(rom, content)
   -- What the game says about a skill, lines apart by "\n".
   function content.skillText(id)
     if content.skills[id] and id > 0 then
-      return rom.message(game.texts.skills + math.floor((id - 1) / 100), (id - 1) % 100, blank)
+      local n = game.texts.skillFirst + id - 1
+      return rom.message(game.texts.skills + math.floor(n / 100), n % 100, blank)
     end
   end
   -- The same of an item to use, nil for other things

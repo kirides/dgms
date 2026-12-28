@@ -9,10 +9,11 @@
 local Log = require("src.log")
 local Native = require("src.native")
 local Writer = require("src.writer")
+local Step = require("src.step")
 local function settings() return require("src.settings") end -- not needed by tests without a game
 local Disk = {}
 local DIR = "cache"
-local VERSION = 2 -- raise it when a reader makes something else of the same bytes
+local VERSION = 4 -- raise it when a reader makes something else of the same bytes
 -- books: by folder { at = { [name] = { from, n } or bytes }, size, file, loose, new = { names },
 -- queued = { [name of new] = true }, waiting = bytes, busy }; busy: the thread writes its files
 local ready, books, broken = false, {}, false
@@ -23,6 +24,7 @@ Disk.patient = false -- what is new waits for the disk then; else it is not kept
 local BIN, IDX = "/pictures.bin", "/pictures.idx"
 Disk.reads, Disk.writes = 0, 0
 Disk.unpacking = 0 -- seconds of `reading` that were not spent on the memory card
+Disk.slowest, Disk.slowSize = 0, 0 -- the longest single reading (s) and its bytes; whoever wants to know sets it back to 0
 Disk.reading, Disk.writing = 0, 0 -- seconds that took, looking for what is not there included
 local function clock() return love.timer and love.timer.getTime() or 0 end
 
@@ -107,14 +109,79 @@ function Disk.clear(game)
   end
 end
 
--- What an older version made is of no use.
+-- What an older version made is of no use. It is only moved aside, which takes a moment, and deleted by a thread: before 2026-12-25 each picture
+-- had a file of its own, some thousands, and the memory card of a Vita takes 60 to 130 ms to delete one. The game stood still for minutes.
+local OLD = "cache-old" -- and a number
+local SWEEP = [[
+local base, stop, names = ...
+require("love.filesystem")
+require("love.timer")
+local fs = love.filesystem
+local function remove(path) return os.remove(base .. "/" .. path) end -- love.filesystem would keep the game waiting meanwhile
+local function clear(path)
+  for _, name in ipairs(fs.getDirectoryItems(path)) do
+    if stop:getCount() > 0 then return end
+    local p = path .. "/" .. name
+    if not remove(p) then
+      local info = fs.getInfo(p)
+      if info and info.type == "directory" then
+        clear(p)
+      else
+        fs.remove(p)
+      end
+    end
+    love.timer.sleep(0.005) -- the game reads from the same card
+  end
+  if stop:getCount() == 0 and not remove(path) then fs.remove(path) end
+end
+for _, name in ipairs(names) do
+  clear(name)
+end
+]]
+local sweeper, halt
+
+local function aside()
+  if not (love.thread and fs().getSaveDirectory) or love._os == "Web" then return false end
+  if not fs().getInfo(DIR) then return true end
+  local n = 1
+  while fs().getInfo(OLD .. n) do
+    n = n + 1
+  end
+  local base = fs().getSaveDirectory() .. "/"
+  return os.rename(base .. DIR, base .. OLD .. n) and not fs().getInfo(DIR) or false
+end
+
+-- Also what is left of the last time, when the game ended before all was gone
+local function sweep()
+  if sweeper or not (love.thread and fs().getSaveDirectory) then return end
+  local names = {}
+  for _, name in ipairs(fs().getDirectoryItems("")) do
+    if name:match("^" .. OLD:gsub("%-", "%%-") .. "%d+$") then names[#names + 1] = name end
+  end
+  if #names == 0 then return end
+  sweeper, halt = love.thread.newThread(SWEEP), love.thread.newChannel()
+  sweeper:start(fs().getSaveDirectory(), halt, names)
+  Log.info("cache", "old pictures are deleted in the background")
+end
+
+-- For the end of the game
+function Disk.stop()
+  if not sweeper then return end
+  halt:push(true)
+  sweeper:wait()
+  sweeper = nil
+end
+
 local function begin()
   ready = true
   local file = DIR .. "/version"
-  if fs().getInfo(file) and fs().read(file) == tostring(VERSION) then return end
-  Disk.clear()
+  if fs().getInfo(file) and fs().read(file) == tostring(VERSION) then return sweep() end
+  Step("old pictures: moving aside")
+  if not aside() then Disk.clear() end
+  Step("old pictures: done")
   fs().createDirectory(DIR)
   fs().write(file, tostring(VERSION))
+  sweep()
 end
 
 local function open(folder)
@@ -230,6 +297,9 @@ local function read(folder, name)
   local book = open(folder)
   local s = bytes(folder, book, name)
   local ok, v, there = true, nil, clock()
+  if s and there - start > Disk.slowest then
+    Disk.slowest, Disk.slowSize = there - start, #s
+  end
   if s then
     ok, v = pcall(function()
       if Native.there then return Native.engine.run("unbake", s) end

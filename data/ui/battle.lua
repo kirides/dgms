@@ -58,9 +58,22 @@ return {
   },
   -- skill list; touch: height of a row for a finger; the offset is its lower left corner
   skills = { anchor = { 0, 1 }, offset = { 183, -52 }, width = 210, row = 17, touch = 28 },
-  -- the button A for a finger, px: what counts as it, also while a command is chosen; its size; its place in the looks
-  -- of the original
-  thumb = { r = 42, command = 28, shown = 27, right = 46, bottom = 74 },
+  -- the button A for a finger, px: what counts as it; its size; its place in the looks of the original
+  thumb = { r = 42, shown = 27, right = 46, bottom = 74 },
+  -- fast forward there, its middle from the lower right corner
+  fast = { x = 114, y = 98, r = 24, shown = 19 },
+  -- for a finger: A, B and fast forward, their middles from the lower right corner; the cross of directions, which
+  -- stands in the place of the wheel once a command is chosen; r: what counts as each; how much of the width is kept
+  -- free for A and B, and the least width of a card then
+  touch = {
+    a = { x = 42, y = 44, r = 30 },
+    b = { x = 82, y = 25, r = 21, shown = 17 },
+    fast = { x = 86, y = 65, r = 18, shown = 15 },
+    cross = { r = 58, shown = 46 },
+    corner = 100,
+    team = 100, -- the least width of the team where the cards stand beside A
+    least = 110,
+  },
   -- row along the bottom; stacked at the right when they would be narrower than `least`
   party = { anchor = { 0, 1 }, offset = { 196, -44 }, width = 136, height = 38, gap = 6, least = 120 },
   -- the cards, the turn order and the other frames of "classic" (src/ui/battle/pieces.lua), which go with the colours
@@ -144,15 +157,12 @@ return {
     stand = 0.5,
     leave = 0.7, -- they stand (where the scan needs the same screen), and spin out
     open = 0.2,
-    ready = 0.5,
-    settle = 0.25, -- the frame unfolds, gets ready, and waits a moment before it folds
-    -- one enemy after the other takes `each`, for every one more all are quicker, down to `least`. Shares of that time:
-    -- from `shape` on it is a white shape, at `found` its scan data stand, then it gets its colours
-    each = 1.5,
-    quicker = 0.25,
-    least = 0.8,
-    shape = 0.15,
-    found = 0.6,
+    clears = 0.5, -- the frame unfolds, and the light in it goes
+    away = 1.1, -- where the words have a screen of their own, they spin out so long after the scan has begun
+    -- the scan of each enemy in sixtieths of a second (game.scanning, measured in melonDS): from the frame to the first
+    -- sight, then from each sight on: a white shape, its scan data stand, it has its colours, the sight goes; the next
+    -- one comes after `each`, the cards so long after the last sight
+    scanning = { ready = 36, shape = 15, found = 36, colour = 84, gone = 96, each = 138, cards = 159 },
     roll = 0.06, -- how long one of the rolling numbers is shown
   },
 }

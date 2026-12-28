@@ -14,6 +14,7 @@ local BLOCK, BLOCKS = 1024, Mixer.there and 48 or 12
 local PART, LOW = 256, 4
 local LONGEST = 6 -- seconds of an effect
 local FIRST = 2 -- blocks of a new effect that are made at once, before it is heard
+local floor = math.floor
 local on = false
 local off = false -- the music is turned off in the settings
 local source, song, tune -- the music that plays
@@ -23,6 +24,8 @@ local effects, order = {}, {} -- effects by number, ready to be heard; false: th
 -- made = samples in the next one, source, sent = blocks handed to it, wanted = it is to be heard }. They are heard from
 -- the first blocks on: a long one made in one go stopped the picture.
 local jobs = {}
+local leaving -- when the old tune began to fade out, because another one or none is to come; nil: nothing waits
+local playing = {} -- the effects heard last, the oldest first: { n, player, priority }
 local halt -- halt(n): effect n stops, however it is heard
 local last
 local prepared = 0 -- samples of the tune that plays, handed to the source since its start
@@ -89,16 +92,14 @@ local function due(ahead, passed)
 end
 Sound.due = due -- for tests
 
--- n: number of the tune, nil: silence. A tune that plays already goes on, one that has ended can be started again.
-function Sound.music(n)
-  level = 1
-  if n == tune and not (song and song.done) then return end
+-- The tune that is wanted begins now
+local function change()
+  leaving = nil
   local a = archive()
   if not a then return end
-  tune = n
   if a.tidy then a.tidy() end
   if source then source:stop() end
-  local def = n and a.tune(n)
+  local def = tune and a.tune(tune)
   close(song)
   song, prepared, made, seen = def and open(a, def) or nil, 0, 0, nil
   if song and not source then
@@ -108,6 +109,22 @@ function Sound.music(n)
     else
       on, song = false, nil
     end
+  end
+end
+
+-- n: number of the tune, nil: silence. A tune that plays already goes on, one that has ended can be started again.
+-- Another one fades out first where the game does that (sounds.fade: pictures of 1/60 s, DS 0x020852C8, Dawn 0x0204BD40).
+function Sound.music(n)
+  local before = level
+  level = 1
+  if n == tune and not (song and song.done and not leaving) then return end
+  if not archive() then return end
+  tune = n
+  if leaving then return end
+  if sounds().fade and before > 0 and song and not song.done and not off and source and source:isPlaying() then
+    leaving = love.timer.getTime()
+  else
+    change()
   end
   Sound.update()
 end
@@ -157,11 +174,21 @@ function Sound.reset()
   end
   close(song)
   source, song, tune, last, effects, order, Sound.own, level = nil, nil, nil, nil, {}, {}, nil, 1
+  leaving, playing = nil, {}
   jobs = {}
   lengths, began = {}, {}
 end
 
 local function music()
+  local quiet = 1
+  if leaving then
+    local passed, fade = (love.timer.getTime() - leaving) * 60, sounds().fade or 0
+    if passed > fade then
+      change()
+    else
+      quiet = 1 - floor(passed) / fade -- in even steps (measured in melonDS)
+    end
+  end
   if not source or not song then return end
   if Settings.music == 0 then -- off: do not work for nothing; it starts anew when it is on again
     if not off then
@@ -173,7 +200,7 @@ local function music()
     close(song)
     off, song, prepared, made, seen = false, open(archive(), archive().tune(tune)), 0, 0, nil
   end
-  source:setVolume(Settings.music * level)
+  source:setVolume(Settings.music * level * quiet)
   local now, free = love.timer.getTime(), source:getFreeBufferCount()
   block = block or love.sound.newSoundData(BLOCK, Synth.RATE, 16, 2)
   while song.blocks and free > 0 and song:take(block) do
@@ -296,6 +323,29 @@ function Sound.update()
   end
 end
 
+-- Each effect belongs to one of three players, which can do so many at once: the least important and oldest one ends.
+-- false: all others are more important
+local function room(a, n, def)
+  local list, count, victim = {}, 0, nil
+  for _, p in ipairs(playing) do
+    local s, j = effects[p[1]], jobs[p[1]]
+    if p[1] ~= n and (j and j.wanted or s and s:isPlaying()) then
+      list[#list + 1] = p
+      if p[2] == def.player then
+        count = count + 1
+        if not victim or p[3] < victim[3] then victim = p end
+      end
+    end
+  end
+  playing = list
+  if a.limit and victim and count >= a.limit(def.player) then
+    if def.priority < victim[3] then return false end
+    halt(victim[1])
+  end
+  list[#list + 1] = { n, def.player, def.priority }
+  return true
+end
+
 -- n: number of the effect, nil: stop the last one.
 function Sound.effect(n)
   if not n then
@@ -305,6 +355,8 @@ function Sound.effect(n)
   began[n] = love.timer.getTime()
   local a = Settings.effects > 0 and archive()
   if not a then return end
+  local def = a.effect(n)
+  if def and def.player and not room(a, n, def) then return end
   begin(a, n)
   halt(n)
   local s, j = effects[n], jobs[n]
@@ -357,6 +409,12 @@ function Sound.left(n)
   local left = (lengths[n] or 0) - (love.timer.getTime() - began[n])
   if effects[n] == nil then return math.max(left, BLOCK / Synth.RATE), true end
   return math.max(0, left)
+end
+
+-- Is effect n heard now?
+function Sound.heard(n)
+  local s, j = effects[n], jobs[n]
+  return j and j.wanted or s and s:isPlaying() or false
 end
 
 -- Effect n stops, if it is still heard

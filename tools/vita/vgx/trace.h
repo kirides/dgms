@@ -12,8 +12,6 @@ namespace vgx
 
 struct Trace
 {
-	const char *volatile doing = "nothing yet"; // what the main thread is in, for the thread that watches it
-	void start(); // starts that thread; from the main thread
 	void line(const char *format, ...); // to the file
 	// Notes for the frame that is being made
 	void scene(int w, int h, const void *target, int error);
@@ -23,13 +21,6 @@ struct Trace
 };
 
 extern Trace trace;
-
-struct Doing
-{
-	const char *before;
-	Doing(const char *what) : before(trace.doing) { trace.doing = what; }
-	~Doing() { trace.doing = before; }
-};
 
 } // vgx
 } // graphics

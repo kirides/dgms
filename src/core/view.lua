@@ -22,17 +22,18 @@ local V = {
 }
 
 -- A scene can ask for another view: at least w x h pixels at the largest whole scale that fits (or as large as fits,
--- where that would be tiny), filling the window. nil: the usual one.
-function V.fit(w, h)
-  if V.wantW == w and V.wantH == h then return end
-  V.wantW, V.wantH = w, h
+-- where that would be tiny), filling the window. uneven: as large as fits, whole or not. nil: the usual one.
+function V.fit(w, h, uneven)
+  if V.wantW == w and V.wantH == h and V.uneven == uneven then return end
+  V.wantW, V.wantH, V.uneven = w, h, uneven
   V.resize()
 end
 
 -- Scale and size of the view for a window of W x H that shows at least w x h.
-function V.whole(W, H, w, h)
+function V.whole(W, H, w, h, uneven)
   local s = math.min(W / w, H / h)
   -- between 1 and 2 uneven px are better than a tiny picture
+  if uneven then return s, math.floor(W / s + 0.001), math.floor(H / s + 0.001) end
   if s >= 2 or s >= 1 and s < 1.25 then s = math.floor(s) end
   return s, math.floor(W / s), math.floor(H / s)
 end
@@ -96,7 +97,7 @@ function V.resize()
   Labels.clear()
   local W, H = love.graphics.getDimensions()
   if V.wantW then
-    V.scale, V.w, V.h = V.whole(W, H, V.wantW, V.wantH)
+    V.scale, V.w, V.h = V.whole(W, H, V.wantW, V.wantH, V.uneven)
   else
     V.w, V.h = V.usualSize(W, H)
     V.scale = math.min(W / V.w, H / V.h)

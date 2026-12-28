@@ -9,7 +9,7 @@ local M = {}
 local BLOCK = 1024
 
 ffi.cdef([[
-  void *synth_new(const uint8_t *const *files, const int *sizes, int start, int base, int volume);
+  void *synth_new(const uint8_t *const *files, const int *sizes, int start, int base, int volume, int important);
   void synth_render(void *song, int16_t *out, int n);
   int synth_done(void *song);
   void synth_free(void *song);
@@ -56,7 +56,7 @@ function M.main(args)
       for k, s in ipairs({ def.code.s, bank, unpack(waves) }) do
         files[k - 1], sizes[k - 1] = s and ffi.cast("const uint8_t *", s) or nil, s and #s or 0
       end
-      local c = lib.synth_new(files, sizes, def.start, def.base, def.volume)
+      local c = lib.synth_new(files, sizes, def.start, def.base, def.volume, def.channels or 0)
       local s, worst, first = Synth.new(archive, def), 0, nil
       seed = 1ULL
       math.random = random

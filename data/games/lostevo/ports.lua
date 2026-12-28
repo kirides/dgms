@@ -44,4 +44,22 @@ return {
     goal = { sprite = 123 },
     tune = 12,
   },
+  -- The page before it, for the part of the world (0x02124404, 0x0212441E), see src/ui/partmap.lua: places of the pictures
+  -- by how many there are, as much of them as a finger hits, sixtieths of a second a chosen one is seen pressed,
+  -- and the page after leaving it (0x021243E8)
+  parts = {
+    panel = 82,
+    w = 256,
+    h = 192,
+    sprite = 156, -- the first of the three
+    plain = 0,
+    chosen = 1,
+    pressed = 2,
+    at = { { { 96, 88 } }, { { 48, 88 }, { 144, 88 } }, { { 16, 88 }, { 96, 88 }, { 176, 88 } } },
+    size = { 64, 48 },
+    box = { y = 24, h = 48 },
+    text = { x = 8, y = 32, w = 240, h = 16 },
+    wait = 40,
+    leave = 10,
+  },
 }

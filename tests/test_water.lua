@@ -78,7 +78,9 @@ end
 do
   local Settings, rule = require("src.settings"), { colours = { "52bdff" }, high = 0 }
   local was = { love.graphics.newImage, love.image }
-  love.graphics.newImage = function() return { setFilter = function() end } end
+  love.graphics.newImage = function()
+    return { setFilter = function() end }
+  end
   love.image = { newImageData = function() end }
   local function map() return { layers = { { name = "a", w = 1, h = 1, rgba = blue } } } end
   Settings.reflections = false

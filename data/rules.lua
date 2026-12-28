@@ -1,6 +1,7 @@
 -- Battle and progression rules. Stats, levels, EXP, skills, damage, running and wild choices follow the original (turn
 -- order, status and effects are in src/combat.lua); guarding is that of Dawn and Dusk.
 -- Change these freely; the engine only calls them.
+local Ails = require("src.ails") -- what mods add; without them nobody has any
 local R = {}
 
 -- Stats of a tamed Digimon at a level: dat/dm base stats plus the average gain per level.
@@ -34,7 +35,8 @@ end
 function R.gain(sp, growth, rng)
   if not (sp.base and growth) then return nil end
   local out = {}
-  for name, g in pairs(growth.gains[sp.base.statType]) do
+  for _, name in ipairs({ "hp", "sp", "atk", "def", "spirit", "spd" }) do
+    local g = growth.gains[sp.base.statType][name]
     out[name] = math.max(0, math.floor((g.min + rng(math.max(g.range, 1)) - 1) / 10))
   end
   return out
@@ -48,7 +50,8 @@ end
 
 -- A stat in a fight: with the change a skill made to it and the help of those beside it (src/combat.lua).
 function R.stat(m, key)
-  return m.stats[key] + (m.mods and m.mods[key] and m.mods[key].add or 0) + (m.support and m.support[key] or 0)
+  local v = m.stats[key] + (m.mods and m.mods[key] and m.mods[key].add or 0) + (m.support and m.support[key] or 0)
+  return (m.main or m).ails and Ails.stat(m, key, v) or v
 end
 
 local function whole(v) return v < 0 and math.ceil(v) or math.floor(v) end
@@ -61,6 +64,19 @@ function R.share(gear, kind, v, sum)
     n = n + whole(v * p / 100)
   end
   return n
+end
+
+local single = require("ffi").new("float[1]")
+local function f32(n)
+  single[0] = n
+  return single[0]
+end
+
+-- What skills have changed about the resistance to this element for the moment
+function R.resistChange(m, element)
+  local all, one = m.mods and m.mods.resist, m.mods and m.mods["resist" .. element]
+  local n = (all and (not all.of or all.of[element]) and all.add or 0) + (one and one.add or 0)
+  return (m.main or m).ails and n + Ails.resist(m, element) or n
 end
 
 -- Damage of one hit, as in Digimon World DS (overlay 2, 0x0224DBD4). Left out:
@@ -78,15 +94,13 @@ function R.damage(a, d, skill, power, rng, landed)
     ((skill.acc + (gear.hit or 0)) * 10 + 2 * a.level) * (1000 - ((d.eva or 0) * 10 + 2 * a.level)) / 1000
   ) + (own and 20 or 0)
   if hit <= roll(1000) then return nil end
-  local atk = (R.stat(a, "atk") + 0.75 * R.stat(a, "spirit")) * (1 + a.level / 400) / 4 * (2 + power / 14)
-  local def = (R.stat(d, "def") + R.stat(d, "spirit") / 2) * (0.4 + power / 64)
+  -- The original works with numbers of 32 bits here and rounds after every step, which can make 1 point of difference
+  local atk = f32(R.stat(a, "atk") + 0.75 * R.stat(a, "spirit")) * f32(1 + f32(a.level / 400))
+  atk = f32(f32(atk) / 4 * f32(2 + f32(power / 14)))
+  local def = f32(f32(R.stat(d, "def") + R.stat(d, "spirit") / 2) * f32(f32(power / 64) + f32(0.4)))
   local res = skill.element > 0 and d.resist and d.resist[skill.element] or 500
-  if skill.element > 0 and d.mods then
-    for _, key in ipairs({ "resist", "resist" .. skill.element }) do
-      if d.mods[key] then res = res + d.mods[key].add end
-    end
-  end
-  local dmg = whole(atk - def) -- below 0 when the defence is stronger: then what is added below is lost in it
+  if skill.element > 0 then res = res + R.resistChange(d, skill.element) end
+  local dmg = whole(f32(atk - def)) -- below 0 when the defence is stronger: then what is added below is lost in it
   if own then dmg = whole(dmg * 115 / 100) end
   if a.affinity then
     dmg = dmg - whole(dmg * whole((res - 500) / 10) / 100)
@@ -131,8 +145,13 @@ R.basicSkill = {
   crit = 3,
 }
 
--- Speed of a wild one is rolled when the battle starts: up to 10% more, or up to 4% from 100 on.
-function R.wildSpeed(spd, rng) return math.floor(spd * (99 + rng(spd < 100 and 11 or 5)) / 100) end
+-- Speed of a wild one is rolled when the battle starts: up to 10% more or less, or up to 4% from 100 on (World DS
+-- 0x0203CF40, Dawn 0x020820CC).
+function R.wildSpeed(spd, rng)
+  local by = rng(spd < 100 and 11 or 5) - 1
+  if rng(2) == 1 then by = -by end
+  return math.max(1, math.floor(spd * (100 + by) / 100))
+end
 
 -- Walking adds a group's step value to a counter; a battle starts at the limit (both from the ROM).
 -- It counts once per field step that moved the player, so 60 times a second (data/ui/field.lua tick), and the value is

@@ -14,6 +14,7 @@ local Marked = require("src.ui.marked")
 local Strip = require("src.ui.strip")
 local Parts = require("src.ui.parts")
 local Layout = require("src.ui.layout")
+local Typed = require("src.typed")
 
 local D = {}
 local function rowOf()
@@ -28,6 +29,12 @@ local function first(text, n)
   return at and text:sub(1, at - 1) or text
 end
 
+-- Typed names have letters that only a font of the game has
+local function fitting(text)
+  local own = not View.sharp and App.fonts and App.fonts.talk:hasGlyphs("\239\188\161")
+  return own and text or Typed.plain(text)
+end
+
 function D.say(text, name, who)
   local plain, marks = Marked.split(text)
   local d = setmetatable({ text = plain, marks = marks, name = name, who = who, shown = 0, page = 1, t = 0 }, D)
@@ -36,6 +43,9 @@ function D.say(text, name, who)
 end
 
 function D.choice(options, before)
+  for i, o in ipairs(options) do
+    options[i] = fitting(o)
+  end
   return setmetatable({
     options = options,
     cursor = 1,
@@ -87,6 +97,7 @@ function D:pages()
     local _, _, _, _, text = Strip.box(self.who and self.who.strip)
     w = text[3] * Strip.zoom()
   end
+  local said = f == "game" and self.text or fitting(self.text)
   if self.laid and self.laid.key == f and self.laid.w == w then return self.laid end
   local _, lines, rows
   local out = { key = f, w = w }
@@ -96,11 +107,11 @@ function D:pages()
     for _, o in ipairs((balloon or strip) and U.balloon.fonts or {}) do
       if not lines or #lines > rows then
         out.font, rows = App.fonts[o[1]], o[2]
-        _, lines = out.font:getWrap(self.text, w)
+        _, lines = out.font:getWrap(said, w)
       end
     end
     if not lines then
-      _, lines = f:getWrap(self.text, w)
+      _, lines = f:getWrap(said, w)
       rows = math.max(1, math.floor((U.height - U.pad) / f:getHeight()))
     end
   end
@@ -277,7 +288,7 @@ function D:drawBalloon(X, Y, tail, up)
     local f = self:pages().font
     if named then
       local n = App.fonts[U.balloon.nameFont]
-      G.text(self.name, (X + t.name.x) * z, (Y + t.name.y + 8) * z - n:getHeight() / 2, Balloon.look().name, n)
+      G.text(fitting(self.name), (X + t.name.x) * z, (Y + t.name.y + 8) * z - n:getHeight() / 2, Balloon.look().name, n)
     end
     local colours = {}
     for i, m in ipairs(Balloon.look().marks) do
@@ -297,7 +308,7 @@ function D:drawStrip()
   local kind = self.who and self.who.strip
   local x, y, _, _, box = Strip.box(kind)
   local z = Strip.zoom()
-  Strip.draw(kind, self.name, self.who and self.who.face)
+  Strip.draw(kind, fitting(self.name), self.who and self.who.face)
   local pages, text, before = self:pages(), self:part()
   if self:typing() then text = first(text, self.shown) end
   local f, look = pages.font, Balloon.look()
@@ -367,8 +378,9 @@ function D:draw()
   elseif self.text then
     G.panel(x, y, w, h, 0.94)
     if self.name then
-      G.panel(x + 10, y - 14, f:getWidth(self.name) + 16, 22, 0.97)
-      G.text(self.name, x + 18, y - 11, U.nameColor, f)
+      local name = fitting(self.name)
+      G.panel(x + 10, y - 14, f:getWidth(name) + 16, 22, 0.97)
+      G.text(name, x + 18, y - 11, U.nameColor, f)
     end
     local text, before = self:part()
     if self:typing() then text = first(text, self.shown) end

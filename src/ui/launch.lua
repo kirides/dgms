@@ -155,4 +155,14 @@ local function button(label, x, y, w, h, on, main)
   lg.printf(text, x, y + math.floor((h - font:getHeight()) / 2), w, "center")
 end
 
-return { C = C, color = color, mix = mix, vivid = vivid, hexagon = hexagon, dashed = dashed, button = button, shade = shade, grid = grid }
+return {
+  C = C,
+  color = color,
+  mix = mix,
+  vivid = vivid,
+  hexagon = hexagon,
+  dashed = dashed,
+  button = button,
+  shade = shade,
+  grid = grid,
+}

@@ -428,18 +428,52 @@ local SKIP = { [16] = true, [18] = true }
 on(68, function(s, v)
   local screen, layer, n = v(1), v(2), v(3)
   if SKIP[n] then return end
-  if screen == 0 then return s:tell("sheet", layer, n >= 0 and n or nil) end
-  local sheets, list = s.env.sheets, {}
+  if screen == 0 then
+    s.env.row = v(4)
+    return s:tell("sheet", layer, n >= 0 and n or nil)
+  end
+  local sheets, list, slots = s.env.sheets, {}, {}
   local before = next(sheets)
   sheets[layer] = n >= 0 and n or nil
   for i = 3, 0, -1 do
-    if sheets[i] then list[#list + 1] = sheets[i] end
+    if sheets[i] then
+      list[#list + 1], slots[#slots + 1] = sheets[i], i
+    end
   end
   if #list > 0 then
-    s:tell("stage", list)
+    s:tell("stage", list, slots)
   elseif before then
     s:tell("top", "fade", true)
   end
+end)
+
+-- Where such a picture stands, at once (131) or on its way there (130), and how much of a layer is mixed with what lies
+-- behind it: in percent, the layer as a bit (34)
+local function slide(s, screen, ...)
+  if screen ~= 0 then return s:tell("top", "slide", ...) end
+  return s:tell("slide", ...)
+end
+on(131, function(s, v) slide(s, v(1), v(2), v(3), v(4)) end)
+on(130, function(s, v) slide(s, v(1), v(2), v(3), v(4), v(5) / 4096) end)
+on(34, function(s, v)
+  for layer = 0, 3 do
+    if v(1) == 0 and v(2) == 2 ^ layer then
+      s:tell("mix", layer, math.floor(v(4) * 0.16) / 16, math.floor(v(5) * 0.16) / 16)
+    end
+  end
+end)
+-- Moving colours of such a picture, as in src/rom/maps.lua: v(4) of all colours, those of the picture begin at its row
+on(193, function(s, v)
+  if v(2) ~= 0 then return end
+  local from = v(4) - 16 * (s.env.row or 0)
+  s:tell("cycle", v(1), { from = from, count = v(5), step = v(6), wait = math.max(1, math.floor(v(7) / 4096)) })
+end)
+on(194, function(s, v) s:tell("cycle", v(1)) end)
+-- A part of such a picture on the map, all numbers in tiles: from where in it, how large, and to where
+on(89, function(s, v)
+  if v(1) ~= 0 then return end
+  local n = v(3)
+  s:tell("patch", v(2), n >= 0 and n or nil, v(5) * 8, v(6) * 8, v(7) * 8, v(8) * 8, v(9) * 8, v(10) * 8)
 end)
 
 -- A picture for each script ----------------------------------------------------
@@ -452,13 +486,19 @@ local function drop(s)
   s.fx = nil
 end
 M.drop = drop
-local function picture(s, screen, id, anim, x, y)
+-- row: the row of the console's colours it uses
+local function picture(s, screen, id, anim, x, y, row)
   drop(s)
-  s.fx = { x = x, y = y, top = screen ~= 0 }
+  s.fx = { x = x, y = y, top = screen ~= 0, row = row }
   show(s, "effect", s.fx, id, x, y, true)
   show(s, "effectAnim", s.fx, math.max(0, anim))
 end
-on(59, function(s, v) picture(s, v(1), v(2), v(3), v(4), v(5)) end)
+on(59, function(s, v) picture(s, v(1), v(2), v(3), v(4), v(5), v(6)) end)
+-- Colours of the row v(2) move on by v(5) in a ring: v(4) of them from v(3) on. Fireworks get other colours by that.
+on(85, function(s, v)
+  if v(1) ~= 0 then return s:tell("top", "hue", v(2), v(3), v(4), v(5)) end
+  s:tell("hue", v(2), v(3), v(4), v(5))
+end)
 on(128, function(s, v)
   local p = s.env.points[v(4)]
   if p then picture(s, v(1), v(2), v(3), p[1], p[2]) end
@@ -678,13 +718,14 @@ local function choose(s, rows, areas)
   return ask({ type = "choice", options = rows, areas = areas, question = s.env.portName(0) }) or #rows - 1
 end
 on(119, function(s, _, a)
-  local ids, rows = {}, {}
+  local ids, rows, areas = {}, {}, { question = s.env.portName(0) }
   for i = 0, 2 do
     if s.env.flags[PORT.part + i] then
       ids[#ids + 1], rows[#rows + 1] = i, i == 0 and require("src.lang").text("gate.base") or s.env.portName(i)
+      areas[#areas + 1] = { part = i, name = rows[#rows] }
     end
   end
-  s.locals[a[1]] = ids[choose(s, rows) + 1] or -1
+  s.locals[a[1]] = ids[choose(s, rows, areas) + 1] or -1
 end)
 on(116, function(s, v, a)
   local f, ports, second = s.env.flags, s.env.ports, v(2) == 1

@@ -44,10 +44,60 @@ end
 asked = {}
 f = nitro.fighter(head, counted, keep)
 assert(f.w == 10 and f.picture(3).w == 13 and f.picture(1).w == 1 and not asked[3] and disk.all[4].w == 4)
+-- Lost Evolution has no head files; the first three animations of the cells are the same three rows
+do
+  local function u32(...)
+    local t = {}
+    for _, v in ipairs({ ... }) do
+      t[#t + 1] = s16(v % 65536, math.floor(v / 65536))
+    end
+    return table.concat(t)
+  end
+  local rows, data = { { { 0, 6 }, { 1, 6 } }, { { 3, 20 } }, { { 4, 9 } }, { { 7, 5 } } }, ""
+  local seqs, frames, count = "", "", 0
+  for _, row in ipairs(rows) do
+    seqs = seqs .. s16(#row, 0) .. u32(0, 0, 8 * count)
+    for _, f in ipairs(row) do
+      frames, data, count = frames .. u32(#data) .. s16(f[2], 0), data .. s16(f[1]), count + 1
+    end
+  end
+  local body = s16(4, count) .. u32(24, 24 + #seqs, 24 + #seqs + #frames, 0, 0) .. seqs .. frames .. data
+  local moves = "RNAN" .. s16(0xFEFF, 0x0100) .. u32(24 + #body) .. s16(16, 1) .. "KNBA" .. u32(8 + #body) .. body
+  asked = {}
+  f = nitro.fighter(nil, files, nil, moves)
+  assert(f.poses.stand.ticks == 12 and f.poses.stand[2][1] == 1 and f.poses.attack[1][1] == 3)
+  assert(f.poses.hurt[1][1] == 4 and f.poses.hurt.ticks == 9 and f.picture(4).w == 4 and not asked[7])
+
+  -- which one is seen when: with a head file the first of a row a tick longer
+  local G = require("src.gfx")
+  local image = G.image
+  G.image = function() return "base" end
+  local function look(even, name, last)
+    local seen = {}
+    for t = 0, last do
+      local n = 0
+      local sp = { x = 0, y = 0, picture = function(i) n = i end }
+      sp.poses =
+        { stand = { { 0, 2 }, { 1, 2 }, ticks = 4, even = even }, attack = { { 3, 3 }, ticks = 3, even = even } }
+      G.pose({ sprite = function() return sp end }, 1, { name, t })
+      seen[#seen + 1] = n
+    end
+    return table.concat(seen)
+  end
+  assert(look(nil, "stand", 9) == "0001100011")
+  assert(look(true, "stand", 7) == "00110011")
+  assert(look(nil, "attack", 5) == "333310")
+  assert(look(true, "attack", 4) == "33310")
+  G.image = image
+end
 nitro.sprite = plain
 
 local tall = { x = -40, y = -150, w = 80, h = 160, middle = { 4, -64 } }
-App.content = { species = {}, sprite = function(id) return id == 1 and tall or nil end }
+App.content = {
+  game = { classic = {} },
+  species = {},
+  sprite = function(id) return id == 1 and tall or nil end,
+}
 local at, foe = { low = { x = 0, y = 0, w = 256, h = 192 } }, { id = 1, enemy = true, place = 2, parts = { [3] = {} } }
 local b = { phase = "target", targets = { foe }, cursor = 1, actor = { id = 9 } }
 local x, y, frames = Classic.goal(b, at)
@@ -75,4 +125,12 @@ local _, up, _, room = Classic.goal(b, at)
 assert(Classic.goal(b, at) == nil and up == 60 and room == 472 - 256, "wanders")
 b.up = 44
 assert(select(2, Classic.goal(b, at)) == 44, "as high as it was before")
+local x, n = 195, 0
+while x ~= 104 do
+  x, n = x + Classic.ease(104 - x), n + 1
+end
+assert(n == 12 and Classic.ease(20) == 8 and Classic.ease(-3) == -1, "the view slows down as in Lost Evolution")
+App.content.game.classic.near = 10
+b.phase, b.way = "wait", nil
+assert(select(3, Classic.goal(b, at)) == 10, "World DS takes ten frames")
 print("ok")

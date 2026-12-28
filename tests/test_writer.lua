@@ -224,4 +224,24 @@ for _, made in ipairs({ false, { newThread = error, newChannel = channel } }) do
   W.wait()
   W.stop()
 end
+
+-- A thread that never answers: the game goes on after a few seconds, and all else is written at once
+do
+  local silent = { push = function() end, getCount = function() return 0 end }
+  function silent.demand(_, s) now = now + s end
+  love.thread = {
+    newChannel = function() return silent end,
+    newThread = function()
+      return { start = function() end, isRunning = function() return true end }
+    end,
+  }
+  package.loaded["src.writer"], files.c = nil, nil
+  local W, told, begun = require("src.writer"), nil, now
+  W.append({ "c", "1" }, function(fine, why) told = not fine and why end)
+  W.wait()
+  assert(told and now - begun > 4 and now - begun < 7 and W.stuck)
+  W.append({ "c", "2" }, say("done"))
+  assert(files.c == "2")
+  W.stop()
+end
 print("ok")

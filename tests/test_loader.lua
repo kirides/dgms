@@ -83,6 +83,43 @@ V.save(other)
 V.works(s, 70)
 assert(V.load().address == "C:\\new")
 
+-- The version that comes with the app: a newer one only, on the Vita whatever was installed last
+local function bundle(state, code)
+  V.bundle(
+    state,
+    { code = code, name = "n" .. code, sum = V.hash("zip " .. code) },
+    function() return "zip " .. code end
+  )
+end
+files = {}
+s = { bad = {} }
+bundle(s, 20)
+bundle(s, 10)
+assert(s.bundled == 20 and V.choose(s) == 20 and #V.installed() == 1 and V.reachable("https://a"))
+do
+  local usual = package.loaded["loader.versions"]
+  package.loaded["loader.versions"], love._os = nil, "Vita"
+  local Vita, on = require("loader.versions"), true
+  package.loaded.https = { connected = function() return on end }
+  files, V, usual = {}, Vita, V
+  s = { bad = {} }
+  bundle(s, 20)
+  add(30)
+  assert(V.choose(s) == 30)
+  bundle(s, 20) -- the same app: what was loaded since goes on running
+  assert(V.choose(s) == 30)
+  s.pinned, s.bad[10] = 30, true
+  bundle(s, 10)
+  assert(V.choose(s) == 10 and not s.pinned and not V.load().bad[10])
+  assert(V.reachable("https://a"))
+  on = false
+  assert(not V.reachable("https://a") and V.reachable("ux0:/data/channel/index.json"))
+  package.loaded.https = {} -- an older app
+  assert(V.reachable("https://a"))
+  V, package.loaded["loader.versions"], love._os, package.loaded.https = usual, usual, nil, nil
+end
+files = {}
+
 -- Addresses
 assert(
   V.address(" my.server/game/ ") == "https://my.server/game/index.json"
@@ -155,7 +192,12 @@ assert(list[3].name == "c" and list[3].here and list[4].name == "2026.01.01-0010
 -- The PS Vita takes only versions that say they are for it
 package.loaded["loader.versions"], love._os = nil, "Vita"
 local Vita = require("loader.versions")
-local both = { versions = { { code = 3, url = "a", sha256 = "b", wrapper = 1 }, { code = 2, url = "a", sha256 = "b", wrapper = 9, vita = 1 } } }
+local both = {
+  versions = {
+    { code = 3, url = "a", sha256 = "b", wrapper = 1 },
+    { code = 2, url = "a", sha256 = "b", wrapper = 9, vita = 1 },
+  },
+}
 assert(#Vita.offers(both) == 1 and Vita.newer(both, 0, {}).code == 2 and V.newer(both, 0, {}).code == 3)
 
 -- Its zip is read once: the bytes that were checked are what is mounted, in front of the save folder

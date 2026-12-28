@@ -12,12 +12,15 @@
 --   Input.hint(action)                label of the binding for the device in use: "Enter", or the sign of a button
 --                                     (src/core/pads.lua)
 --   Input.device                      what the player used last: "key" (also a mouse), "pad" or "touch"
+--   Input.stylus()                    where the mouse or a finger is now, and whether it presses, for a scene that is
+--                                     drawn or rubbed on; nil when there is none
 --   Input.touchMode                   the screens are laid out for a finger: rows are higher, lists can be dragged. On a
 --                                     phone always, elsewhere as long as the device is "touch"
 local View = require("src.core.view")
 local Config = require("data.input")
 
 local Pads = require("src.core.pads")
+local Speed = require("src.speed")
 local I = {
   device = love ~= nil and love._os == "Vita" and "pad" or "key",
   touchMode = false,
@@ -117,7 +120,7 @@ end
 -- A new picture is about to be drawn
 function I.begin()
   I.frame = I.frame + 1
-  I.padShown, I.spot = false, nil
+  I.padShown, I.spot, I.spots = false, nil, nil
 end
 
 -- Forget everything held, e.g. when the window loses focus and the release events never arrive.
@@ -346,8 +349,27 @@ local function newFinger(id, vx, vy)
   return finger
 end
 
+-- The direction of a cross that lies under a finger, nil in its middle
+local function toward(cross, vx, vy)
+  local dx, dy = vx - cross.x, vy - cross.y
+  if dx ^ 2 + dy ^ 2 < (cross.r * 0.22) ^ 2 then return nil end
+  if math.abs(dx) > math.abs(dy) then return dx < 0 and "left" or "right" end
+  return dy < 0 and "up" or "down"
+end
+
+-- A finger on a cross holds the direction it is over, also after it moved
+local function steer(finger, source, vx, vy)
+  local way = toward(finger.cross, vx, vy) or finger.way
+  if way == finger.way then return end
+  if finger.way then set(finger.way, source, nil) end
+  finger.way = way
+  set(way, source, 1)
+end
+
+local function touches(spot, vx, vy) return (vx - spot.x) ^ 2 + (vy - spot.y) ^ 2 <= spot.r ^ 2 end
+
 -- spot: a button { x, y, r, action } that a scene has on the screen in this frame; it acts as soon as the finger is
--- down
+-- down. spots: more of them; one with `cross` instead of an action has the four directions
 function I.touch(id, x, y, kind)
   used()
   local vx, vy = View.toVirtual(x, y)
@@ -361,7 +383,7 @@ function I.touch(id, x, y, kind)
     releaseWhere(function(s) return s == source end)
     if finger and finger.moved then
       if not finger.stick and I.onDrag then I.onDrag("end", vx, vy, 0) end
-    elseif finger and not finger.idle and I.onPointer then
+    elseif finger and not finger.idle and not finger.cross and I.onPointer then
       I.onPointer(finger.x, finger.y)
     end
     return
@@ -374,15 +396,24 @@ function I.touch(id, x, y, kind)
       if b then return set(b.action, source, 1) end
     end
     local own = I.spot
-    if own and (vx - own.x) ^ 2 + (vy - own.y) ^ 2 <= own.r ^ 2 then return set(own.action, source, 1) end
+    if own and touches(own, vx, vy) then return set(own.action, source, 1) end
+    for _, s in ipairs(I.spots or {}) do
+      if touches(s, vx, vy) then
+        if not s.cross then return set(s.action, source, 1) end
+        I.fingers[id] = { cross = s }
+        return steer(I.fingers[id], source, vx, vy)
+      end
+    end
     finger = newFinger(id, vx, vy)
   end
+  if finger and finger.cross then return steer(finger, source, vx, vy) end
   if finger and finger.since then finger = newFinger(id, vx, vy) end -- the layout for a finger is there now
   if not finger then return end
   if not finger.moved and (vx - finger.x) ^ 2 + (vy - finger.y) ^ 2 > P.slip ^ 2 then
     finger.moved = true
     if not finger.stick and I.onDrag then I.onDrag("start", finger.x, finger.y, 0) end
   end
+  finger.nowX, finger.nowY = vx, vy
   if finger.stick then
     local L = I.padLayout()
     local dx, dy = vx - L.cx, vy - L.cy
@@ -393,6 +424,28 @@ function I.touch(id, x, y, kind)
     I.onDrag("move", vx, vy, vy - finger.last)
   end
   finger.last = vy
+end
+
+-- x, y in the view, does it press, and where it came down. Of several fingers the first one counts as long as it stays.
+local pen
+function I.stylus()
+  if I.device == "pad" then return nil end
+  if I.device ~= "touch" then
+    if not (love.mouse and love.mouse.getPosition) then return nil end
+    local x, y = View.toVirtual(love.mouse.getPosition())
+    return x, y, love.mouse.isDown(1), nil, nil
+  end
+  local f = pen and I.fingers[pen]
+  if not f or not f.nowX or f.stick then
+    pen, f = nil, nil
+    for id, other in pairs(I.fingers) do
+      if other.nowX and not other.stick then
+        pen, f = id, other
+      end
+    end
+  end
+  if not f then return nil end
+  return f.nowX, f.nowY, true, f.x, f.y
 end
 
 -- A round button: dark with a bright rim and a dark line around that, seen on light and on dark ground
@@ -409,12 +462,40 @@ local function disc(x, y, r, tint, fill)
   lg.setLineWidth(1)
 end
 
+-- The one for fast forward is filled while that is on
 function I.drawButton(b)
   local lg, font = love.graphics, require("src.app").fonts.big
   disc(b.x, b.y, b.r, b.tint, down[b.action] and 0.95 or 0.62)
   lg.setFont(font)
-  lg.setColor(1, 1, 1)
+  if b.action == "fast" and Speed.now > 1 then
+    lg.setColor(b.tint)
+    lg.circle("fill", b.x, b.y, b.r - 2)
+    lg.setColor(P.dark)
+  else
+    lg.setColor(1, 1, 1)
+  end
   lg.printf(b.label, b.x - b.r, b.y - font:getHeight() / 2, b.r * 2, "center")
+end
+
+-- The four directions in one disc; the one that is held is brighter
+function I.drawCross(b)
+  local lg, r = love.graphics, b.r
+  disc(b.x, b.y, r, P.rim, 0.62)
+  for i, action in ipairs({ "right", "down", "left", "up" }) do
+    local a = (i - 1) * math.pi / 2
+    local c, s = math.cos(a), math.sin(a)
+    local function at(along, across) return b.x + c * along - s * across, b.y + s * along + c * across end
+    local x1, y1 = at(r * 0.86, 0)
+    local x2, y2 = at(r * 0.46, r * 0.3)
+    local x3, y3 = at(r * 0.46, -r * 0.3)
+    if down[action] then
+      lg.setColor(0.45, 1, 0.6)
+    else
+      lg.setColor(1, 1, 1, 0.85)
+    end
+    lg.polygon("fill", x1, y1, x2, y2, x3, y3)
+  end
+  lg.setColor(1, 1, 1)
 end
 
 function I.drawPad()

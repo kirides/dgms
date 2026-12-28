@@ -11,9 +11,10 @@
 -- (0x0224A6AC and the places of the damage below). rng(n) returns 1..n.
 local Rules = require("data.rules")
 local Num = require("src.num")
+local Ails = require("src.ails")
 local C = {}
 
-C.POISON, C.CONFUSION, C.PARALYSIS, C.SLEEP, C.STAGGER = 0, 1, 3, 4, 5
+C.POISON, C.CONFUSION, C.FAINT, C.PARALYSIS, C.SLEEP, C.STAGGER = 0, 1, 2, 3, 4, 5
 local STATUS = { [0x0A] = "ko", [0x0B] = C.CONFUSION, [0x0C] = C.POISON, [0x0D] = C.PARALYSIS, [0x0E] = C.SLEEP }
 local STAT = { [5] = "atk", [6] = "def", [7] = "spirit", [8] = "spd" }
 
@@ -109,10 +110,8 @@ function C.steps(units)
   C.support(units)
   local lo, hi = math.huge, 0
   local function speed(m) return math.max(1, Rules.stat(m, "spd")) end
-  for _, m in ipairs(units) do
-    if not (m.enemy and body(m).hp <= 0) then
-      lo, hi = math.min(lo, speed(m)), math.max(hi, speed(m))
-    end
+  for _, m in ipairs(units) do -- also those that are down
+    lo, hi = math.min(lo, speed(m)), math.max(hi, speed(m))
   end
   for _, m in ipairs(units) do
     local s = speed(m)
@@ -130,13 +129,23 @@ local function first(units)
   return best
 end
 
+-- Its turn: in Dawn and Dusk whoever had the same clock waits a little longer (0x0222AA58)
+local function pay(units, m)
+  if m.statusStays then
+    for _, o in ipairs(units) do
+      if o ~= m and o.clock == m.clock then o.clock = o.clock + 1 end
+    end
+  end
+  m.clock = m.clock + m.step
+end
+
 -- The next one to act. A party member that is down lets its turns pass, so it does not catch up after a revival.
 function C.next(units)
   C.steps(units)
   for _ = 1, 1000 do
     local m = first(units)
     if not m then return nil end
-    m.clock = m.clock + m.step
+    pay(units, m)
     if body(m).hp > 0 then return m end
   end
 end
@@ -150,11 +159,12 @@ function C.preview(units, n)
     local c = copies[i] or {}
     copies[i], sim[i] = c, c
     c.ref, c.enemy, c.hp, c.clock, c.step = body(m), m.enemy, body(m).hp, m.clock or 0, m.step or 1
+    c.statusStays = m.statusStays
   end
   for _ = 1, 100 do
     local m = first(sim)
     if not m or #out == n then break end
-    m.clock = m.clock + m.step
+    pay(sim, m)
     if m.hp > 0 then out[#out + 1] = m.ref end
   end
   for i = #sim, 1, -1 do
@@ -262,6 +272,7 @@ function C.clear(units)
   for _, m in ipairs(units) do
     m.clock, m.step, m.status, m.mods, m.guarding, m.protects, m.support, m.lends =
       nil, nil, nil, nil, nil, nil, nil, nil
+    m.ails, m.plan = nil, nil -- only mods have such: src/ails.lua, src/plans.lua
   end
 end
 
@@ -270,7 +281,7 @@ end
 -- Every part of a large boss counts: an attack hits each one covered, with its own defence, and all that damage goes to
 -- the one with the HP.
 function C.reach(side, skill, target)
-  local at, byPlace = (skill.all or not target) and 3 or target.place, {}
+  local at, byPlace = (skill.all and not skill.itself or not target) and 3 or target.place, {}
   local fallen = C.effect(skill, 0x12) ~= nil or skill.effect == "revive" -- reviving looks for those who are down
   for _, m in ipairs(side) do
     byPlace[m.place] = m
@@ -279,7 +290,7 @@ function C.reach(side, skill, target)
     end
   end
   local mask, out, seen = skill.targets == 0 and 4 or skill.targets, {}, {}
-  for bit = 0, 4 do
+  for bit = 4, 0, -1 do -- from the left to the right
     local m = math.floor(mask / 2 ^ bit) % 2 == 1 and byPlace[at + 2 - bit]
     if m and (body(m).hp > 0) ~= fallen and not seen[m] then
       out[#out + 1], seen[m] = m, true
@@ -319,12 +330,12 @@ end
 -- empty place: such a target is { place, enemy, over = a unit it covers }. One begins where it covers the most, first
 -- as it is, then one place to the left, to the right, two to the left, to the right (0x022339E0), on one's own side
 -- from the left (0x022337B8). Ours leaves out where it would reach nobody; there the original does not let one confirm.
--- One for all places (skill.all) does not move.
-function C.places(side, skill)
+-- One for all places (skill.all) does not move. down: those who are down are asked for, as by an item that revives.
+function C.places(side, skill, down)
   local own, list = skill.own or false, {}
   local function add(at, places)
     local n, unit, over = 0, nil, nil
-    for _, m in ipairs(C.aims(side)) do
+    for _, m in ipairs(down and side or C.aims(side)) do
       if m.place == at then unit = m end
       if places[m.place] then
         if not over or math.abs(m.place - at) < math.abs(over.place - at) then over = m end
@@ -381,7 +392,8 @@ end
 
 -- The places { [1..5] = true } it covers then, whether somebody stands there or not.
 function C.covers(skill, target)
-  local at, mask, out = (skill.all or not target) and 3 or target.place, skill.targets == 0 and 4 or skill.targets, {}
+  local at, mask, out =
+    (skill.all and not skill.itself or not target) and 3 or target.place, skill.targets == 0 and 4 or skill.targets, {}
   for bit = 0, 4 do
     local place = at + 2 - bit
     if math.floor(mask / 2 ^ bit) % 2 == 1 and place >= 1 and place <= 5 then out[place] = true end
@@ -394,26 +406,30 @@ local function guarded(m, id, value) return value - (m.gear and m.gear.statusRes
 
 local function immune(m, id) return m.gear and m.gear.immune and m.gear.immune[id] or false end
 
+-- In Dawn and Dusk confusion, paralysis and sleep do not replace another status. One looks for it at the part of a boss,
+-- which never has one.
+local function refuses(m, id)
+  return m.statusStays
+    and m.status
+    and not m.main
+    and m.status.id ~= id
+    and (id == C.CONFUSION or id == C.PARALYSIS or id == C.SLEEP)
+end
+
 local function setStatus(m, id, turns)
   if id == "ko" then return hurt(m, body(m).hp) end
   if immune(m, id) then return end
-  local part = m.main ~= nil -- one looks for a status at the part, which never has one
+  local kept = refuses(m, id)
   m = body(m)
-  if
-    m.status
-    and not (m.waking and id == C.SLEEP)
-    and (m.status.id == id or m.statusStays and not part and id ~= C.POISON and id ~= C.STAGGER)
-  then
-    return
-  end
+  if m.status and not (m.waking and id == C.SLEEP) and (m.status.id == id or kept) then return end
   m.status = { id = id, turns = turns }
   if id == C.STAGGER then m.clock = (m.clock or 0) + (m.step or 0) end -- its next turn comes one turn later
 end
 
 -- A changed stat (0x0224C92C). On a boss it changes by the same for every part. Each Digimon counts the turns of the
 -- last change only: one of another kind that it had before is not counted any more and stays until the end of the fight
--- or until the same kind comes again.
-local function setMod(m, key, add, turns, void)
+-- or until the same kind comes again. of: { [element] = true }, those that a change of all resistances reaches; nil = all
+local function setMod(m, key, add, turns, void, of)
   m = body(m)
   local function set(o)
     o.mods = o.mods or {}
@@ -422,7 +438,20 @@ local function setMod(m, key, add, turns, void)
     end
     o.mods.counter = nil -- striking back ends with the next change
     if void then return end -- the old value stays
-    o.mods[key] = { add = add, turns = turns } -- replaces an earlier one
+    local all, one = o.mods.resist, tonumber(key:match("^resist(%d)$"))
+    if key == "resist" then -- instead of those to a single element, too
+      for k in pairs(o.mods) do
+        local e = tonumber(k:match("^resist(%d)$"))
+        if e and (not of or of[e]) then o.mods[k] = nil end
+      end
+    elseif one and all then -- instead of its share of the one to all
+      local rest = {}
+      for e = 1, 8 do
+        rest[e] = e ~= one and (not all.of or all.of[e]) or nil
+      end
+      o.mods.resist = { add = all.add, turns = all.turns, of = rest }
+    end
+    o.mods[key] = { add = add, turns = turns, of = of } -- replaces an earlier one
   end
   set(m)
   for _, part in pairs(m.parts or {}) do
@@ -430,14 +459,20 @@ local function setMod(m, key, add, turns, void)
   end
 end
 
+local HALF = { [2] = true, [3] = true, [4] = true, [5] = true } -- Dark, Fire, Earth, Wind
+-- Is this mistake of the original put right here? fixes = { [id] = false } where it is not, see src/fixes.lua
+local function right(fixes, id) return not fixes or fixes[id] ~= false end
+
 -- Stat and status effects of one skill on one Digimon (attacks 0x0224E450, others 0x0224EC20). Results go into `r`.
-local function sideEffects(a, m, skill, rng, r)
+local function sideEffects(a, m, skill, rng, r, fixes)
   local turns = skill.turns and skill.turns + (a.gear and a.gear.turns or 0)
   local function power(x) return 5 * x.level + Rules.stat(x, "spirit") end
   -- Attacks always change stats; other skills compare level and spirit, and always work on the own side.
-  local attack, change = skill.kind == 0, nil
-  local function works(guard, never)
-    return skill.own or chance(never and 0 or whole(100 * power(a) / math.max(1, power(m) + guard)), rng)
+  local attack, change, drew = skill.kind == 0, nil, 0
+  -- all = 101 for a changed stat in Dawn and Dusk (0x02249544), whose chance is a little higher that way
+  local function works(guard, never, all)
+    local n = never and 0 or whole((all or 100) * power(a) / math.max(1, power(m) + guard))
+    return chance(skill.own and 100 or n, rng)
   end
   for _, e in ipairs(skill.effects) do
     local who = body(m)
@@ -445,33 +480,45 @@ local function sideEffects(a, m, skill, rng, r)
     local stat = STAT[e.type]
     if e.idle then -- the program passes over it
     elseif stat or e.type == 0x0F or e.type == 9 then
+      drew = drew + 1
       -- One change for each use: of two the second. One that fails sets it back to nothing (0x0224EC58, the kind is
       -- noted before the roll) some only change the resistance to one element
       local what = (stat or (e.type == 9 and "counter" or "resist")) .. (e.element or "")
       change = { what, change and change[2] or 0, change and change[3] or 0 }
-      if attack or works(0) then
+      if works(0, false, a.affinity and 101) or attack then -- for an attack the draw decides nothing
         local add = stat and e.percent and whole(m.stats[stat] * e.value / 100) or e.value
-        change = { what, add, turns, e.void }
+        change = { what, add, skill.turns, e.void } -- Skill Adept and Skill Master only make a status last longer
         r[#r + 1] = { who = who, mod = stat or (e.type == 9 and "counter" or "resist"), up = e.value > 0 }
       else
         r[#r + 1] = { who = who, miss = true }
       end
     elseif STATUS[e.type] then
+      drew = drew + 1
       -- What protects from it counts against the value of an attack, but against the power of the user of another skill
       local guard = e.value - guarded(m, STATUS[e.type], e.value)
-      local never = immune(m, STATUS[e.type]) -- a chance of 0 then (0x0224E688, 0x0224EFB4)
+      -- a chance of 0 then (0x0224E688, 0x0224EFB4)
+      local never = immune(m, STATUS[e.type]) or refuses(m, STATUS[e.type])
       if
         attack and chance(never and 0 or e.value - guard, rng, 1000)
         or not attack and works(guard, never) and chance(e.value, rng, 1000)
       then
-        setStatus(m, STATUS[e.type], turns)
-        r[#r + 1] = { who = who, status = STATUS[e.type], down = who.hp == 0 }
+        if attack and e.type == 0x0A and not right(fixes, "ko") then
+          who.status = { id = C.FAINT, turns = turns } -- without losing its HP: it goes on, see src/fixes.lua "ko"
+        else
+          setStatus(m, STATUS[e.type], turns)
+          r[#r + 1] = { who = who, status = STATUS[e.type], down = who.hp == 0 }
+        end
       elseif skill.kind ~= 0 then
         r[#r + 1] = { who = who, miss = true }
       end
     end
   end
-  if change then setMod(m, change[1], change[2], change[3], change[4]) end
+  if attack and drew == 0 and body(m).hp > 0 then rng(1000) end -- it draws for nothing, too
+  if change then
+    -- In Dawn and Dusk a change of all resistances reaches only four of the eight (0x0224C22C, src/fixes.lua "resist")
+    local of = change[1] == "resist" and a.affinity and not right(fixes, "resist") and HALF or nil
+    setMod(m, change[1], change[2], change[3], change[4], of)
+  end
 end
 
 -- MP a skill takes from this one; some traits make it cheaper.
@@ -494,7 +541,7 @@ function C.diskSkill(content, race, stage)
 end
 
 -- A skill without damage on one target: revives, heals, gives MP, cures; then what else it does
-local function help(a, t, skill, rng, r)
+local function help(a, t, skill, rng, r, fixes)
   local m, part = body(t), t.main ~= nil
   local revived = false
   for _, e in ipairs(skill.effects) do
@@ -518,29 +565,30 @@ local function help(a, t, skill, rng, r)
       (e.type == 0x14 or e.type == 0x13)
       and m.status
       and not part
-      and (e.type == 0x14 or m.status.id == C.POISON)
+      and (e.type == 0x14 and m.status.id ~= C.FAINT or m.status.id == C.POISON)
     then
       m.status = nil
       r[#r + 1] = { who = m, cured = true }
     end
   end
   if revived then m.hp = math.max(1, m.hp) end
-  if skill.kind ~= 2 then sideEffects(a, t, skill, rng, r) end
+  if skill.kind ~= 2 then sideEffects(a, t, skill, rng, r, fixes) end
 end
 
 -- Use a skill on the Digimon it reaches. Changes them and returns what happened, in order:
 --   { who, damage, crit } | { who, miss } | { who, heal } | { who, sp } | { who, status } | { who, mod, up } |
 --   { who, cured } | { who, revived }; down = true when that knocked it out.
 -- side: all those it could be aimed at. In Dawn and Dusk the further hits of a skill for one place go on to the first
--- of them that is still there when the target has fallen (0x02249800).
-function C.use(a, skill, targets, rng, side)
+-- of them that is still there when the target has fallen (0x02249800). fixes: { ko = false, resist = false } does what
+-- the original does, see src/fixes.lua.
+function C.use(a, skill, targets, rng, side, fixes)
   local r = {}
   if a.sp and a.sp >= 0 then a.sp = math.max(0, a.sp - C.cost(a, skill)) end -- below 0: never runs out
   -- some of Dawn and Dusk only drain (0x02249D58)
   local hit = C.effect(skill, 1) or skill.kind == 0 and (C.effect(skill, 2) or C.effect(skill, 3))
   if not hit then
     for _, t in ipairs(targets) do -- each part of a boss for itself, all for its HP and status
-      help(a, t, skill, rng, r)
+      help(a, t, skill, rng, r, fixes)
     end
     return r
   end
@@ -560,20 +608,23 @@ function C.use(a, skill, targets, rng, side)
     if late and targets.one and body(targets[1]).hp <= 0 then
       for _, m in ipairs(side or {}) do
         if m.hp > 0 then
-          targets = { m }
+          targets = { m, one = true }
           break
         end
       end
     end
     for _, m in ipairs(targets) do
       local who = body(m)
-      if who.hp > 0 then
+      if late and who.status and who.status.id == C.FAINT then -- no longer a target
+        who.status.turns = 0
+      elseif who.hp > 0 then
         local dmg, crit = Rules.damage(a, m, skill, hit.value, rng, landed)
         if not dmg then
           r[#r + 1] = { who = who, miss = true }
           write()
         else
           dmg = disk(a, skill, dmg)
+          if a.ails or who.ails then dmg = Ails.damage(a, m, dmg) end
           -- What it drains is limited by the HP there are. A part of a boss counts as one with -1 HP: that costs the
           -- attacker 1 (0x0224E27C)
           local drained = hp and math.min(m.main and -1 or who.hp, math.floor(dmg * hp.value / 100)) or 0
@@ -604,8 +655,9 @@ function C.use(a, skill, targets, rng, side)
               r[#r + 1] = { who = body(a), damage = n, down = body(a).hp + back <= 0 }
             end
             local before = #r
-            sideEffects(a, m, skill, rng, r)
+            sideEffects(a, m, skill, rng, r, fixes)
             who.waking = nil
+            local faint = who.status and who.status.id == C.FAINT
             if wakes and who.status == own then who.status = nil end
             local given, open = false, not own
             for i = before + 1, #r do
@@ -617,6 +669,7 @@ function C.use(a, skill, targets, rng, side)
             if
               who.hp > 0
               and open
+              and not faint
               and (not given or late and m.main) -- a part has no status of its own to see there (0x0224A6E4)
               and chance(immune(m, C.STAGGER) and 0 or guarded(m, C.STAGGER, skill.stagger or 0), rng)
             then
@@ -750,29 +803,29 @@ local function around(skill, m, rng)
 end
 
 -- Skills other than attacks (0x0224F82C). `side` are those it can be aimed at.
-local function aim(skill, side, rng)
+local function aim(skill, side, rng, late)
   local list = living(side)
   if skill.all or #list == 0 then return list[1] end
   local all, bits = windows(skill)
   if bits > 1 then -- the places where it reaches the most, if that is two or more
     local out, best = widest(skill, list, all)
-    -- for the own side the draw goes by how many it reaches, not by how many such places there are (0x0224FDF0)
-    if best > 1 then return { place = out[#out == 1 and 1 or math.min(#out, rng(skill.own and best or #out))].at } end
+    -- for the own side the draw goes by how many it reaches, not by how many such places there are (0x0224FDF0; no
+    -- longer in Dawn and Dusk, 0x0224D130)
+    if best > 1 then
+      return { place = out[#out == 1 and 1 or math.min(#out, rng(skill.own and not late and best or #out))].at }
+    end
   end
   local type = skill.effects[1] and skill.effects[1].type
   local stat = STAT[type]
   local function hp(m) return m.hp end
   local function level(m) return m.level end
+  local function now(m) return m.stats[stat] + (m.mods and m.mods[stat] and m.mods[stat].add or 0) end -- without help
   if skill.own then
-    if stat then
-      return extreme(list, function(m) return Rules.stat(m, stat) end, rng, -1)
-    end -- help for the weakest
+    if stat then return extreme(list, now, rng, -1) end -- help for the weakest
     if type == 9 then return extreme(list, hp, rng) end
     return list[rng(#list)]
   end
-  if stat and stat ~= "def" then
-    return extreme(list, function(m) return Rules.stat(m, stat) end, rng)
-  end
+  if stat and stat ~= "def" then return extreme(list, now, rng) end
   if stat == "def" or type == 0x0C then
     for _ = 1, 2 do
       if rng(124) < 81 then return soFar(list, level, rng) end
@@ -804,20 +857,38 @@ local function needing(skill, own, rng)
   return best and around(skill, best, rng)
 end
 
+-- Where its healing skill goes: at the edge it moves inwards; else mostly as far to the right as it still reaches the
+-- weak one, sometimes anywhere that does (0x022509BC, Dawn 0x0224C524)
+local function healAt(skill, m, rng)
+  local list, bits = windows(skill)
+  if bits < 2 or bits == 5 or m.place == 1 or m.place == 5 then return around(skill, m, rng) end
+  local with = {}
+  for _, w in ipairs(list) do
+    if w.places[m.place] then with[#with + 1] = w end
+  end
+  if #with == 0 then return m end
+  return { place = with[rng(219) < 178 and #with or rng(#with)].at }
+end
+
 -- What a wild Digimon does: returns skill, target. First its healing skill (about one time in ten) when one of its side
 -- has a third of its HP or less; else one of its skills by their weights, where a skill of fixed places counts only
 -- while somebody stands there (0x02250718). MP is not asked for. A heal among the usual skills gives nil: see C.again;
 -- with `heals` (the fix "heal", src/fixes.lua) it is used, and counts only while somebody needs it.
 function C.choose(a, own, foes, basic, rng, heals)
-  if a.healSkill then
+  if a.healSkill and a.healSkill.kind == 2 then -- some of Dawn and Dusk have an attack there, never used (0x0224C4EC)
     local weak
     for _, m in ipairs(living(own)) do
       if m.hp <= m.stats.hp / 3 and (not weak or m.hp < weak.hp) then weak = m end
     end
-    if weak and chance(71, rng, 220) and chance(71, rng, 220) then return a.healSkill, weak end
+    if weak and chance(71, rng, 220) and chance(71, rng, 220) then
+      return a.healSkill, healAt(a.healSkill, weak, rng)
+    end
   end
   local total, skill = 0, basic
-  local function weight(s)
+  local function weight(s, i)
+    for k = 1, i - 1 do -- one that stands there twice: its weight is already that of both (Patamon in Dawn and Dusk)
+      if a.skills[k] == s then return 0 end
+    end
     if heals and s.kind == 2 and not needing(s, own, rng) then return 0 end
     if s.all then
       local covered, stands = C.covers(s), false
@@ -828,13 +899,13 @@ function C.choose(a, own, foes, basic, rng, heals)
     end
     return a.weights and (a.weights[s.id] or 0) or 1
   end
-  for _, s in ipairs(a.skills or {}) do
-    total = total + weight(s)
+  for i, s in ipairs(a.skills or {}) do
+    total = total + weight(s, i)
   end
   if total > 0 then
     local n = rng(total)
-    for _, s in ipairs(a.skills) do
-      n = n - weight(s)
+    for i, s in ipairs(a.skills) do
+      n = n - weight(s, i)
       if n <= 0 then
         skill = s
         break
@@ -846,7 +917,8 @@ function C.choose(a, own, foes, basic, rng, heals)
     return nil
   end
   if skill.kind ~= 0 then
-    local target = aim(skill, skill.own and own or foes, rng)
+    if skill.itself then return skill, a end
+    local target = aim(skill, skill.own and own or foes, rng, a.affinity ~= nil)
     return skill, target and target.hp and around(skill, target, rng) or target
   end
   -- Attacks (0x0225018C, Dawn 0x0224CA44): a quarter of those for several places goes where most stand, of equal ones

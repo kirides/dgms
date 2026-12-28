@@ -41,6 +41,25 @@ for _, both in ipairs({ false, true }) do
   )
 end
 
+-- Times measured in the original, in sixtieths of a second from the frame on: World DS, and Dawn without numbers of its own
+do
+  local app = require("src.app")
+  local game = { scanning = require("data.games.dwds.game").scanning }
+  for _, c in ipairs({ { game, { 65, 126, 258, 319, 457 } }, { {}, { 51, 72, 189, 210, 333 } } }) do
+    app.content = { game = c[1] }
+    local o, got = Opening.new({ b, a }, function() return 1 end, true, false, { 0 }), {}
+    for _, cue in ipairs(o.cues) do
+      if cue[2] == "scan" or cue[2] == "found" or cue[2] == "card" then
+        got[#got + 1] = math.floor((cue[1] - o.at.frame) * 60 + 0.5)
+      end
+    end
+    assert(table.concat(got, " ") == table.concat(c[2], " "), table.concat(got, " "))
+    o.t = o.at.scan + 0.9 * o.at.each
+    assert(not o:now() and o:aim() == a and o:look(b) and not o:look(a), "between two of them")
+  end
+  app.content = nil
+end
+
 -- The tune of the place fades out, that of the battle begins when the white is gone
 local o = Opening.new({ a }, function() end, false)
 assert(o:hush() == 1)
@@ -86,7 +105,7 @@ E.scanGain, E.addScan =
     s.scan[id] = (s.scan[id] or 0) + n
     return s.scan[id]
   end
-local wild = { rules = {}, party = { { gear = { scan = 5 } } } }
+local wild = { rules = {}, law = {}, party = { { gear = { scan = 5 } } } }
 assert(Battle.scan(wild, { id = 1 }) == 55 and App.state.scan[1] == 55 and not Battle.scan(wild, { id = 2 }))
 assert(
   not Battle.scan({ rules = {}, fixed = true, party = {} }, { id = 1 })

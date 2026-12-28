@@ -138,11 +138,24 @@ function R.state()
       "mods",
       function()
         local out = {}
-        for k, on in pairs(require("src.mods").values) do
-          out[#out + 1] = k .. "=" .. tostring(on)
+        local Mods = require("src.mods")
+        for k, on in pairs(Mods.values) do
+          local mod = Mods.find(k)
+          out[#out + 1] = k .. "=" .. tostring(on) .. (mod and mod.version and " (" .. mod.version .. ")" or "")
         end
         table.sort(out)
         return #out > 0 and table.concat(out, " ") or nil
+      end,
+    },
+    {
+      "mods with problems",
+      function()
+        local out = {}
+        for id, why in pairs(c and c.modErrors or {}) do
+          out[#out + 1] = id .. ": " .. why
+        end
+        table.sort(out)
+        return #out > 0 and table.concat(out, "; ") or nil
       end,
     },
     { "memory", function() return ("%.0f MB"):format(collectgarbage("count") / 1024) end },

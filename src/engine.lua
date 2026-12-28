@@ -101,6 +101,7 @@ function E.look()
   local version = E.there and V and V.channel and require("src.version").now()
   if answers or not version or state.trial then return end
   answers = love.thread.newChannel()
+  if V.reachable and not V.reachable(V.address(V.channel(V.load()))) then return end
   local skip = {}
   for id in pairs(state.bad) do
     skip[id] = true

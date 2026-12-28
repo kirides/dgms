@@ -54,7 +54,7 @@ return {
   carry = 50, -- farms; goods that can be placed on one; goods owned
   day = 46080,
   battle = 3840, -- field steps (60 a second) until a day has passed; a wild battle counts as this many
-  hungry = 0x3EE, -- story flag: yesterday's food was not enough
+  hungry = 0x3EE, -- story flag: the food of the day was not enough
   rest = 30,
   hunger = 10,
   lonely = { days = 4, friendship = 2 },

@@ -173,8 +173,9 @@ function M.place(self, i) return online(teamLine(self), i) end
 -- parts and keeps its battle sprite, and so does the only enemy of a story battle unless the player wants it small too.
 local function small(m) return Settings.smallEnemies and not next(m.parts or NONE) and not (m.boss and Settings.bossArt) end
 
--- The walking sprite of m, or nil: then its battle sprite is used.
+-- The walking sprite of m, or nil: then its battle sprite is used, or its 3D model.
 local function walker(m)
+  if G.live(App.content, m.id) then return nil end
   if m.enemy and not small(m) then return nil end
   local id = App.content.species[m.id].walker
   return id and App.content.fieldSprite and App.content.fieldSprite(id)
@@ -464,9 +465,10 @@ end
 -- m in one colour, a: how strong; at: as above; parts: only these of a giant, see M.hitParts
 local function shape(self, m, sp, pose, size, acts, x, y, color, a, at, parts)
   if sp then return walking(sp, pose, self.t, math.floor(x), math.floor(y), color, a, at) end
-  if not parts then return figure(m, x, y, G.shape, size, color, not m.enemy, acts, a, at) end
+  local flip = not m.enemy and not (acts and acts[3])
+  if not parts then return figure(m, x, y, G.shape, size, color, flip, acts, a, at) end
   for _, p in ipairs(parts) do
-    figure(m, x, y, G.shape, size, color, not m.enemy, acts, a, at, p)
+    figure(m, x, y, G.shape, size, color, flip, acts, a, at, p)
   end
 end
 
@@ -512,7 +514,10 @@ function M.drawMon(self, m)
     lg.ellipse("line", x, y, 30, 9)
   end
   local pose, size = direction(m) + (m.walks and 8 or 0), m.box or L.spriteSize
-  local acts = not sp and self:pose(m) or nil
+  local acts, flip = not sp and self:pose(m) or nil, not m.enemy
+  if flip and acts and G.live(App.content, m.id) then -- it can be seen from behind
+    acts[3], flip = true, false
+  end
   local A, glow = L.aim, self.hits and self.hits[m] and pulse(self)
   local parts = glow and M.hitParts(self, m, self.aims)
   if parts then glow = glow * A.part end
@@ -520,7 +525,7 @@ function M.drawMon(self, m)
   if sp then
     walking(sp, pose, self.t, math.floor(x), math.floor(y), nil, alpha)
   else
-    figure(m, x, y, G.digimon, size, not m.enemy, alpha, acts)
+    figure(m, x, y, G.digimon, size, flip, alpha, acts)
   end
   if glow then shape(self, m, sp, pose, size, acts, x, y, A.color, A.body * glow, nil, parts) end
   if white > 0 then shape(self, m, sp, pose, size, acts, x, y, WHITE, white) end

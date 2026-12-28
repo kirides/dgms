@@ -7,13 +7,13 @@ for World DS, Dawn, Dusk and Lost Evolution, is written in Lua, and never change
 [`examples`](../examples/README.md) has a small mod for each thing on this page, and a whole side story that opens as the story of World DS goes on.
 
 - [Files](#files), [mod.lua](#modlua), [names and numbers](#names-and-numbers)
-- [Things to add](#things-to-add), [the world](#the-world), [the story](#the-story), [pictures](#pictures), [battle effects](#battle-effects)
+- [Things to add](#things-to-add), [the world](#the-world), [the story](#the-story), [pictures](#pictures), [resource packs](#resource-packs), [battle effects](#battle-effects)
 - [Rules: override](#rules-override), [events](#events), [while the game runs](#while-the-game-runs)
 - [Several mods](#several-mods), [checks](#checks), [saves](#saves), [limits](#limits)
 
 ## Files
 
-A mod is a folder, or a `.zip` of it, with at least two files:
+A mod is a folder, or a `.zip` of it, with at least two files ([resource packs](#resource-packs) have `resources.lua` instead of `main.lua`):
 
     my_mod/
       mod.lua     what it is: only values, never run as a program
@@ -237,6 +237,50 @@ mod.item { id = "tea", name = "Tea", effect = "hp", value = 80, icon = dusk.item
 
 Each takes a `tint` as a second value. The game that runs needs no line in `uses`. If one of the games is missing, the mod waits and the launcher says which to import.
 
+## Resource packs
+
+A mod that only gives the game other pictures or models needs no `main.lua`. It has a `resources.lua` in its place, which is read like `mod.lua` and never run:
+
+    my_pack/
+      mod.lua
+      resources.lua
+      agumon_map.png, agumon_battle.png, agumon.glb, ...
+
+```lua
+return {
+  digimon = {
+    Agumon = {                                      -- by its English name, for all Digimon of that name
+      walker = { file = "agumon_map.png", width = 75, height = 79, scale = 2, feet = { 37, 65 }, animations = { ... } },
+      picture = { file = "agumon_battle.png", width = 99, height = 121, feet = { 66, 109 }, body = { 58, 66 }, animations = { ... } },
+      face = "agumon_face.png",
+      model = { file = "agumon.glb", medium = "agumon_medium.glb", low = "agumon_low.glb",
+        scale = 41.4, turn = -40, tilt = 10, animations = { stand = "idle", attack = "bite", hurt = "ouch" } },
+    },
+  },
+  people = { dwds = { [31] = { file = "tamer.png", width = 32, height = 32 } } },  -- map sprites by their number in a game
+  portraits = { dwds = { [12] = "tamer_face.png" } },                              -- portraits by their number in a game
+  items = { ["HP Chip S"] = { icon = "chip.png", picture = "chip_large.png" } },
+}
+```
+
+All of it is optional. The sheets are those of [Pictures](#pictures). What the game that runs does not have is passed over, so one pack can be for all four.
+`tools/modlists.lua` lists the numbers. A mod with a `main.lua` can do the same with `mod.resources { ... }`.
+[`example_resources`](../examples/mods/example_resources) is a small pack to copy.
+
+- `scale` of a `walker`, 1 to 4: so many px of the sheet are one px of the map, for finer sprites than those of the DS. `feet` count in px of the sheet, `body` in px of the map.
+- `feet` and `body` of a `picture`: where it stands, and how large it is while it stands. It is fitted into its place by this size; the rest of a picture is room for its movements.
+
+### 3D models
+
+A `model` takes the place of the `picture` in battles. The `picture` is needed all the same: it is shown in menus, with 3D models switched off, and where a model cannot be drawn.
+
+- glTF 2.0 in one file (`.glb`) with its textures in it, as Blender exports it: triangles with normals, one skeleton, at most 80 bones (64 are safe on phones) and 60000 vertices.
+  Position, rotation and scale of bones can move, shapes (morph targets) cannot. The model looks along +Z and stands at 0, 0, 0, with +Y up.
+- `scale`: how many px of the battle sheet one unit of the model is high. `turn` and `tilt`: from where it is seen, in degrees. The team is seen from behind by itself.
+- `animations`: the names in the file for `stand`, `attack` and `hurt`. An attack is over within a second or so, however long the animation is.
+- `medium` and `low`: the same model with fewer triangles and smaller textures, for weaker devices. A missing one is replaced by another one. As a rule of thumb: up to 8000, 3000 and
+  1000 triangles, and textures of 1024, 512 and 256 px. Players choose with "3D models in battle" in the settings: low at first on phones and in the browser, off on the PS Vita.
+
 ## Battle effects
 
 ```lua
@@ -347,4 +391,4 @@ Never rename the `id` of a mod or a thing after you have published it: for a sav
 - `main.lua` runs in a box: no files, no network, no `require`, only `string`, `table`, `math` and the basic functions. That stops accidents and simple mischief, but it
   is no guarantee against somebody who wants out, and an endless loop hangs the game. Install only mods of people you trust.
 - New animations of skills, new sounds and music, new places and changed scripts of the story are not possible yet. Use `look`, `music` and places of the game.
-- Don't put pictures, texts or sounds of the games into a mod you share. Borrow them with `mod.games`.
+- Don't put pictures, models, texts or sounds of the games, these or others, into a mod you share. Borrow them with `mod.games`.

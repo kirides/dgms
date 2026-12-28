@@ -7,6 +7,7 @@
 local Ails = require("src.ails")
 local Borrow = require("src.modding.borrow")
 local Build = require("src.modding.build")
+local Glb = require("src.glb")
 local Items = require("src.items")
 local Log = require("src.log")
 local Manifest = require("src.modding.manifest")
@@ -121,6 +122,7 @@ return function(add)
   })
   build.guard = function(f, what) return Points.guard(f, what, add.note) end
 
+  local checked = {} -- files that were looked at already
   function add.art(kind, number, art)
     if not content.modArt then
       set(
@@ -132,9 +134,25 @@ return function(add)
     if type(art) == "table" and art.file then
       if not Packs.safe(art.file) or not Packs.read(id, art.file) then error("there is no file " .. art.file, 0) end
       art.read = function(name) return Packs.read(id, name) end
-      if love and love.image then
+      for _, name in ipairs({ "high", "medium", "low" }) do
+        local file = art.model and art.model[name]
+        if file and not checked[file] then
+          if not Packs.safe(file) or not Packs.read(id, file) then error("there is no file " .. file, 0) end
+          if not file:find("%.glb$") then error(file .. " is not a .glb file", 0) end
+          local fine, m = pcall(Glb.read, Packs.read(id, file), {})
+          if not fine then error(file .. ": " .. tostring(m), 0) end
+          for _, anim in pairs(art.model.animations) do
+            if not m.names[anim] then error(("%s: there is no animation %s"):format(file, anim), 0) end
+          end
+          checked[file] = true
+        end
+      end
+      if art.model then art.model.read = art.read end
+      local key = kind .. " " .. art.file
+      if love and love.image and not (art.over and checked[key]) then
         local ok, why = require("src.modding.art").make(kind, art)
         if not ok then error(art.file .. ": " .. why, 0) end
+        checked[key] = true
       end
     end
     set(content.modArt[kind], number, art)
@@ -175,6 +193,8 @@ return function(add)
     if type(def) ~= "table" or not Build.KINDS[kind] then error("mod.change(kind, which, { ... }) expected", 0) end
     want("change", { of = kind, what = what, def = def, id = tostring(what) })
   end
+  -- As resources.lua of a resource pack
+  function mod.resources(def) want("resources", { id = "of the mod", def = def }) end
   function mod.override(point, f)
     local why = Points.wrong(point, f)
     if why then error(why, 0) end
@@ -427,6 +447,10 @@ return function(add)
     if not any then build:note(at, "no shop sells such things") end
   end
 
+  function make.resources(w)
+    if build:resources(w.def.def, "resources") == 0 then add.note(T("mods.nothinghere")) end
+  end
+
   local FIELDS = { skill = Build.skill, item = Build.item, equipment = Build.equipment }
   function make.change(w)
     local d, at = w.def, w.where
@@ -663,7 +687,14 @@ return function(add)
   -- main.lua says what it wants, then all of it is made ---------------------------------------------------------------
   if not content.statuses then set(content, "statuses", {}) end
   if not content.stories then set(content, "stories", { people = {}, quests = {} }) end
-  run(env, id, "main.lua", mod)
+  -- A resource pack only has resources.lua, which is read and never run
+  local resources = Packs.read(id, "resources.lua")
+  if resources then
+    local fine, t = pcall(Manifest.data, resources)
+    if not fine then error("resources.lua: " .. tostring(t), 0) end
+    mod.resources(t)
+  end
+  if not resources or Packs.read(id, "main.lua") then run(env, id, "main.lua", mod) end
   local byKind = {}
   for _, w in ipairs(wanted) do
     byKind[w.kind] = byKind[w.kind] or {}
@@ -676,6 +707,7 @@ return function(add)
     "item",
     "equipment",
     "digimon",
+    "resources",
     "change",
     "evolution",
     "encounter",

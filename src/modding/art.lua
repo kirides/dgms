@@ -2,7 +2,8 @@
 -- colours. content.modArt = { figures = { [species] = art }, walkers and faces = { [number] = art }, icons and pictures =
 -- { [item] = art }, looks = { [skill] = skill whose pictures and sounds it has } }, art = { file = "x.png", width, height
 -- (of one picture of a sheet), animations, ticks, feet, body, read = function(name) -> bytes, like = number in the game,
--- tint = { hue, light, red, green, blue } }
+-- tint = { hue, light, red, green, blue }, over = true: takes the place of the one with this number, model: as in
+-- src/model.lua }
 local Log = require("src.log")
 local A = {}
 local LARGEST, PICTURE = 2048, 256 -- px of a side: of a file, and of one picture in it
@@ -111,6 +112,16 @@ local function cut(p, w, h, n)
   return table.concat(out)
 end
 
+-- The part of picture n that begins left, top px in it, w x h px large
+local function piece(p, across, wide, high, n, left, top, w, h)
+  local x0, y0, out = n % across * wide + left, math.floor(n / across) * high + top, {}
+  for y = 0, h - 1 do
+    local at = 4 * ((y0 + y) * p.w + x0)
+    out[y + 1] = p.rgba:sub(at + 1, at + 4 * w)
+  end
+  return table.concat(out)
+end
+
 -- How a file is divided: the size of one picture, how many beside each other, and lines of them; raises an error when
 -- the size does not fit
 local function divided(p, art)
@@ -158,12 +169,17 @@ function A.walker(p, art)
     rgba[n + 1] = cut(p, w, h, n)
   end
   local sp = { w = w, h = h, count = count, rgba = table.concat(rgba), anims = {} }
+  local k = art.scale or 1 -- px of the sheet for one of the map
   local ax, ay = pair(art.feet, math.floor(w / 2), h - 1)
-  local bw, bh = pair(art.body, math.min(24, w), math.min(16, h))
+  local bw, bh = pair(art.body, math.min(24, math.floor(w / k)), math.min(16, math.floor(h / k)))
+  if k ~= 1 then sp.scale = k end
   local function put(anim, list)
     local out = {}
     for i, f in ipairs(list) do
       out[i] = { ax = ax, ay = ay, bw = bw, bh = bh, flip = f.flip, frame = f.n, ticks = f.ticks }
+      if k ~= 1 then
+        out[i].turn, out[i].sx, out[i].sy, out[i].dx, out[i].dy = 0, 1 / k, 1 / k, 0, 0
+      end
     end
     sp.anims[anim] = out
   end
@@ -213,13 +229,20 @@ function A.walker(p, art)
 end
 
 -- A battle figure, one picture or a sheet: `animations` has stand, attack and hurt, else the lines are these, from the
--- top. As src/rom/nitro.lua makes them.
+-- top. As src/rom/nitro.lua makes them. body: how large it is while it stands, from its feet up; the rest of a picture is
+-- room for its movements, and does not count when it is fitted into a place.
 local POSES = { "stand", "attack", "hurt" }
 function A.figure(p, art)
   local w, h, across, down = divided(p, art)
-  local count, made, left = across * down, {}, -math.floor(w / 2) -- from its feet
+  local count, made = across * down, {}
+  local fx, fy = pair(art.feet, math.floor(w / 2), h)
+  local bw, bh = pair(art.body, w, h)
+  local left, top = math.floor(fx) - math.floor(bw / 2), math.floor(fy) - bh
+  if bw % 1 ~= 0 or bh % 1 ~= 0 or bw < 1 or bh < 1 or left < 0 or top < 0 or left + bw > w or top + bh > h then
+    error("body and feet: there is less room in one picture", 0)
+  end
   local function picture(n)
-    made[n] = made[n] or { w = w, h = h, rgba = cut(p, w, h, n), x = left, y = -h }
+    made[n] = made[n] or { w = w, h = h, rgba = cut(p, w, h, n), x = -math.floor(bw / 2) - left, y = -bh - top }
     return made[n]
   end
   local lists = {}
@@ -240,7 +263,8 @@ function A.figure(p, art)
     end
   end
   local base = lists.stand and lists.stand[1].n or 0
-  local sp = { w = w, h = h, rgba = picture(base).rgba, x = left, y = -h, middle = { 0, -math.floor(h / 2) } }
+  local sp = { w = bw, h = bh, x = -math.floor(bw / 2), y = -bh, middle = { 0, -math.floor(bh / 2) } }
+  sp.rgba = piece(p, across, w, h, base, left, top, bw, bh)
   if not next(lists) then return sp end
   lists.stand = lists.stand or { { n = base, ticks = 60 } }
   sp.poses = {}
@@ -252,6 +276,18 @@ function A.figure(p, art)
     sp.poses[name] = row
   end
   function sp.picture(n) return picture(n - 1) end
+  if art.model then
+    local m = {}
+    for key, v in pairs(art.model) do
+      m[key] = v
+    end
+    -- a little more room than in the sheet, for what is seen from behind; back: where that picture begins
+    local more = 8
+    m.w, m.h, m.fx, m.fy = w + 2 * more, h + 2 * more, fx + more, fy + more
+    m.x, m.y = -math.floor(bw / 2) - left - more, -bh - top - more
+    m.back = -(m.w - m.fx)
+    sp.model = m
+  end
   return sp
 end
 
@@ -300,10 +336,41 @@ function A.make(kind, art)
   return nil, tostring(out)
 end
 
-local function load(kind, art)
+-- What takes the place of something in the game has to stand where that stood, and to know all that it could do
+local FIT = {}
+function FIT.walkers(sp, old, art)
+  local usual = old.anims[7] or select(2, next(old.anims))
+  sp.below, sp.shadow, sp.body = old.below, old.shadow, old.body
+  for n, list in pairs(sp.anims) do
+    local f = (old.anims[n] or usual or {})[1]
+    for _, own in ipairs(not art.body and f and list or {}) do
+      own.bw, own.bh = f.bw, f.bh
+    end
+  end
+  for n in pairs(old.anims) do
+    sp.anims[n] = sp.anims[n] or sp.anims[7]
+  end
+end
+function FIT.figures(sp, old)
+  if not old.y then return end
+  local down, picture = old.y + old.h - (sp.y + sp.h), sp.picture
+  sp.y, sp.middle[2], sp.shadow = sp.y + down, sp.middle[2] + down, old.shadow
+  if sp.model then sp.model.y = sp.model.y + down end
+  local moved = {}
+  function sp.picture(n)
+    local p = picture and picture(n)
+    if p and not moved[p] then
+      moved[p], p.y = true, p.y + down
+    end
+    return p
+  end
+end
+
+local function load(kind, art, old)
   local out, why = A.make(kind, art)
   if not out then Log.warn("mod", "%s: %s", art.file, tostring(why)) end
-  return out
+  if out and old and art.over and FIT[kind] then FIT[kind](out, old, art) end
+  return out or art.over and old
 end
 
 -- The functions of the content that give pictures also answer for what mods have added
@@ -326,12 +393,12 @@ function A.join(content, set)
     end)
   end
   layer("sprite", "figures", function(a, own)
-    if a.file then return load("figures", a) end
+    if a.file then return load("figures", a, a.over and own and own(a.number)) end
     local sp = own and own(a.like)
     return sp and a.tint and figure(sp, a.tint) or sp
   end)
   layer("fieldSprite", "walkers", function(a, own)
-    if a.file then return load("walkers", a) end
+    if a.file then return load("walkers", a, a.over and own and own(a.number)) end
     local sp = own and own(a.like)
     return sp and a.tint and sprite(sp, a.tint) or sp
   end)

@@ -1442,9 +1442,10 @@ function M.drawEnemies(self, dx, dy, which)
           y = y - 6
         end -- each stands in its own way
         if img then
-          local now, px, py = G.pose(App.content, e.id, pose)
+          local now, px, py, k = G.pose(App.content, e.id, pose, 1)
           lg.setColor(1, 1, 1)
-          lg.draw(now, x, y, 0, 1, 1, math.floor(img:getWidth() / 2) - px, img:getHeight() - py)
+          local ox, oy = math.floor(img:getWidth() / 2) - px, img:getHeight() - py
+          lg.draw(now, x, y, 0, 1 / k, 1 / k, ox * k, oy * k)
           if white > 0 then
             G.shape(App.content, e.id, x, y, math.max(img:getWidth(), img:getHeight()), { 1, 1, 1, white }, nil, pose)
           end

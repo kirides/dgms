@@ -1,5 +1,5 @@
--- The mods of others on this device: mods/<id>/ in the save folder, each with mod.lua (src/modding/manifest.lua) and
--- main.lua. They come as a .zip with these files in it or in one folder.
+-- The mods of others on this device: mods/<id>/ in the save folder, each with mod.lua (src/modding/manifest.lua), and
+-- main.lua or, for a resource pack, resources.lua. They come as a .zip with these files in it or in one folder.
 local Archive = require("src.archive")
 local Log = require("src.log")
 local Manifest = require("src.modding.manifest")

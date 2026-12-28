@@ -2,6 +2,7 @@
 local Num = require("src.num")
 local Cache = require("src.cache")
 local Batch = require("src.core.batch")
+local Model = require("src.model")
 local Native = require("src.native")
 local hasFFI, ffi = pcall(require, "ffi")
 local G = { cache = Cache.new(120) } -- { image, top, columns } of a species, and { image, dx, dy } of its poses
@@ -99,34 +100,54 @@ function G.image(content, id)
   return had[1], had[2], had[3]
 end
 
+-- Is species id shown as a 3D model in battle?
+function G.live(content, id)
+  local sp = require("src.settings").models ~= "off" and content.sprite and content.sprite(id)
+  return sp and sp.model ~= nil and not sp.model.broken
+end
+
+-- Px of the screen for one of what is drawn now
+local function onScreen()
+  local x, y = love.graphics.transformPoint(0, 0)
+  local ax, ay = love.graphics.transformPoint(1, 0)
+  return math.sqrt((ax - x) ^ 2 + (ay - y) ^ 2)
+end
+
 -- The picture of species id in a pose { name, ticks since it began } ("stand" goes round, after the others it stands),
 -- and how far it begins to the right of and below the one of G.image. Without a pose the picture of G.image itself.
-function G.pose(content, id, pose)
+-- A third entry of the pose, true: seen from behind, where it is a 3D model (G.live). s: how large it will be drawn. The
+-- fourth value: px of the picture for one of G.image, more than 1 for a 3D model.
+function G.pose(content, id, pose, s)
   local base = G.image(content, id)
   local sp = base and pose and content.sprite(id)
-  if not (sp and sp.poses and sp.poses.stand) then return base, 0, 0 end
-  local row, t, n = sp.poses[pose[1]], pose[2], 0
+  if not (sp and sp.poses and sp.poses.stand) then return base, 0, 0, 1 end
+  local name, row, t, n = pose[1], sp.poses[pose[1]], pose[2], 0
   -- the ticks count from 0 to the last of them, so the first picture is seen one longer (0x021FDA1C in Dawn)
   local more = row and row.even and 0 or 1
   if not row or pose[1] ~= "stand" and t >= row.ticks + more then
-    row = sp.poses.stand
+    name, row = "stand", sp.poses.stand
     more = row.even and 0 or 1
   end
   t = t % (row.ticks + more)
+  if sp.model then
+    local m, back = sp.model, pose[3]
+    local seen, zoom = Model.picture(m, name, back, t / (row.ticks + more), row.ticks, s and s * onScreen())
+    if seen then return seen, (back and m.back or m.x) - sp.x, m.y - sp.y, zoom end
+  end
   for _, f in ipairs(row) do
     n = f[1]
     if t < f[2] + more then break end
     t, more = t - f[2] - more, 0
   end
-  if n == 0 then return base, 0, 0 end
+  if n == 0 then return base, 0, 0, 1 end
   local key = tostring(content) .. ":" .. tostring(id) .. ":" .. n
   local p = G.cache:get(key)
   if p == nil then
     local ok, picture = pcall(sp.picture, n)
     p = G.cache:put(key, ok and picture and { (G.made(picture)), picture.x - sp.x, picture.y - sp.y } or false)
   end
-  if not p then return base, 0, 0 end
-  return p[1], p[2], p[3]
+  if not p then return base, 0, 0, 1 end
+  return p[1], p[2], p[3], 1
 end
 
 local function scaleFor(w, h, fit)
@@ -187,10 +208,10 @@ function G.digimon(content, id, x, y, fit, flip, alpha, pose)
   end
   local w, h = sizeOf(img)
   local s = scaleFor(w, h, fit)
-  local dx, dy
-  img, dx, dy = G.pose(content, id, pose)
-  smoothed(img, s < 1)
-  love.graphics.draw(img, x, y, 0, flip and -s or s, s, w / 2 - dx, h - dy)
+  local dx, dy, k
+  img, dx, dy, k = G.pose(content, id, pose, s)
+  if k == 1 then smoothed(img, s < 1) end
+  love.graphics.draw(img, x, y, 0, (flip and -s or s) / k, s / k, (w / 2 - dx) * k, (h - dy) * k)
 end
 
 -- What draw(...) draws, filled with one colour { r, g, b }; how strong is up to draw.
@@ -243,10 +264,10 @@ function G.shape(content, id, x, y, fit, color, flip, pose, alpha, at, part)
   if not img then return end
   local w, h = sizeOf(img)
   local s = scaleFor(w, h, fit)
-  local dx, dy
-  img, dx, dy = G.pose(content, id, pose)
+  local dx, dy, k
+  img, dx, dy, k = G.pose(content, id, pose, s)
   if part then
-    local wide = sizeOf(img)
+    local wide = sizeOf(img) / k
     local from, to = part[1], part[2]
     if flip then
       from, to = -to, -from
@@ -265,13 +286,14 @@ function G.shape(content, id, x, y, fit, color, flip, pose, alpha, at, part)
       x,
       y,
       0,
-      sx,
-      s,
-      w / 2 - dx,
-      h - dy
+      sx / k,
+      s / k,
+      (w / 2 - dx) * k,
+      (h - dy) * k
     )
   end
-  G.filled(color, plain, img, alpha or color[4] or 1, at or HERE, x, y, 0, flip and -s or s, s, w / 2 - dx, h - dy)
+  local ox, oy = (w / 2 - dx) * k, (h - dy) * k
+  G.filled(color, plain, img, alpha or color[4] or 1, at or HERE, x, y, 0, (flip and -s or s) / k, s / k, ox, oy)
 end
 
 -- Species id with its feet at (x, y), every pixel s times as large; pale (0 to 1): how far it is a white shape; one
@@ -457,13 +479,13 @@ function G.fieldSprite(sp, anim, ticks, x, y, alpha, image, bare)
   elseif not im then
     im = whole(sp)
   end
-  if f.turn and not image then -- turned, larger or smaller, or beside its place
+  if f.turn and (sp.scale or not image) then -- turned, larger or smaller, or beside its place
     local lg = love.graphics
     lg.push()
     lg.translate(x + f.dx, y + f.dy)
     lg.rotate(f.turn)
     lg.scale(f.sx, f.sy)
-    show(sp, im, f.frame, f, 0, 0, alpha)
+    show(sp, im, image or f.frame, f, 0, 0, alpha)
     return lg.pop()
   end
   show(sp, im, image, f, x, y, alpha)

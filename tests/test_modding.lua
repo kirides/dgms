@@ -544,5 +544,42 @@ for id in list:lines() do
   assert(one.id == id and not one.broken and #one.problems == 0, id)
 end
 list:close()
+
+-- Resource packs: only resources.lua, which is read and never run -----------------------------------------------------
+clear()
+local someone = next(content.species)
+local known = assert(content.species[someone]).name
+local function pack(text)
+  made("mods/looks")
+  files["mods/looks/mod.lua"] = 'return { id = "looks", api = 1, version = "1.0", title = "Looks" }'
+  files["mods/looks/resources.lua"] = text
+  for _, name in ipairs({ "map.png", "battle.png", "face.png", "robot.glb" }) do
+    files["mods/looks/" .. name] = own("examples/mods/example_resources/" .. name)
+  end
+  return apply("looks")
+end
+local FIGURE =
+  'picture = { file = "battle.png", width = 53, height = 66 }, model = { file = "%s", scale = 34, animations = { stand = "%s" } }'
+local function look(file, stand)
+  return ("return { digimon = { [%q] = { %s } } }"):format(known, FIGURE:format(file, stand))
+end
+local wrong, said = pack(look("robot.glb", "idle"))
+assert(not wrong.looks, wrong.looks)
+assert(#(said.looks or {}) == 0, (said.looks or {})[1])
+wrong, said = pack('return { digimon = { Nobody = { walker = { file = "map.png", width = 18, height = 27 } } } }')
+assert(not wrong.looks and #said.looks == 1, "what the game does not have is passed over, and said")
+for text, why in pairs({
+  [look("robot.glb", "dance")] = "there is no animation dance",
+  [look("other.glb", "idle")] = "there is no file other.glb",
+  [look("map.png", "idle")] = "is not a .glb file",
+  [("return { digimon = { [%q] = { model = { file = 'robot.glb', scale = 1, animations = { stand = 'idle' } } } } }"):format(
+    known
+  )] = "needs a picture",
+  ["return os.exit()"] = "resources.lua",
+}) do
+  wrong = pack(text)
+  assert(wrong.looks and wrong.looks:find(why, 1, true), text .. "\n" .. tostring(wrong.looks))
+end
+clear()
 assert(Encounter and Combat and damage and notes)
 print("modding tests passed")

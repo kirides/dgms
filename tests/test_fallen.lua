@@ -17,7 +17,7 @@ local image = { getWidth = function() return 40 end, getHeight = function() retu
 G.image = function() return image end
 G.pose = function(_, id)
   drawn[#drawn + 1] = id
-  return image, 0, 0
+  return image, 0, 0, 1
 end
 G.shape = nothing
 M.spot = function(_, e) return { e.place * 48, 100 } end

@@ -6,6 +6,7 @@ local T = require("src.lang").text
 local Input = require("src.core.input")
 local Scenes = require("src.core.scenes")
 local App = require("src.app")
+local G = require("src.gfx")
 local St = require("src.state")
 local Rules = require("data.rules")
 local Encounter = require("src.encounter")
@@ -232,6 +233,22 @@ function Battle:pose(m)
   end
   if self.strike and self.strike.who == m then return { "attack", self.strike.t * 60 } end
   return { "stand", self.t * 60 + 3 * (m.place or 0) }
+end
+
+-- 3D models of resource packs are drawn before the picture is begun, see Scenes.prepare
+function Battle:prepare()
+  if Settings.models == "off" or not App.content.sprite then return end
+  local party = Settings.battle ~= "classic" and self.party or {} -- the classic look shows only the enemies
+  for _, list in ipairs({ self.enemies or {}, party }) do
+    for _, m in ipairs(list) do
+      local sp = App.content.sprite(m.id)
+      if sp and sp.model and sp.model.wanted then
+        local pose = self:pose(m)
+        pose[3] = list == self.party or nil -- the team is seen from behind
+        G.pose(App.content, m.id, pose)
+      end
+    end
+  end
 end
 
 -- How long ago m was hit, while that is still shown

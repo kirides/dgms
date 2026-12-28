@@ -85,10 +85,10 @@ end
 function D.stand(id, t, x, y, pale, how)
   local sp = App.content.sprite(id)
   if not sp then return end
-  local image, dx, dy = G.pose(App.content, id, { "stand", t })
+  local image, dx, dy, k = G.pose(App.content, id, { "stand", t }, 1)
   local function draw()
     love.graphics.setColor(1, 1, 1)
-    love.graphics.draw(image, x + sp.x + dx, y + sp.y + dy)
+    love.graphics.draw(image, x + sp.x + dx, y + sp.y + dy, 0, 1 / k)
   end
   draw()
   if (pale or 0) > 0 then Two.pale(draw, pale, how) end

@@ -1,0 +1,230 @@
+-- Digimon of resource packs as 3D models in battle. A model is drawn into a picture of its own, as it is at this moment
+-- and as large as the screen needs it, and that takes the place of the picture of the sheet (G.pose in src/gfx.lua). So
+-- all that is done with pictures works with it: outlines, turning white, fading. Where the setting "3D models" is off
+-- or the graphics chip can't do it, the sheet is shown.
+--   model = { read = function(file) -> bytes, high, medium, low = files, animations = { stand, attack, hurt = names },
+--     scale = px of the sheet for a unit of the model, turn, tilt = radians, w, h = of a picture of the sheet, fx, fy =
+--     the feet in it }
+local Glb = require("src.glb")
+local Log = require("src.log")
+local M = {}
+
+-- What a level of detail means. zoom: px of the picture for one of the sheet, at most; ticks: for so many sixtieths of a
+-- second it stays the same
+local LEVELS = {
+  low = { files = { "low", "medium", "high" }, zoom = 2, ticks = 3, msaa = 0 },
+  medium = { files = { "medium", "high", "low" }, zoom = 3, ticks = 2, msaa = 2 },
+  high = { files = { "high", "medium", "low" }, zoom = 6, ticks = 1, msaa = 4 },
+}
+local LARGEST = 1024 -- px of a side of a picture
+local KEPT = 12 -- pictures: more than can be seen at the same time
+local pictures, layers = {}, {} -- { key, canvas, w, h, msaa, used }
+local clock = 0
+
+-- What a vertex has. LÖVE 12 wants to know it by numbers, LÖVE 11 by names
+local FORMAT, INPUT = {}, ""
+local new = love and love.getVersion and love.getVersion() >= 12
+for i, a in ipairs({
+  { "VertexPosition", 3, 0 },
+  { "VertexNormal3", 3, 3 },
+  { "VertexTexCoord", 2, 1 },
+  { "VertexBones", 4, 4 },
+  { "VertexWeights", 4, 5 },
+}) do
+  FORMAT[i] = new and { location = a[3], format = "floatvec" .. a[2] } or { a[1], "float", a[2] }
+  if a[3] > 2 then
+    INPUT = ("%s%s vec%d %s;\n"):format(
+      INPUT,
+      new and ("layout(location = %d) in"):format(a[3]) or "attribute",
+      a[2],
+      a[1]
+    )
+  end
+end
+
+local shaders, edge = {}, nil
+-- The graphics chip moves the vertices. count: bones, in steps of eight, since old phones have little room for them
+local function shader(count)
+  count = math.ceil(count / 8) * 8
+  shaders[count] = shaders[count]
+    or love.graphics.newShader((new and "#pragma language glsl3\n" or "") .. ([[
+    varying vec3 normal;
+    #ifdef VERTEX
+    %s
+    uniform vec4 bones[%d];
+    uniform vec4 place; // px of the feet, px for a unit, and depth for one
+    uniform vec4 turn;  // sine and cosine of the direction and of the tilt
+    vec3 view(vec3 p) {
+      p = vec3(p.x * turn.y + p.z * turn.x, p.y, p.z * turn.y - p.x * turn.x);
+      return vec3(p.x, p.y * turn.w - p.z * turn.z, p.y * turn.z + p.z * turn.w);
+    }
+    vec4 position(mat4 all, vec4 v) {
+      vec4 a = vec4(0.0), b = vec4(0.0), c = vec4(0.0);
+      int n = int(VertexBones.x + 0.5) * 3;
+      a += bones[n] * VertexWeights.x; b += bones[n + 1] * VertexWeights.x; c += bones[n + 2] * VertexWeights.x;
+      n = int(VertexBones.y + 0.5) * 3;
+      a += bones[n] * VertexWeights.y; b += bones[n + 1] * VertexWeights.y; c += bones[n + 2] * VertexWeights.y;
+      n = int(VertexBones.z + 0.5) * 3;
+      a += bones[n] * VertexWeights.z; b += bones[n + 1] * VertexWeights.z; c += bones[n + 2] * VertexWeights.z;
+      n = int(VertexBones.w + 0.5) * 3;
+      a += bones[n] * VertexWeights.w; b += bones[n + 1] * VertexWeights.w; c += bones[n + 2] * VertexWeights.w;
+      vec4 q = vec4(v.xyz, 1.0);
+      vec3 p = view(vec3(dot(a, q), dot(b, q), dot(c, q)));
+      normal = view(vec3(dot(a.xyz, VertexNormal3), dot(b.xyz, VertexNormal3), dot(c.xyz, VertexNormal3)));
+      vec4 s = all * vec4(place.x + p.x * place.z, place.y - p.y * place.z, 0.0, 1.0);
+      s.z = clamp(0.5 - p.z * place.w, 0.0, 1.0) * s.w;
+      return s;
+    }
+    #endif
+    #ifdef PIXEL
+    vec4 effect(vec4 colour, Image t, vec2 uv, vec2 at) {
+      float light = smoothstep(-0.02, 0.06, dot(normalize(normal), vec3(-0.4216, 0.7027, 0.5731)));
+      vec4 c = Texel(t, uv);
+      return vec4(c.rgb * colour.rgb * mix(vec3(0.66, 0.68, 0.82), vec3(1.0), light), 1.0);
+    }
+    #endif]]):format(INPUT, count * 3))
+  return shaders[count]
+end
+
+-- The dark line around it
+local function outline()
+  edge = edge
+    or love.graphics.newShader([[
+    uniform vec2 far;
+    vec4 effect(vec4 colour, Image t, vec2 uv, vec2 at) {
+      vec4 c = Texel(t, uv);
+      float l = Texel(t, uv - vec2(far.x, 0.0)).a;
+      float r = Texel(t, uv + vec2(far.x, 0.0)).a;
+      float u = Texel(t, uv - vec2(0.0, far.y)).a;
+      float d = Texel(t, uv + vec2(0.0, far.y)).a;
+      float a = max(c.a, max(max(l, r), max(u, d)));
+      return vec4((c.rgb + vec3(0.09, 0.06, 0.07) * (a - c.a)) / max(a, 0.001), a);
+    }]])
+  return edge
+end
+
+-- The meshes of a file, made once: { model = ..., { mesh, colour }, ... }
+local function meshes(model, file)
+  local names = {}
+  for _, name in pairs(model.animations) do
+    names[name] = true
+  end
+  local out, images = { model = Glb.read(model.read(file) or "", names) }, {}
+  for i, p in ipairs(out.model.parts) do
+    local mesh = love.graphics.newMesh(FORMAT, p.vertices, "triangles", "static")
+    mesh:setVertexMap(p.map)
+    if p.picture then
+      if not images[p.key] then
+        local data = love.image.newImageData(love.filesystem.newFileData(p.picture, "model.png"))
+        images[p.key] = love.graphics.newImage(data, { mipmaps = true })
+        images[p.key]:setWrap("repeat", "repeat")
+      end
+      mesh:setTexture(images[p.key])
+    end
+    out[i] = { mesh = mesh, colour = p.colour }
+    p.vertices, p.map, p.picture = nil, nil, nil
+  end
+  return out
+end
+
+local function loaded(model, l)
+  for _, name in ipairs(l.files) do
+    if model[name] then
+      model.made = model.made or {}
+      model.made[name] = model.made[name] or meshes(model, model[name])
+      return model.made[name]
+    end
+  end
+end
+
+-- A canvas of this size out of a list of `most`: the one that was not used for the longest time, or a new one
+local function canvas(list, most, w, h, msaa)
+  local old, same = nil, 0
+  for _, c in ipairs(list) do
+    if c.w == w and c.h == h and c.msaa == msaa then
+      same = same + 1
+      if not old or c.used < old.used then old = c end
+    end
+  end
+  if same >= most then return old end
+  while #list >= most do
+    local last = 1
+    for i, c in ipairs(list) do
+      if c.used < list[last].used then last = i end
+    end
+    table.remove(list, last).canvas:release()
+  end
+  local c = { w = w, h = h, msaa = msaa, used = 0 }
+  c.canvas = love.graphics.newCanvas(w, h, { msaa = msaa, dpiscale = 1 })
+  c.canvas:setFilter("linear", "linear")
+  list[#list + 1] = c
+  return c
+end
+
+local function draw(model, all, out, layer, name, back, share, zoom)
+  local lg = love.graphics
+  local anim = model.animations[name] or model.animations.stand
+  local a = all.model.anims[anim]
+  local s = shader(#all.model.joints)
+  s:send("bones", unpack(Glb.pose(all.model, anim, a and a.length * share or 0)))
+  local depth = 0.45 * model.scale / math.max(model.w, model.h)
+  s:send("place", { (back and model.w - model.fx or model.fx) * zoom, model.fy * zoom, model.scale * zoom, depth })
+  local turn = model.turn + (back and math.pi or 0)
+  s:send("turn", { math.sin(turn), math.cos(turn), math.sin(model.tilt), math.cos(model.tilt) })
+  lg.setCanvas({ layer.canvas, depth = true })
+  lg.clear(0, 0, 0, 0, true, true)
+  lg.setShader(s)
+  lg.setDepthMode("less", true)
+  lg.setBlendMode("replace", "premultiplied")
+  for _, p in ipairs(all) do
+    lg.setColor(p.colour)
+    lg.draw(p.mesh)
+  end
+  lg.setDepthMode()
+  lg.setCanvas(out.canvas)
+  lg.clear(0, 0, 0, 0)
+  local e, far = outline(), math.max(1, zoom / 2) -- half a px of the sheet wide, at least one of the picture
+  e:send("far", { far / out.w, far / out.h })
+  lg.setShader(e)
+  lg.setColor(1, 1, 1, 1)
+  lg.draw(layer.canvas)
+end
+
+-- The picture of a model `share` (0 to 1) through a pose that lasts so many ticks, and px of it for one of the sheet;
+-- nil: the sheet is to be shown. back: seen from behind; wanted: how many px of the screen one of the sheet has; nil: as the last time
+function M.picture(model, name, back, share, ticks, wanted)
+  local detail = require("src.settings").models
+  local l = LEVELS[detail]
+  if not l or model.broken then return nil end
+  wanted = wanted or model.wanted or 1
+  model.wanted = wanted
+  local fits = math.floor(LARGEST / math.max(model.w, model.h))
+  local zoom = math.max(1, math.min(l.zoom, math.ceil(wanted - 0.01), fits))
+  local steps = math.max(1, math.floor(ticks / l.ticks))
+  local step = math.min(steps - 1, math.floor(share * steps))
+  local key = ("%s:%s:%s:%d:%d:%s"):format(tostring(model), name, tostring(back), step, zoom, detail)
+  clock = clock + 1
+  for _, c in ipairs(pictures) do
+    if c.key == key then
+      c.used = clock
+      return c.canvas, zoom
+    end
+  end
+  love.graphics.push("all")
+  love.graphics.reset()
+  local ok, out = pcall(function()
+    local w, h, all = model.w * zoom, model.h * zoom, loaded(model, l)
+    local c, layer = canvas(pictures, KEPT, w, h, 0), canvas(layers, 1, w, h, l.msaa)
+    c.key = nil
+    draw(model, all, c, layer, name, back, step / steps, zoom)
+    c.key, c.used, layer.used = key, clock, clock
+    return c.canvas
+  end)
+  love.graphics.pop()
+  if ok then return out, zoom end
+  model.broken = true -- the sheet from now on
+  Log.warn("mod", "3D model %s: %s", tostring(model.high or model.medium or model.low), tostring(out))
+  return nil
+end
+
+return M

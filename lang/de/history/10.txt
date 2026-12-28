@@ -1,1 +1,2 @@
 - Versionsverlauf: Jede Version seit der ersten hat hier jetzt ihre Notizen.
+- Mods: Ressourcenpakete können andere Figuren für Karte und Kampf mitbringen und 3D-Modelle für Kämpfe. Die Einstellung „3D-Modelle im Kampf“ hat drei Detailstufen.

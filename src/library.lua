@@ -53,10 +53,13 @@ function L.state(game)
   return #stale == 0 and "ready" or any and "update" or "none", stale
 end
 
-local function opener(game)
+-- files: a list that gets each file that is opened
+local function opener(game, files)
   return function(part, path)
     local open = fs().openFile or fs().newFile -- the name in LÖVE 12 and in 11
-    return (open(folder(game.id, part) .. "/" .. path, "r"))
+    local f = open(folder(game.id, part) .. "/" .. path, "r")
+    if files then files[#files + 1] = f end
+    return f
   end
 end
 
@@ -76,7 +79,12 @@ end
 local function keeper(game)
   return function(part, path, bytes) fs().write(folder(game.id, part) .. "/" .. path, bytes) end
 end
-function L.open(game) return open(game, opener(game), false, keeper(game)) end
+-- files: see opener(). src/opening.lua reads the game in pieces then, and sees to the compiler itself
+function L.open(game, files)
+  if not files then return open(game, opener(game), false, keeper(game)) end
+  require("src.rom.maps")
+  return L.store.open(game, opener(game, files), false, keeper(game))
+end
 function L.guest(game) return open(game, opener(game), true, keeper(game)) end
 
 local function clear(path)

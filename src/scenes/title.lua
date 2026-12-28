@@ -16,6 +16,7 @@ local Report = require("src.report")
 local Disk = require("src.diskcache")
 local Engine = require("src.engine")
 local Library = require("src.library")
+local Opening = require("src.opening")
 local Compiler = require("src.compiler")
 local Step = require("src.step")
 local Mods = require("src.mods")
@@ -32,6 +33,7 @@ local lg = love.graphics
 
 local Title = {}
 Title.__index = Title
+local OPENING, AHEAD = 0.008, 0.004 -- seconds of a frame for reading a game: for the page that is shown, and before there is one
 
 local D = require("src.ui.launch")
 local C, color, mix, vivid, hexagon, dashed, button = D.C, D.color, D.mix, D.vivid, D.hexagon, D.dashed, D.button
@@ -87,6 +89,7 @@ end
 
 -- slot: the one to load, and to save in; nil: the newest, or the first free one for a new game
 function Title:start(content, fresh, slot)
+  Opening.drop()
   App.content = content
   Step("game opened")
   Compiler.play(true)
@@ -184,7 +187,7 @@ function Title:play(game, fresh, slot)
   end
   self:soon(T("launch.starting", game.title), function()
     Step("opening")
-    local ok, content = Log.try("library", Library.open, game)
+    local ok, content = Log.try("library", Opening.take, game)
     if not ok then
       self:say(tostring(content), true)
       return
@@ -200,7 +203,7 @@ function Title:goBack()
     if g.game.id == rest.game and g.state == "ready" then
       self:soon(T("launch.starting", g.game.title), function()
         local ok, why = Log.try("rest", function()
-          App.content = Library.open(g.game)
+          App.content = Opening.take(g.game)
           Compiler.play(true)
           App.content.slot = rest.slot
           App.state = St.restore(rest.state, App.content)
@@ -266,12 +269,19 @@ end
 
 -- Import a ROM ----------------------------------------------------------------
 
+-- What the launcher has open of a game is of no use any more
+function Title:letGo()
+  Opening.drop()
+  if self.slots then self.slots.content = nil end
+end
+
 function Title:importRom(bytes, source, all)
   local job, why = Library.import(bytes, source, all)
   if not job then
     self:say(why, true)
     return
   end
+  self:letGo()
   self.box, self.job = nil, job
   for i, g in ipairs(self.games) do
     if g.game.id == job.game.id then
@@ -618,6 +628,7 @@ function Title:askLanguageRom(looked)
 end
 
 function Title:gotLanguageRom(bytes)
+  self:letGo()
   local LangRom = require("src.langrom")
   local ok, job = Log.try("langrom", function()
     if type(bytes) == "table" then return LangRom.open(bytes) end
@@ -690,6 +701,7 @@ function Title:askFill(game)
 end
 
 function Title:fill(game)
+  Opening.drop()
   local ok, content = pcall(Library.open, game)
   if not ok then return self:say(T("launch.notread", tostring(content)), true) end
   local job = require("src.fill").new(game, content)
@@ -786,6 +798,23 @@ function Title:pointer(x, y)
   end
 end
 
+-- The game that is played most likely, where opening one takes long: the one that was saved last
+function Title:ahead()
+  if not Opening.sliced or self.slots or self.t < 1 then return end
+  if not Opening.busy() then
+    local last, when
+    for _, g in ipairs(self.games) do
+      local saved = g.save and g.save.saved or 0
+      if g.state == "ready" and (not last or saved > when) then
+        last, when = g, saved
+      end
+    end
+    if not last then return end
+    Opening.begin(last.game)
+  end
+  Opening.step(AHEAD)
+end
+
 function Title:update(dt)
   self.t = self.t + dt
   if LOADER and not self.job then -- the loader of the apps asks for a new version while this is shown already
@@ -829,6 +858,10 @@ function Title:update(dt)
     return
   end
   if self.pack then return self:goOn(1 / 40) end
+  if self.slots and self.slots.step then
+    Opening.begin(self.slots.g.game)
+    self.slots:step(OPENING)
+  end
   local g = self.look and table.remove(self.look, 1)
   if g then
     local rom, source, packed = Library.findRom(g.game)
@@ -847,7 +880,9 @@ function Title:update(dt)
       local bytes = love.filesystem.read(file.name)
       if bytes and Archive.kind(bytes) then self:unpack(bytes, nil, file.name, file.done) end
     end)
+    return
   end
+  self:ahead()
 end
 
 -- Drawing ---------------------------------------------------------------------

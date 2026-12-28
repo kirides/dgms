@@ -1,9 +1,14 @@
 -- Little-endian reader over a Lua string, 0-based offsets.
 -- Plain string.byte only (no FFI), so it also runs on PUC Lua builds such as the web port.
+local rest = require("src.slice").rest
 local Bytes = {}
 Bytes.__index = Bytes
 
-function Bytes.new(s) return setmetatable({ s = s, n = #s }, Bytes) end
+function Bytes.new(s)
+  rest()
+  return setmetatable({ s = s, n = #s }, Bytes)
+end
+
 function Bytes:u8(o) return (self.s:byte(o + 1)) end
 function Bytes:u16(o)
   local a, b = self.s:byte(o + 1, o + 2)

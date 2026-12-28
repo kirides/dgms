@@ -1,6 +1,7 @@
 -- NDS cartridge file system (FNT + FAT): path -> {start, stop} byte offsets.
 local Bytes = require("src.rom.bytes")
 local okumura = require("src.rom.okumura")
+local rest = require("src.slice").rest
 local M = {}
 
 -- What the readers read from: rom is the bytes of a whole ROM, or a src/rom/romfile.lua that leaves them in the file
@@ -65,6 +66,7 @@ function M.records(r, files, dir, size)
     local s = files[path][1]
     local cnt = r:u32(s) / 4
     for k = 0, cnt - 1 do
+      rest()
       local off = r:u32(s + 4 * k)
       out[#out + 1] = { path = path, off = off, rec = r:slice(s + off, s + off + size) }
     end

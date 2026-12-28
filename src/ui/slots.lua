@@ -6,7 +6,7 @@ local Input = require("src.core.input")
 local G = require("src.gfx")
 local App = require("src.app")
 local Disk = require("src.diskcache")
-local Library = require("src.library")
+local Opening = require("src.opening")
 local Saves = require("src.saves")
 local Seed = require("src.seed")
 local Games = require("src.games")
@@ -26,9 +26,9 @@ local CARD, GAP = 55, 6
 -- title: the launcher (src/scenes/title.lua); g: { game, saves }; slot: the one to begin with
 function S.new(title, g, slot)
   local self = setmetatable({ title = title, g = g, sel = 1, act = 1, top = 0, spots = {} }, S)
-  local ok, content = Log.try("library", Library.open, g.game) -- for the names and pictures of the team
+  Opening.begin(g.game) -- for the names and pictures of the team
+  self:step(Opening.sliced and 0 or math.huge)
   require("src.step")("game opened for the page")
-  if ok then self.content = content end
   local newest = slot or g.save and g.save.slot
   self:refresh()
   for i, s in ipairs(self.g.saves) do
@@ -37,10 +37,14 @@ function S.new(title, g, slot)
   return self
 end
 
-function S:close()
-  if self.content and self.content.close then self.content.close() end
-  self.content = nil
+-- Goes on with opening the game. What is open stays so (src/opening.lua): the player mostly goes into this game.
+function S:step(seconds)
+  if self.content then return end
+  Opening.step(seconds)
+  self.content = Opening.ready(self.g.game)
 end
+
+function S:close() self.content = nil end
 
 function S:refresh() self.sel = Layout.clamp(self.sel, 1, #self.g.saves + 1) end
 
@@ -59,6 +63,7 @@ end
 
 -- As our own file, as one for the original, or both in a .zip. Says first what the original has no place for.
 function S:export(save)
+  self:step(math.huge)
   local own, ownName = Saves.export(save)
   local sav, savName, left
   if self.content then
@@ -228,6 +233,7 @@ end
 
 -- All mods for this game in the order they are loaded in. mod: the one to begin with; note: said above the list
 function S:showMods(mod, note)
+  self:step(math.huge)
   local t, game, rows, sel = self.title, self.g.game, {}, 1
   for i, m in ipairs(Mods.list(game)) do
     local bad = false

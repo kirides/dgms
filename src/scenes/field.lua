@@ -29,6 +29,7 @@ local Gaze = require("src.gaze")
 local Reuse = require("src.reuse")
 local Rest = require("src.rest")
 local Mods = require("src.mods")
+local Ahead = require("src.ahead")
 local Places = require("src.places")
 local Disk = require("src.diskcache")
 local RomFile = require("src.rom.romfile")
@@ -129,6 +130,7 @@ function Field:load(index, x, y, trigger)
   self:remember()
   App.state.vars[4] = trigger -- the script asks where the player came from
   self.events = Events.new(self, index, self.events)
+  Ahead.place(self)
 end
 
 -- Objects and people of the map. slot: the number scripts know it by, nil for fixed ones. o = nil removes it.
@@ -629,6 +631,7 @@ function Field:encounter()
 end
 
 function Field:update(dt)
+  Ahead.step()
   self.t = self.t + dt
   if self.nudge then
     self.nudgeT = self.nudgeT - dt

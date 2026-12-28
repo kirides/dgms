@@ -27,6 +27,13 @@ The last columns of `perf.txt` say what the slowest frame of a row was busy with
 - **Draw menu boxes directly** (on for the Vita): keeps no pictures of the large boxes.
 - **Graphics memory for past places**: how much is kept of the places left behind (`src/places.lua`).
 
+## What comes next
+
+While the player walks, `src/ahead.lua` makes what they may need soon: the pictures of the battles here, then the places the exits lead to with their people and
+battles. The C++ works on other cores; what only the main thread can do is cut into pieces (`Native.pause()`), and after 2 ms of a frame no further one is begun.
+A reader with a long loop in Lua should pause in it, too. Places go where those left behind are kept (`src/places.lua`), within the same limit of graphics memory;
+what does not fit is only put on the disk. Without the C++ nothing is made ahead.
+
 ## Calls of LÖVE
 
 Every call of LÖVE costs time on a slow processor, and `print` the most. Words with an outline or a shadow (`Batch.outlined`, used by `P.print`, `S.fancy` and

@@ -339,6 +339,7 @@ function M.fighter(head, files, keep, moves)
     all = keep("all", function()
       local out, older = {}, keep(0)
       for _, n in ipairs(numbers) do
+        Native.pause()
         local had
         if older then had = n == 0 and older or keep(n) end
         if had == nil then had = paint(n) end
@@ -396,6 +397,7 @@ end
 local function pieces(sp, cells, count, x0, y0)
   local widths, seen, list = {}, {}, {}
   for n = 0, count - 1 do
+    Native.pause()
     local c = cells[n]
     list[n] = c and {}
     for i = c and #c.parts or 0, 1, -1 do
@@ -437,6 +439,7 @@ function M.animated(cg, pl, ce, an)
   local sp, cells = open(cg, pl, ce), {}
   local x0, y0, x1, y1 = 0, 0, 1, 1
   for i = 0, sp.cells:u16(0) - 1 do
+    Native.pause()
     sp.moved = firstTile(sp.cells, i)
     local oams, W, H, x, y = parts(sp, i)
     cells[i] = oams and { parts = oams, w = W, h = H, x = x, y = y } or false
@@ -451,6 +454,7 @@ function M.animated(cg, pl, ce, an)
     out.pieces, out.cells = pieces(sp, cells, out.count, x0, y0)
   end
   for i = 0, large and -1 or out.count - 1 do
+    Native.pause()
     local c = cells[i]
     if Native.there and c then
       flat(list, c.parts, -x0, i * out.h - y0)
@@ -479,6 +483,7 @@ function M.animated(cg, pl, ce, an)
   local a = M.sections(an).KNBA -- animations: 16 bytes each, frames of 8 bytes, then what a frame shows
   local seqs, frames, data = a:u32(4), a:u32(8), a:u32(12)
   for i = 0, a:u16(0) - 1 do
+    Native.pause()
     local list, first = { length = 0 }, frames + a:u32(seqs + 16 * i + 12)
     local kind = a:u16(seqs + 16 * i + 4)
     for f = 0, a:u16(seqs + 16 * i) - 1 do
@@ -578,6 +583,7 @@ local function tiled(bpp4, D, colours, ns, start, w, h, cell, tile)
     return e - e % 1024 + at % 1024 + floor(at / 1024) * 65536
   end
   for y = 0, h - 1 do
+    Native.pause()
     for x = 0, w - 1 do
       local e = ns:u16(start + 2 * cell(x, y))
       known[e] = known[e] or entry(e)

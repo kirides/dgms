@@ -2,13 +2,18 @@
 -- behind wait in case one comes back, the latest first (LRU), as long as they fit into Settings.places MB of graphics
 -- memory; what no longer fits is freed at once and not when Lua gets to it.
 --   Places.load(content, index) -> map, as content.maps.load gives it, with its images   Places.clear()
+-- Those one may come to next can wait there as well, see src/ahead.lua. In a task of src/native.lua:
+--   Places.ahead(content, index) -> false when there is no room for it beside the others that were made so since the last load
+--   Places.fill(content, index)   only for src/diskcache.lua   Places.drop()   the task is given up
 local Settings = require("src.settings")
 local Layers = require("src.ui.layers")
+local Native = require("src.native")
 local Water = require("src.ui.water")
 local P = {}
 local here -- { key, map, bytes } of the place one is in
 local past = {} -- the same of those before, the latest first
-P.loads, P.hits = 0, 0
+local making -- a map that P.ahead has begun with
+P.loads, P.hits, P.ready = 0, 0, 0 -- ready: hits that nobody had been to
 
 -- Every image of a map, once
 local function images(map)
@@ -80,11 +85,26 @@ local function take(key)
   end
 end
 
+local function keyOf(content, index)
+  local info = content.maps.info(index)
+  return tostring(content) .. ":" .. tostring(info and info.picture or index), info -- places may share a picture
+end
+
+local function make(content, index, map)
+  local maps = content.maps
+  local water = maps.water or content.game.maps and content.game.maps.water
+  map = Water.prepare(map, water and water[map.info.picture or index])
+  Layers.prepare(map)
+  return map
+end
+
 function P.load(content, index)
   local maps = content.maps
-  local info = maps.info(index)
-  local key = tostring(content) .. ":" .. tostring(info and info.picture or index) -- places may share a picture
+  local key, info = keyOf(content, index)
   local e = take(key)
+  for _, o in ipairs(past) do
+    o.near = nil
+  end
   if here then
     forgetSmall(here.map)
     here.bytes = size(here.map)
@@ -94,7 +114,8 @@ function P.load(content, index)
   end
   P.loads = P.loads + 1
   if e then
-    P.hits = P.hits + 1
+    P.hits, P.ready = P.hits + 1, P.ready + (e.new and 1 or 0)
+    e.new = nil
     local map = e.map
     forgetSmall(map) -- another place with this picture may have another ground
     map.info = info
@@ -103,13 +124,54 @@ function P.load(content, index)
       map.water.last, map.water.t = {}, nil
     end
   else
-    local water = maps.water or content.game.maps and content.game.maps.water
-    local map = maps.load(index)
-    Layers.prepare(Water.prepare(map, water and water[map.info.picture or index]))
-    e = { key = key, map = map, bytes = 0 }
+    e = { key = key, map = make(content, index, maps.load(index)), bytes = 0 }
   end
   here = e
   return e.map
+end
+
+function P.ahead(content, index)
+  local key, info = keyOf(content, index)
+  if here and here.key == key then return true end
+  local sum, e = 0, nil
+  for _, o in ipairs(past) do
+    if o.key == key then e = o end
+    if o.near then sum = sum + o.bytes end
+  end
+  if not e then
+    if sum >= most() then return false end
+    making = content.maps.picture(info.picture)
+    making.info = info
+    Native.pause()
+    e = { key = key, map = make(content, index, making), new = true }
+    making = nil
+    e.bytes = size(e.map)
+    if sum + e.bytes > most() then
+      free(e)
+      return false
+    end
+  elseif sum + e.bytes > most() then
+    return false
+  else
+    take(key)
+  end
+  e.near = true
+  table.insert(past, 1, e)
+  trim()
+  return true
+end
+
+function P.fill(content, index)
+  local info = content.maps.info(index)
+  local water = content.maps.water or content.game.maps and content.game.maps.water
+  local map = content.maps.picture(info.picture)
+  map.fill = true
+  Water.prepare(map, water and water[info.picture])
+end
+
+function P.drop()
+  if making then free({ map = making }) end
+  making = nil
 end
 
 -- Bytes of all that is kept here; then those of the places left behind alone, and how many these are
@@ -126,6 +188,7 @@ P.trim = trim
 
 -- When a game is left
 function P.clear()
+  P.drop()
   if here then free(here) end
   for _, e in ipairs(past) do
     free(e)

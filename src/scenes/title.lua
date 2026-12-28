@@ -229,6 +229,7 @@ function Title:enter()
   require("src.sound").reset()
   require("src.ui.cast").reset()
   -- what remembers the game would keep all of it in memory
+  require("src.ahead").stop()
   require("src.places").clear()
   require("src.ui.battle.scan").reset()
   require("src.ui.battle.classic").reset()

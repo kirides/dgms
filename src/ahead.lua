@@ -1,0 +1,144 @@
+-- What the player may need next, made while they walk about and before they get there: the pictures of the battles here,
+-- then the places the exits lead to, the nearest first, with their people and battles. The conversions run on other
+-- cores (Native.task); what only the main thread can do is spread over many frames. Only where the C++ of the game is
+-- there: else a place would cost one long frame all the same.
+--   Ahead.place(field)   the player has come to a place   Ahead.step()   once for each frame there   Ahead.stop()
+-- Nobody has to wait for it: who needs a thing that is not there yet makes it as before.
+local App = require("src.app")
+local Disk = require("src.diskcache")
+local Log = require("src.log")
+local Native = require("src.native")
+local Places = require("src.places")
+local A = {}
+local BUDGET = 0.002 -- seconds of a frame after which no further piece is begun
+local REST = 20 -- frames after an arrival in which there is enough to do
+local KINDS = 24 -- so many species at most: content.sprite keeps 40
+local list, at, task, rest = {}, 0, nil, 0
+
+function A.stop()
+  if task then task:close() end
+  Places.drop()
+  list, at, task = {}, 0, nil
+end
+
+-- The pictures of the battles in a place
+local function battles(content, add, info, groups, seen)
+  local function behind(n)
+    if n and content.battlefield and not seen["behind" .. n] then
+      seen["behind" .. n] = true
+      add(content.battlefield, n)
+    end
+  end
+  local function fighter(id)
+    if type(id) ~= "number" or not content.sprite or not content.species[id] then return end
+    if seen[id] or seen.kinds >= KINDS then return end
+    seen[id], seen.kinds = true, seen.kinds + 1
+    add(content.sprite, id)
+  end
+  behind(info.background)
+  for _, id in pairs(groups or {}) do
+    local g = content.groups and content.groups[id]
+    if g then
+      if not info.background then behind(g.background) end
+      for _, s in ipairs(g.slots or {}) do
+        fighter(s.species)
+        for _, m in ipairs(s.members or {}) do
+          fighter(m)
+        end
+      end
+      for _, p in ipairs(g.pick or {}) do
+        fighter(p.species)
+      end
+    end
+  end
+end
+
+-- Where the exits lead, the nearest first: { index, ... }, each picture once
+local function exits(content, field)
+  local maps, flags, out, seen = content.maps, App.state.flags, {}, {}
+  local info = field.map.info
+  if info.picture then seen[info.picture] = true end
+  for k, e in pairs(info.exits or {}) do
+    local index, t = e.map, info.triggers[k]
+    if maps.instead then index = maps.instead(index, e.trigger, flags) end
+    local d = index and maps.info(index)
+    if d and d.picture then
+      local far = math.huge
+      if t and t.x1 then
+        far = math.abs((t.x1 + t.x2) * 4 - field.p.x) + math.abs((t.y1 + t.y2) * 4 - field.p.y)
+      end
+      out[#out + 1] = { index = index, info = d, far = far }
+    end
+  end
+  table.sort(out, function(a, b)
+    if a.far ~= b.far then return a.far < b.far end
+    return a.index < b.index
+  end)
+  local short = {}
+  for _, e in ipairs(out) do
+    if not seen[e.info.picture] then
+      seen[e.info.picture] = true
+      short[#short + 1] = e
+    end
+  end
+  return short
+end
+
+function A.place(field)
+  A.stop()
+  local content = App.content
+  local maps = content.maps
+  if not (Native.there and maps and maps.picture and maps.info and field.map.info) then return end
+  Native.wake()
+  local function add(f, ...)
+    local a = { ... }
+    list[#list + 1] = function() return f(unpack(a)) end
+  end
+  local flags, seen, walkers, full = App.state.flags, { kinds = 0 }, {}, false
+  battles(content, add, field.map.info, field.groups, seen)
+  local near = exits(content, field)
+  for _, e in ipairs(near) do
+    add(function()
+      if not full then full = not Places.ahead(content, e.index) end
+      if full and Disk.on() then Places.fill(content, e.index) end
+    end)
+  end
+  for _, e in ipairs(near) do
+    -- those of Lost Evolution (maps.stage) stand in the picture of the place that was read last
+    local people = content.fieldSprite and maps.objects and not maps.stage
+    for _, o in ipairs(people and maps.objects(e.index, flags) or {}) do
+      if type(o.sprite) == "number" and not walkers[o.sprite] then
+        walkers[o.sprite] = true
+        add(content.fieldSprite, o.sprite)
+      end
+    end
+    battles(content, add, e.info, maps.groups and maps.groups(e.index, flags), seen)
+  end
+  rest = REST
+end
+
+function A.step()
+  if not task and not list[at + 1] then return end
+  if rest > 0 then
+    rest = rest - 1
+    return
+  end
+  if not task then
+    at = at + 1
+    task = Native.task(list[at])
+    task.gentle = true
+  end
+  local start, over = love.timer.getTime(), false
+  repeat
+    over = task:go()
+  until over or not task:able() or love.timer.getTime() - start > BUDGET
+  if not over then return end
+  if task.why then Log.info("ahead", "%s", tostring(task.why)) end -- what is broken shows when the player gets there
+  task = nil
+  if not list[at + 1] then list, at = {}, 0 end
+end
+
+-- How many tasks are left
+function A.left() return #list - at + (task and 1 or 0) end
+
+return A

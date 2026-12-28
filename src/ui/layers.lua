@@ -1,6 +1,7 @@
 -- Draws the layers of a place (src/rom/maps.lua): see-through ones and those with moving colours too.
 local Maps = require("src.rom.maps")
 local G = require("src.gfx")
+local Native = require("src.native")
 local M = {}
 local shader
 
@@ -16,6 +17,7 @@ end
 function M.prepare(map)
   local strips = {}
   for _, l in ipairs(map.layers) do
+    Native.pause()
     if l.index then
       local pal = l.palette
       if not strips[pal] then

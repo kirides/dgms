@@ -69,6 +69,7 @@ function M.decode(a, c, p)
   if Native.there and bytes % 32 == 0 then
     local cells, each = {}, sp.w * sp.h / 64
     for f = 0, sp.count - 1 do
+      Native.pause()
       for i = 0, each - 1 do -- the number of a tile has 10 bits, more of it follows from bit 16 on
         local n = f * bytes / 32 + i
         cells[#cells + 1] = n % 1024 + floor(n / 1024) * 65536

@@ -3,6 +3,7 @@
 --   Slow.install()   once, when love.graphics is ready
 --   Slow.begin()   Slow.lap("rules")   Slow.lap("drawing")   for each picture; Slow.skip() when the game was out of sight
 local Log = require("src.log")
+local Native = require("src.native")
 local S = { LEAST = 0.12, NAMED = 0.008, MOST = 200 } -- s of a pause; of what is named in it; lines in a run
 local begun, mark
 local parts, sums, times, inside = {}, {}, {}, {}
@@ -16,13 +17,14 @@ local function done(name, start, ...)
   return ...
 end
 
--- Counts the time of t[key] under `name`, with everything it calls; when(...) false: this call is not counted
+-- Counts the time of t[key] under `name`, with everything it calls; when(...) false: this call is not counted. Nor are
+-- those of tasks, which others go on beside
 function S.watch(t, key, name, when)
   local f = t and t[key]
   if type(f) ~= "function" then return end
   name = name or key
   t[key] = function(...)
-    if inside[name] or when and not when(...) then return f(...) end
+    if inside[name] or Native.apart() or when and not when(...) then return f(...) end
     inside[name] = true
     return done(name, clock(), f(...))
   end

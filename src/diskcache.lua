@@ -329,11 +329,12 @@ local function read(folder, name)
   end
   if s then
     ok, v = pcall(function()
-      if Native.there then return Native.engine.run("unbake", s) end
+      if Native.there then return Native.call("unbake", s) end
       return Disk.unpack(love.data.decompress("string", "lz4", s))
     end)
   end
-  Disk.reading, Disk.unpacking = Disk.reading + clock() - start, Disk.unpacking + clock() - there
+  local ended = Native.apart() and there or clock() -- a task may have waited in between
+  Disk.reading, Disk.unpacking = Disk.reading + ended - start, Disk.unpacking + ended - there
   if not s then return nil end
   if ok then
     Disk.reads = Disk.reads + 1

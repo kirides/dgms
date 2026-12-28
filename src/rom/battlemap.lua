@@ -16,6 +16,7 @@
 -- or a script.
 local Bytes = require("src.rom.bytes")
 local Cache = require("src.cache")
+local Native = require("src.native")
 local nitro = require("src.rom.nitro")
 local Num = require("src.num")
 local M = { w = 59, h = 32 }
@@ -55,6 +56,7 @@ local function layer(file, n, name, colours, w, h, cell, cut, most, keep)
   if #list > 0 then -- the part of the layer that each of them covers
     local ns = nitro.sections(s).NRCS
     for ty = 0, h - 1 do
+      Native.pause()
       for tx = 0, w - 1 do
         local a = owner[ns:u16(12 + 2 * cell(tx, ty)) % 1024]
         if a then
@@ -75,6 +77,7 @@ local function layer(file, n, name, colours, w, h, cell, cut, most, keep)
     })
   out.changes = {}
   for _, a in ipairs(list) do
+    Native.pause()
     if a.x1 then
       local pictures = {}
       for _, step in ipairs(a.steps) do

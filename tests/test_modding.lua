@@ -621,6 +621,17 @@ for text, why in pairs({
   wrong = pack(text)
   assert(wrong.looks and wrong.looks:find(why, 1, true), text .. "\n" .. tostring(wrong.looks))
 end
+-- With only one of the levels of a model the others are left out
+wrong, said = pack(
+  (look("robot.glb", "idle"):gsub('file = "robot.glb"', 'file = "big.glb", medium = "mid.glb", low = "robot.glb"'))
+)
+assert(not wrong.looks, wrong.looks)
+assert(#said.looks == 2 and said.looks[1]:find("big.glb", 1, true), "in a folder this is said")
+local seen
+for _, art in pairs(content.modArt.figures) do
+  seen = art.model
+end
+assert(seen.low == "robot.glb" and not seen.medium and not seen.high)
 clear()
 
 -- Sheets with lines for standing, walking and cheering

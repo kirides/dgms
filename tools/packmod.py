@@ -3,6 +3,7 @@
 
     python tools/packmod.py my_pack                  my_pack.zip beside the folder
     python tools/packmod.py my_pack --to X:\\mods     into another folder, or a name that ends with .zip
+    python tools/packmod.py my_pack --models low     my_pack_low.zip with only the smallest 3D models, where there is little room
 
 One file is opened once, where a folder of hundreds is slow to open one by one, above all on the PS Vita. What is packed already
 (.png, .glb) is stored as it is, so that it is read in one go; only a file that becomes much smaller is compressed.
@@ -36,8 +37,34 @@ def collect(folder):
     return sorted(out, key=lambda f: (FIRST.index(f) if f in FIRST else len(FIRST), f))
 
 
-def pack(folder, target):
+LEVELS = {"low": ["low", "medium", "file"], "medium": ["medium", "file", "low"], "high": ["file", "medium", "low"]}
+
+
+def left_out(folder, names, level):
+    """The .glb files of the other levels of detail. A model that lacks the wanted one keeps the nearest, as in the game."""
+    keep, drop = set(), set()
+    for name in names:
+        if not name.endswith(".lua"):
+            continue
+        with open(os.path.join(folder, name), encoding="utf-8") as f:
+            text = re.sub(r"--[^\n]*", "", f.read())
+        for m in re.finditer(r"\bmodel\s*=\s*\{", text):
+            end, depth = m.end(), 1
+            while depth and end < len(text):
+                depth += {"{": 1, "}": -1}.get(text[end], 0)
+                end += 1
+            files = {k: v for k, _, v in re.findall(r"\b(file|medium|low)\s*=\s*([\"'])(.+?)\2", text[m.end() : end]) if v in names}
+            best = next((files[k] for k in LEVELS[level] if k in files), None)
+            keep.add(best)
+            drop.update(files.values())
+    return drop - keep
+
+
+def pack(folder, target, level=None):
     names = collect(folder)
+    if level:
+        out = left_out(folder, names, level)
+        names = [f for f in names if f not in out]
     if "mod.lua" not in names:
         sys.exit("%s has no mod.lua" % folder)
     if "main.lua" not in names and "resources.lua" not in names:
@@ -56,7 +83,7 @@ def pack(folder, target):
                 if len(data) > LARGEST:
                     sys.exit("%s is larger than %d MB" % (name, LARGEST >> 20))
                 total += len(data)
-                small = len(zlib.compress(data, 9)) <= len(data) * KEEP
+                small = not name.endswith(".png") and len(zlib.compress(data, 1)) <= len(data) * KEEP
                 info = zipfile.ZipInfo(name)  # without the time, so that the same folder gives the same file
                 info.external_attr = 0o644 << 16
                 z.writestr(info, data, zipfile.ZIP_DEFLATED if small else zipfile.ZIP_STORED, 9)
@@ -73,6 +100,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("folder")
     ap.add_argument("--to", metavar="PATH", help="a folder, or the name of the .zip")
+    ap.add_argument("--models", choices=list(LEVELS), help="only this level of detail of the 3D models")
     a = ap.parse_args()
     folder = os.path.abspath(a.folder)
     if not os.path.isdir(folder):
@@ -80,5 +108,5 @@ if __name__ == "__main__":
     target = a.to or os.path.dirname(folder)
     if not target.lower().endswith(".zip"):
         os.makedirs(target, exist_ok=True)
-        target = os.path.join(target, os.path.basename(folder) + ".zip")
-    pack(folder, target)
+        target = os.path.join(target, os.path.basename(folder) + ("_" + a.models if a.models else "") + ".zip")
+    pack(folder, target, a.models)

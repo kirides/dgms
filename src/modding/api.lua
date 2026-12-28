@@ -142,7 +142,18 @@ return function(add)
     if type(art) == "table" and art.file then
       if not Packs.has(id, art.file) then error("there is no file " .. art.file, 0) end
       art.read = function(name) return Packs.read(id, name) end
-      for _, name in ipairs({ "high", "medium", "low" }) do
+      local levels, there = { "high", "medium", "low" }, false
+      for _, name in ipairs(levels) do
+        there = there or art.model and art.model[name] and Packs.has(id, art.model[name])
+      end
+      for _, name in ipairs(levels) do
+        -- a pack for a device with little room has only one of the levels
+        if there and art.model[name] and not Packs.has(id, art.model[name]) then
+          if look(art.model[name]) then
+            add.note("there is no file " .. art.model[name] .. ", another level is shown")
+          end
+          art.model[name] = nil
+        end
         local file = art.model and art.model[name]
         if file and not Packs.has(id, file) then error("there is no file " .. file, 0) end
         if file and not file:find("%.glb$") then error(file .. " is not a .glb file", 0) end

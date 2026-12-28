@@ -513,6 +513,11 @@ Different on purpose, or assumed:
   nobody needs it. In Dawn and Dusk only two records without a name have such a heal, and no fight uses them. Without the fix
   whatever was done last is repeated (round 20, melonDS): a skill, an item (another one is used up), a flight that failed and may succeed now,
   the words of a lost turn. After an item the original stands still for ever; ours goes on.
+- **Where the team is healed** (2026-12-28). *World DS:* by the scene of a transfer pad on the way home (0x3D68 in overlay 3), after a lost battle and in
+  some scenes, not by Digi-Central itself. The middle of a pad is a rectangle of its own that does nothing, but leads home without healing in Drain
+  Tunnel and, for a part of the story, in Training Peak: *pads* under Fixes. 21 of 27 pads used in an emulator; scenes of the story stood in the way of
+  six. The button is silent in the rectangle one arrived in until all are left or a script says 0x112. The original is silent after every rectangle that
+  was used, ours only after arriving. *Dawn and Dusk:* pads between Tamer Home and the city (0xDB). *Lost Evolution:* a few scenes (138). Read, not played.
 - **A battle menu that refuses** (Dawn and Dusk): opcode 0x158 locks commands, a bit for each in the order Fight, Move, Item, Defend, Flee. Only
   the fight against a Kokuwamon in the story uses it, for Move, Defend and Flee. Seen in melonDS: they look as always, but choosing them does nothing.
   Without MP nothing

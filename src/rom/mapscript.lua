@@ -29,7 +29,7 @@
 --     "face", dir }
 --   depth(slot, n: more is in front) backdrop(r, g, b)
 --   camera(x, y, speed, relative) glide(slot, speed) center(slot) unfollow(slot) emote(slot, 0 "!", 1 "..." or 2 a drop) fade(out)
---     sound(n, nil = stop the last one) music(n or nil) item(id, name) heal() join(species)
+--     sound(n, nil = stop the last one) music(n or nil) item(id, name) heal() armed() join(species)
 --   panel(n): a picture of a whole DS screen on the upper one; blacken("back" or "people", step, ticks): the colours of
 --     the place or of the sprites go down to black, by `step` of 32 every so many ticks
 --   stage(picture) top(name, ...): a scene on the upper screen, see dwscript.lua; hero() -> true when slot 0 is the
@@ -637,6 +637,7 @@ on(0x157, function(s, a, v) s:test((s:tell("count", "stage", v(2)) or 0) >= v(3)
 on(0x167, function(s, a) s:test((s:tell("count", "goodsRoom") or 1) > 0, a) end)
 on(0x10C, function(s, _, v) s:tell("money", v(1)) end)
 on(0xEA, function(s) s:tell("heal") end)
+on(0x112, function(s) s:tell("armed") end) -- the rectangle one stands in counts again (0x0220150C)
 on(0xC2, function(s, _, v) s:tell("join", v(1)) end)
 on(0x15E, function(s, _, v) s:tell("befriend", v(1)) end) -- friendship of the one who just joined
 on(0x2B, function(s) s:tell("followers") end)

@@ -1,3 +1,5 @@
 - Versionsverlauf: Jede Version seit der ersten hat hier jetzt ihre Notizen.
 - Mods: Ressourcenpakete können andere Figuren für Karte und Kampf mitbringen und 3D-Modelle für Kämpfe. Die Einstellung „Kampffiguren“ wählt zwischen den originalen, denen aus Ressourcenpaketen und 3D-Modellen in drei Detailstufen. Die Attacke, für die ein Digimon bekannt ist, kann eine eigene Animation haben.
 - Mods: Sie bleiben als eine .zip gepackt und werden daraus gelesen, damit muss die Speicherkarte einer PS Vita nur eine Datei öffnen statt Hunderter.
+- World DS: Die Mitte des Teleportfelds im Drain Tunnel heilt dein Team bei der Heimkehr jetzt wie der Rest des Feldes, ebenso eine Zeit lang in der Geschichte auf dem Training Peak. Im Original tut sie das nicht, siehe „Jedes Teleportfeld heilt“ unter „Korrekturen“.
+- World DS: Wer im Drain Tunnel gleich nach der Ankunft drückt, wird nicht mehr sofort zurückgeschickt.

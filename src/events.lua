@@ -848,6 +848,8 @@ function E:heal()
   St.rest(App.state.reserve)
 end
 
+function E:armed() self.field.arrived = nil end
+
 function E:rookies() St.rookies(App.state, App.content, App.content.game.maps.keeps) end
 function E:join(species, level)
   self.joined = St.join(App.state, App.content, species, level)

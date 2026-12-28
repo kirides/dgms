@@ -1,3 +1,5 @@
 - Version history: every version since the first release has its notes here now.
 - Mods: resource packs can bring other sprites for the map and battles, and 3D models for battles. The setting "Battle sprites" chooses between the original ones, those of resource packs, and 3D models in three levels of detail. The move a Digimon is known for can have an animation of its own.
 - Mods: they stay packed as one .zip and are read from it, so that the memory card of a PS Vita has one file to open instead of hundreds.
+- World DS: the middle of the transfer pad in Drain Tunnel heals your team on the way home, like the rest of the pad. The same goes for Training Peak in a part of the story. In the original it does not, see "Every transfer pad heals" under Fixes.
+- World DS: pressing the button right after arriving on a pad no longer sends you straight back in Drain Tunnel.

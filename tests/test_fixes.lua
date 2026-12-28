@@ -57,11 +57,21 @@ for _, g in ipairs({ ds, dawn, dusk }) do
     assert(
       #Fixes.title(f) > 5
         and not text:find("[{?]")
-        and (like(f.species or f.skills, text) or text:find("Water %+30") and text:find("to Fire")),
+        and (f.pads or like(f.species or f.skills, text) or text:find("Water %+30") and text:find("to Fire")),
       text
     )
   end
 end
+
+-- the middle of a transfer pad: the pad itself, in Training Peak only while it leads home
+local late = { [0x7D] = true, [0x7F] = true, [0x94] = true }
+assert(Fixes.pad(ds, 25, 0, {}) == 12 and Fixes.pad(ds, 25, 12, {}) == 12 and Fixes.pad(ds, 14, 0, {}) == 0)
+assert(Fixes.pad(ds, 24, 3, {}) == 3 and Fixes.pad(ds, 24, 3, late) == 4)
+late[0x8D] = true
+assert(Fixes.pad(ds, 24, 3, late) == 3 and Fixes.pad(dawn, 25, 0, {}) == 0)
+Settings.fix(ds, "pads", false)
+assert(Fixes.pad(ds, 25, 0, {}) == 0, "as in the original")
+Settings.fix(ds, "pads", true)
 
 -- a heal among the usual skills
 local function mon(place, hp, enemy) return { hp = hp, stats = { hp = 100 }, place = place, enemy = enemy, level = 5 } end

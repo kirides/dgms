@@ -1,6 +1,6 @@
 -- Mistakes of the original games that the engine puts right, each of them a choice in the menu (page with the
 -- settings), on at first. Which ones a game has is in its game.lua: fixes = { { id, item = an example, species or
--- skills = examples }, ... }. Title and description are in lang/: fix.<id>, fix.<id>.text. What the fixes "wild", "routes" and
+-- skills = examples, or pads = where }, ... }. Title and description are in lang/: fix.<id>, fix.<id>.text. What the fixes "wild", "routes" and
 -- "gates" do is in src/offline.lua. Everything else that differs from what one expects stays as in the original.
 local T = require("src.lang").text
 local F = { off = {} } -- off["dawn.gear"] = true: as in the original. src/settings.lua keeps it
@@ -23,6 +23,21 @@ function F.title(f) return T("fix." .. f.id) end
 
 -- What a fight has to know: src/combat.lua C.use
 function F.fight(game) return { ko = F.on(game, "ko"), resist = F.on(game, "resist") } end
+
+-- The rectangle that counts when the button is pressed in rectangle k of a place: the pad instead of its middle
+function F.pad(game, place, k, flags)
+  local f = F.on(game, "pads") and find(game, "pads")
+  local function all(list, state)
+    for _, n in ipairs(list or {}) do
+      if (flags[n] or false) ~= state then return false end
+    end
+    return true
+  end
+  for _, p in ipairs(f and f.pads or {}) do
+    if p.map == place and p.middle == k and all(p.set, true) and all(p.clear, false) then return p.pad end
+  end
+  return k
+end
 
 -- What it is about, with an example from the game that is loaded
 function F.describe(content, f)

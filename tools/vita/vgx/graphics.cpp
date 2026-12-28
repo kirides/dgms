@@ -1,4 +1,5 @@
 #include "graphics.h"
+#include "trace.h"
 #include "image/Image.h"
 #include "image/ImageData.h"
 #include "window/Window.h"
@@ -247,15 +248,13 @@ bool Graphics::prepare(const Shader::Input &in, Texture *texture)
 	return true;
 }
 
-void Graphics::drawn(int error)
+void Graphics::drawn(int error, const Shader::Input &in, SceGxmPrimitiveType primitive, int count, bool index, Texture *texture)
 {
 	drawCalls++;
-	if (error < 0)
-	{
-		static int told = 0;
-		if (told++ < 20)
-			sceClibPrintf("A draw failed: %08x\n", error);
-	}
+	const vgxTexture *t = texture ? ((Picture *) texture->getHandle())->texture : nullptr;
+	const auto &b = in.buffers->info[in.attributes->attribs[ATTRIB_POS].bufferIndex];
+	trace.draw(Shader::current, exact, primitive, count, index, (const uint8 *) b.buffer->getHandle() + b.offset, t ? t->data : nullptr,
+		t ? t->width : 0, t ? t->height : 0, t ? (uint32_t) t->format : 0, error);
 }
 
 static SceGxmPrimitiveType getPrimitive(PrimitiveType t)
@@ -272,7 +271,10 @@ void Graphics::draw(const DrawCommand &cmd)
 	if (cmd.vertexCount > 65536)
 		throw love::Exception("At most 65536 vertices without a vertex map can be drawn at once.");
 	if (prepare(in, cmd.texture))
-		drawn(vgxDrawArrays(getPrimitive(cmd.primitiveType), 0, cmd.vertexCount));
+	{
+		SceGxmPrimitiveType p = getPrimitive(cmd.primitiveType);
+		drawn(vgxDrawArrays(p, 0, cmd.vertexCount), in, p, cmd.vertexCount, false, cmd.texture);
+	}
 }
 
 void Graphics::draw(const DrawIndexedCommand &cmd)
@@ -281,8 +283,11 @@ void Graphics::draw(const DrawIndexedCommand &cmd)
 	Shader::Input in(cmd.attributes, cmd.buffers);
 	in.index32 = cmd.indexType == INDEX_UINT32;
 	if (prepare(in, cmd.texture))
-		drawn(vgxDrawElements(getPrimitive(cmd.primitiveType), in.index32 ? SCE_GXM_INDEX_FORMAT_U32 : SCE_GXM_INDEX_FORMAT_U16,
-			(const uint8 *) cmd.indexBuffer->getHandle() + cmd.indexBufferOffset, cmd.indexCount));
+	{
+		SceGxmPrimitiveType p = getPrimitive(cmd.primitiveType);
+		drawn(vgxDrawElements(p, in.index32 ? SCE_GXM_INDEX_FORMAT_U32 : SCE_GXM_INDEX_FORMAT_U16,
+			(const uint8 *) cmd.indexBuffer->getHandle() + cmd.indexBufferOffset, cmd.indexCount), in, p, cmd.indexCount, true, cmd.texture);
+	}
 }
 
 void Graphics::drawQuads(int start, int count, const vertex::Attributes &attributes, const vertex::BufferBindings &buffers, Texture *texture)
@@ -294,7 +299,8 @@ void Graphics::drawQuads(int start, int count, const vertex::Attributes &attribu
 	{
 		in.skip = start * 4;
 		if (prepare(in, texture))
-			drawn(vgxDrawElements(SCE_GXM_PRIMITIVE_TRIANGLES, SCE_GXM_INDEX_FORMAT_U16, (const void *) quadIndexBuffer->getHandle(), std::min(count, MOST) * 6));
+			drawn(vgxDrawElements(SCE_GXM_PRIMITIVE_TRIANGLES, SCE_GXM_INDEX_FORMAT_U16, (const void *) quadIndexBuffer->getHandle(), std::min(count, MOST) * 6), in,
+				SCE_GXM_PRIMITIVE_TRIANGLES, std::min(count, MOST) * 6, true, texture);
 	}
 }
 

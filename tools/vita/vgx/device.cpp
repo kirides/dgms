@@ -1,8 +1,10 @@
 #include "device.h"
+#include "trace.h"
 #include "common/Exception.h"
 #include <string.h>
 #include <psp2/common_dialog.h>
 #include <psp2/display.h>
+#include <psp2/kernel/processmgr.h>
 
 namespace love
 {
@@ -50,7 +52,9 @@ bool Device::open(bool clear, uint32_t rgba)
 	if (opened == wanted)
 		return false;
 	vgxRenderTargetSetClear(wanted, clear ? VGX_CLEAR_COLOR : 0, rgba, 1.0f);
-	if (vgxFrameDrawOn(wanted) < 0)
+	int error = vgxFrameDrawOn(wanted);
+	trace.scene(vgxRenderTargetGetWidth(wanted), vgxRenderTargetGetHeight(wanted), wanted, error);
+	if (error < 0)
 	{
 		opened = nullptr;
 		throw love::Exception("The graphics chip did not begin a scene.");
@@ -64,10 +68,13 @@ void Device::present()
 	vgxRenderTarget *before = wanted;
 	setTarget(nullptr);
 	open();
+	uint32_t start = sceKernelGetProcessTimeLow();
 	vgxFrameEnd();
+	uint32_t ended = sceKernelGetProcessTimeLow();
 	opened = nullptr;
 	wanted = before;
 	vgxFrameBegin(); // waits for the last frame but one
+	trace.frame(ended - start, sceKernelGetProcessTimeLow() - ended);
 	now++;
 	collect();
 }
@@ -76,7 +83,11 @@ void Device::sync()
 {
 	vgxFrameDrawOn(idle); // ends the scene
 	opened = idle;
+	uint32_t start = sceKernelGetProcessTimeLow();
 	vgxFinish();
+	uint32_t took = sceKernelGetProcessTimeLow() - start;
+	if (took > 1000000)
+		trace.line("waiting for all took %u ms", (unsigned) took / 1000);
 	now += 2;
 	collect();
 }

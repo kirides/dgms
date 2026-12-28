@@ -67,7 +67,7 @@ private:
 	void getAPIStats(int &shaderswitches) const override { shaderswitches = Shader::switches; }
 
 	bool prepare(const Shader::Input &in, Texture *texture); // false if nothing would be seen
-	void drawn(int error);
+	void drawn(int error, const Shader::Input &in, SceGxmPrimitiveType primitive, int count, bool index, Texture *texture);
 	void applyScissor();
 	void applyBlend();
 	void takeScreenshots(void *data);

@@ -48,6 +48,7 @@ shaders are compiled by VitaGX's own compiler, so the console does not need `lib
   `ux0:data/shader_cache/DGWD00001-vgx`. The line `shaders` in `log.txt` counts both; when "others" is not 0, make the file anew.
 - The chip cuts a scissor only at tiles of 32 px. For all others the pixel shader leaves out the rest, with a second version of each shader.
 - `vgx/device.cpp` has the few functions of vitaGL that SDL calls, so `Window.cpp` and SDL stay as they are.
+- `vitagx.txt` beside `log.txt` says when the chip refused something or did not finish a frame, with all that was drawn in it (`vgx/trace.cpp`).
 - In `perf.txt`, "vitaGL" is then the time spent in `vgx/`.
 
 ## Using it

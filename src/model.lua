@@ -2,7 +2,7 @@
 -- and as large as the screen needs it, and that takes the place of the picture of the sheet (G.pose in src/gfx.lua). So
 -- all that is done with pictures works with it: outlines, turning white, fading. Where the setting "3D models" is off
 -- or the graphics chip can't do it, the sheet is shown.
---   model = { read = function(file) -> bytes, high, medium, low, lowest = files, animations = { stand, attack, hurt = names },
+--   model = { read = function(file) -> bytes, high, medium, low, lowest = files, animations = { stand, attack, hurt, special = names },
 --     scale = px of the sheet for a unit of the model, turn, tilt = radians, w, h = of a picture of the sheet, fx, fy =
 --     the feet in it }
 local Glb = require("src.glb")

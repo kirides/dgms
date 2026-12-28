@@ -593,8 +593,8 @@ function B:model(v, where)
   if not (d.file or d.medium or d.low or d.lowest) then self:fail(where, "file is missing") end
   out.turn, out.tilt = (d.turn or 0) * TURNS, (d.tilt or 0) * TURNS
   for pose, name in pairs(d.animations or { stand = "stand", attack = "attack", hurt = "hurt" }) do
-    if pose ~= "stand" and pose ~= "attack" and pose ~= "hurt" or type(name) ~= "string" then
-      self:fail(where, "animations has the names of stand, attack and hurt")
+    if pose ~= "stand" and pose ~= "attack" and pose ~= "hurt" and pose ~= "special" or type(name) ~= "string" then
+      self:fail(where, "animations has the names of stand, attack, hurt and special")
     end
     out.animations[pose] = name
   end

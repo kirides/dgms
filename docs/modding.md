@@ -203,7 +203,7 @@ A sheet has pictures of the same size beside each other, `width` x `height` each
 |---|---|---|
 | Map: `mod.digimon` | `walker` | 1, 4 (down, left, up, right) or 8 lines (down, down left, left, up left, up, up right, right, down right), and a 9th for cheering if you like; the first picture of a line stands, the line is the walk. With `stand = 4` the first four stand, and the rest is the walk |
 | Map: `mod.npc`, `mod.boss`, `giver` | `look` | the same |
-| Battle: `mod.digimon` | `picture` | up to 3 lines: stand, attack, hurt |
+| Battle: `mod.digimon` | `picture` | up to 4 lines: stand, attack, hurt, special |
 | Portrait | `face` | one picture |
 | Items, equipment | `icon`, and `picture` for the large one | all pictures in turn |
 
@@ -216,7 +216,9 @@ picture = { file = "slime_battle.png", width = 96, height = 80,
   animations = { stand = { 1, 2, 3, 2, ticks = 12 }, attack = { 4, { 5, ticks = 20 } }, hurt = { 6 } } }
 ```
 
-`ticks` can also be a time for each animation: `ticks = { stand = 20, walk = 5, cheer = 9 }` on the map, `{ stand = 12, attack = 7, hurt = 5 }` in battle.
+`ticks` can also be a time for each animation: `ticks = { stand = 20, walk = 5, cheer = 9 }` on the map, `{ stand = 12, attack = 7, hurt = 5, special = 12 }` in battle.
+`special` is shown for the move a Digimon is known for: in Dawn and Dusk the one it always knows, in Digimon World DS the same where it can learn it, else the attack that the fewest can learn.
+It may last longer than a second, the battle waits for it. Without it `attack` is shown.
 
 A boss is a Digimon, so give its `mod.digimon` both: `walker` for the map and `picture` for the battle. Without files a Digimon looks like
 `like`, and `tint = { hue = 120, light = 0.9, red = 1, green = 1, blue = 1.2 }` gives it other colours.
@@ -260,7 +262,7 @@ return {
       picture = { file = "agumon_battle.png", width = 99, height = 121, feet = { 66, 109 }, body = { 58, 66 }, animations = { ... } },
       face = "agumon_face.png",
       model = { file = "agumon.glb", medium = "agumon_medium.glb", low = "agumon_low.glb", lowest = "agumon_lowest.glb",
-        scale = 41.4, turn = -40, tilt = 10, animations = { stand = "idle", attack = "bite", hurt = "ouch" } },
+        scale = 41.4, turn = -40, tilt = 10, animations = { stand = "idle", attack = "bite", hurt = "ouch", special = "fire" } },
     },
   },
   people = { dwds = { [31] = { file = "tamer.png", width = 32, height = 32 } } },  -- map sprites by their number in a game
@@ -283,7 +285,7 @@ A `model` takes the place of the `picture` in battles. The `picture` is needed a
 - glTF 2.0 in one file (`.glb`) with its textures in it, as Blender exports it: triangles with normals, one skeleton, at most 80 bones (64 are safe on phones) and 60000 vertices.
   Position, rotation and scale of bones can move, shapes (morph targets) cannot. The model looks along +Z and stands at 0, 0, 0, with +Y up.
 - `scale`: how many px of the battle sheet one unit of the model is high. `turn` and `tilt`: from where it is seen, in degrees. The team is seen from behind by itself.
-- `animations`: the names in the file for `stand`, `attack` and `hurt`; without it they have just these names. An attack is over within a second or so, however long the animation is.
+- `animations`: the names in the file for `stand`, `attack`, `hurt` and, if there is one, `special`; without it the first three have just these names. Each takes as long as the same one of the `picture`, however long the animation is: `special` needs both.
 - `medium`, `low` and `lowest`: the same model with fewer triangles and smaller textures, for weaker devices. A missing one is replaced by another one, also when only its file is missing. As a rule of thumb: up to 8000, 3000, 1000 and
   500 triangles, and textures of 1024, 512, 256 and 128 px. Players choose with "3D models in battle" in the settings: low at first on phones and in the browser, lowest on the PS Vita.
 

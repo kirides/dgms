@@ -241,10 +241,11 @@ function A.walker(p, art)
   return sp
 end
 
--- A battle figure, one picture or a sheet: `animations` has stand, attack and hurt, else the lines are these, from the
--- top. As src/rom/nitro.lua makes them. body: how large it is while it stands, from its feet up; the rest of a picture is
+-- A battle figure, one picture or a sheet: `animations` has stand, attack, hurt and special (its own move, see
+-- src/ownmove.lua; without it attack is shown), else the lines are these, from the top. As src/rom/nitro.lua makes them. body: how large it is while it stands, from its feet up; the rest of a picture is
 -- room for its movements, and does not count when it is fitted into a place.
-local POSES = { "stand", "attack", "hurt" }
+local POSES = { "stand", "attack", "hurt", "special" }
+local IS = { stand = true, attack = true, hurt = true, special = true }
 function A.figure(p, art)
   local w, h, across, down = divided(p, art)
   local count, made = across * down, {}
@@ -260,13 +261,13 @@ function A.figure(p, art)
   end
   local lists = {}
   for name, list in pairs(art.animations or {}) do
-    if name ~= "stand" and name ~= "attack" and name ~= "hurt" then
-      error(("a battle figure has stand, attack and hurt, not %s"):format(tostring(name)), 0)
+    if not IS[name] then
+      error(("a battle figure has stand, attack, hurt and special, not %s"):format(tostring(name)), 0)
     end
     lists[name] = steps(list, name, count, ticksOf(art, name))
   end
   if not art.animations and count > 1 then
-    if down > #POSES then error("a battle figure has up to 3 lines: stand, attack, hurt", 0) end
+    if down > #POSES then error("a battle figure has up to 4 lines: stand, attack, hurt, special", 0) end
     for line = 1, down do
       local list = {}
       for k = 1, across do

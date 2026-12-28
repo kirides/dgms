@@ -121,15 +121,18 @@ function G.pose(content, id, pose, s)
   local base = G.image(content, id)
   local sp = base and pose and content.sprite(id)
   if not (sp and sp.poses and sp.poses.stand) then return base, 0, 0, 1 end
-  local name, row, t, n = pose[1], sp.poses[pose[1]], pose[2], 0
+  local name, t, n = pose[1], pose[2], 0
+  if name == "special" and not sp.poses.special then name = "attack" end -- only some packs have one
+  local row = sp.poses[name]
   -- the ticks count from 0 to the last of them, so the first picture is seen one longer (0x021FDA1C in Dawn)
   local more = row and row.even and 0 or 1
-  if not row or pose[1] ~= "stand" and t >= row.ticks + more then
+  if not row or name ~= "stand" and t >= row.ticks + more then
     name, row = "stand", sp.poses.stand
     more = row.even and 0 or 1
   end
   t = t % (row.ticks + more)
   if sp.model then
+    if name == "special" and not sp.model.animations.special then name = "attack" end
     local m, back = sp.model, pose[3]
     local seen, zoom = Model.picture(m, name, back, t / (row.ticks + more), row.ticks, s and s * onScreen())
     if seen then return seen, (back and m.back or m.x) - sp.x, m.y - sp.y, zoom end

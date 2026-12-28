@@ -188,6 +188,7 @@ return {
   shops = require("data.games.dwds.shops"),
   quests = require("data.games.dwds.quests"),
   evolve = require("data.games.dwds.evolve"),
+  ownMoves = require("data.games.dwds.ownmoves"), -- which each is known for, see src/ownmove.lua
   farm = require("data.games.dwds.farm"),
   progress = require("data.games.dwds.progress"),
   flags = require("data.games.dwds.flags"), -- names of the story flags, for mods

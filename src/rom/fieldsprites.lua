@@ -186,7 +186,7 @@ function M.height(sp, f)
     top = seen and floor((seen - 1) / sp.w) or 0
     sp.tops[f.frame] = top
   end
-  return f.ay - top
+  return (f.ay - top) / (sp.scale or 1)
 end
 
 -- file(name) returns the unpacked dat/MCHR file or nil, numbers(id) the file numbers of tiles, animation, palette and

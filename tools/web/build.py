@@ -35,7 +35,8 @@ PATCH = (
 NATIVE = ["compile.js", "runtime.js", "graphics.js", "host.js"]
 # What the game asks for before it uses it, or only on other systems
 SPARED = {"love.graphics.getTextureFormats", "love.graphics.readbackTexture", "love.image.newCompressedData", "love.window.showFileDialog",
-          ":getFFIPointer", ":getGamepadType", ":getPointer"}
+          ":getFFIPointer", ":getGamepadType", ":getPointer",
+          "love.graphics.setDepthMode", ":setVertexMap"}   # 3D models: without them src/model.lua leaves it at the sheets
 FFLATE = "https://registry.npmjs.org/fflate/-/fflate-0.8.4.tgz"
 FFLATE_SHA = "fb742a2bbbd6a68afe814a60ae109e18433e2fee4a6a4980f3dec0141306c952"
 

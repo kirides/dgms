@@ -1,1 +1,3 @@
 - Versionsverlauf: Jede Version seit der ersten hat hier jetzt ihre Notizen.
+- Mods: Ressourcenpakete können andere Figuren für Karte und Kampf mitbringen und 3D-Modelle für Kämpfe. Die Einstellung „3D-Modelle im Kampf“ hat vier Detailstufen; auf der PS Vita ist die kleinste an. Die Attacke, für die ein Digimon bekannt ist, kann eine eigene Animation haben.
+- Mods: Sie bleiben als eine .zip gepackt und werden daraus gelesen, damit muss die Speicherkarte einer PS Vita nur eine Datei öffnen statt Hunderter.

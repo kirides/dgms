@@ -6,6 +6,7 @@
 #ifdef __vita__
 #include <psp2/kernel/cpu.h>
 #include <psp2/kernel/threadmgr.h>
+#include "watch.h"
 #endif
 
 namespace threads
@@ -46,6 +47,7 @@ inline void settle(int priority)
 	// Not on core 0, where the game usually runs
 	sceKernelChangeThreadCpuAffinityMask(sceKernelGetThreadId(), SCE_KERNEL_CPU_MASK_USER_1 | SCE_KERNEL_CPU_MASK_USER_2);
 	sceKernelChangeThreadPriority(sceKernelGetThreadId(), priority);
+	vita_watchThis();
 #else
 	(void) priority;
 #endif

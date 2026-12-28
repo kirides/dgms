@@ -17,6 +17,7 @@ local Disk = require("src.diskcache")
 local Engine = require("src.engine")
 local Library = require("src.library")
 local Compiler = require("src.compiler")
+local Step = require("src.step")
 local Mods = require("src.mods")
 local Packs = require("src.modding.packs")
 local Kept = require("src.modding.kept")
@@ -87,7 +88,9 @@ end
 -- slot: the one to load, and to save in; nil: the newest, or the first free one for a new game
 function Title:start(content, fresh, slot)
   App.content = content
+  Step("game opened")
   Compiler.play(true)
+  Step("compiler set")
   require("src.slow").game(content)
   if not content.demo then
     local newest = Saves.newest(content.game.id)
@@ -107,7 +110,12 @@ function Title:start(content, fresh, slot)
   end
   content.trial = o.fresh and (o.fight or o.battle) and true or nil
   App.state = saved or St.new(content, quick, o.level)
-  local function begin() Scenes.switch(require("src.scenes.field").new()) end
+  Step("save read")
+  local function begin()
+    Step("to the field")
+    Scenes.switch(require("src.scenes.field").new())
+    Step("field there")
+  end
   local missing = saved and Kept.missing(saved, content) or {}
   if #missing > 0 then return self:askMissing(missing, begin) end
   local maps = content.game.maps
@@ -169,11 +177,14 @@ function Title:demo() self:start(require("src.demo").load(require("data.games.dw
 function Title:soon(label, act) self.work = { label = label, act = act, wait = 2 } end
 
 function Title:play(game, fresh, slot)
+  Step.variant()
+  Step("play")
   if self.slots then
     self.slots:close()
     self.slots = nil
   end
   self:soon(T("launch.starting", game.title), function()
+    Step("opening")
     local ok, content = Log.try("library", Library.open, game)
     if not ok then
       self:say(tostring(content), true)
@@ -639,8 +650,11 @@ end
 -- The saves of a game
 function Title:open(g, slot)
   if g.state ~= "ready" then return self:askRom() end
+  Step.variant()
+  Step("page of the saves")
   if self.slots then self.slots:close() end
   self.box, self.slots = nil, Slots.new(self, g, slot)
+  Step("page of the saves there")
 end
 
 function Title:openHistory()

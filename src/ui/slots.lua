@@ -27,6 +27,7 @@ local CARD, GAP = 55, 6
 function S.new(title, g, slot)
   local self = setmetatable({ title = title, g = g, sel = 1, act = 1, top = 0, spots = {} }, S)
   local ok, content = Log.try("library", Library.open, g.game) -- for the names and pictures of the team
+  require("src.step")("game opened for the page")
   if ok then self.content = content end
   local newest = slot or g.save and g.save.slot
   self:refresh()

@@ -76,4 +76,8 @@ It replaces its own program, too, with a way back; [how](updates.md#the-c-of-the
   `simd.h` has the loops that use NEON, see [performance.md](performance.md#c-and-simd).
 - The app has its own TLS 1.3 (OpenSSL, `https.cpp`) and root certificates (`roots.bin`, made by `package.py`), so an old system needs no plugin.
 - `src/code.lua` keeps compiled Lua in `code.bin` in the save folder, so later starts are faster. The line `start:` in `log.txt` shows the times.
+- `watch.cpp` writes `freeze.txt` in the save folder when no picture comes for 5 s: the last functions of LÖVE and OpenGL, the state of the
+  threads, and the addresses on the stack, for `arm-vita-eabi-addr2line -f -C -e $WORK/build/love`. `src/step.lua` adds the steps of "Play".
+- Files are written at once and not on the thread of `src/writer.lua`: on 2026-12-28 the console froze at "Play", and that thread is suspected,
+  not proven. L held at "Play" uses it, to compare.
 - `require("vita.memory")()` returns how much memory is in use and free.

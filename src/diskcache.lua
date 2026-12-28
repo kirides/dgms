@@ -9,6 +9,7 @@
 local Log = require("src.log")
 local Native = require("src.native")
 local Writer = require("src.writer")
+local Step = require("src.step")
 local function settings() return require("src.settings") end -- not needed by tests without a game
 local Disk = {}
 local DIR = "cache"
@@ -113,7 +114,9 @@ local function begin()
   ready = true
   local file = DIR .. "/version"
   if fs().getInfo(file) and fs().read(file) == tostring(VERSION) then return end
+  Step("old pictures: clearing")
   Disk.clear()
+  Step("old pictures: cleared")
   fs().createDirectory(DIR)
   fs().write(file, tostring(VERSION))
 end

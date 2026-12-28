@@ -41,6 +41,23 @@ function fs.remove(path)
   files[path], folders[path] = nil, nil
   return true
 end
+local opened, broken = 0, false
+function fs.newFile(path)
+  opened = opened + 1
+  local at, dead = 0, false
+  return {
+    seek = function(_, to) at = to end,
+    read = function(_, n)
+      dead = dead or broken
+      if dead then
+        broken = false
+        return nil, "closed"
+      end
+      return files[path]:sub(at + 1, at + n)
+    end,
+    close = function() end,
+  }
+end
 function fs.load(path) return assert(loadstring(files[path])) end
 love = { filesystem = fs }
 
@@ -419,9 +436,33 @@ for _, bad in ipairs({ "../evil.lua", "a/../../evil.lua", "/evil.lua", "c:evil.l
   assert(not Packs.open(pack("", { bad, "x" }), Mods.own), bad)
 end
 local p = assert(Packs.open(pack("packed-main/"), Mods.own))
+-- A .zip stays as it is, and is one file that is opened once
+assert(Packs.install(p) and files["mods/packed.zip"] and not files["mods/packed/main.lua"])
+assert(not apply("packed").packed and content.items[number("items", "packed:a")])
+assert(Packs.isPacked("packed") and Packs.has("packed", "main.lua") and not Packs.has("packed", "../mod.lua"))
+local before = opened
+assert(Packs.read("packed", "main.lua"):find("mod.item") and not Packs.read("packed", "other.lua"))
+apply("packed")
+assert(opened == before, "it is still open")
+broken = true -- a console has slept
+assert(Packs.read("packed", "main.lua") and opened == before + 1)
+-- An update is written beside it first; a damaged one or one that is no mod is passed over
+assert(Packs.install(assert(Packs.open(pack(""), Mods.own))))
+assert(files["mods/packed.2.zip"] and not files["mods/packed.zip"])
+files["mods/half.zip"], files["mods/no_mod.zip"] = pack(""):sub(1, 100), Archive.zip({ { "a.txt", "b" } })
+assert(not apply("packed").packed and Packs.isPacked("packed"))
+-- A folder counts before it, and a pack that is no .zip is unpacked as before
+put("packed", 'mod.item { id = "b", name = "B" }')
+assert(not apply("packed").packed and content.items[number("items", "packed:b")] and not Packs.isPacked("packed"))
+files["mods/half.zip"], files["mods/no_mod.zip"] = nil, nil
+p = assert(Packs.open(pack("packed-main/"), Mods.own))
+p.bytes = nil
 assert(Packs.install(p) and files["mods/packed/main.lua"] and not folders["mods/packed.new"])
+assert(not files["mods/packed.2.zip"])
 assert(not apply("packed").packed and content.items[number("items", "packed:a")])
 assert(Packs.remove("packed") and not files["mods/packed/mod.lua"])
+assert(Packs.install(assert(Packs.open(pack(""), Mods.own))) and Mods.scan() == nil and Packs.isPacked("packed"))
+assert(Packs.remove("packed") and not files["mods/packed.zip"])
 apply()
 assert(not Mods.find("packed") and whole() == untouched)
 assert(not Packs.open(Archive.zip({ { "mod.lua", 'return { id = "repel", api = 1, version = "1" }' } }), Mods.own))
@@ -581,5 +622,13 @@ for text, why in pairs({
   assert(wrong.looks and wrong.looks:find(why, 1, true), text .. "\n" .. tostring(wrong.looks))
 end
 clear()
+
+-- Sheets with lines for standing, walking and cheering
+local Art = require("src.modding.art")
+local sheet = { w = 5 * 2, h = 9 * 2, rgba = ("\1\2\3\255"):rep(5 * 2 * 9 * 2) }
+local sp = Art.walker(sheet, { width = 2, height = 2, stand = 2, ticks = { stand = 20, walk = 5 } })
+assert(#sp.anims[7] == 2 and sp.anims[7][1].ticks == 20 and #sp.anims[15] == 3 and sp.anims[15][1].frame == 2)
+assert(#sp.anims[17] == 5 and sp.anims[17][1].frame == 40 and sp.anims[17][1].ticks == 8)
+assert(not pcall(Art.walker, sheet, { width = 2, height = 2, stand = 5 }))
 assert(Encounter and Combat and damage and notes)
 print("modding tests passed")

@@ -15,8 +15,15 @@ local LINES = {
   [4] = { { "down", "downleft", "downright" }, { "left" }, { "up", "upleft", "upright" }, { "right" } },
   [8] = { { "down" }, { "downleft" }, { "left" }, { "upleft" }, { "up" }, { "upright" }, { "right" }, { "downright" } },
 }
+LINES[9] = LINES[8] -- and a line for cheering
 for name in pairs(DIRS) do
   table.insert(LINES[1][1], name)
+end
+
+-- How long a picture of the animation is seen: ticks = 8, or { stand = 20, walk = 5 }
+local function ticksOf(art, name)
+  if type(art.ticks) == "table" then return art.ticks[name] or 8 end
+  return art.ticks or 8
 end
 
 -- Is there a readable picture? Returns { w, h, rgba }, or nil and why not. Without LÖVE (tests) nobody can tell.
@@ -185,22 +192,28 @@ function A.walker(p, art)
   end
   if not art.animations then
     local lines = LINES[down]
-    if not lines then error("a sheet has 1, 4 or 8 lines of pictures, or animations", 0) end
-    for line, dirs in ipairs(lines) do
-      local walk = {}
-      for k = 1, across do
-        walk[k] = { n = (line - 1) * across + k - 1, ticks = art.ticks or 8, flip = false }
+    if not lines then error("a sheet has 1, 4, 8 or 9 lines of pictures, or animations", 0) end
+    local still = art.stand or 0
+    if still >= across then error("stand: there have to be more pictures in a line, for the walk", 0) end
+    local function row(line, from, to, name)
+      local out = {}
+      for k = from, to do
+        out[#out + 1] = { n = (line - 1) * across + k - 1, ticks = ticksOf(art, name), flip = false }
       end
+      return out
+    end
+    for line, dirs in ipairs(lines) do
       for _, dir in ipairs(dirs) do
-        put(DIRS[dir], { walk[1] })
-        put(8 + DIRS[dir], walk)
+        put(DIRS[dir], row(line, 1, math.max(1, still), "stand"))
+        put(8 + DIRS[dir], row(line, still + 1, across, "walk"))
       end
     end
+    if down == 9 then put(CHEER, row(9, 1, across, "cheer")) end
     return sp
   end
   local lists = {}
   for name, list in pairs(art.animations) do
-    lists[name] = steps(list, tostring(name), count, art.ticks)
+    lists[name] = steps(list, tostring(name), count, ticksOf(art, name))
     local kind, dir = tostring(name):match("^(%a+)_(%a+)$")
     local known = name == "stand" or name == "walk" or name == "cheer" or type(name) == "number"
     if not known and not ((kind == "stand" or kind == "walk") and DIRS[dir]) then
@@ -250,14 +263,14 @@ function A.figure(p, art)
     if name ~= "stand" and name ~= "attack" and name ~= "hurt" then
       error(("a battle figure has stand, attack and hurt, not %s"):format(tostring(name)), 0)
     end
-    lists[name] = steps(list, name, count, art.ticks)
+    lists[name] = steps(list, name, count, ticksOf(art, name))
   end
   if not art.animations and count > 1 then
     if down > #POSES then error("a battle figure has up to 3 lines: stand, attack, hurt", 0) end
     for line = 1, down do
       local list = {}
       for k = 1, across do
-        list[k] = { n = (line - 1) * across + k - 1, ticks = art.ticks or 8 }
+        list[k] = { n = (line - 1) * across + k - 1, ticks = ticksOf(art, POSES[line]) }
       end
       lists[POSES[line]] = list
     end
@@ -305,7 +318,7 @@ function A.item(p, art)
     end
   end
   local made = {}
-  for i, f in ipairs(steps(list, "of the item", count, art.ticks)) do
+  for i, f in ipairs(steps(list, "of the item", count, ticksOf(art, "stand"))) do
     made[f.n] = made[f.n] or { w = w, h = h, rgba = cut(p, w, h, f.n) }
     out.frames[i] = { picture = made[f.n], ticks = f.ticks }
   end

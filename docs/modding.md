@@ -24,6 +24,10 @@ Players import the `.zip` under a game in the launcher ("Mods", "Import a mod") 
 write one, put the folder into `mods/` of the save folder (Windows: `%APPDATA%\LOVE\dwds-engine\mods\my_mod`) and start the
 engine again after a change.
 
+A `.zip` stays packed: the game keeps it as one file in `mods/` and reads from it what it needs, so a pack of hundreds of pictures is opened once. That matters where
+opening files is slow, above all on the PS Vita. `python tools/packmod.py my_mod` packs a folder that way: `.png` and `.glb`, which are compressed already, are stored as they
+are. Any other `.zip` works too. You can also copy the `.zip` into `mods/` yourself, under any name. When there is a folder and a `.zip` with the same `id`, the folder counts.
+
 ## mod.lua
 
 ```lua
@@ -197,7 +201,7 @@ A sheet has pictures of the same size beside each other, `width` x `height` each
 
 | Where | Field | Sheet without `animations` |
 |---|---|---|
-| Map: `mod.digimon` | `walker` | 1, 4 (down, left, up, right) or 8 lines (down, down left, left, up left, up, up right, right, down right); the first picture of a line stands, the line is the walk |
+| Map: `mod.digimon` | `walker` | 1, 4 (down, left, up, right) or 8 lines (down, down left, left, up left, up, up right, right, down right), and a 9th for cheering if you like; the first picture of a line stands, the line is the walk. With `stand = 4` the first four stand, and the rest is the walk |
 | Map: `mod.npc`, `mod.boss`, `giver` | `look` | the same |
 | Battle: `mod.digimon` | `picture` | up to 3 lines: stand, attack, hurt |
 | Portrait | `face` | one picture |
@@ -211,6 +215,8 @@ walker = { file = "slime.png", width = 32, height = 32, ticks = 8,          -- s
 picture = { file = "slime_battle.png", width = 96, height = 80,
   animations = { stand = { 1, 2, 3, 2, ticks = 12 }, attack = { 4, { 5, ticks = 20 } }, hurt = { 6 } } }
 ```
+
+`ticks` can also be a time for each animation: `ticks = { stand = 20, walk = 5, cheer = 9 }` on the map, `{ stand = 12, attack = 7, hurt = 5 }` in battle.
 
 A boss is a Digimon, so give its `mod.digimon` both: `walker` for the map and `picture` for the battle. Without files a Digimon looks like
 `like`, and `tint = { hue = 120, light = 0.9, red = 1, green = 1, blue = 1.2 }` gives it other colours.
@@ -277,7 +283,7 @@ A `model` takes the place of the `picture` in battles. The `picture` is needed a
 - glTF 2.0 in one file (`.glb`) with its textures in it, as Blender exports it: triangles with normals, one skeleton, at most 80 bones (64 are safe on phones) and 60000 vertices.
   Position, rotation and scale of bones can move, shapes (morph targets) cannot. The model looks along +Z and stands at 0, 0, 0, with +Y up.
 - `scale`: how many px of the battle sheet one unit of the model is high. `turn` and `tilt`: from where it is seen, in degrees. The team is seen from behind by itself.
-- `animations`: the names in the file for `stand`, `attack` and `hurt`. An attack is over within a second or so, however long the animation is.
+- `animations`: the names in the file for `stand`, `attack` and `hurt`; without it they have just these names. An attack is over within a second or so, however long the animation is.
 - `medium` and `low`: the same model with fewer triangles and smaller textures, for weaker devices. A missing one is replaced by another one. As a rule of thumb: up to 8000, 3000 and
   1000 triangles, and textures of 1024, 512 and 256 px. Players choose with "3D models in battle" in the settings: low at first on phones and in the browser, off on the PS Vita.
 
@@ -376,6 +382,8 @@ The launcher marks a mod that has a problem with (!) and says what it is.
 - Before it runs: files, id, version of this interface, games, and other mods it needs, clashes with or stands wrongly to.
 - While it is read: kinds of values, names that don't exist, pictures that can't be divided. An error leaves out the whole mod, never half of it, and the game runs
   without it. Numbers out of range are cut to what is possible, and unknown fields are noted.
+- In a resource pack that is a folder, the first 40 pictures and models are looked at, and in a packed one only whether the files are there: to read them all would make each start slow.
+  A file that turns out to be no good later is noted in the log, and the game's own picture is shown. So try a pack out as a folder first.
 - During the game: a function that raises an error, or an override that returns nonsense, is switched off and noted; the original rule goes on.
 
 ## Saves

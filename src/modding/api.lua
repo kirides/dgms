@@ -122,7 +122,15 @@ return function(add)
   })
   build.guard = function(f, what) return Points.guard(f, what, add.note) end
 
-  local checked = {} -- files that were looked at already
+  -- Files that were looked at already. To read them all takes long where there are many, so a resource pack is only looked
+  -- at while somebody works on it: in a folder, and the first ones. Later a file that is no good is noted in the log, and
+  -- the game keeps its own picture.
+  local checked, left = {}, Packs.isPacked(id) and 0 or 40
+  local function look(key)
+    if checked[key] or left == 0 then return false end
+    checked[key], left = true, left - 1
+    return true
+  end
   function add.art(kind, number, art)
     if not content.modArt then
       set(
@@ -132,27 +140,25 @@ return function(add)
       )
     end
     if type(art) == "table" and art.file then
-      if not Packs.safe(art.file) or not Packs.read(id, art.file) then error("there is no file " .. art.file, 0) end
+      if not Packs.has(id, art.file) then error("there is no file " .. art.file, 0) end
       art.read = function(name) return Packs.read(id, name) end
       for _, name in ipairs({ "high", "medium", "low" }) do
         local file = art.model and art.model[name]
-        if file and not checked[file] then
-          if not Packs.safe(file) or not Packs.read(id, file) then error("there is no file " .. file, 0) end
-          if not file:find("%.glb$") then error(file .. " is not a .glb file", 0) end
+        if file and not Packs.has(id, file) then error("there is no file " .. file, 0) end
+        if file and not file:find("%.glb$") then error(file .. " is not a .glb file", 0) end
+        if file and look(file) then
           local fine, m = pcall(Glb.read, Packs.read(id, file), {})
           if not fine then error(file .. ": " .. tostring(m), 0) end
           for _, anim in pairs(art.model.animations) do
             if not m.names[anim] then error(("%s: there is no animation %s"):format(file, anim), 0) end
           end
-          checked[file] = true
         end
       end
       if art.model then art.model.read = art.read end
       local key = kind .. " " .. art.file
-      if love and love.image and not (art.over and checked[key]) then
+      if love and love.image and (not art.over or look(key)) then
         local ok, why = require("src.modding.art").make(kind, art)
         if not ok then error(art.file .. ": " .. why, 0) end
-        checked[key] = true
       end
     end
     set(content.modArt[kind], number, art)

@@ -1,2 +1,3 @@
 - Version history: every version since the first release has its notes here now.
 - Mods: resource packs can bring other sprites for the map and battles, and 3D models for battles. The setting "3D models in battle" has three levels of detail.
+- Mods: they stay packed as one .zip and are read from it, so that the memory card of a PS Vita has one file to open instead of hundreds.

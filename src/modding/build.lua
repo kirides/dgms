@@ -156,7 +156,8 @@ local SHAPES = {
     file = { "text!" },
     width = { "whole", 1, 256 },
     height = { "whole", 1, 256 },
-    ticks = { "whole", 1, 3600 },
+    ticks = { "any" },
+    stand = { "whole", 1, 100 },
     animations = { "table" },
     feet = { "table" },
     body = { "table" },
@@ -169,7 +170,7 @@ local SHAPES = {
     scale = { "number!", 0.01, 10000 },
     turn = { "number", -360, 360 },
     tilt = { "number", -90, 90 },
-    animations = { "table!" },
+    animations = { "table" },
   },
   -- resources.lua
   resources = { digimon = { "table" }, people = { "table" }, portraits = { "table" }, items = { "table" } },
@@ -571,6 +572,15 @@ function B:file(v, where, kind)
   end
   local out = self:read("sheet", v, where)
   if not out.file:find("%.png$") then self:fail(where, "%s is not a .png file", out.file) end
+  if type(out.ticks) == "table" then
+    local ticks = {}
+    for name, t in pairs(out.ticks) do
+      ticks[name] = self:value(t, "whole", 1, 3600, where .. ".ticks." .. tostring(name))
+    end
+    out.ticks = ticks
+  elseif out.ticks ~= nil then
+    out.ticks = self:value(out.ticks, "whole", 1, 3600, where .. ".ticks")
+  end
   return out
 end
 
@@ -581,7 +591,7 @@ function B:model(v, where)
   local out = { high = d.file, medium = d.medium, low = d.low, scale = d.scale, animations = {} }
   if not (d.file or d.medium or d.low) then self:fail(where, "file is missing") end
   out.turn, out.tilt = (d.turn or 0) * TURNS, (d.tilt or 0) * TURNS
-  for pose, name in pairs(d.animations) do
+  for pose, name in pairs(d.animations or { stand = "stand", attack = "attack", hurt = "hurt" }) do
     if pose ~= "stand" and pose ~= "attack" and pose ~= "hurt" or type(name) ~= "string" then
       self:fail(where, "animations has the names of stand, attack and hurt")
     end
@@ -605,13 +615,33 @@ function B:resources(v, where)
   local function given(file, at, kind)
     return file ~= nil and (self:file(file, at, kind) or self:fail(at, "a .png file expected")) or nil
   end
-  local function named(list, name)
-    local out = {}
+  -- What there is by its name, and by the number of its pictures: a pack can be for hundreds
+  local function index(list)
+    local by = {}
     for id, t in pairs(list or {}) do
-      if type(t) == "table" and (Lang.original(t, "name") == name or t.name == name) then out[#out + 1] = id end
+      if type(t) == "table" then
+        local a, b2 = Lang.original(t, "name"), t.name
+        for _, name in ipairs({ a or false, b2 ~= a and b2 or nil }) do
+          if name then
+            by[name] = by[name] or {}
+            table.insert(by[name], id)
+          end
+        end
+      end
     end
-    table.sort(out)
-    return out
+    for _, ids in pairs(by) do
+      table.sort(ids)
+    end
+    return by
+  end
+  local species, users = d.digimon and index(content.species) or {}, { walker = {}, face = {} }
+  for id, sp in pairs(d.digimon and content.species or {}) do
+    for key, by in pairs(users) do
+      if sp[key] then
+        by[sp[key]] = by[sp[key]] or {}
+        table.insert(by[sp[key]], id)
+      end
+    end
   end
   local names = {}
   for name in pairs(d.digimon or {}) do
@@ -620,7 +650,7 @@ function B:resources(v, where)
   table.sort(names, function(a, b) return tostring(a) < tostring(b) end)
   for _, name in ipairs(names) do
     local at = ("%s.digimon.%s"):format(where, tostring(name))
-    local one, ids = self:read("looks", d.digimon[name], at), named(content.species, name)
+    local one, ids = self:read("looks", d.digimon[name], at), species[name] or {}
     local picture = given(one.picture, at .. ".picture", "figures")
     if one.model then
       if not picture then
@@ -636,13 +666,13 @@ function B:resources(v, where)
       if picture then art("figures", id, picture) end
     end
     for key, kind in pairs({ walker = "walkers", face = "faces" }) do
-      local shared = {} -- pictures that others have, too: those keep them
-      for id, sp in pairs(files[key] and content.species or {}) do
-        if sp[key] and not same[id] then shared[sp[key]] = true end
-      end
       for _, id in ipairs(files[key] and ids or {}) do
         local number = content.species[id][key]
-        if number and not shared[number] then
+        local shared = false -- others have this picture, too: those keep it
+        for _, other in ipairs(users[key][number] or {}) do
+          shared = shared or not same[other]
+        end
+        if number and not shared then
           art(kind, number, files[key])
         elseif number then
           local new = Numbers.of("pictures", ("%s:%s_%d"):format(self.id, key, id))
@@ -664,10 +694,11 @@ function B:resources(v, where)
       end
     end
   end
+  local items = d.items and index(content.items) or {}
   for name, v2 in pairs(d.items or {}) do
     local at = ("%s.items.%s"):format(where, tostring(name))
     local one = self:read("icons", v2, at)
-    for _, id in ipairs(named(content.items, name)) do
+    for _, id in ipairs(items[name] or {}) do
       n = n + 1
       for key, kind in pairs({ icon = "icons", picture = "pictures" }) do
         local file = given(one[key], at .. "." .. key, kind)

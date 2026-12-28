@@ -4,6 +4,7 @@
 --   A.kind(bytes): "zip", "7z", "gz", "tar" or nil
 --   A.files(bytes, step): { { name, size, read = function() return bytes end }, ... }; raises an error (a text for the
 --     player) when it can't.
+--   A.zipped(read, size, trusted): the same for a .zip that stays in its file
 --   step(share) is called now and then with 0 to 1 while something slow goes on.
 local T = require("src.lang").text
 local A = {}
@@ -86,42 +87,53 @@ function open.tar(s)
   return out
 end
 
-function open.zip(s)
-  local e
-  for o = #s - 22, math.max(0, #s - 22 - 65535), -1 do
-    if s:sub(o + 1, o + 4) == "PK\5\6" then
+-- The files in a .zip that is read piece by piece: read(at, n) gives n bytes from place `at` (0: the first), size: of the
+-- .zip. As A.files, but every file is read from the .zip when it is asked for. trusted: without looking at the checksums,
+-- which costs a slow device more than the reading.
+local SPARE = 64 -- bytes that the head of a file may have more than its name, which other programs write there
+function A.zipped(read, size, trusted)
+  local tail, e = read(math.max(0, size - 22), 22), nil
+  if tail:sub(1, 4) ~= "PK\5\6" then tail = read(math.max(0, size - 22 - 65535), 22 + 65535) end
+  for o = #tail - 22, 0, -1 do
+    if tail:byte(o + 1) == 80 and tail:sub(o + 1, o + 4) == "PK\5\6" then
       e = o
       break
     end
   end -- the list is at the end
   if not e then error(T("archive.damaged"), 0) end
-  local out, at = {}, u32(s, e + 16)
-  for _ = 1, u16(s, e + 10) do
+  local out, at, s = {}, 0, read(u32(tail, e + 16), u32(tail, e + 12))
+  for _ = 1, u16(tail, e + 10) do
     if s:sub(at + 1, at + 4) ~= "PK\1\2" then error(T("archive.damaged"), 0) end
-    local flags, method, packed, size, n =
+    local flags, method, packed, long, n =
       u16(s, at + 8), u16(s, at + 10), u32(s, at + 20), u32(s, at + 24), u16(s, at + 28)
     local head, name = u32(s, at + 42), s:sub(at + 47, at + 46 + n)
-    local crc = u32(s, at + 16)
+    local crc = not trusted and u32(s, at + 16) or nil
     if name:sub(-1) ~= "/" then
       out[#out + 1] = {
         name = name,
-        size = size,
+        size = long,
         read = function()
           if flags % 2 == 1 then error(T("archive.locked"), 0) end
-          local from = head + 30 + u16(s, head + 26) + u16(s, head + 28)
-          local data = s:sub(from + 1, from + packed)
+          if head + 30 + n + packed > size then error(T("archive.damaged"), 0) end
+          local got = read(head, 30 + n + SPARE + packed) -- mostly all of it at once
+          local from = 30 + u16(got, 26) + u16(got, 28)
+          local data = from <= 30 + n + SPARE and got:sub(from + 1, from + packed) or read(head + from, packed)
           if method == 8 then
             data = inflate("deflate", data)
           elseif method ~= 0 then
             error(T("archive.method"), 0)
           end
-          return checked(data, size, crc)
+          return checked(data, long, crc)
         end,
       }
     end
     at = at + 46 + n + u16(s, at + 30) + u16(s, at + 32)
   end
   return out
+end
+
+function open.zip(s)
+  return A.zipped(function(at, n) return s:sub(at + 1, at + n) end, #s)
 end
 
 function A.zip(files)

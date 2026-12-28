@@ -72,7 +72,8 @@ local function shader(count)
       vec3 p = view(vec3(dot(a, q), dot(b, q), dot(c, q)));
       normal = view(vec3(dot(a.xyz, VertexNormal3), dot(b.xyz, VertexNormal3), dot(c.xyz, VertexNormal3)));
       vec4 s = all * vec4(place.x + p.x * place.z, place.y - p.y * place.z, 0.0, 1.0);
-      s.z = clamp(0.5 - p.z * place.w, 0.0, 1.0) * s.w;
+      // the two sides of a cape lie in the same place: the one that looks this way is a little nearer
+      s.z = clamp(0.5 - p.z * place.w - normalize(normal).z * 0.002, 0.0, 1.0) * s.w;
       return s;
     }
     #endif

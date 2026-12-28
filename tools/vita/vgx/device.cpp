@@ -4,6 +4,7 @@
 #include <string.h>
 #include <psp2/common_dialog.h>
 #include <psp2/display.h>
+#include <psp2/ctrl.h>
 #include <psp2/kernel/processmgr.h>
 
 namespace love
@@ -31,6 +32,12 @@ bool Device::start(SceGxmMultisampleMode msaa)
 	idleTarget.texture = newTexture(32, 32, SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR, VGX_TEX_LINEAR);
 	vgxRenderTargetCreateFromTexture(&idle, idleTarget.texture, 0);
 	wanted = vgxGetScreen();
+	SceCtrlData pad;
+	memset(&pad, 0, sizeof(pad));
+	sceCtrlPeekBufferPositive(0, &pad, 1);
+	wide = pad.buttons & SCE_CTRL_LTRIGGER;
+	trace.start();
+	trace.line("16-bit pictures: %s", wide ? "as 32 bits, L was held" : "as they are");
 	return running = true;
 }
 
@@ -52,6 +59,7 @@ bool Device::open(bool clear, uint32_t rgba)
 	if (opened == wanted)
 		return false;
 	vgxRenderTargetSetClear(wanted, clear ? VGX_CLEAR_COLOR : 0, rgba, 1.0f);
+	Doing doing("beginning a scene");
 	int error = vgxFrameDrawOn(wanted);
 	trace.scene(vgxRenderTargetGetWidth(wanted), vgxRenderTargetGetHeight(wanted), wanted, error);
 	if (error < 0)
@@ -69,18 +77,23 @@ void Device::present()
 	setTarget(nullptr);
 	open();
 	uint32_t start = sceKernelGetProcessTimeLow();
+	trace.doing = "ending the frame and showing it";
 	vgxFrameEnd();
+	trace.doing = "waiting for the last frame but one";
 	uint32_t ended = sceKernelGetProcessTimeLow();
 	opened = nullptr;
 	wanted = before;
 	vgxFrameBegin(); // waits for the last frame but one
 	trace.frame(ended - start, sceKernelGetProcessTimeLow() - ended);
 	now++;
+	trace.doing = "freeing memory";
 	collect();
+	trace.doing = "Lua or LÖVE";
 }
 
 void Device::sync()
 {
+	Doing doing("waiting until the chip has done all");
 	vgxFrameDrawOn(idle); // ends the scene
 	opened = idle;
 	uint32_t start = sceKernelGetProcessTimeLow();
@@ -117,6 +130,7 @@ void Device::collect()
 
 void *Device::alloc(vgxMemType type, size_t size)
 {
+	Doing doing("getting memory");
 	void *p = vgxAlloc(type, size);
 	if (!p && running)
 	{
@@ -130,6 +144,7 @@ void *Device::alloc(vgxMemType type, size_t size)
 
 vgxTexture *Device::newTexture(int w, int h, SceGxmTextureFormat format, vgxTexLayout layout)
 {
+	Doing doing("making a texture");
 	vgxTexture *t = new vgxTexture;
 	for (int i = 0; i < 2; i++)
 	{

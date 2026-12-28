@@ -76,6 +76,7 @@ private:
 	void uploadByteData(PixelFormat pixelformat, const void *data, size_t size, int level, int slice, const Rect &r) override;
 	void generateMipmaps() override {}
 	void applyState();
+	bool is16() const; // one to be made of 32 bits, see Device::wide
 	Picture picture;
 };
 

@@ -19,6 +19,7 @@ struct Device
 	static const size_t MOST = 40;
 
 	uint32_t now = 2;
+	bool wide = false; // a test: L held at the start makes 16-bit pictures into those of 32 bits
 
 	bool start(SceGxmMultisampleMode msaa); // does nothing if it runs already
 	void stop();  // when the program ends: the chip must not read memory that is gone

@@ -1,6 +1,7 @@
 #include "trace.h"
 #include <psp2/io/fcntl.h>
 #include <psp2/kernel/processmgr.h>
+#include <psp2/kernel/threadmgr.h>
 #include <psp2/power.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -28,7 +29,9 @@ static const int FRAMES = 4, MOST = 600, LINES = 1500;
 static const char FILE_NAME[] = "ux0:data/love2d/dwds-engine/vitagx.txt";
 static Note notes[FRAMES][MOST];
 static int counts[FRAMES], current, written;
-static uint32_t frames, stuck, slowest;
+static volatile uint32_t frames;
+static uint32_t stuck, slowest;
+static SceUID mainThread;
 
 void Trace::line(const char *format, ...)
 {
@@ -110,6 +113,49 @@ static void dump(int f)
 		return;
 	sceIoWrite(file, text, at);
 	sceIoClose(file);
+}
+
+// Some faults leave the main thread in a call that never returns
+static int watch(SceSize, void *)
+{
+	uint32_t seen = 0;
+	int still = 0;
+	for (;;)
+	{
+		sceKernelDelayThread(1000000);
+		if (frames != seen)
+		{
+			if (still >= 4)
+				trace.line("it goes on");
+			seen = frames;
+			still = 0;
+			continue;
+		}
+		if (++still != 4 && still != 15 && still != 60)
+			continue;
+		SceKernelThreadInfo info;
+		memset(&info, 0, sizeof(info));
+		info.size = sizeof(info);
+		int error = sceKernelGetThreadInfo(mainThread, &info);
+		trace.line("NO NEW FRAME FOR %d s. The main thread is in: %s; status %x, waits for %x, id %x (%x). Drawn, the oldest first:", still, trace.doing,
+			info.status, info.waitType, info.waitId, error);
+		if (still == 4)
+			for (int i = 1; i <= FRAMES; i++)
+			{
+				trace.line("%d frames before:", FRAMES - i);
+				dump((current + i) % FRAMES);
+			}
+	}
+	return 0;
+}
+
+void Trace::start()
+{
+	mainThread = sceKernelGetThreadId();
+	SceUID t = sceKernelCreateThread("watch", watch, 64, 16 * 1024, 0, 0, nullptr);
+	if (t >= 0)
+		sceKernelStartThread(t, 0, nullptr);
+	doing = "Lua or LÖVE";
 }
 
 void Trace::frame(uint32_t ending, uint32_t beginning)

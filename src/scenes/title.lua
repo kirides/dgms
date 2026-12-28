@@ -790,6 +790,10 @@ function Title:update(dt)
   self.t = self.t + dt
   if LOADER and not self.job then -- the loader of the apps asks for a new version while this is shown already
     local text, bad = LOADER.poll()
+    if LOADER.result then -- apps from before 2026-12-28 have none
+      Log.info("update", "%s", LOADER.result)
+      LOADER.result = nil
+    end
     if text then
       self.note, self.bad = text, bad
       if bad then Log.warn("update", "%s", (text:gsub("^[^\n]*\n", ""))) end -- without the address of the server

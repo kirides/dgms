@@ -1,5 +1,6 @@
 -- Runs in a thread: looks at the server, and stores a newer version. Says what happens on the channel `out`:
--- { "offers", list } with all this app can run, { "loading", version }, then one of { "stored", code }, { "none" }, { "newapp" }, { "error", why }.
+-- { "offers", list } with all this app can run, { "loading", version }, then one of { "stored", code }, { "none", code, version } with the newest of the server,
+-- { "newapp" }, { "error", why }.
 -- want: the code of a version to fetch, false for none; nil means the newest, if it is newer than `have`.
 local out, address, have, want, bad = ...
 require("love.filesystem")
@@ -65,7 +66,10 @@ local ok, why = pcall(function()
       if v.code == want then new = v end
     end
   end
-  if not new then return out:push({ tooNew and "newapp" or "none" }) end
+  if not new then
+    local top = offers[1] or {}
+    return out:push({ tooNew and "newapp" or "none", top.code, top.name })
+  end
   out:push({ "loading", tostring(new.version or new.code) })
   local bytes = get(V.resolve(address, new.url))
   if V.hash(bytes) ~= new.sha256:lower() then error("checksum", 0) end

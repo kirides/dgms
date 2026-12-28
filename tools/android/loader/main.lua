@@ -35,6 +35,7 @@ local WORDS = {
     none = "The server has no version for this app.",
     newapp = "The newest version needs a newer app.",
     broken = "The download was damaged.",
+    skipped = "Version %s did not run on this device, so it is left out. Choose it in the settings at the start to try it again.",
     error = "The server answered: %s",
     nofile = "Can't read %s",
     start = "Start",
@@ -74,6 +75,7 @@ local WORDS = {
     none = "Der Server hat keine Version für diese App.",
     newapp = "Die neueste Version braucht eine neuere App.",
     broken = "Der Download war beschädigt.",
+    skipped = "Version %s lief auf diesem Gerät nicht und wird ausgelassen. In den Einstellungen beim Start lässt sie sich erneut wählen.",
     error = "Der Server antwortet: %s",
     nofile = "%s ist nicht lesbar",
     start = "Starten",
@@ -113,6 +115,9 @@ end
 local function meaning(m)
   if m[1] == "stored" then return T.next:format(V.name(m[2])), false end
   if m[1] == "newapp" then return T.newapp, false end
+  if m[1] == "none" and state.bad[m[2]] and not state.pinned and m[2] > (V.installed()[1] or 0) then
+    return T.skipped:format(m[3]), true
+  end
   if m[1] ~= "error" then return nil end
   local gone = m[2]:match("^offline: ?(.*)$")
   if gone then return offline(gone), true end
@@ -121,6 +126,21 @@ local function meaning(m)
   if m[2] == "checksum" then return T.broken, true end
   return T.error:format(m[2]), true
 end
+
+-- The same for the log. nil: nothing to say, or an error, which the game writes down itself
+local function result(m)
+  if m[1] == "none" then
+    return ("newest version of the update channel: %s%s"):format(
+      m[3] or "none",
+      state.bad[m[2]] and ", which did not run here" or ""
+    )
+  end
+  return m[1] == "newapp" and "the newest version needs a newer app"
+    or m[1] == "loading" and "loading " .. m[2]
+    or m[1] == "stored" and "loaded " .. V.name(m[2])
+    or nil
+end
+
 local function menu(text)
   phase, note, focus = "menu", text, 1
 end
@@ -157,6 +177,7 @@ end
 -- m: an answer the game is to show
 local function start(code, m)
   local zip, behind = V.source(code)
+  local from = address() -- not named in the log: it may hold a password
   V.starting(state, code)
   if love.keyboard.hasTextInput() ~= texting then love.keyboard.setTextInput(texting) end
   -- main.lua of the loader has the same name, so it is read from a folder of its own
@@ -172,15 +193,19 @@ local function start(code, m)
   LOADER = {
     times = { began, os.clock() }, -- for the log: when the loader began, and when the game did
     -- also for the log: why this version
-    about = ("came with the app: %s, chosen by the player: %s%s"):format(
+    about = ("came with the app: %s, chosen by the player: %s, update channel: %s%s"):format(
       state.bundled and V.name(state.bundled) or "none",
       state.pinned and V.name(state.pinned) or "none",
+      from == V.address(Channel.DEFAULT) and "GitHub" or Channel.isLocal(from) and "a folder" or "another server",
       alone and ", no network" or ""
     ),
     poll = function()
       local now = m or heardOn and heardOn:pop()
       m = nil
-      if now then return meaning(now) end
+      if now then
+        LOADER.result = result(now)
+        return meaning(now)
+      end
     end,
   }
   for _, name in ipairs({
@@ -268,7 +293,7 @@ local function heard(m)
   if m[1] == "stored" then
     note = nil
   elseif m[1] == "none" then
-    note = not best and T.none or nil
+    note = not best and T.none or meaning(m)
   else
     note = meaning(m)
   end

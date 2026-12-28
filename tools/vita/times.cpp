@@ -2,13 +2,18 @@
 // measured, since the clock itself takes time; what it took is subtracted. In all others a call costs a few instructions more than without this.
 //   Lua calls LÖVE:     every function that LÖVE hands to Lua goes through called(), see luax_setfuncs in love.patch
 //   LÖVE calls vitaGL:  glad gets a small detour for each function of OpenGL, see vita_getProcAddress; SDL's vglSwapBuffers goes through --wrap
+//                       with VitaGX its place is taken by vgx/, which calls vita_glBegin and vita_glEnd itself
 //   Waiting:            the functions of the system that wait, and those that begin and end a scene, go through --wrap in CMakeLists.txt
 #include <string.h>
 #include <lua.hpp>
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/threadmgr.h>
 #include <psp2/gxm.h>
+#ifdef VITA_VGX
+typedef unsigned char GLboolean;
+#else
 #include <vitaGL.h>
+#endif
 #include "watch.h"
 
 extern "C" int vita_timing; // the detours read it

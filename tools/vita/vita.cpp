@@ -6,11 +6,16 @@
 #include <psp2/appmgr.h>
 #include <psp2/power.h>
 #include <SDL.h>
+#ifdef VITA_VGX
+#include <vgx.h>
+#else
 #include <vitaGL.h>
+#endif
 
 // The heap is set in love.cpp. LÖVE's Lua code nests deeper than the 256 KB stack a Vita program gets.
 extern "C" unsigned int sceUserMainThreadStackSize = 2 * 1024 * 1024;
 
+#ifndef VITA_VGX
 // Functions of OpenGL ES 2 that vitaGL does not have. LÖVE calls some of them without asking first.
 static void precision(GLenum, GLenum, GLint *range, GLint *bits)
 {
@@ -31,7 +36,8 @@ void *vita_getProcAddress(const char *name)
 	return nullptr;
 }
 
-// vitaGL cannot draw anything without Sony's shader compiler, and would end the app without a word.
+#endif
+
 // Without this the console runs an app at 333 MHz (graphics 111), to save power. These are the usual highest values for homebrew.
 struct Clocks { int arm, bus, gpu, xbar; };
 static const Clocks FULL = {444, 222, 222, 166};
@@ -76,7 +82,7 @@ static int battery(lua_State *L)
 	return 5;
 }
 
-void vita_shaderCount(int &built, int &others); // shaders.cpp
+void vita_shaderCount(int &built, int &others); // shaders.cpp, vgx/compiled.cpp
 
 // shaderCount() -> how many come compiled with the engine, how many others were asked for
 static int shaderCount(lua_State *L)
@@ -95,7 +101,7 @@ extern "C" int luaopen_vita_power(lua_State *L)
 	lua_setfield(L, -2, "clocks");
 	lua_pushcfunction(L, battery);
 	lua_setfield(L, -2, "battery");
-#ifdef OWN_SHADERS
+#if defined(OWN_SHADERS) || defined(VITA_VGX)
 	lua_pushliteral(L, "vcg");
 #else
 	lua_pushliteral(L, "libshacccg");
@@ -106,7 +112,9 @@ extern "C" int luaopen_vita_power(lua_State *L)
 	return 1;
 }
 
-#ifdef OWN_SHADERS
+#ifdef VITA_VGX
+bool vita_canDraw() { return true; } // VitaGX has its own compiler
+#elif defined(OWN_SHADERS)
 extern "C" void vglSetShaderCachePath(const char *path);
 bool vita_canDraw()
 {
@@ -207,14 +215,24 @@ __wrap_longjmp:
 )");
 
 // require("vita.memory")() -> bytes: heap in use, heap taken so far, then free of main memory, of video memory, of the part with whole pages,
-// then free and size of vitaGL's own share of video memory and of main memory (0 without a picture); then MHz of the processor and of the graphics chip
+// then free and size of vitaGL's own share (VitaGX: of what is free in all and what it has) of video memory and of main memory (0 without a picture); then MHz of the processor and of the graphics chip
 static int memory(lua_State *L)
 {
 	struct mallinfo heap = mallinfo();
 	SceKernelFreeMemorySizeInfo left = {sizeof(left)};
 	sceKernelGetFreeMemorySize(&left);
+#ifdef VITA_VGX
+	vgxMemStats video, ram; // it takes more from the system when it needs it
+	vgxGetMemStats(VGX_MEM_VRAM, &video);
+	vgxGetMemStats(VGX_MEM_RAM, &ram);
+	const double pictures[] = {(double) left.size_cdram + video.reserved - video.used, (double) left.size_cdram + video.reserved,
+		(double) left.size_user + ram.reserved - ram.used, (double) left.size_user + ram.reserved};
+#else
+	const double pictures[] = {(double) vglMemFree(VGL_MEM_VRAM), (double) vglMemTotal(VGL_MEM_VRAM), (double) vglMemFree(VGL_MEM_RAM),
+		(double) vglMemTotal(VGL_MEM_RAM)};
+#endif
 	const double all[] = {(double) heap.uordblks, (double) heap.arena, (double) left.size_user, (double) left.size_cdram, (double) left.size_phycont,
-		(double) vglMemFree(VGL_MEM_VRAM), (double) vglMemTotal(VGL_MEM_VRAM), (double) vglMemFree(VGL_MEM_RAM), (double) vglMemTotal(VGL_MEM_RAM),
+		pictures[0], pictures[1], pictures[2], pictures[3],
 		(double) scePowerGetArmClockFrequency(), (double) scePowerGetGpuClockFrequency()};
 	for (double n : all)
 		lua_pushnumber(L, n);

@@ -211,6 +211,23 @@ index 6bf80f3..1f2d8c2 100644
  	return SDL_GL_GetProcAddress(name);
  }
  
+diff --git a/src/modules/graphics/wrap_Graphics.cpp b/src/modules/graphics/wrap_Graphics.cpp
+index ae574bb..b9b789e 100644
+--- a/src/modules/graphics/wrap_Graphics.cpp
++++ b/src/modules/graphics/wrap_Graphics.cpp
+@@ -32,7 +32,12 @@
+ #include "math/wrap_Transform.h"
+ #include "thread/wrap_Channel.h"
+ 
++#ifdef VITA_VGX
++#include "vgx/graphics.h" // tools/vita/vgx
++#define opengl vgx
++#else
+ #include "opengl/Graphics.h"
++#endif
+ 
+ #include <cassert>
+ #include <cstring>
 diff --git a/src/modules/love/jitsetup.lua b/src/modules/love/jitsetup.lua
 index 296ba6c..0ec3d32 100644
 --- a/src/modules/love/jitsetup.lua

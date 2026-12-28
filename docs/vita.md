@@ -32,6 +32,26 @@ The workflow "Release" builds the VPK for every release (`.github/workflows/engi
 
    This makes `build/vita/digital-world.vpk`.
 
+### With VitaGX in place of vitaGL
+
+    GRAPHICS=vgx VITASDK=/path/to/sdk tools/vita/engine.sh
+    python tools/vita/package.py --engine build/vita/vgx/eboot.bin --to build/vita/vgx/digital-world.vpk
+
+A test: LÖVE then draws with [VitaGX](https://github.com/Code-Grub/VitaGX) through `tools/vita/vgx/`, a small `love.graphics` without OpenGL. Its
+shaders are compiled by VitaGX's own compiler, so the console does not need `libshacccg.suprx`. `love.graphics.getRendererInfo()` says "VitaGX".
+
+- It has what this game draws with. Not there, with an error where LÖVE has one: stencil and depth, vertex shaders, mipmaps, MSAA, several canvases at
+  once, other canvas formats than rgba8, array, cube and volume textures, videos. Culling, wireframes and the size of points are ignored.
+- Pixel shaders are translated from GLSL to Cg with a few `#define`s, see `vgx/shader.cpp`. A shader that uses other parts of GLSL needs more there.
+- The shaders of LÖVE and the game come compiled in `vgx/shaders.bin`, made by `vgx/shaders.py`. Others are compiled on the console and kept in
+  `ux0:data/shader_cache/DGWD00001-vgx`. The line `shaders` in `log.txt` counts both; when "others" is not 0, make the file anew.
+- The chip cuts a scissor only at tiles of 32 px. For all others the pixel shader leaves out the rest, with a second version of each shader.
+- `vgx/device.cpp` has the few functions of vitaGL that SDL calls, so `Window.cpp` and SDL stay as they are.
+- `vitagx.txt` beside `log.txt` says when the chip refused something or did not finish a frame, with all that was drawn in it (`vgx/trace.cpp`). When no picture
+  comes any more for another reason, `freeze.txt` says so, as with vitaGL.
+- In `perf.txt`, "vitaGL" is then the time spent in `vgx/`.
+- Releases are built with vitaGL. An app with VitaGX that updates itself fetches the program of the release, too, and draws with vitaGL from then on.
+
 ## Using it
 
 - Copy `.nds` files and saves to `ux0:/data/love2d/dwds-engine/import/`. The launcher lists them.

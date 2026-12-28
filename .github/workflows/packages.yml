@@ -1,8 +1,9 @@
 name: Packages
 
-# Tries what the packages for Windows, Linux and the PS Vita are made of. release.yml makes the ones for a release.
+# Tries what the packages for Windows, Linux, Android and the PS Vita are made of. release.yml makes the ones for a release.
 #   A changed engine is built twice, and has to come out the same, byte for byte (docs/reproducible.md).
 #   A pull request that changes them gets the packages as a download, to try them before they are in a release.
+#   Its APK is signed with a key made on the spot, never with the real one, so it can't update an installed app.
 #   A change on main builds them at once, so that the next release finds them: it can't use what a pull request has kept.
 
 on:
@@ -11,6 +12,10 @@ on:
     paths:
       - .github/workflows/engines.yml
       - .github/workflows/packages.yml
+      - tools/android/engine.sh
+      - tools/android/wrapper.gradle
+      - tools/android/native/**
+      - tools/android/overlay/**
       - tools/native/**
       - tools/vita/**
       - tools/windows/engine.sh
@@ -20,7 +25,7 @@ on:
       - .github/workflows/engines.yml
       - .github/workflows/packages.yml
       - tools/release.py
-      - tools/android/loader/**
+      - tools/android/**
       - tools/native/**
       - tools/vita/**
       - tools/windows/**
@@ -49,7 +54,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
       - run: |
-          for os in windows vita native; do
+          for os in windows android vita native; do
             if [ ! -d engine-$os-fresh ]; then echo "$os: kept, compared before"; continue; fi
             if diff -r engine-$os engine-$os-fresh; then
               echo "$os: the same"; continue
@@ -76,6 +81,11 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
+          name: engine-android
+          path: build/android
+
+      - uses: actions/download-artifact@v8
+        with:
           name: engine-vita
           path: build/vita
 
@@ -88,6 +98,7 @@ jobs:
         run: |
           python3 tools/windows/package.py --to dist/digital-world-windows-x64.zip
           python3 tools/vita/package.py --to dist/digital-world.vpk
+          python3 tools/android/wrapper.py --new-key --key "$RUNNER_TEMP/key" --game --apk dist/digital-world-test-key.apk
           python3 tools/release.py --github "$GITHUB_REPOSITORY" --index build/index.json --to build/release
           cp build/release/* build/index.json dist/
 

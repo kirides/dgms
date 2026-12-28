@@ -4,6 +4,8 @@ name: Release
 #   Run it by hand from the Actions tab ("Run workflow"): it makes the release of main, named after the date and time.
 #   Or publish a release on the Releases page: it adds the files to that one. A pre-release stays out of the index, so no app takes it.
 #   A release that is deleted leaves the index, too.
+#   The APK is signed with the key in the secrets ANDROID_KEY_P12_BASE64 and ANDROID_KEY_PASSWORD (docs/android.md). Without it, or with
+#   another key, nothing is published.
 
 on:
   workflow_dispatch:
@@ -25,6 +27,7 @@ concurrency:
 env:
   GH_TOKEN: ${{ github.token }}
   INDEX: info/index.json
+  SIGNER: 58d5443353f67dcd96cb60176c7efaedb1d2a4131f6eaab7ff49d2d48bfff3af    # SHA-256 of the certificate in every APK
   TZ: Europe/Berlin                                        # of the date and time in the version, as in a build at home
 
 jobs:
@@ -58,6 +61,13 @@ jobs:
           name: engine-windows
           path: build/windows
 
+      - name: Fetch the engine for Android
+        if: github.event.action != 'deleted'
+        uses: actions/download-artifact@v8
+        with:
+          name: engine-android
+          path: build/android
+
       - name: Fetch the engine for the PS Vita
         if: github.event.action != 'deleted'
         uses: actions/download-artifact@v8
@@ -79,10 +89,27 @@ jobs:
           TITLE: ${{ github.event.release.name }}
           NOTES: ${{ inputs.notes }}
         run: |
-          export SOURCE_DATE_EPOCH=$(date +%s)                 # one time for all three
+          export SOURCE_DATE_EPOCH=$(date +%s)                 # one time for all, also for the APK
+          echo "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH" >> "$GITHUB_ENV"
           python3 tools/release.py --github "$GITHUB_REPOSITORY" --index "$INDEX" --to dist --tag "$TAG" --notes "${NOTES:-$TITLE}"
           python3 tools/windows/package.py --to dist/digital-world-windows-x64.zip
           python3 tools/vita/package.py --to dist/digital-world.vpk
+
+      # Only this step sees the key
+      - name: Pack and sign the APK
+        if: github.event.action != 'deleted'
+        env:
+          KEY: ${{ secrets.ANDROID_KEY_P12_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for name in KEY PASSWORD; do
+            if [ -z "${!name}" ]; then echo "::error::The secret for $name is missing: ANDROID_KEY_P12_BASE64 and ANDROID_KEY_PASSWORD are needed, see docs/android.md"; exit 1; fi
+          done
+          key="$RUNNER_TEMP/key"
+          trap 'rm -rf "$key"' EXIT
+          (umask 077; mkdir "$key"; base64 -di <<< "$KEY" > "$key/key.p12"; tr -d '\r\n' <<< "$PASSWORD" > "$key/password.txt")
+          unset KEY PASSWORD
+          python3 tools/android/wrapper.py --key "$key" --signer "$SIGNER" --game --apk dist/digital-world.apk
 
       - name: Upload it
         if: github.event.action != 'deleted'
@@ -97,6 +124,7 @@ jobs:
               echo '| Download | For |'
               echo '|---|---|'
               echo '| `digital-world-windows-x64.zip` | Windows: unpack it and start `Digital World.exe` |'
+              echo '| `digital-world.apk` | Android (arm64): open it on the device and allow the installation |'
               echo '| `digital-world.vpk` | PS Vita: install it with VitaShell, see [what it needs](https://github.com/kirides/dgms/blob/main/docs/vita.md) |'
               echo '| `digital-world.love` | Linux and macOS, with [LÖVE 12](https://github.com/love2d/love) |'
               echo '| `digital-world-<version>.zip`, `digital-world-vita-....bin` | fetched by installed apps, not needed by hand |'

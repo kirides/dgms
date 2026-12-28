@@ -244,9 +244,4 @@ do
   assert(files.c == "2")
   W.stop()
 end
--- The Vita does without it
-love._os, package.loaded["src.writer"], files.c = "Vita", nil, nil
-love.thread = { newThread = function() error("no thread") end }
-require("src.writer").append({ "c", "1" })
-assert(files.c == "1")
 print("ok")

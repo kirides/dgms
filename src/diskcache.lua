@@ -109,16 +109,79 @@ function Disk.clear(game)
   end
 end
 
--- What an older version made is of no use.
+-- What an older version made is of no use. It is only moved aside, which takes a moment, and deleted by a thread: before 2026-12-25 each picture
+-- had a file of its own, some thousands, and the memory card of a Vita takes 60 to 130 ms to delete one. The game stood still for minutes.
+local OLD = "cache-old" -- and a number
+local SWEEP = [[
+local base, stop, names = ...
+require("love.filesystem")
+require("love.timer")
+local fs = love.filesystem
+local function remove(path) return os.remove(base .. "/" .. path) end -- love.filesystem would keep the game waiting meanwhile
+local function clear(path)
+  for _, name in ipairs(fs.getDirectoryItems(path)) do
+    if stop:getCount() > 0 then return end
+    local p = path .. "/" .. name
+    if not remove(p) then
+      local info = fs.getInfo(p)
+      if info and info.type == "directory" then
+        clear(p)
+      else
+        fs.remove(p)
+      end
+    end
+    love.timer.sleep(0.005) -- the game reads from the same card
+  end
+  if stop:getCount() == 0 and not remove(path) then fs.remove(path) end
+end
+for _, name in ipairs(names) do
+  clear(name)
+end
+]]
+local sweeper, halt
+
+local function aside()
+  if not (love.thread and fs().getSaveDirectory) or love._os == "Web" then return false end
+  if not fs().getInfo(DIR) then return true end
+  local n = 1
+  while fs().getInfo(OLD .. n) do
+    n = n + 1
+  end
+  local base = fs().getSaveDirectory() .. "/"
+  return os.rename(base .. DIR, base .. OLD .. n) and not fs().getInfo(DIR) or false
+end
+
+-- Also what is left of the last time, when the game ended before all was gone
+local function sweep()
+  if sweeper or not (love.thread and fs().getSaveDirectory) then return end
+  local names = {}
+  for _, name in ipairs(fs().getDirectoryItems("")) do
+    if name:match("^" .. OLD:gsub("%-", "%%-") .. "%d+$") then names[#names + 1] = name end
+  end
+  if #names == 0 then return end
+  sweeper, halt = love.thread.newThread(SWEEP), love.thread.newChannel()
+  sweeper:start(fs().getSaveDirectory(), halt, names)
+  Log.info("cache", "old pictures are deleted in the background")
+end
+
+-- For the end of the game
+function Disk.stop()
+  if not sweeper then return end
+  halt:push(true)
+  sweeper:wait()
+  sweeper = nil
+end
+
 local function begin()
   ready = true
   local file = DIR .. "/version"
-  if fs().getInfo(file) and fs().read(file) == tostring(VERSION) then return end
-  Step("old pictures: clearing")
-  Disk.clear()
-  Step("old pictures: cleared")
+  if fs().getInfo(file) and fs().read(file) == tostring(VERSION) then return sweep() end
+  Step("old pictures: moving aside")
+  if not aside() then Disk.clear() end
+  Step("old pictures: done")
   fs().createDirectory(DIR)
   fs().write(file, tostring(VERSION))
+  sweep()
 end
 
 local function open(folder)

@@ -357,6 +357,7 @@ function love.quit()
   Log.flush()
   Disk.flush()
   Writer.stop()
+  Disk.stop()
   return false
 end
 function love.mousepressed(x, y, b, istouch)
@@ -381,6 +382,7 @@ function love.errorhandler(msg)
   local ok, state = pcall(Report.state)
   pcall(Log.crash, msg, trace, ok and state or nil)
   pcall(Writer.stop)
+  pcall(Disk.stop)
   local _, kept = pcall(Rest.crash)
   local fine, screen = pcall(require("src.crash").show, tostring(msg) .. "\n" .. trace, kept == true)
   if fine then return screen end

@@ -78,6 +78,6 @@ It replaces its own program, too, with a way back; [how](updates.md#the-c-of-the
 - `src/code.lua` keeps compiled Lua in `code.bin` in the save folder, so later starts are faster. The line `start:` in `log.txt` shows the times.
 - `watch.cpp` writes `freeze.txt` in the save folder when no picture comes for 5 s: the last functions of LÖVE and OpenGL, the state of the
   threads, and the addresses on the stack, for `arm-vita-eabi-addr2line -f -C -e $WORK/build/love`. `src/step.lua` adds the steps of "Play".
-- Files are written at once and not on the thread of `src/writer.lua`: on 2026-12-28 the console froze at "Play", and that thread is suspected,
-  not proven. L held at "Play" uses it, to compare.
+- Deleting a file takes the memory card 60 to 130 ms. Pictures of an older version are moved aside and deleted by a thread (`src/diskcache.lua`):
+  before that "Play" stood still for minutes after an update.
 - `require("vita.memory")()` returns how much memory is in use and free.

@@ -177,7 +177,6 @@ function Title:demo() self:start(require("src.demo").load(require("data.games.dw
 function Title:soon(label, act) self.work = { label = label, act = act, wait = 2 } end
 
 function Title:play(game, fresh, slot)
-  Step.variant()
   Step("play")
   if self.slots then
     self.slots:close()
@@ -650,7 +649,6 @@ end
 -- The saves of a game
 function Title:open(g, slot)
   if g.state ~= "ready" then return self:askRom() end
-  Step.variant()
   Step("page of the saves")
   if self.slots then self.slots:close() end
   self.box, self.slots = nil, Slots.new(self, g, slot)

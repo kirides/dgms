@@ -477,7 +477,8 @@ Different on purpose, or assumed:
   "D" and "DIGIVICE" are the clock of the farm day (one part more every eighth), the sign, the lines, the order in which they go and come
   back, the name, the balloon with portrait, name and tail, and the pace of the words. Dawn and Dusk: the same
   parts in gold, read from the code of both (Dusk has no colours of its own here), Dawn's compared with melonDS. The sign says "CALL!"
-  once the day is over and nobody has answered; ours does so while the report of the last day is unread.
+  once the day is over and nobody has answered; ours does so until the
+  question about the report is answered, either way, or the report is read (Dawn and Dusk do not ask).
 - **Result of a deed on the farm.** The picture w_qa01 of each game, green in the first, orange in Dawn and Dusk (both seen in melonDS, Dusk's read from the
   ROM), no portrait. It comes in from the left in 8 steps, stays 120 and leaves to the right in 8 (Dawn 0x0202C294, the same in the first game,
   0x020AC884). Ours does the same; *ours:* it grows when a text has more than three lines.

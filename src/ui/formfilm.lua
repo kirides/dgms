@@ -3,6 +3,7 @@
 -- a page in data/games/lostevo/digilab.lua, in steps since it began.
 local App = require("src.app")
 local Film = require("src.rom.film")
+local Pictures = require("src.ui.filmpicture")
 local Two = require("src.ui.twoscreens")
 local Page = require("src.ui.page")
 local F = {}
@@ -10,7 +11,9 @@ F.__index = F
 local WAITS = 4 -- steps from the button until the last words go
 
 function F.new(times)
-  return setmetatable({ times = times, film = App.content.film(0), look = App.content.game.lab.menu.film }, F)
+  local film = App.content.film(0)
+  local look = App.content.game.lab.menu.film
+  return setmetatable({ times = times, film = film, pictures = Pictures.new(film), look = look }, F)
 end
 
 -- From `from` to `to`, how far, 0 to 1
@@ -26,20 +29,8 @@ end
 -- The same of the new form, which gets its colours faster
 function F:form(t) return math.max(0, math.min(31, 31 - 2 * math.floor((t - self.times.form) / self.look.every))) end
 
-function F:picture(k)
-  if self.k ~= k then
-    local film = self.film
-    local data = love.image.newImageData(film.w, film.h, "rgba8", film.picture(k))
-    if self.image then
-      self.image:replacePixels(data)
-    else
-      self.image = love.graphics.newImage(data)
-      self.image:setFilter("nearest", "nearest")
-    end
-    self.k = k
-  end
-  return self.image
-end
+-- It is over: the pictures go
+function F:clear() self.pictures:clear() end
 
 -- old(white) draws what is there before the burst, new(white) what is after it; white: 0 to 1
 function F:draw(t, old, new)
@@ -47,7 +38,7 @@ function F:draw(t, old, new)
   local white = self:white(t) / 31
   local k = Film.at(self.film, math.max(0, t - c.begins), c.burst - c.begins)
   lg.setColor(1, 1, 1)
-  lg.draw(self:picture(k), 0, films.y)
+  lg.draw(self.pictures:at(k), 0, films.y)
   -- whiter by so much, and back: as white at least (as Two.pale)
   lg.setColor(white, white, white)
   lg.setBlendMode(t < c.new and "add" or "lighten", "premultiplied")

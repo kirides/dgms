@@ -56,7 +56,9 @@ function G.compact(data)
   else
     small:paste(data, 0, 0, 0, 0, w, h)
   end
-  return love.graphics.newImage(small)
+  local image = love.graphics.newImage(small)
+  small:release() -- Lua does not know how large it is, and would keep it for long
+  return image
 end
 
 -- Also counted by src/slow.lua, like G.compact
@@ -84,6 +86,7 @@ function G.made(sp)
     end
   end
   local img = G.compact(data)
+  data:release()
   img:setFilter("nearest", "nearest")
   return img, top, columns
 end

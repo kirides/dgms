@@ -16,6 +16,7 @@ local Eggs = require("src.eggs")
 local List = require("src.ui.list")
 local Sound = require("src.sound")
 local Film = require("src.rom.film")
+local Pictures = require("src.ui.filmpicture")
 local Quests = require("src.quests")
 local Rules = require("data.rules")
 local conditionText = require("src.ui.conditions")
@@ -173,6 +174,7 @@ function S:confirm()
     local film = films and App.content.film(films.stage[Quests.stage(App.content, m.id)] or 0)
     if film then
       self.change.film, self.change.before_tune = film, Sound.playing() or false
+      self.change.pictures = Pictures.new(film)
       local times = films.times or TIMES
       self.change.times = times
       self.change.length = (times.burst + (times.over or (film.count - film.round) * film.ticks + CLEAR)) / 60
@@ -201,6 +203,7 @@ function S:settle()
   elseif self.lab and App.content.game.lab then
     Sound.music(App.content.game.lab.tune)
   end
+  if self.change.pictures then self.change.pictures:clear() end
   self.change = nil
   self:refresh()
   if not left then
@@ -283,22 +286,12 @@ function S:drawFilm(x, y, w, h)
   local film, ticks = c.film, c.t * 60
   local t = c.times
   local k, past = Film.at(film, ticks, t.burst)
-  if c.shown ~= k then
-    local data = love.image.newImageData(film.w, film.h, "rgba8", film.picture(k))
-    if c.image then
-      c.image:replacePixels(data)
-    else
-      c.image = lg.newImage(data)
-      c.image:setFilter("nearest", "nearest")
-    end
-    c.shown = k
-  end
   local s = w / film.w
   local fh = film.h * s
   local fy = y + math.floor((h - fh) / 2)
   View.scissor(x, y, w, h)
   lg.setColor(1, 1, 1)
-  lg.draw(c.image, x, fy, 0, s, s)
+  lg.draw(c.pictures:at(k), x, fy, 0, s, s)
   local new = ticks >= t.burst
   local white = new and 1 - (ticks - t.burst) / (t.clear or CLEAR) or (ticks - t.pale) / (t.burst - t.pale)
   white = Layout.clamp(white, 0, 1)

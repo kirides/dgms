@@ -27,6 +27,7 @@ end
 
 function S:resume()
   Page.enter(self)
+  self.film:clear()
   Scenes.pop()
 end
 

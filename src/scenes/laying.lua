@@ -9,6 +9,7 @@ local App = require("src.app")
 local Sound = require("src.sound")
 local Eggs = require("src.eggs")
 local Film = require("src.rom.film")
+local Pictures = require("src.ui.filmpicture")
 local Layout = require("src.ui.layout")
 
 local L = {}
@@ -25,6 +26,7 @@ function L:enter()
   local films, born = App.content.game.films, App.content.game.eggs.born
   self.tune = Sound.playing()
   self.film = App.content.film and films and App.content.film(films.stage[0])
+  self.pictures = self.film and Pictures.new(self.film)
   self.burst = born.wait - (self.film and (self.film.count - self.film.round) * self.film.ticks or 0)
   if films then
     Sound.music(films.tune)
@@ -48,6 +50,7 @@ function L:pressed(a, isRepeat)
     return
   end
   Sound.music(self.tune)
+  if self.pictures then self.pictures:clear() end
   Scenes.pop()
   if self.done then self.done() end
 end
@@ -61,19 +64,9 @@ function L:draw()
   lg.rectangle("fill", 0, 0, W, H)
   if self.film then
     local k = Film.at(self.film, ticks, self.burst)
-    if self.shown ~= k then
-      local data = love.image.newImageData(self.film.w, self.film.h, "rgba8", self.film.picture(k))
-      if self.image then
-        self.image:replacePixels(data)
-      else
-        self.image = lg.newImage(data)
-        self.image:setFilter("nearest", "nearest")
-      end
-      self.shown = k
-    end
     local s = math.max(W / self.film.w, H / self.film.h)
     lg.setColor(1, 1, 1)
-    lg.draw(self.image, (W - self.film.w * s) / 2, (H - self.film.h * s) / 2, 0, s)
+    lg.draw(self.pictures:at(k), (W - self.film.w * s) / 2, (H - self.film.h * s) / 2, 0, s)
   end
   local feet = H * 0.62
   if not self:over() then

@@ -2,6 +2,8 @@
 -- code (the game's charset) {u16 advance, tiles of 8 x 8 pixels with 4 bits each, left to right, then down}. The values
 -- of the pixels are places in a palette; the letters use one value for themselves and one or more for their edge.
 local Bytes = require("src.rom.bytes")
+local Native = require("src.native")
+local Maps = require("src.rom.maps")
 local bit = require("bit")
 local M = { cols = 32 }
 
@@ -22,30 +24,45 @@ for own, m in pairs({
   end
 end
 
--- value(code, x, y) of a letter there is; free(code): is it only a block? Returns { [code] = { [y * w + x] = value } }
+-- line(code, y): the values of a row of a letter there is, one character each; free(code): is it only a block? Returns { [code] = { [y * w + x] = value } }
 -- of the letters made, and removes the others from f.code.
-local function complete(f, value, free)
+local function complete(f, line, free)
   local given = f.edge
   local made, w, h = {}, f.w, f.h
   local function edge(v) return v == 0 or v == f.edge end
   -- What is one of the two values: the edge is beside every line, so find the places beside a pixel that are never
   -- clear
   local round, count = {}, {}
-  local function each(code, fn)
+  local inks, at = {}, {} -- of each letter asked for: { x, y, value, ... } of what is not clear, and [y * w + x] = value
+  local function read(code)
+    local ink, there = {}, {}
     for y = 0, h - 1 do
-      for x = 0, w - 1 do
-        local v = value(code, x, y)
-        if v ~= 0 then fn(x, y, v) end
+      local row = line(code, y)
+      for x = 0, row:find("[^%z]") and w - 1 or -1 do
+        local v = row:byte(x + 1)
+        if v ~= 0 then
+          local n = #ink
+          ink[n + 1], ink[n + 2], ink[n + 3], there[y * w + x] = x, y, v, v
+        end
       end
     end
+    inks[code], at[code] = ink, there
   end
+  local function each(code, fn)
+    if not inks[code] then read(code) end
+    local ink = inks[code]
+    for i = 1, #ink, 3 do
+      fn(ink[i], ink[i + 1], ink[i + 2])
+    end
+  end
+  local function empty(code, x, y) return x >= 0 and y >= 0 and x < w and y < h and not at[code][y * w + x] end
   if f.code.I and f.code.H then
     for _, l in ipairs({ "H", "I", "T", "L" }) do
       if f.code[l] then
         each(f.code[l], function(x, y, v)
           for _, d in ipairs({ { 0, 1 }, { 0, -1 }, { 1, 0 }, { -1, 0 }, { 1, 1 } }) do
             local X, Y = x + d[1], y + d[2]
-            local clear = X >= 0 and Y >= 0 and X < w and Y < h and value(f.code[l], X, Y) == 0
+            local clear = empty(f.code[l], X, Y)
             count[v] = count[v] or { 0, 0 }
             count[v][1] = count[v][1] + (clear and 1 or 0)
             count[v][2] = count[v][2] + 1
@@ -70,9 +87,7 @@ local function complete(f, value, free)
             if f.code[l] then
               each(f.code[l], function(x, y, v)
                 local X, Y = x + dx, y + dy
-                if v ~= f.edge and X >= 0 and Y >= 0 and X < w and Y < h and value(f.code[l], X, Y) == 0 then
-                  always = false
-                end
+                if v ~= f.edge and empty(f.code[l], X, Y) then always = false end
               end)
             end
           end
@@ -142,25 +157,111 @@ local function complete(f, value, free)
   return made
 end
 
--- The font with letters made for the free places, and its picture; value(code, x, y) of what is there
-local function drawn(f, value, free)
+-- [byte] = the values of the pixels in it, one character each. first: the lowest bits are the left pixel
+local expanded = {}
+local function expand(bits, first)
+  local key = first and -bits or bits
+  if not expanded[key] then
+    local t, n = {}, 8 / bits
+    for b = 0, 255 do
+      local v = {}
+      for i = 0, n - 1 do
+        v[first and i + 1 or n - i] = bit.band(bit.rshift(b, i * bits), 2 ^ bits - 1)
+      end
+      t[string.char(b)] = string.char(unpack(v))
+    end
+    expanded[key] = t
+  end
+  return expanded[key]
+end
+
+-- The values of all pixels in `s`, the left one in the highest bits; one may lie in two bytes
+local function pixels(s, bits)
+  if 8 % bits == 0 then return (s:gsub(".", expand(bits))) end
+  local value = {}
+  for v = 0, 2 ^ bits - 1 do
+    local b = {}
+    for i = 1, bits do
+      b[i] = bit.band(bit.rshift(v, bits - i), 1)
+    end
+    value[string.char(unpack(b))] = string.char(v)
+  end
+  return (s:gsub(".", expand(1)):gsub(("."):rep(bits), value))
+end
+
+local function none(n) return ("\0"):rep(n) end
+
+-- A row of pixels, `by` further to the right, as wide as w
+local function moved(row, by, w)
+  row = by < 0 and row:sub(1 - by) or none(by) .. row
+  return #row < w and row .. none(w - #row) or row:sub(1, w)
+end
+
+-- The font with letters made for the free places, and its picture; value(code, x, y) of what is there, line(code, y): a
+-- row of these values, one character each; tiles(code): the bytes of its tiles, where the picture is made of nothing
+-- else. Asking for each pixel took a PS Vita half a second for each colour of a font.
+local function drawn(f, value, free, line, tiles)
   local w, h = f.w, f.h
   f.width, f.height = M.cols * w, math.ceil(f.count / M.cols) * h
-  local made = complete(f, value, free)
+  local made = complete(f, line, free)
   f.value, f.made = value, made -- as the ROM has them, and those made here
-  function f.rgba(colours)
-    local clear, c, out = string.char(0, 0, 0, 0), {}, {}
-    for v, p in pairs(colours) do
-      c[v] = string.char(math.floor(p[1] * 255 + 0.5), math.floor(p[2] * 255 + 0.5), math.floor(p[3] * 255 + 0.5), 255)
+  local function row(i, y)
+    if not made[i] then return line(i, y) end
+    local out = {}
+    for x = 0, w - 1 do
+      out[x + 1] = string.char(made[i][y * w + x] or 0)
     end
+    return table.concat(out)
+  end
+  local function plain()
+    local out = {}
     for y = 0, f.height - 1 do
-      for x = 0, f.width - 1 do
-        local i, X, Y = math.floor(y / h) * M.cols + math.floor(x / w), x % w, y % h
-        local there = i < f.count and X < (f.shows and f.shows[i] or w)
-        out[#out + 1] = there and c[made[i] and (made[i][Y * w + X] or 0) or value(i, X, Y)] or clear
+      for col = 0, M.cols - 1 do
+        local i = math.floor(y / h) * M.cols + col
+        local wide = i >= f.count and 0 or math.max(0, math.min(w, math.ceil(f.shows and f.shows[i] or w)))
+        out[#out + 1] = wide == 0 and none(w) or wide == w and row(i, y % h) or moved(row(i, y % h):sub(1, wide), 0, w)
       end
     end
     return table.concat(out)
+  end
+  -- The same in C++: all tiles one after the other, and which one is where
+  local function quick()
+    local all, map, tw, th = {}, {}, w / 8, h / 8
+    for i = 0, f.count - 1 do
+      if made[i] then
+        local b = {}
+        for ty = 0, th - 1 do
+          for tx = 0, tw - 1 do
+            for k = 0, 31 do
+              local at = (ty * 8 + math.floor(k / 4)) * w + tx * 8 + k % 4 * 2
+              b[#b + 1] = string.char((made[i][at] or 0) + 16 * (made[i][at + 1] or 0))
+            end
+          end
+        end
+        all[i + 1] = table.concat(b)
+      else
+        all[i + 1] = tiles(i)
+      end
+      for t = 0, tw * th - 1 do
+        local n = i * tw * th + t
+        local x, y = i % M.cols * tw + t % tw, math.floor(i / M.cols) * th + math.floor(t / tw)
+        map[y * M.cols * tw + x + 1] = n % 1024 + math.floor(n / 1024) * 65536
+      end
+    end
+    for n = 1, M.cols * tw * f.height / 8 do
+      map[n] = map[n] or f.count * tw * th % 1024 + math.floor(f.count * tw * th / 1024) * 65536 -- behind the end: empty
+    end
+    return (Native.call("cells", map, M.cols * tw, f.height / 8, table.concat(all), 0, true))
+  end
+  local numbers -- the picture without colours
+  function f.rgba(colours)
+    local palette = {}
+    for v, p in pairs(colours) do
+      palette[v] =
+        string.char(math.floor(p[1] * 255 + 0.5), math.floor(p[2] * 255 + 0.5), math.floor(p[3] * 255 + 0.5), 255)
+    end
+    numbers = numbers or (Native.there and tiles and quick() or plain())
+    return Maps.rgba({ index = numbers, palette = palette })
   end
   return f
 end
@@ -202,7 +303,7 @@ function M.load(s, charset)
   end
   -- A picture that stands in four places or more is the block for "no such letter"
   local function look(i) return r:str(8 + i * size + 2, size - 2) end
-  local times = {}
+  local times, letters = {}, {}
   for i = 0, f.count - 1 do
     local picture = look(i)
     times[picture] = (times[picture] or 0) + 1
@@ -210,7 +311,14 @@ function M.load(s, charset)
   drawn(f, shown, function(i)
     local picture = look(i)
     return times[picture] >= 4 and picture:find("[^%z]") ~= nil
-  end)
+  end, function(i, y)
+    letters[i] = letters[i] or look(i):gsub(".", expand(4, true))
+    local at, row = math.floor(y / 8) * w * 8 + y % 8 * 8, {}
+    for k = 0, w / 8 - 1 do
+      row[k + 1] = letters[i]:sub(at + k * 64 + 1, at + k * 64 + 8)
+    end
+    return moved(table.concat(row), -(left[i] or 0), w)
+  end, not (charset and charset.centred) and w % 8 == 0 and h % 8 == 0 and look or nil)
   f.value = value
   return f
 end
@@ -293,7 +401,15 @@ function M.nftr(s, decode, edge)
   for letter in pairs(MARKED) do
     free(letter)
   end
-  return drawn(f, value, function(i) return i >= count end)
+  local letters = {}
+  return drawn(f, value, function(i) return i >= count end, function(i, y)
+    if i >= count or i == f.code[" "] then return none(f.w) end
+    if not letters[i] then
+      local from = cell + 16 + i * size
+      letters[i] = pixels(r:str(from, math.min(size, r.n - from)), bits)
+    end
+    return moved(letters[i]:sub(y * w + 1, y * w + w), left[i], f.w)
+  end)
 end
 
 -- Colours, dat/font/<name>.ntp: u32 size, then 16 colours. Returns them by pixel value, without 0.

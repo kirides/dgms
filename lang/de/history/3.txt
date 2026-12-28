@@ -1,0 +1,27 @@
+Die japanischen Fassungen sind spielbar, Sprachen können aus einem übersetzten ROM kommen, Lost Evolution ist viel näher am Original, und neue Orte laden schneller.
+
+## Neu
+- Japanische Fassungen: Digimon Story, Sunburst und Moonlight lassen sich einlesen und spielen. Ihre .sav-Dateien werden noch nicht unterstützt.
+- ROMs, die eine Übersetzung oder ein Balance-Patch verändert hat, lassen sich einlesen, mit ihren geänderten Werten und Digitationen.
+- Sprachen aus einem übersetzten ROM: unter Sprache „Aus einem ROM übernehmen ...“.
+- Eine Sprache kann eigene Schriften mitbringen.
+
+## Lost Evolution
+- Evolutionsbäume: Alle 35 lassen sich im DigiLab ansehen.
+- DigiPorts: die beiden Weltkarten des Originals mit ihren 26 Ports.
+- DigiFarm: Zeit, Funde, Training und Freundschaft folgen den Regeln des Originals.
+- Die Digitation hat Film, Ablauf und Worte des Originals.
+- Wilde Kämpfe kamen viel zu oft. Jetzt folgen sie dem Original.
+- „Wechsel“ geht für jeden in der vorderen Reihe, so oft du willst in einem Zug.
+- Neue Korrektur „Attacken ändern die Verteidigung“: Im Original bewirken diese Techniken nichts.
+- Menschen und Digimon haben Schatten, und Laden, Menü und Digitationen spielen ihre eigenen Melodien.
+
+## Behoben
+- Klassischer Kampfbildschirm: Das kleine Kampffeld zeigt die Bilder des Originals, und die Muster bewegen sich.
+- Dusk: Der Aufzug der Städte nutzte die Liste von Dawn.
+- Japanischer Text: Manche Buchstaben wurden doppelt geschrieben.
+
+## Tempo und Updates
+- Bilder und Ton entstehen schneller auf Windows, Linux, Android und der PS Vita, mit weniger Pausen.
+- PS Vita: „Bilder vorbereiten“ nutzt alle drei Kerne und lässt keine Bilder mehr aus, wenn der Speicher knapp wird.
+- Updates bringen alle Teile des Spiels, installierte Apps brauchen kein neues Paket.

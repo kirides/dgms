@@ -1,0 +1,17 @@
+Die Kämpfe wurden mit den Originalen verglichen, und was abwich, ist korrigiert.
+
+## World DS, Dawn und Dusk
+- Wasser und Lichter auf den Karten sind so hell wie in den Originalen.
+- Skill Adept und Skill Master verlängern nur noch Statuseffekte.
+- Wilde Digimon wählen wie im Original, wem sie helfen und wen sie heilen.
+- Dawn und Dusk: Die Reihenfolge der Züge und die Chancen auf Statuseffekte oder geänderte Werte sind korrigiert.
+- Neue Korrekturen: „Angriffe besiegen wirklich sofort“ und in Dawn und Dusk „Alle Resistenzen heißt wirklich alle“.
+
+## Lost Evolution
+- Wilde Digimon lassen Items zurück. Bisher taten sie das nie.
+- EXP auf dem höchsten Level gehen nicht mehr verloren, und Digimon in der Reserve bekommen ihre Freundschaft.
+- Boni auf EXP und Geld aus Eigenschaften und Ausrüstung werden addiert.
+- Effekte halten nicht mehr einen Zug zu lange, und Gift schadet einmal pro Zug.
+- Ein verwirrtes Digimon greift die andere Seite mit seiner schwächsten Technik an.
+- Techniken, die ein Digimon aus dem Kampf werfen, funktionieren.
+- Absaugen gibt die Hälfte des Schadens zurück.

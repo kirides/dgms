@@ -1,0 +1,11 @@
+Die erste Veröffentlichung: Digimon World DS, Dawn, Dusk und Digimon Story: Lost Evolution auf einem breiten Bildschirm.
+
+- Ein Bildschirm statt zwei, von 4:3 bis 21:9, mit mehreren Designs für die Menüs.
+- Tastatur, Maus, Controller und Touch. Hinweise zeigen die Tasten des benutzten Controllers.
+- Englisch und Deutsch.
+- Beliebig viele Spielstände mit Sicherungen. Spielstände der Originale (.sav) lassen sich einlesen und exportieren.
+- Vorspulen bis 10x.
+- Was in den Originalen eine Funkverbindung brauchte, geht auch allein.
+- Der erste Mod bringt die Digitationen und Techniken von Dawn und Dusk in World DS.
+- Neue Versionen kommen über den Update-Kanal.
+- „Fehler melden“ sammelt Protokoll und Einstellungen, ohne ROM und Spielstände. Von selbst wird nichts gesendet.

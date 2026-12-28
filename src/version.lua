@@ -8,13 +8,7 @@ function V.now()
   return text and text:match("^%s*(%C+)")
 end
 
--- What has changed in an entry of the list, one text each
-function V.changes(entry)
-  local out = {}
-  while Lang.has(("history.%s.%d"):format(entry.id, #out + 1)) do
-    out[#out + 1] = Lang.text(("history.%s.%d"):format(entry.id, #out + 1))
-  end
-  return out
-end
+-- What has changed in an entry of the list, as in its file; nil when nothing is written yet. It is read each time.
+function V.notes(entry) return Lang.page("history/" .. entry.id) end
 
 return V

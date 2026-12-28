@@ -1,0 +1,43 @@
+Vier neue Mods, Mods von anderen, das DigiLab von Lost Evolution und viele Einzelheiten, die jetzt wie in den Originalen sind.
+
+## Mods, anfangs alle aus
+- Boss-Revanche (World DS, Dawn, Dusk): Besiegte Bosse kommen mit jedem Tag auf der Farm zurück, jedes Mal stärker und mit mehr Belohnung.
+- Natürliches Wachstum: Wilde Digimon können digitiert sein. Sie halten mit deinem Team mit und geben mehr EXP und Bits.
+- Schutz: Läden verkaufen ein Item, das zufällige Kämpfe eine Weile verhindert.
+- Disk-Restaurierung (Lost Evolution): Bug-Plates in 10-facher Zeit oder mit einem Klick reparieren.
+- Mods von anderen lassen sich im Launcher als .zip importieren. Was ein fehlender Mod mitgebracht hat, wartet im Spielstand.
+- Digimon und Items, die der Mod „Digimon aus Dawn und Dusk“ in ältere Spielstände gebracht hat, bleiben dort gespeichert, kommen aber nicht von selbst zurück.
+
+## Kampf
+- Das Vorspulen hat einen Knopf für Touch, und bei Controllern wird die Taste angezeigt.
+- Klassische Kampfbildschirme: Karten, Listen, Zielen und Ergebnisse sehen aus und bewegen sich wie in den Originalen.
+- Den Platz wechseln geht nur auf leere Plätze, wie in den Originalen.
+- „Zurück“ beim Zielen führt wieder zu den Techniken.
+- Wilde Digimon können auch langsamer sein als üblich.
+- Dawn und Dusk: Techniken haben ihre eigene Beschreibung, nicht die einer anderen.
+- Die Bilder der Techniken bleiben so lange wie in den Originalen.
+
+## Lost Evolution
+- DigiLab: Bug-Plates von Hand reparieren, DigiPlates einsetzen, der Digitationsbaum mit Galerie, DigiConvert, Digitieren und DigiLoad funktionieren wie im Original.
+- Kampffiguren bewegen sich, greifen an und werden getroffen, statt stillzustehen.
+- 176 Digimon konnten falsche Techniken lernen. Das ist behoben.
+- Ein Digimon lernt seine Techniken nur so weit, wie seine DigiPlates repariert sind.
+- Digimon legen ihre Ausrüstung ab, wenn sie digitieren oder zurückdigitieren.
+- Eingetippte Namen, die Tastatur dafür und die Namen der Inseln sind wie im Original.
+- Abspann und Szenen zeigen beide Bildschirme und Bilder, die gefehlt haben.
+
+## Welt, Farm und DigiDex
+- Alle Melodien und Geräusche klingen wie auf der Konsole.
+- Die Ansicht läuft dir beim Gehen voraus und gleitet.
+- Dawn und Dusk: Der Cursor auf der Weltkarte bewegt sich frei, und vor der Reise kommt eine Frage.
+- DigiDex: vier Reihenfolgen, eine Seite mit Lebensraum und wie oft du ein Digimon getroffen und besiegt hast, dazu Tamer-Infos.
+- World DS, Dawn und Dusk fragen, ob ein Name stimmt.
+- Farm: Wachstum, Futter und Eier folgen den Regeln der Originale genauer.
+
+## Neue Schalter unter „Korrekturen“
+- „Namen passen zur Form“.
+- Lost Evolution: „Training passt zur Art“, „Keine Insel wird vergessen“ und „Buchstaben nach dem Vorschlag“.
+
+## Launcher
+- Jeder Durchlauf hat einen Seed, der in der Liste der Spielstände steht.
+- Demo: Mit einem Digimon auf der Farm zu reden hält das Spiel nicht mehr an.

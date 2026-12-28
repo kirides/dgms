@@ -1,0 +1,4 @@
+## Moderner Kampfbildschirm
+- Einzelne Bosse sind bis zu anderthalbmal so groß und stehen näher an deinem Team.
+- Riesige Bosse: Nur der Teil, auf den du zielst, leuchtet, und er pulsiert deutlich.
+- Dein Team steht immer vor den Gegnern.

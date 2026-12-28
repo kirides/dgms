@@ -1,6 +1,7 @@
 -- NDS cartridge file system (FNT + FAT): path -> {start, stop} byte offsets.
 local Bytes = require("src.rom.bytes")
 local okumura = require("src.rom.okumura")
+local pause = require("src.native").pause
 local rest = require("src.slice").rest
 local M = {}
 
@@ -24,15 +25,20 @@ function M.files(r)
   local h, folders, seen, low = M.header(r), { [""] = 0xF000 }, {}, {} -- low: { [path in small letters] = path }
   local files = {}
   local function open(dir) -- in small letters, as the keys of folders and seen
-    seen[dir] = true
     if dir ~= "" then
       local up = dir:match("^(.*)/[^/]*$") or ""
       if not seen[up] then open(up) end
     end
-    if not folders[dir] then return end
+    if not folders[dir] then
+      seen[dir] = true
+      return
+    end
     local e, pre = h.fnt + folders[dir] % 0x1000 * 8, dir == "" and "" or (low[dir] or dir) .. "/"
     local p, fid = h.fnt + r:u32(e), r:u16(e + 4)
+    local names = 0
     while true do
+      names = names + 1
+      if names % 64 == 0 then pause() end -- others may ask for the same folder now, and read it themselves
       local n = r:u8(p)
       if n == 0 then break end
       local l = n % 128
@@ -47,6 +53,7 @@ function M.files(r)
         fid = fid + 1
       end
     end
+    seen[dir] = true
   end
   return setmetatable(files, {
     __index = function(_, path)

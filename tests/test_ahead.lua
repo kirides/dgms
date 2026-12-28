@@ -50,6 +50,16 @@ package.loaded["src.ui.layers"] = {
     end
   end,
 }
+local early = 0
+package.loaded["src.ui.battle.early"] = {
+  begin = function() end,
+  tasks = function()
+    return { function()
+      Native.pause()
+      early = early + 1
+    end }
+  end,
+}
 local Places, Ahead = require("src.places"), require("src.ahead")
 local read, filled, made = {}, {}, {}
 local maps, content = {}, { game = {}, species = {}, groups = {} }
@@ -141,4 +151,5 @@ disk, filled = false, {}
 come(1)
 walk(500)
 assert(#filled == 0)
+assert(early == 1, "for the first battle only")
 print("ok")

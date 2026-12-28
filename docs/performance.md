@@ -34,6 +34,10 @@ battles. The C++ works on other cores; what only the main thread can do is cut i
 A reader with a long loop in Lua should pause in it, too. Places go where those left behind are kept (`src/places.lua`), within the same limit of graphics memory;
 what does not fit is only put on the disk. Without the C++ nothing is made ahead.
 
+What only the first battle after a start has to load is ready before it, too (`src/ui/battle/early.lua`): code and command wheel while the game is loading, the
+scan while the player walks. The cards and lists are drawn once out of sight during the opening. While Lua is cleaned up (`src/memory.lua`), both take turns, so
+that one picture never has both. A reader that may pause must note what it has found only when all of it is there: others can ask for the same meanwhile.
+
 ## Calls of LÖVE
 
 Every call of LÖVE costs time on a slow processor, and `print` the most. Words with an outline or a shadow (`Batch.outlined`, used by `P.print`, `S.fancy` and

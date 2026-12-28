@@ -1,12 +1,13 @@
--- What the player may need next, made while they walk about and before they get there: the pictures of the battles here,
--- then the places the exits lead to, the nearest first, with their people and battles. The conversions run on other
--- cores (Native.task); what only the main thread can do is spread over many frames. Only where the C++ of the game is
--- there: else a place would cost one long frame all the same.
+-- What the player may need next, made while they walk about and before they get there: what the first battle needs
+-- (src/ui/battle/early.lua), the pictures of the battles here, then the places the exits lead to, the nearest first,
+-- with their people and battles. The conversions run on other cores (Native.task); what only the main thread can do is
+-- spread over many frames. Only where the C++ of the game is there: else a place would cost one long frame all the same.
 --   Ahead.place(field)   the player has come to a place   Ahead.step()   once for each frame there   Ahead.stop()
 -- Nobody has to wait for it: who needs a thing that is not there yet makes it as before.
 local App = require("src.app")
 local Disk = require("src.diskcache")
 local Log = require("src.log")
+local Memory = require("src.memory")
 local Native = require("src.native")
 local Places = require("src.places")
 local A = {}
@@ -14,6 +15,7 @@ local BUDGET = 0.002 -- seconds of a frame after which no further piece is begun
 local REST = 20 -- frames after an arrival in which there is enough to do
 local KINDS = 24 -- so many species at most: content.sprite keeps 40
 local list, at, task, rest = {}, 0, nil, 0
+local early -- the content that is ready for its first battle
 
 function A.stop()
   if task then task:close() end
@@ -34,6 +36,11 @@ local function battles(content, add, info, groups, seen)
     if seen[id] or seen.kinds >= KINDS then return end
     seen[id], seen.kinds = true, seen.kinds + 1
     add(content.sprite, id)
+    local walker = content.species[id].walker -- how the team is shown, and small enemies
+    if walker and content.fieldSprite then add(content.fieldSprite, walker) end
+  end
+  for _, m in ipairs(App.state.party or {}) do
+    fighter(m.id)
   end
   behind(info.background)
   for _, id in pairs(groups or {}) do
@@ -95,6 +102,14 @@ function A.place(field)
     list[#list + 1] = function() return f(unpack(a)) end
   end
   local flags, seen, walkers, full = App.state.flags, { kinds = 0 }, {}, false
+  if early ~= content then
+    local Early = require("src.ui.battle.early")
+    Early.begin()
+    for _, f in ipairs(Early.tasks()) do
+      add(f)
+    end
+    add(function() early = content end)
+  end
   battles(content, add, field.map.info, field.groups, seen)
   local near = exits(content, field)
   for _, e in ipairs(near) do
@@ -123,6 +138,7 @@ function A.step()
     rest = rest - 1
     return
   end
+  if not Memory.spare() then return end
   if not task then
     at = at + 1
     task = Native.task(list[at])

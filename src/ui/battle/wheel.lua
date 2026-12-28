@@ -177,6 +177,21 @@ local out, last = {}, 0
 local size = 2 * (U.outer + 12)
 local function part(name) return picture("wheel." .. name, size, size, paint[name]) end
 local function board(name) return picture("wheel." .. name, U.plate.w + 24, U.plate.h + 24, paint[name]) end
+
+-- Makes its pictures and letters before it is seen
+function W.prepare(buttons)
+  for _, name in ipairs({ "base", "inner", "outer", "chosen", "frame", "towards" }) do
+    part(name)
+  end
+  for _, name in ipairs({ "hot", "plate" }) do
+    board(name)
+  end
+  for _, b in ipairs(buttons) do
+    Paint.fitting(T(b.label), U.plate.w - 8, U.font, U.plate.letters)
+  end
+  Paint.fitting(T(U.center.label), 2 * U.reach[1] - U.plate.w - 3, U.font, U.letters)
+end
+
 function W.draw(cx, cy, buttons, choice, active, t)
   local dt = Layout.clamp(t - last, 0, 0.1)
   last = t

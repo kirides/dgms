@@ -74,18 +74,21 @@ local function find()
   local c = App.content
   local what = c and c.game and c.game.classic and c.game.classic.scan
   if known == c then return parts end
-  known, parts = c, nil
-  if not (what and c.battleParts and c.menuSprite and c.skillFx) then return nil end
+  -- What is found is noted at the end: src/ui/battle/early.lua may pause in here, and a battle begin meanwhile
+  local function none()
+    known, parts = c, nil
+  end
+  if not (what and c.battleParts and c.menuSprite and c.skillFx) then return none() end
   local frame, sprite, digits =
     c.battleParts.panel(what.frame, what.colours), c.menuSprite(what.sprite), c.menuSprite(c.game.classic.digits.damage)
   local line = not what.sequence and c.skillFx.timeline(math.floor(what.sight / 2), what.sight % 2 == 1)
   local show = what.sequence and { id = what.sequence } or line and line.shows[1]
   if not (frame and sprite and sprite.anims[SHOW.pulse] and digits and show and c.skillFx.sequence(show.id)) then
-    return nil
+    return none()
   end
   local image = G.picture(frame)
   image:setFilter("nearest", "nearest")
-  parts = {
+  local all = {
     image = image,
     what = what,
     w = frame.w,
@@ -97,6 +100,7 @@ local function find()
     fx = c.skillFx,
     quads = {},
   }
+  known, parts = c, all
   return parts
 end
 

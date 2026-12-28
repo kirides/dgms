@@ -70,6 +70,30 @@ for _ = 1, 100000 do
 end
 assert(textures == 3 * MB and whole == 0)
 
+-- Other work in the spare time of the pictures: by turns while something is cleaned up, else always
+assert(Memory.spare())
+for _ = 1, 13 do
+  picture(1)
+end
+local turns, both = {}, 0
+while textures > 3 * MB do
+  local before = real("count")
+  Memory.update()
+  local may = Memory.spare()
+  if may and real("count") < before then both = both + 1 end
+  turns[#turns + 1] = may
+  assert(#turns < 100000, "never cleaned up")
+end
+local swaps = 0
+for i = 2, #turns do
+  if turns[i] ~= turns[i - 1] then swaps = swaps + 1 end
+end
+assert(both == 0 and swaps > 60, "by turns")
+for _ = 1, 100000 do
+  Memory.update()
+end
+assert(Memory.spare() and whole == 0)
+
 -- Much more than it can keep up with: at once
 for _ = 1, 50 do
   picture(1)

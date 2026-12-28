@@ -45,6 +45,7 @@ function M.palette(pl)
   while i + 1 < t.n do
     local c = t:u16(i)
     pal[#pal + 1] = colour(c)
+    if #pal % 256 == 0 then Native.pause() end
     i = i + 2
   end
   return pal
@@ -62,6 +63,7 @@ end
 local function bytes(pal)
   local out = {}
   for i, c in ipairs(pal) do
+    if i % 256 == 0 then Native.pause() end
     out[i] = string.char(floor(c[1] * 255 + 0.5), floor(c[2] * 255 + 0.5), floor(c[3] * 255 + 0.5), 255)
   end
   return out
@@ -74,15 +76,14 @@ local function open(cg, pl, ce)
   if sp.cg ~= cg or sp.pl ~= pl or sp.ce ~= ce then
     local rh = M.sections(cg).RAHC
     local size, toff = rh:u32(16), rh:u32(20)
-    sp = {
-      cg = cg,
-      pl = pl,
-      ce = ce,
-      bpp4 = rh:u32(4) == 3,
-      tiles = Bytes.new(rh:slice(toff, toff + size)),
-      pal = bytes(M.palette(pl)),
-      cells = M.sections(ce).KBEC,
-    }
+    Native.pause()
+    local tiles = Bytes.new(rh:slice(toff, toff + size))
+    Native.pause()
+    local pal = M.palette(pl)
+    Native.pause()
+    pal = bytes(pal)
+    Native.pause()
+    sp = { cg = cg, pl = pl, ce = ce, bpp4 = rh:u32(4) == 3, tiles = tiles, pal = pal, cells = M.sections(ce).KBEC }
     opened = sp
   end
   sp.first, sp.moved = 0, nil
@@ -254,8 +255,10 @@ function M.sprite(cg, pl, ce, cell, first)
   local oams, W, H, x0, y0 = parts(sp, cell)
   if not oams then return nil end
   if Native.there then
-    local rgba, x, y, w, h =
-      Native.call("objects", flat({}, oams, -x0, -y0), sp.tiles.s, sp.bpp4, table.concat(sp.pal), W, H, true)
+    Native.pause()
+    local list = flat({}, oams, -x0, -y0)
+    Native.pause()
+    local rgba, x, y, w, h = Native.call("objects", list, sp.tiles.s, sp.bpp4, table.concat(sp.pal), W, H, true)
     return rgba and { w = w, h = h, rgba = rgba, x = x0 + x, y = y0 + y } or nil
   end
   local px = draw(sp, oams, W, H, x0, y0)

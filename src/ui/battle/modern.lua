@@ -695,6 +695,28 @@ function M.behind(a, b)
   return a.pos[2] < b.pos[2]
 end
 
+-- What the first battle would have to make, see src/ui/battle/early.lua
+function M.prepare()
+  require("src.ui.skin").dress()
+  local wheel = piece("wheel")
+  if wheel and wheel.prepare then wheel.prepare(around()) end
+end
+
+-- What is seen after the opening, drawn during it where nobody sees it, one part in every fourth picture: its letters and
+-- pictures are made then, and not all in the first picture after it.
+local LATER, nowhere = { "drawEnemyHp", "drawWheel", "drawParty", "drawRail" }, nil
+local function rehearse(self)
+  local frame = (self.rehearsed or 0) + 1
+  local n = frame / 4 -- not in the first picture, which has enough to do
+  self.rehearsed = frame
+  if not LATER[n] then return end
+  nowhere = nowhere or lg.newCanvas(1, 1)
+  lg.push("all")
+  lg.setCanvas(nowhere)
+  M[LATER[n]](self)
+  lg.pop()
+end
+
 function M.draw(self)
   require("src.ui.skin").dress() -- the colours of the game that runs
   M.layoutUnits(self)
@@ -734,6 +756,7 @@ function M.draw(self)
     end
   end
   if self.opening then
+    rehearse(self)
     self.opening:scan(0, 0, View.w, View.h, function(which)
       for _, m in ipairs(all) do
         if m.enemy and (not which or which(m)) then M.drawMon(self, m) end

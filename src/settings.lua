@@ -13,6 +13,7 @@ local S = {
   smallEnemies = true,
   bossArt = true, -- the only enemy of a story battle keeps its battle sprite all the same
   reflections = true,
+  models = "high", -- 3D models of resource packs in battle, see src/model.lua
   partyCards = false,
   farm = false,
   farmEvents = true,
@@ -36,9 +37,9 @@ local S = {
   places = 32, -- MB of graphics memory for the places left behind, see src/places.lua
 }
 if love ~= nil and love._os == "Android" then
-  S.fullscreen, S.fps = true, 60
+  S.fullscreen, S.fps, S.models = true, 60, "low"
 elseif love ~= nil and love._os == "Vita" then
-  S.fullscreen, S.reflections = true, false -- what we add to the picture costs memory, and there is little
+  S.fullscreen, S.reflections, S.models = true, false, "lowest" -- what we add to the picture costs memory, and there is little
 end
 local FILE = "settings.lua"
 S.cppText, S.cppSprites, S.cppBoxes = true, true, true -- drawing in C++, see src/core/cdraw.lua
@@ -47,6 +48,7 @@ if love ~= nil and love._os == "Vita" then
 elseif require("src.web").on or love ~= nil and (love._os == "Android" or love._os == "iOS") then
   S.places = 16
 end
+if require("src.web").on then S.models = "low" end
 if love ~= nil and (love._os == "Vita" or love._os == "Android" or love._os == "iOS") then S.compress = true end
 
 local VOLUMES = { { 0, "choice.off" }, { 0.3, "choice.quiet" }, { 0.6, "choice.normal" }, { 1, "choice.loud" } }
@@ -90,6 +92,17 @@ S.list = {
   { key = "smallEnemies", label = "setting.smallEnemies", choices = SWITCH },
   { key = "bossArt", label = "setting.bossArt", choices = SWITCH },
   { key = "reflections", label = "setting.reflections", choices = SWITCH },
+  {
+    key = "models",
+    label = "setting.models",
+    choices = {
+      { "off", "choice.off" },
+      { "lowest", "choice.detail.lowest" },
+      { "low", "choice.detail.low" },
+      { "medium", "choice.detail.medium" },
+      { "high", "choice.detail.high" },
+    },
+  },
   { key = "farm", label = "setting.farm", choices = SWITCH },
   { key = "farmEvents", label = "setting.farmEvents", choices = SWITCH },
   { key = "partyCards", label = "setting.partyCards", choices = SWITCH },

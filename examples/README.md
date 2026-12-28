@@ -25,6 +25,7 @@ These run in all four games. Where a name or a place differs from game to game, 
 | [`example_quest`](mods/example_quest) | two quests, the second after the first |
 | [`example_boss`](mods/example_boss) | a boss, and a pair that can be fought again and again |
 | [`example_sprites`](mods/example_sprites) | pictures of your own for the map, battles, menus and items |
+| [`example_resources`](mods/example_resources) | a resource pack: other pictures and a 3D model for a Digimon of the game, without a program |
 | [`example_borrowed`](mods/example_borrowed) | pictures of another game the player has (from Dawn, for the other three; needs Dawn imported) |
 | [`example_change`](mods/example_change) | other values and colours for what is there already |
 | [`example_override`](mods/example_override) | other rules: damage, EXP, running away |

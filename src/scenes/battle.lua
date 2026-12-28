@@ -6,11 +6,13 @@ local T = require("src.lang").text
 local Input = require("src.core.input")
 local Scenes = require("src.core.scenes")
 local App = require("src.app")
+local G = require("src.gfx")
 local St = require("src.state")
 local Rules = require("data.rules")
 local Encounter = require("src.encounter")
 local Quests = require("src.quests")
 local Combat = require("src.combat")
+local OwnMove = require("src.ownmove")
 local Ails = require("src.ails")
 local Plans = require("src.plans")
 local Items = require("src.items")
@@ -230,8 +232,35 @@ function Battle:pose(m)
   for _, f in ipairs(self.fx) do
     if f.hit and Combat.body(f.who) == m and f.t < 0.65 then return { "hurt", f.t * 60 } end
   end
-  if self.strike and self.strike.who == m then return { "attack", self.strike.t * 60 } end
+  if self.strike and self.strike.who == m then return { self.strike.pose, self.strike.t * 60 } end
   return { "stand", self.t * 60 + 3 * (m.place or 0) }
+end
+
+-- Its figure attacks. A resource pack can have an animation for the move it is known for, which may take longer.
+function Battle:strikes(a, skill)
+  local who = Combat.body(a)
+  local own = OwnMove.is(App.content, who.id, skill)
+  local sp = own and App.content.sprite and App.content.sprite(who.id)
+  local row = sp and sp.poses and sp.poses.special
+  self.lunge = { who = who, t = 0 }
+  self.strike =
+    { who = who, t = 0, pose = row and "special" or "attack", life = row and math.max(1, row.ticks / 60) or 1 }
+end
+
+-- 3D models of resource packs are drawn before the picture is begun, see Scenes.prepare
+function Battle:prepare()
+  if Settings.models == "off" or not App.content.sprite then return end
+  local party = Settings.battle ~= "classic" and self.party or {} -- the classic look shows only the enemies
+  for _, list in ipairs({ self.enemies or {}, party }) do
+    for _, m in ipairs(list) do
+      local sp = App.content.sprite(m.id)
+      if sp and sp.model and sp.model.wanted then
+        local pose = self:pose(m)
+        pose[3] = list == self.party or nil -- the team is seen from behind
+        G.pose(App.content, m.id, pose)
+      end
+    end
+  end
 end
 
 -- How long ago m was hit, while that is still shown
@@ -534,7 +563,8 @@ function Battle:use(a, skill, target)
   -- one place of a large boss is hit: the picture plays there, not in the middle of the whole
   self.castPlace = reach.one and reach[1] and (reach[1].main or next(reach[1].parts or {})) and reach[1] or nil
   self.castDone = function() self:hit(a, skill, target) end
-  self.lunge, self.strike, self.phase = { who = Combat.body(a), t = 0 }, { who = Combat.body(a), t = 0 }, "cast"
+  self:strikes(a, skill)
+  self.phase = "cast"
   local classic = App.content.game.classic
   local named = a.enemy or classic and classic.ownNames -- Lost Evolution names the skills of the team as well
   self:say(a.name .. ": " .. skill.name, named and skill.name or "")
@@ -558,13 +588,13 @@ function Battle:hit(a, skill, target)
     if r.thrown then self.thrown = r.who end
   end
   local down, crit = self:show(results)
-  if not self.cast then
-    self.lunge, self.strike = { who = Combat.body(a), t = 0 }, { who = Combat.body(a), t = 0 }
-  end
+  if not self.cast then self:strikes(a, skill) end
   self.cast = nil
   self:say(a.name .. ": " .. skill.name .. (crit and " (critical!)" or ""), "")
   if down then self:say(T(down.enemy and "battle.defeated" or "battle.knocked", down.name), "") end
-  self:wait((self:look().pause or 0.75) + self.late)
+  local s = self.strike
+  local rest = s and s.pose == "special" and s.life - s.t or 0 -- it is seen to its end
+  self:wait(math.max((self:look().pause or 0.75) + self.late, rest))
 end
 
 function Battle:enemyTurn(a)
@@ -1275,7 +1305,7 @@ function Battle:update(dt)
   end
   if self.strike then
     self.strike.t = self.strike.t + dt
-    if self.strike.t > 1 then self.strike = nil end
+    if self.strike.t > self.strike.life then self.strike = nil end
   end
   Gauge.update(self.enemies, dt, Layout.drain)
   Gauge.update(self.party, dt, Layout.drain)

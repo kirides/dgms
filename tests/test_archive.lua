@@ -106,4 +106,15 @@ assert(
     and get(made, "empty") == ""
     and get(made, "b.nds") == rom
 )
+-- one that stays in its file: read piece by piece, the list and then what is asked for
+local reads = 0
+local files = A.zipped(function(at, n)
+  reads = reads + 1
+  return made:sub(at + 1, at + n)
+end, #made, true)
+assert(reads == 1 and #files == 3 or reads <= 3)
+reads = 0
+assert(files[3].name == "b.nds" and files[3].read() == rom and reads == 1)
+local cut = made:sub(1, -30)
+assert(not pcall(A.zipped, function(at, n) return cut:sub(at + 1, at + n) end, #cut, true))
 print("archive tests passed")

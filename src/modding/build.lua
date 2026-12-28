@@ -156,11 +156,27 @@ local SHAPES = {
     file = { "text!" },
     width = { "whole", 1, 256 },
     height = { "whole", 1, 256 },
-    ticks = { "whole", 1, 3600 },
+    ticks = { "any" },
+    stand = { "whole", 1, 100 },
     animations = { "table" },
     feet = { "table" },
     body = { "table" },
+    scale = { "whole", 1, 4 },
   },
+  model = {
+    file = { "text" },
+    medium = { "text" },
+    low = { "text" },
+    lowest = { "text" },
+    scale = { "number!", 0.01, 10000 },
+    turn = { "number", -360, 360 },
+    tilt = { "number", -90, 90 },
+    animations = { "table" },
+  },
+  -- resources.lua
+  resources = { digimon = { "table" }, people = { "table" }, portraits = { "table" }, items = { "table" } },
+  looks = { walker = { "any" }, picture = { "any" }, face = { "any" }, model = { "table" } },
+  icons = { icon = { "any" }, picture = { "any" } },
   wild = {
     level = { "whole", 1, 99 },
     stats = { "table" },
@@ -557,7 +573,141 @@ function B:file(v, where, kind)
   end
   local out = self:read("sheet", v, where)
   if not out.file:find("%.png$") then self:fail(where, "%s is not a .png file", out.file) end
+  if type(out.ticks) == "table" then
+    local ticks = {}
+    for name, t in pairs(out.ticks) do
+      ticks[name] = self:value(t, "whole", 1, 3600, where .. ".ticks." .. tostring(name))
+    end
+    out.ticks = ticks
+  elseif out.ticks ~= nil then
+    out.ticks = self:value(out.ticks, "whole", 1, 3600, where .. ".ticks")
+  end
   return out
+end
+
+-- The 3D model of a battle figure, for src/model.lua
+local TURNS = math.pi / 180
+function B:model(v, where)
+  local d = self:read("model", v, where)
+  local out = { high = d.file, medium = d.medium, low = d.low, lowest = d.lowest, scale = d.scale, animations = {} }
+  if not (d.file or d.medium or d.low or d.lowest) then self:fail(where, "file is missing") end
+  out.turn, out.tilt = (d.turn or 0) * TURNS, (d.tilt or 0) * TURNS
+  for pose, name in pairs(d.animations or { stand = "stand", attack = "attack", hurt = "hurt" }) do
+    if pose ~= "stand" and pose ~= "attack" and pose ~= "hurt" and pose ~= "special" or type(name) ~= "string" then
+      self:fail(where, "animations has the names of stand, attack, hurt and special")
+    end
+    out.animations[pose] = name
+  end
+  if not out.animations.stand then self:fail(where, "animations.stand is missing") end
+  return out
+end
+
+-- Pictures that take the place of those of the game: resources.lua of a resource pack, or mod.resources. What a game does
+-- not have is passed over, so that one pack can be for all games. Returns how many things of this game it was about.
+--   { digimon = { [name] = { walker, picture, face, model } }, people, portraits = { [game] = { [number] = picture } },
+--     items = { [name] = { icon, picture } } }
+function B:resources(v, where)
+  local d, n, content, add = self:read("resources", v, where), 0, self.content, self.add
+  local function art(kind, number, file)
+    local one = copy(file)
+    one.over, one.number = true, number
+    add.art(kind, number, one)
+  end
+  local function given(file, at, kind)
+    return file ~= nil and (self:file(file, at, kind) or self:fail(at, "a .png file expected")) or nil
+  end
+  -- What there is by its name, and by the number of its pictures: a pack can be for hundreds
+  local function index(list)
+    local by = {}
+    for id, t in pairs(list or {}) do
+      if type(t) == "table" then
+        local a, b2 = Lang.original(t, "name"), t.name
+        for _, name in ipairs({ a or false, b2 ~= a and b2 or nil }) do
+          if name then
+            by[name] = by[name] or {}
+            table.insert(by[name], id)
+          end
+        end
+      end
+    end
+    for _, ids in pairs(by) do
+      table.sort(ids)
+    end
+    return by
+  end
+  local species, users = d.digimon and index(content.species) or {}, { walker = {}, face = {} }
+  for id, sp in pairs(d.digimon and content.species or {}) do
+    for key, by in pairs(users) do
+      if sp[key] then
+        by[sp[key]] = by[sp[key]] or {}
+        table.insert(by[sp[key]], id)
+      end
+    end
+  end
+  local names = {}
+  for name in pairs(d.digimon or {}) do
+    names[#names + 1] = name
+  end
+  table.sort(names, function(a, b) return tostring(a) < tostring(b) end)
+  for _, name in ipairs(names) do
+    local at = ("%s.digimon.%s"):format(where, tostring(name))
+    local one, ids = self:read("looks", d.digimon[name], at), species[name] or {}
+    local picture = given(one.picture, at .. ".picture", "figures")
+    if one.model then
+      if not picture then
+        self:fail(at, "a model needs a picture, too: it is shown in menus, and where there is no 3D")
+      end
+      picture.model = self:model(one.model, at .. ".model")
+    end
+    local files =
+      { walker = given(one.walker, at .. ".walker", "walkers"), face = given(one.face, at .. ".face", "faces") }
+    local same = {}
+    for _, id in ipairs(ids) do
+      same[id], n = true, n + 1
+      if picture then art("figures", id, picture) end
+    end
+    for key, kind in pairs({ walker = "walkers", face = "faces" }) do
+      for _, id in ipairs(files[key] and ids or {}) do
+        local number = content.species[id][key]
+        local shared = false -- others have this picture, too: those keep it
+        for _, other in ipairs(users[key][number] or {}) do
+          shared = shared or not same[other]
+        end
+        if number and not shared then
+          art(kind, number, files[key])
+        elseif number then
+          local new = Numbers.of("pictures", ("%s:%s_%d"):format(self.id, key, id))
+          local file = copy(files[key])
+          file.over, file.number = true, number
+          add.art(kind, new, file)
+          add.set(content.species[id], key, new)
+        end
+      end
+    end
+  end
+  for key, kind in pairs({ people = "walkers", portraits = "faces" }) do
+    for game, list in pairs(d[key] or {}) do
+      local at = ("%s.%s.%s"):format(where, key, tostring(game))
+      if type(list) ~= "table" then self:fail(at, "a list for each game expected: { dwds = { [31] = ... } }") end
+      for number, file in pairs(game == self.game.id and list or {}) do
+        art(kind, self:value(number, "whole", 0, 9999, at), given(file, ("%s[%s]"):format(at, tostring(number)), kind))
+        n = n + 1
+      end
+    end
+  end
+  local items = d.items and index(content.items) or {}
+  for name, v2 in pairs(d.items or {}) do
+    local at = ("%s.items.%s"):format(where, tostring(name))
+    local one = self:read("icons", v2, at)
+    for _, id in ipairs(items[name] or {}) do
+      n = n + 1
+      for key, kind in pairs({ icon = "icons", picture = "pictures" }) do
+        local file = given(one[key], at .. "." .. key, kind)
+        if file then art(kind, id, file) end
+      end
+    end
+  end
+  return n
 end
 
 -- v: the small picture in lists, large: the one beside the description

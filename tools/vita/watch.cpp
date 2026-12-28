@@ -6,7 +6,6 @@
 #include <string.h>
 #include <lua.hpp>
 #include <psp2/io/fcntl.h>
-#include <psp2/kernel/libkernel.h>
 #include <psp2/kernel/modulemgr.h>
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/threadmgr.h>
@@ -58,14 +57,6 @@ bool describe(SceUID thread, SceKernelThreadInfo &info)
 	int error = sceKernelGetThreadInfo(thread, &info);
 	line("thread %s (%x): status %x, waits for %x, id %x, priority %d, core %d, has run %llu us (%x)", info.name, thread, (unsigned) info.status,
 		(unsigned) info.waitType, info.waitId, info.currentPriority, info.currentCpuId, (unsigned long long) info.runClocks, error);
-	SceKernelCallFrame frames[32]; // the system may only allow this to developers
-	SceUInt32 n = 0;
-	memset(frames, 0, sizeof(frames));
-	int answer = sceKernelBacktrace(thread, frames, sizeof(frames), &n, 0);
-	line("  stack trace: %x, %u", answer, (unsigned) n);
-	if (answer >= 0)
-		for (uint32_t i = 0; i < n && i < 32; i++)
-			line("    %08x", (unsigned) frames[i].pc);
 	return error >= 0;
 }
 

@@ -2,7 +2,7 @@
 -- and as large as the screen needs it, and that takes the place of the picture of the sheet (G.pose in src/gfx.lua). So
 -- all that is done with pictures works with it: outlines, turning white, fading. Where the setting "3D models" is off
 -- or the graphics chip can't do it, the sheet is shown.
---   model = { read = function(file) -> bytes, high, medium, low = files, animations = { stand, attack, hurt = names },
+--   model = { read = function(file) -> bytes, high, medium, low, lowest = files, animations = { stand, attack, hurt = names },
 --     scale = px of the sheet for a unit of the model, turn, tilt = radians, w, h = of a picture of the sheet, fx, fy =
 --     the feet in it }
 local Glb = require("src.glb")
@@ -12,13 +12,15 @@ local M = {}
 -- What a level of detail means. zoom: px of the picture for one of the sheet, at most; ticks: for so many sixtieths of a
 -- second it stays the same
 local LEVELS = {
-  low = { files = { "low", "medium", "high" }, zoom = 2, ticks = 3, msaa = 0 },
-  medium = { files = { "medium", "high", "low" }, zoom = 3, ticks = 2, msaa = 2 },
-  high = { files = { "high", "medium", "low" }, zoom = 6, ticks = 1, msaa = 4 },
+  lowest = { files = { "lowest", "low", "medium", "high" }, zoom = 2, ticks = 5, msaa = 0 },
+  low = { files = { "low", "lowest", "medium", "high" }, zoom = 2, ticks = 3, msaa = 0 },
+  medium = { files = { "medium", "high", "low", "lowest" }, zoom = 3, ticks = 2, msaa = 2 },
+  high = { files = { "high", "medium", "low", "lowest" }, zoom = 6, ticks = 1, msaa = 4 },
 }
 local LARGEST = 1024 -- px of a side of a picture
 local KEPT = 12 -- pictures: more than can be seen at the same time
-local pictures, layers = {}, {} -- { key, canvas, w, h, msaa, used }
+local SEEN = 16 -- a picture asked for among the last so many may be on the screen
+local pictures, layer = {}, nil -- { key, canvas, w, h, msaa, used }
 local clock = 0
 
 -- What a vertex has. LÖVE 12 wants to know it by numbers, LÖVE 11 by names
@@ -43,9 +45,11 @@ for i, a in ipairs({
 end
 
 local shaders, edge = {}, nil
--- The graphics chip moves the vertices. count: bones, in steps of eight, since old phones have little room for them
+-- The graphics chip moves the vertices. count: bones, in steps of eight, since old phones have little room for them. The
+-- Vita has room for 64 and takes long to compile a shader, so there it is one for almost all models.
 local function shader(count)
-  count = math.ceil(count / 8) * 8
+  local step = love._os == "Vita" and 64 or 8
+  count = math.min(Glb.BONES, math.ceil(count / step) * step)
   shaders[count] = shaders[count]
     or love.graphics.newShader((new and "#pragma language glsl3\n" or "") .. ([[
     varying vec3 normal;
@@ -138,32 +142,42 @@ local function loaded(model, l)
   end
 end
 
--- A canvas of this size out of a list of `most`: the one that was not used for the longest time, or a new one
-local function canvas(list, most, w, h, msaa)
-  local old, same = nil, 0
-  for _, c in ipairs(list) do
-    if c.w == w and c.h == h and c.msaa == msaa then
-      same = same + 1
-      if not old or c.used < old.used then old = c end
-    end
-  end
-  if same >= most then return old end
-  while #list >= most do
-    local last = 1
-    for i, c in ipairs(list) do
-      if c.used < list[last].used then last = i end
-    end
-    table.remove(list, last).canvas:release()
-  end
-  local c = { w = w, h = h, msaa = msaa, used = 0 }
+local function made(w, h, msaa)
+  local c = { w = w, h = h, msaa = msaa, used = clock }
   c.canvas = love.graphics.newCanvas(w, h, { msaa = msaa, dpiscale = 1 })
   c.canvas:setFilter("linear", "linear")
-  list[#list + 1] = c
   return c
 end
 
-local function draw(model, all, out, layer, name, back, share, zoom)
-  local lg = love.graphics
+-- A canvas of this size: one that is not on the screen any more, or a new one. New ones cost time and, on the Vita,
+-- memory that is only free some frames later.
+local function canvas(w, h)
+  local old, last
+  for i, c in ipairs(pictures) do
+    if c.w == w and c.h == h and clock - c.used > SEEN and (not old or c.used < old.used) then old = c end
+    if not last or c.used < pictures[last].used then last = i end
+  end
+  if old then return old end
+  if #pictures >= KEPT then table.remove(pictures, last).canvas:release() end
+  pictures[#pictures + 1] = made(w, h, 0)
+  return pictures[#pictures]
+end
+
+-- Where all models are drawn before they get their line: one canvas with room for the largest so far
+local function room(w, h, msaa)
+  if not layer or layer.w < w or layer.h < h or layer.msaa ~= msaa then
+    local old = layer
+    if old and old.msaa == msaa then
+      w, h = math.max(w, old.w), math.max(h, old.h)
+    end
+    layer = made(math.min(LARGEST, math.ceil(w / 64) * 64), math.min(LARGEST, math.ceil(h / 64) * 64), msaa)
+    if old then old.canvas:release() end
+  end
+  return layer
+end
+
+local function draw(model, all, out, name, back, share, zoom, msaa)
+  local lg, on = love.graphics, room(out.w, out.h, msaa)
   local anim = model.animations[name] or model.animations.stand
   local a = all.model.anims[anim]
   local s = shader(#all.model.joints)
@@ -172,7 +186,7 @@ local function draw(model, all, out, layer, name, back, share, zoom)
   s:send("place", { (back and model.w - model.fx or model.fx) * zoom, model.fy * zoom, model.scale * zoom, depth })
   local turn = model.turn + (back and math.pi or 0)
   s:send("turn", { math.sin(turn), math.cos(turn), math.sin(model.tilt), math.cos(model.tilt) })
-  lg.setCanvas({ layer.canvas, depth = true })
+  lg.setCanvas({ on.canvas, depth = true })
   lg.clear(0, 0, 0, 0, true, true)
   lg.setShader(s)
   lg.setDepthMode("less", true)
@@ -185,10 +199,10 @@ local function draw(model, all, out, layer, name, back, share, zoom)
   lg.setCanvas(out.canvas)
   lg.clear(0, 0, 0, 0)
   local e, far = outline(), math.max(1, zoom / 2) -- half a px of the sheet wide, at least one of the picture
-  e:send("far", { far / out.w, far / out.h })
+  e:send("far", { far / on.w, far / on.h })
   lg.setShader(e)
   lg.setColor(1, 1, 1, 1)
-  lg.draw(layer.canvas)
+  lg.draw(on.canvas)
 end
 
 -- The picture of a model `share` (0 to 1) through a pose that lasts so many ticks, and px of it for one of the sheet;
@@ -215,16 +229,16 @@ function M.picture(model, name, back, share, ticks, wanted)
   love.graphics.reset()
   local ok, out = pcall(function()
     local w, h, all = model.w * zoom, model.h * zoom, loaded(model, l)
-    local c, layer = canvas(pictures, KEPT, w, h, 0), canvas(layers, 1, w, h, l.msaa)
+    local c = canvas(w, h)
     c.key = nil
-    draw(model, all, c, layer, name, back, step / steps, zoom)
-    c.key, c.used, layer.used = key, clock, clock
+    draw(model, all, c, name, back, step / steps, zoom, l.msaa)
+    c.key, c.used = key, clock
     return c.canvas
   end)
   love.graphics.pop()
   if ok then return out, zoom end
   model.broken = true -- the sheet from now on
-  Log.warn("mod", "3D model %s: %s", tostring(model.high or model.medium or model.low), tostring(out))
+  Log.warn("mod", "3D model %s: %s", tostring(model.high or model.medium or model.low or model.lowest), tostring(out))
   return nil
 end
 

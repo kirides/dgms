@@ -81,11 +81,11 @@ local MOST = { b = 127, B = 255, h = 32767, H = 65535 }
 local function numbers(s, from, kind, n, out)
   local have = #out
   if hasFFI then
-    local p, size = ffi.cast("const uint8_t*", s) + from, BYTES[kind]
-    local v = ffi.new(CTYPE[kind] .. "[1]")
+    -- all at once: where LuaJIT does not compile, as on the Vita during play, each call would take long
+    local v = ffi.new(CTYPE[kind] .. "[?]", n)
+    ffi.copy(v, ffi.cast("const uint8_t*", s) + from, n * BYTES[kind])
     for i = 0, n - 1 do
-      ffi.copy(v, p + i * size, size)
-      out[have + i + 1] = tonumber(v[0])
+      out[have + i + 1] = tonumber(v[i])
     end
     return
   end

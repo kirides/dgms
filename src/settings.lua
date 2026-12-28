@@ -39,7 +39,7 @@ local S = {
 if love ~= nil and love._os == "Android" then
   S.fullscreen, S.fps, S.models = true, 60, "low"
 elseif love ~= nil and love._os == "Vita" then
-  S.fullscreen, S.reflections, S.models = true, false, "off" -- what we add to the picture costs memory, and there is little
+  S.fullscreen, S.reflections, S.models = true, false, "lowest" -- what we add to the picture costs memory, and there is little
 end
 local FILE = "settings.lua"
 S.cppText, S.cppSprites, S.cppBoxes = true, true, true -- drawing in C++, see src/core/cdraw.lua
@@ -97,6 +97,7 @@ S.list = {
     label = "setting.models",
     choices = {
       { "off", "choice.off" },
+      { "lowest", "choice.detail.lowest" },
       { "low", "choice.detail.low" },
       { "medium", "choice.detail.medium" },
       { "high", "choice.detail.high" },

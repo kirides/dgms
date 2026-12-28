@@ -632,6 +632,13 @@ for _, art in pairs(content.modArt.figures) do
   seen = art.model
 end
 assert(seen.low == "robot.glb" and not seen.medium and not seen.high)
+-- A pack for small devices may have only the lowest
+wrong = pack((look("robot.glb", "idle"):gsub('file = "robot.glb"', 'lowest = "robot.glb"')))
+assert(not wrong.looks, wrong.looks)
+for _, art in pairs(content.modArt.figures) do
+  seen = art.model
+end
+assert(seen.lowest == "robot.glb" and not seen.low and not seen.high)
 clear()
 
 -- Sheets with lines for standing, walking and cheering

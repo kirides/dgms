@@ -142,7 +142,7 @@ return function(add)
     if type(art) == "table" and art.file then
       if not Packs.has(id, art.file) then error("there is no file " .. art.file, 0) end
       art.read = function(name) return Packs.read(id, name) end
-      local levels, there = { "high", "medium", "low" }, false
+      local levels, there = { "high", "medium", "low", "lowest" }, false
       for _, name in ipairs(levels) do
         there = there or art.model and art.model[name] and Packs.has(id, art.model[name])
       end

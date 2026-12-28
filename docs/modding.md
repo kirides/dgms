@@ -26,7 +26,7 @@ engine again after a change.
 
 A `.zip` stays packed: the game keeps it as one file in `mods/` and reads from it what it needs, so a pack of hundreds of pictures is opened once. That matters where
 opening files is slow, above all on the PS Vita. `python tools/packmod.py my_mod` packs a folder that way: `.png` and `.glb`, which are compressed already, are stored as they
-are. With `--models low` only the smallest 3D models go in, for devices with little room. Any other `.zip` works too. You can also copy the `.zip` into `mods/` yourself, under any name. When there is a folder and a `.zip` with the same `id`, the folder counts.
+are. With `--models lowest` (or `low`, `medium`, `high`) only that level of the 3D models goes in, for devices with little room. Any other `.zip` works too. You can also copy the `.zip` into `mods/` yourself, under any name. When there is a folder and a `.zip` with the same `id`, the folder counts.
 
 ## mod.lua
 
@@ -259,7 +259,7 @@ return {
       walker = { file = "agumon_map.png", width = 75, height = 79, scale = 2, feet = { 37, 65 }, animations = { ... } },
       picture = { file = "agumon_battle.png", width = 99, height = 121, feet = { 66, 109 }, body = { 58, 66 }, animations = { ... } },
       face = "agumon_face.png",
-      model = { file = "agumon.glb", medium = "agumon_medium.glb", low = "agumon_low.glb",
+      model = { file = "agumon.glb", medium = "agumon_medium.glb", low = "agumon_low.glb", lowest = "agumon_lowest.glb",
         scale = 41.4, turn = -40, tilt = 10, animations = { stand = "idle", attack = "bite", hurt = "ouch" } },
     },
   },
@@ -284,8 +284,8 @@ A `model` takes the place of the `picture` in battles. The `picture` is needed a
   Position, rotation and scale of bones can move, shapes (morph targets) cannot. The model looks along +Z and stands at 0, 0, 0, with +Y up.
 - `scale`: how many px of the battle sheet one unit of the model is high. `turn` and `tilt`: from where it is seen, in degrees. The team is seen from behind by itself.
 - `animations`: the names in the file for `stand`, `attack` and `hurt`; without it they have just these names. An attack is over within a second or so, however long the animation is.
-- `medium` and `low`: the same model with fewer triangles and smaller textures, for weaker devices. A missing one is replaced by another one, also when only its file is missing. As a rule of thumb: up to 8000, 3000 and
-  1000 triangles, and textures of 1024, 512 and 256 px. Players choose with "3D models in battle" in the settings: low at first on phones and in the browser, off on the PS Vita.
+- `medium`, `low` and `lowest`: the same model with fewer triangles and smaller textures, for weaker devices. A missing one is replaced by another one, also when only its file is missing. As a rule of thumb: up to 8000, 3000, 1000 and
+  500 triangles, and textures of 1024, 512, 256 and 128 px. Players choose with "3D models in battle" in the settings: low at first on phones and in the browser, lowest on the PS Vita.
 
 ## Battle effects
 

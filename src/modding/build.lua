@@ -167,6 +167,7 @@ local SHAPES = {
     file = { "text" },
     medium = { "text" },
     low = { "text" },
+    lowest = { "text" },
     scale = { "number!", 0.01, 10000 },
     turn = { "number", -360, 360 },
     tilt = { "number", -90, 90 },
@@ -588,8 +589,8 @@ end
 local TURNS = math.pi / 180
 function B:model(v, where)
   local d = self:read("model", v, where)
-  local out = { high = d.file, medium = d.medium, low = d.low, scale = d.scale, animations = {} }
-  if not (d.file or d.medium or d.low) then self:fail(where, "file is missing") end
+  local out = { high = d.file, medium = d.medium, low = d.low, lowest = d.lowest, scale = d.scale, animations = {} }
+  if not (d.file or d.medium or d.low or d.lowest) then self:fail(where, "file is missing") end
   out.turn, out.tilt = (d.turn or 0) * TURNS, (d.tilt or 0) * TURNS
   for pose, name in pairs(d.animations or { stand = "stand", attack = "attack", hurt = "hurt" }) do
     if pose ~= "stand" and pose ~= "attack" and pose ~= "hurt" or type(name) ~= "string" then

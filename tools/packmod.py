@@ -37,7 +37,12 @@ def collect(folder):
     return sorted(out, key=lambda f: (FIRST.index(f) if f in FIRST else len(FIRST), f))
 
 
-LEVELS = {"low": ["low", "medium", "file"], "medium": ["medium", "file", "low"], "high": ["file", "medium", "low"]}
+LEVELS = {
+    "lowest": ["lowest", "low", "medium", "file"],
+    "low": ["low", "lowest", "medium", "file"],
+    "medium": ["medium", "file", "low", "lowest"],
+    "high": ["file", "medium", "low", "lowest"],
+}
 
 
 def left_out(folder, names, level):
@@ -53,7 +58,7 @@ def left_out(folder, names, level):
             while depth and end < len(text):
                 depth += {"{": 1, "}": -1}.get(text[end], 0)
                 end += 1
-            files = {k: v for k, _, v in re.findall(r"\b(file|medium|low)\s*=\s*([\"'])(.+?)\2", text[m.end() : end]) if v in names}
+            files = {k: v for k, _, v in re.findall(r"\b(file|medium|lowest|low)\s*=\s*([\"'])(.+?)\2", text[m.end() : end]) if v in names}
             best = next((files[k] for k in LEVELS[level] if k in files), None)
             keep.add(best)
             drop.update(files.values())

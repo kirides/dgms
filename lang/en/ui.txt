@@ -957,6 +957,7 @@ setting.smallEnemies = Enemies as on the map
 setting.bossArt = Single bosses in battle art
 setting.reflections = Reflections in water
 setting.models = 3D models in battle
+choice.detail.lowest = Lowest detail
 choice.detail.low = Low detail
 choice.detail.medium = Medium detail
 choice.detail.high = High detail

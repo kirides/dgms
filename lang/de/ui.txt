@@ -957,6 +957,7 @@ setting.smallEnemies = Gegner wie auf der Karte
 setting.bossArt = Einzelne Bosse als Kampfbild
 setting.reflections = Spiegelungen im Wasser
 setting.models = 3D-Modelle im Kampf
+choice.detail.lowest = Sehr wenig Details
 choice.detail.low = Wenig Details
 choice.detail.medium = Mittlere Details
 choice.detail.high = Viele Details

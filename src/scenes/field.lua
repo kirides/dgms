@@ -512,17 +512,19 @@ function Field:day()
   end
   if levels > 0 then wide = wide .. " " .. T("field.levels", levels) end
   self.toast = { text = wide, t = 5 }
-  self.called = App.content.game.farm and App.content.game.farm.call
   if Evolve.undecided(App.state) then Scenes.push(require("src.scenes.learn").new()) end
 end
 
--- The report of the last day is there: asks whether to read it, once no scene plays.
+-- Asks whether to read the report of the last day, once no scene plays; false when there is nothing to ask. Either answer
+-- is one: the sign on the farm view stops calling, and the report can still be read on the farm.
 function Field:call()
-  local words = self.called
-  self.called = nil
-  self.events:ask(T(words), { T("report.view"), T("report.later") }, function(i)
-    if i == 0 then Scenes.push(require("src.scenes.report").new(App.farmReport)) end
+  local report, farm = App.farmReport, App.content.game.farm
+  if not (report and report.unread and farm and farm.call) then return false end
+  self.events:ask(T(farm.call), { T("report.view"), T("report.later") }, function(i)
+    report.unread = nil
+    if i == 0 then Scenes.push(require("src.scenes.report").new(report)) end
   end)
+  return true
 end
 
 -- Direction of travel in map pixels per step: input first, then the point that was clicked or tapped.
@@ -563,8 +565,7 @@ function Field:step()
     self.walking = false
     return false
   end
-  if self.called and App.farmReport then
-    self:call()
+  if self:call() then
     self.walking = false
     return false
   end

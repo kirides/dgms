@@ -12,6 +12,7 @@ local field, dragging -- where it is drawn, for clicks: { x, y, w, h, begin of t
 local args, texting = {}, false -- of love.load; whether letters could be typed at the start
 local offers -- what the server has, once it has answered
 local heardOn -- the channel of the last question
+local alone -- no network: nothing to wait for
 local wanted -- the version the player chose, while it is fetched
 local page, focus, buttons = 1, 1, love._os == "Vita" -- of the list; the field in focus; buttons: played with them
 -- s: how long to wait for the server; the same without a version to start instead; how long a version has to run to
@@ -132,9 +133,17 @@ local function ask(from, want)
   -- LÖVE 11 hands over a number after it as text
 end
 
-local function check()
+-- again: the player asks for it
+local function check(again)
   wanted = nil
   local from = address()
+  alone = not V.reachable(from)
+  if alone then
+    heardOn, best = nil, V.choose(state)
+    phase, note = "check", nil
+    if again or not best then menu(offline("")) end
+    return
+  end
   phase, note = "check", T.check
   if state.pinned then
     ask(from, false)
@@ -162,6 +171,12 @@ local function start(code, m)
   -- For the launcher of the game: what came of the question to the server, once. Returns text, bad
   LOADER = {
     times = { began, os.clock() }, -- for the log: when the loader began, and when the game did
+    -- also for the log: why this version
+    about = ("came with the app: %s, chosen by the player: %s%s"):format(
+      state.bundled and V.name(state.bundled) or "none",
+      state.pinned and V.name(state.pinned) or "none",
+      alone and ", no network" or ""
+    ),
     poll = function()
       local now = m or heardOn and heardOn:pop()
       m = nil
@@ -270,10 +285,8 @@ function love.load(given)
     locales[1] = ok and type(settings) == "table" and type(settings.language) == "string" and settings.language or nil
   end
   local ok, bundled = pcall(require, "loader.bundled") -- { code, name, sum } of game.zip
-  if ok and type(bundled) == "table" and (state.bundled or 0) < bundled.code then
-    V.store(bundled.code, assert(love.filesystem.read("game.zip")), bundled.sum, bundled.name)
-    state.bundled = bundled.code
-    V.save(state)
+  if ok and type(bundled) == "table" then
+    V.bundle(state, bundled, function() return love.filesystem.read("game.zip") end)
   end
   for _, l in ipairs(locales) do
     local words = WORDS[l:sub(1, 2)]
@@ -289,7 +302,14 @@ function love.update(dt)
   since = since + math.min(dt, 0.1)
   local m = heardOn and heardOn:pop()
   if m then return heard(m) end
-  if phase == "check" and best and since > WAIT then
+  if phase == "check" and alone then
+    for _, js in ipairs(love.joystick.getJoysticks()) do -- too short to press one
+      if js:isGamepadDown("a", "b", "x", "y", "start", "back", "leftshoulder", "rightshoulder") then
+        return menu(nil)
+      end
+    end
+    start(best)
+  elseif phase == "check" and best and since > WAIT then
     start(best) -- what the thread still loads is there next time
   elseif phase == "check" and since > PATIENCE then
     menu(offline("timeout"))
@@ -486,7 +506,7 @@ function love.draw()
         end, false, 44)
         y = y + 51
       end
-      button(T.again, mid - 130, y, 260, check, false, 44)
+      button(T.again, mid - 130, y, 260, function() check(true) end, false, 44)
       y = y + 51
       button(T.address, mid - 130, y, 260, function() edit(true) end, false, 44)
     else

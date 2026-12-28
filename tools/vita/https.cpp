@@ -84,7 +84,7 @@ static size_t collect(char *data, size_t size, size_t count, void *body)
 	return size * count;
 }
 
-static void start()
+static void network()
 {
 	static char pool[1024 * 1024];
 	static bool started = false;
@@ -95,6 +95,15 @@ static void start()
 	SceNetInitParam param = {pool, sizeof(pool), 0};
 	sceNetInit(&param); // says no when it runs already, which is as good
 	sceNetCtlInit();
+}
+
+static void start()
+{
+	static bool started = false;
+	if (started)
+		return;
+	started = true;
+	network();
 	curl_global_init(CURL_GLOBAL_ALL);
 	if (FILE *f = fopen("app0:/roots.bin", "rb"))
 	{
@@ -158,10 +167,22 @@ static int request(lua_State *L)
 	return 2;
 }
 
+// connected() -> false when the console has no network, neither Wi-Fi nor 3G; true also while it connects, and when it does not say.
+// To be called before the first thread that uses request().
+static int connected(lua_State *L)
+{
+	network();
+	int state = SCE_NETCTL_STATE_CONNECTED;
+	lua_pushboolean(L, sceNetCtlInetGetState(&state) < 0 || state != SCE_NETCTL_STATE_DISCONNECTED);
+	return 1;
+}
+
 extern "C" int luaopen_https(lua_State *L)
 {
 	lua_newtable(L);
 	lua_pushcfunction(L, request);
 	lua_setfield(L, -2, "request");
+	lua_pushcfunction(L, connected);
+	lua_setfield(L, -2, "connected");
 	return 1;
 }

@@ -316,6 +316,7 @@ local function started()
     out[4] - out[3],
     out[5] - out[4]
   )
+  if LOADER and LOADER.about then Log.info("start", "%s", LOADER.about) end
   started = nil
 end
 

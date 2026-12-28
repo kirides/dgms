@@ -54,6 +54,30 @@ function V.store(code, bytes, sum, name)
   assert(fs.write(DIR .. code .. ".ok", sum))
 end
 
+-- The version that came with the app. b = loader.bundled: { code, name, sum }; read() -> its zip. It is unpacked once. On the
+-- Vita somebody has installed this app just now if it brings another one than the last: then this one is to run, also when it is
+-- older, had failed before or another one was chosen. Elsewhere two copies of the app may lie side by side.
+function V.bundle(state, b, read)
+  if (state.bundled or 0) >= b.code and not (VITA and state.bundled ~= b.code) then return end
+  V.store(b.code, assert(read()), b.sum, b.name)
+  state.bundled = b.code
+  if VITA then
+    state.pinned, state.bad[b.code] = nil, nil
+    state.trying, state.tries = nil, 0
+    for _, code in ipairs(V.installed()) do
+      if code > b.code then V.remove(code) end
+    end
+  end
+  V.save(state)
+end
+
+-- false when this device has no network and the channel needs one. Only the Vita can tell.
+function V.reachable(channel)
+  if not VITA or Channel.isLocal(channel) then return true end
+  local ok, https = pcall(require, "https")
+  return not (ok and https.connected) or https.connected()
+end
+
 -- Complete ones, the newest first
 function V.installed()
   local out = {}

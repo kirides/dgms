@@ -23,6 +23,7 @@ Disk.patient = false -- what is new waits for the disk then; else it is not kept
 local BIN, IDX = "/pictures.bin", "/pictures.idx"
 Disk.reads, Disk.writes = 0, 0
 Disk.unpacking = 0 -- seconds of `reading` that were not spent on the memory card
+Disk.slowest, Disk.slowSize = 0, 0 -- the longest single reading (s) and its bytes; whoever wants to know sets it back to 0
 Disk.reading, Disk.writing = 0, 0 -- seconds that took, looking for what is not there included
 local function clock() return love.timer and love.timer.getTime() or 0 end
 
@@ -230,6 +231,9 @@ local function read(folder, name)
   local book = open(folder)
   local s = bytes(folder, book, name)
   local ok, v, there = true, nil, clock()
+  if s and there - start > Disk.slowest then
+    Disk.slowest, Disk.slowSize = there - start, #s
+  end
   if s then
     ok, v = pcall(function()
       if Native.there then return Native.engine.run("unbake", s) end

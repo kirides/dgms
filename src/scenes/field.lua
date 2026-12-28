@@ -321,6 +321,7 @@ end
 
 function Field:arrive(index, trigger)
   local before = spent()
+  Disk.slowest, Disk.slowSize = 0, 0
   if App.content.maps.instead then
     index, trigger = App.content.maps.instead(index, trigger, App.state.flags)
   end
@@ -347,7 +348,7 @@ function Field:arrive(index, trigger)
   if d[1] < 0.2 then return end
   Log.info(
     "place",
-    "took %.0f ms: %d pictures read %.0f (unpacking %.0f), %d written %.0f, ROM read %d times %.0f, sound %.0f",
+    "took %.0f ms: %d pictures read %.0f (unpacking %.0f), %d written %.0f, ROM read %d times %.0f, sound %.0f, slowest picture %.0f for %.1f KB",
     d[1] * 1000,
     d[2],
     d[3] * 1000,
@@ -356,7 +357,9 @@ function Field:arrive(index, trigger)
     d[5] * 1000,
     d[6],
     d[7] * 1000,
-    d[8] * 1000
+    d[8] * 1000,
+    Disk.slowest * 1000,
+    Disk.slowSize / 1024
   )
 end
 

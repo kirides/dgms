@@ -22,6 +22,7 @@ local Sprites = require("src.rom.fieldsprites")
 local Events = require("src.events")
 local Dialog = require("src.ui.dialog")
 local Farm = require("src.farm")
+local Fixes = require("src.fixes")
 local Evolve = require("src.evolve")
 local Sound = require("src.sound")
 local Layout = require("src.ui.layout")
@@ -127,6 +128,8 @@ function Field:load(index, x, y, trigger)
   self.cycles = nil
   self.counter, self.ticks, self.late = 0, 0, 0
   self.inside = Walk.trigger(self.triggers, x, y) -- the rectangle we arrive in must be left before it fires
+  -- the button is silent there for as long
+  self.arrived = App.content.game.maps and App.content.game.maps.quietArrival and trigger ~= -1 and self.inside or nil
   self:remember()
   App.state.vars[4] = trigger -- the script asks where the player came from
   self.events = Events.new(self, index, self.events)
@@ -591,6 +594,7 @@ function Field:step()
   self.walking = Walk.step(self:walls(), self.p, vx, vy, U.body)
   local k
   k, self.inside = Walk.fire(self.triggers, self.p.x, self.p.y, vx, vy, self.inside)
+  if self.inside ~= self.arrived then self.arrived = nil end
   if k and self.events:fire(k) then
     self.target = nil
     return true
@@ -1091,6 +1095,8 @@ function Field:pressed(a, isRepeat)
     local someone = self:facing()
     if someone and self.slots[someone].talk then return self.slots[someone].talk() end -- put there by a mod
     if someone and self.events:fire(self.events.talk + someone) then return end
+    if k and k == self.arrived then return end
+    k = k and Fixes.pad(App.content.game, self.index, k, App.state.flags)
     if k and self.triggers[k].button and self.events:fire(k) then return end
     if k and exits[k] and self.triggers[k].button then self:arrive(exits[k].map, exits[k].trigger) end
   end

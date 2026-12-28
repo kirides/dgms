@@ -11,6 +11,16 @@ return {
     { id = "heal", species = { 247, 274 } },
     { id = "ko", skills = { 196, 65 } },
     { id = "names", species = { 67, 193 } },
+    -- The cell in the middle of a transfer pad is a rectangle of its own, where one arrives. In these places it leads
+    -- home as well, but past the healing scene of the pad (0x3D68 in overlay 3): in Drain Tunnel always, in Training
+    -- Peak in one part of the story, with the flags `set` and without `clear`.
+    {
+      id = "pads",
+      pads = {
+        { map = 25, middle = 0, pad = 12 },
+        { map = 24, middle = 3, pad = 4, set = { 0x7D, 0x7F, 0x94 }, clear = { 0x8D } },
+      },
+    },
   },
   offline = require("data.games.dwds.offline"),
   title = "Digimon World DS",
@@ -147,6 +157,7 @@ return {
   -- Field maps: overlay 3 holds the map scripts, dat/MAP the pictures. See src/rom/maps.lua.
   maps = {
     overlay = 3,
+    quietArrival = true, -- the button does nothing in the rectangle one arrived in (0x022018E4, 0x02093770)
     count = 171,
     ops = require("data.games.dwds.scriptops"),
     -- A new game, without a Digimon: the school's computer room. It is no place of its own but the part of script 0 at

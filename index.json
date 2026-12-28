@@ -2,6 +2,25 @@
  "name": "Digital World",
  "versions": [
   {
+   "version": "2026.12.28-1529",
+   "code": 520709,
+   "url": "https://github.com/kirides/dgms/releases/download/2026.12.28-1529/digital-world-2026.12.28-1529.zip",
+   "sha256": "6b26b4b258968839e9a44deed23a0a57df97551775b3e97b9d65c068758e2dc8",
+   "size": 3609029,
+   "wrapper": 1,
+   "vita": 1,
+   "notes": "5a6ab7b Merge pull request #55 from kirides/claude/project-thread-5y35iy",
+   "engine": {
+    "vita": {
+     "id": "d6aca9b1dcfbb28b",
+     "url": "https://github.com/kirides/dgms/releases/download/2026.12.28-1529/digital-world-vita-d6aca9b1dcfbb28b.bin",
+     "sha256": "563e8a1fe3fb433fab09025b8c1d1fadca30c97847811333f2224fc64a92cd10",
+     "size": 7085837
+    }
+   },
+   "tag": "2026.12.28-1529"
+  },
+  {
    "version": "2026.12.28-1146",
    "code": 520486,
    "url": "https://github.com/kirides/dgms/releases/download/2026.12.28-1146/digital-world-2026.12.28-1146.zip",

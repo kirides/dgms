@@ -100,7 +100,13 @@ return {
   hintDot = { 0, 0.3, 0.14 },
   hp = { 0.45, 0.95, 0.72 },
   mp = { 0.68, 0.58, 1 },
-  range = { on = { 1, 0.68, 0.1 }, all = { 0.25, 0.6, 1 }, off = { 0.32, 0.3, 0.22 }, edge = { 0.86, 0.78, 0.5 } },
+  range = {
+    on = { 1, 0.68, 0.1 },
+    all = { 0.25, 0.6, 1 },
+    off = { 0.32, 0.3, 0.22 },
+    edge = { 0.86, 0.78, 0.5 },
+    empty = { 0.36, 0.42, 0.52 }, -- for `off` where the boxes are small and have no edge
+  },
   pages = { -- colours of the bubbles on the Digimon page
     { 0.1, 0.42, 0.78 },
     { 0.78, 0.24, 0.16 },

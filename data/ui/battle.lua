@@ -58,7 +58,7 @@ return {
   },
   -- skill list; touch: height of a row for a finger; the offset is its lower left corner;
   -- range: what is kept free at the right for the places a skill reaches and its element and MP
-  skills = { anchor = { 0, 1 }, offset = { 183, -52 }, width = 218, row = 17, touch = 28, range = 122 },
+  skills = { anchor = { 0, 1 }, offset = { 183, -52 }, width = 203, row = 17, touch = 28, range = 107 },
   -- the button A for a finger, px: what counts as it; its size; its place in the looks of the original
   thumb = { r = 42, shown = 27, right = 46, bottom = 74 },
   -- fast forward there, its middle from the lower right corner

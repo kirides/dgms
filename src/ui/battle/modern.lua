@@ -640,7 +640,7 @@ function M.drawSkills(self)
     local up = (row - S.row) / 2
     local name, font = Layout.fit(s.name, w - 16 - S.range, App.fonts.small, App.fonts.tiny)
     G.text(name, x + 8, Layout.middle(yy, row, font), c, font)
-    Skin.range(s, x + w - 8 - S.range + 6, yy + math.floor((row - 9) / 2))
+    Skin.range(s, x + w - 8 - S.range + 6, yy + math.floor((row - 6) / 2), true)
     lg.setFont(App.fonts.tiny)
     lg.setColor(c)
     lg.printf(T("battle.cost", (names[s.element] or ""), Combat.cost(self.actor, s)), x, yy + 3 + up, w - 8, "right")

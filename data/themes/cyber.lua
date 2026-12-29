@@ -71,7 +71,13 @@ return {
     hintDot = night,
     hp = { 0.35, 0.95, 0.5 },
     mp = { 0.4, 0.72, 1 },
-    range = { on = gold, all = { 0.3, 0.8, 1 }, off = { 0.05, 0.12, 0.24 }, edge = { 0.35, 0.65, 0.85 } },
+    range = {
+      on = gold,
+      all = { 0.3, 0.8, 1 },
+      off = { 0.05, 0.12, 0.24 },
+      edge = { 0.35, 0.65, 0.85 },
+      empty = { 0.36, 0.42, 0.52 }, -- for `off` where the boxes are small and have no edge
+    },
     pages = { { 0.03, 0.2, 0.42 }, { 0.03, 0.2, 0.42 }, { 0.03, 0.2, 0.42 }, { 0.03, 0.2, 0.42 }, { 0.03, 0.2, 0.42 } },
   },
   -- Calumon's report, see data/ui/report.lua

@@ -44,6 +44,21 @@ function V:toggle()
   return true
 end
 
+-- The button: what is at this place in turn: the minimap, the farm, or nothing, where a finger moves the view. Who has
+-- turned the minimap off only switches the farm. Returns false when there is nothing to change.
+function V:turn()
+  if Settings.minimap == "off" or self.deed and not Settings.farm then return self:toggle() end
+  if Settings.farm and any() then
+    self:toggle()
+    Settings.set("minimap", "swipe")
+  elseif Settings.minimap == "swipe" then
+    Settings.set("minimap", "on")
+  elseif not self:toggle() then -- no farm yet
+    Settings.set("minimap", "swipe")
+  end
+  return true
+end
+
 function V:shown() return self.alpha > 0.5 end
 
 -- The farm to show: where the deed is, else the one the Digivice shows (Dawn, Dusk) or the first; it stays while the

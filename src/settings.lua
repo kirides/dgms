@@ -22,6 +22,7 @@ local S = {
   language = "en",
   names = "language",
   uiScale = 1,
+  minimap = "on", -- or "off", or "swipe": none, but a finger moves the view, as in the originals
   mapScale = 1,
   farmScale = 1,
   fps = 0,
@@ -107,6 +108,11 @@ S.list = {
   { key = "farmEvents", label = "setting.farmEvents", choices = SWITCH },
   { key = "partyCards", label = "setting.partyCards", choices = SWITCH },
   { key = "uiScale", label = "setting.uiScale", choices = SIZES },
+  {
+    key = "minimap",
+    label = "setting.minimap",
+    choices = { { "off", "choice.off" }, { "on", "choice.on" }, { "swipe", "choice.swipe" } },
+  },
   { key = "mapScale", label = "setting.mapScale", choices = SIZES },
   { key = "farmScale", label = "setting.farmScale", choices = SIZES },
   { key = "fullscreen", label = "setting.fullscreen", choices = SWITCH },

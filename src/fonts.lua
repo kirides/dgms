@@ -48,7 +48,7 @@ function F.refresh()
   local key = (View.sharp and tostring(k) or tostring(game or "classic"))
     .. (View.touch and " touch" or "")
     .. " "
-    .. Lang.turn
+    .. (game and Lang.turn or LangFont.turns()) -- of the letters of a game each one counts
   if key == now then return end
   now = key
   -- The last ones stay as well: with a finger letters are larger, and one may change to buttons and back at any time.

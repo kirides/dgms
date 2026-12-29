@@ -176,11 +176,14 @@ end
 
 -- t: a gentle task that goes first in the next step, before all of the list. Who needs it says so again for each step,
 -- and looks at t.over.
+local HURRY = 0.008 -- seconds of a frame for it: somebody is looking at the place where it is missing
 local urgent
 function A.first(t) urgent = t end
 
 -- budget: seconds, where a frame has more or less room than in a place
+A.steps = 0 -- how often it was called: not every scene does
 function A.step(budget)
+  A.steps = A.steps + 1
   budget = budget or BUDGET
   local now = urgent
   urgent = nil
@@ -191,7 +194,7 @@ function A.step(budget)
   end
   if not Memory.spare() then return end
   if now then
-    now.over = work(now, budget)
+    now.over = work(now, math.max(budget, HURRY))
     return
   end
   if not task then

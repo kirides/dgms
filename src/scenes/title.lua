@@ -17,6 +17,7 @@ local Disk = require("src.diskcache")
 local Engine = require("src.engine")
 local Library = require("src.library")
 local Opening = require("src.opening")
+local Code = require("src.code")
 local Compiler = require("src.compiler")
 local Step = require("src.step")
 local Mods = require("src.mods")
@@ -815,6 +816,7 @@ function Title:ahead()
     Opening.begin(last.game)
   end
   Opening.step(AHEAD)
+  if Opening.idle() then Code.warm() end
 end
 
 function Title:update(dt)

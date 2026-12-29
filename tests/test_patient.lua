@@ -46,4 +46,27 @@ assert(frame(true, 5) == 1)
 content.sprite = function() error("broken") end -- as before: whoever draws it hears of it
 frame(true, 6)
 assert(not pcall(frame, true, 6))
+
+-- a face beside words comes a little later; where nothing works beside the game it is read at once, almost
+local asked = 0
+content.menuSprite = function(n)
+  Native.pause()
+  asked = asked + 1
+  return n < 9 and { n } or nil
+end
+local function look(n, works)
+  for i = 1, 100 do
+    local f = G.face(content, n)
+    if f then return f[1], i end
+    if works then Ahead.step() end
+  end
+end
+local n, frames = look(3, true)
+assert(n == 3 and frames > 1 and frames < 10)
+assert(select(2, look(3, true)) == 1)
+n, frames = look(4, false)
+assert(n == 4 and frames > 1 and frames <= 6, frames)
+assert(not look(9, true))
+Native.there = false
+assert(select(2, look(5, false)) == 1)
 print("patient drawing: ok")

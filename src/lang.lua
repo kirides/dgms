@@ -20,15 +20,18 @@ local index = setmetatable({}, { __mode = "k" }) -- the same: [table][key]
 
 -- Files. In LÖVE those of the game and of the save folder together, so a language can be added or completed without
 -- touching the game.
+local listed = {} -- until the language changes: a list takes a PS Vita 30 ms
 local function names(dir)
   if not (love and love.filesystem and love.filesystem.getDirectoryItems) then -- in tests
     local f = io.open(dir .. "/ui.txt")
     if f then f:close() end
     return f and { "ui.txt" } or {}
   end
-  local out = love.filesystem.getDirectoryItems(dir)
-  table.sort(out)
-  return out
+  if not listed[dir] then
+    listed[dir] = love.filesystem.getDirectoryItems(dir)
+    table.sort(listed[dir])
+  end
+  return listed[dir]
 end
 
 local function read(path)
@@ -240,6 +243,7 @@ end
 
 -- { { code, name }, ... } of all languages there are, English first. The name is the word "language.name" in it.
 function L.list()
+  listed = {}
   local out = { { "en", "English" } }
   for _, code in ipairs(names("lang")) do
     if code ~= "en" and code:match("^[%w_%-]+$") and #names("lang/" .. code) > 0 then
@@ -418,7 +422,7 @@ end
 
 -- Another language, at once
 function L.use(code)
-  L.code, L.turn = code, L.turn + 1
+  L.code, L.turn, listed = code, L.turn + 1, {}
   base = load("en")
   own = code == "en" and base or load(code)
   for game in pairs(words) do

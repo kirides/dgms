@@ -53,6 +53,9 @@ function O.ready(game) return job and job.game == game and job.content or nil en
 -- Does it hold or read any game?
 function O.busy() return job ~= nil end
 
+-- Has it read all that it was told to?
+function O.idle() return not job or job.over end
+
 function O.take(game)
   if job and job.why then O.drop() end -- perhaps it goes now
   O.begin(game)

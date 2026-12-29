@@ -363,7 +363,7 @@ function P.font(file, size, classic)
     return App.fonts[classic or size >= 16 and "big" or size >= 12 and "talk" or size >= 9 and "small" or "tiny"]
   end
   local k = View.density()
-  local state, Fonts = k .. " " .. Lang.turn, require("src.fonts")
+  local state, Fonts = k .. " " .. require("src.langfont").turns(), require("src.fonts")
   if lettersOf ~= state then
     local last = { letters, lettersOf, picked }
     if before and before[2] == state then

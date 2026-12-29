@@ -70,7 +70,7 @@ function M.draw(kind, who, sprite)
   if not image then return end
   lg.setColor(1, 1, 1)
   lg.draw(image, x, y, 0, z, z)
-  local s = k.face and sprite and App.content.menuSprite(sprite)
+  local s = k.face and sprite and G.face(App.content, sprite)
   if s then -- it stands on the lower edge of its frame and may rise above it
     local a = s.anims and s.anims[0] and s.anims[0][1] or { ax = 0, ay = 0 }
     -- one of a Digimon, of a mod or of another game hangs from its upper edge instead: into the middle, on the edge

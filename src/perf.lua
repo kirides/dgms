@@ -11,6 +11,12 @@ local EVERY = 0.5 -- s between two readings of the numbers: they can be read, an
 local GOOD, FAIR = 1 / 55, 1 / 28 -- s of a picture: up to these it is green, yellow; above red
 local TOP = 0.05 -- s, the height of the graph
 
+-- The numbers must not make slow what they measure. They stay the same for EVERY s, so the panel is painted once for that
+-- time, and the graph is a mesh in which each picture only changes its own bar. Not on the Vita, where nobody has
+-- measured it: there all is drawn anew, and tools/vita/times.cpp leaves it out.
+local kept = love ~= nil and love._os ~= "Vita"
+local sheet, bars, added, barred = nil, nil, 0, 0 -- the panel; the mesh; pictures so far, and those the mesh knows
+
 local ring, last = {}, 0 -- of the last KEEP pictures: { all, update, draw, synth, overlay }, reused; last: place of the newest
 local begun, mark -- when this picture and its current part began
 local now = { update = 0, draw = 0, overlay = 0 }
@@ -77,11 +83,12 @@ local function reset()
   if Times then Times.frame(false) end
   measuring = false
   ring, last, shown, waste, before = {}, 0, nil, 0, nil
+  sheet, bars, added, barred = nil, nil, 0, 0
 end
 
 -- A picture took so many seconds in all, for the rules of the game, for drawing, for making sound, and for these numbers
 function P.add(all, update, draw, synth, overlay)
-  last = last % P.KEEP + 1
+  last, added = last % P.KEEP + 1, added + 1
   local r = ring[last] or {}
   r[1], r[2], r[3], r[4], r[5] = all, update, draw, synth, overlay
   ring[last] = r
@@ -340,52 +347,94 @@ local function blocks(lines)
   return out
 end
 
-local function shade(seconds, alpha)
-  if seconds <= GOOD then
-    love.graphics.setColor(0.35, 0.9, 0.5, alpha)
-  elseif seconds <= FAIR then
-    love.graphics.setColor(1, 0.8, 0.3, alpha)
-  else
-    love.graphics.setColor(1, 0.4, 0.35, alpha)
-  end
+local function tint(seconds)
+  if seconds <= GOOD then return 0.35, 0.9, 0.5 end
+  if seconds <= FAIR then return 1, 0.8, 0.3 end
+  return 1, 0.4, 0.35
 end
+
+local function shade(seconds, alpha)
+  local r, g, b = tint(seconds)
+  love.graphics.setColor(r, g, b, alpha)
+end
+
+local function high(seconds) return math.min(1, seconds / TOP) end
 
 -- A bar for each picture, the newest at the right: the bright part is work, the dark one waiting
 local function graph(x, y, w, h)
   local lg, step = love.graphics, w / P.KEEP
-  local function bar(i, seconds)
-    local high = math.min(1, seconds / TOP) * h
-    lg.rectangle("fill", x + w - i * step, y + h - high, step, high)
-  end
   for i = 1, P.KEEP do
     local r = sample(i)
     if not r then break end
-    shade(r[1], 0.4)
-    bar(i, r[1])
-    shade(r[1], 1)
-    bar(i, r[2] + r[3])
-  end
-  lg.setColor(1, 1, 1, 0.35)
-  for _, rate in ipairs({ 60, 30 }) do
-    lg.rectangle("fill", x, y + h - h / (rate * TOP), w, 0.5)
+    for k = 1, 2 do
+      local v = k == 1 and r[1] or r[2] + r[3]
+      shade(r[1], k == 1 and 0.4 or 1)
+      lg.rectangle("fill", x + w - i * step, y + h - high(v) * h, step, high(v) * h)
+    end
   end
 end
 
-local function panel()
-  local lg, App, all = love.graphics, require("src.app"), Settings.perf == "all"
+-- The same with the mesh: place i of `ring` has the bars from i - 1 to i, as high as 1. Drawn in two parts, the older
+-- pictures at the left.
+local function meshed(x, y, w, h)
+  local lg, step = love.graphics, w / P.KEEP
+  if not bars then
+    bars, barred = lg.newMesh(P.KEEP * 8, "triangles", "stream"), added - P.KEEP
+    local map = {}
+    for i = 0, P.KEEP * 2 - 1 do
+      for _, corner in ipairs({ 1, 2, 3, 1, 3, 4 }) do
+        map[#map + 1] = i * 4 + corner
+      end
+    end
+    bars:setVertexMap(map)
+  end
+  for back = math.min(P.KEEP, added - barred), 1, -1 do
+    local i = (last - back) % P.KEEP + 1
+    local s = ring[i]
+    for k = 0, s and 1 or -1 do
+      local r, g, b = tint(s[1])
+      local at, a, top = (i - 1) * 8 + k * 4, k == 0 and 0.4 or 1, -high(k == 0 and s[1] or s[2] + s[3])
+      bars:setVertex(at + 1, i - 1, top, 0, 0, r, g, b, a)
+      bars:setVertex(at + 2, i, top, 0, 0, r, g, b, a)
+      bars:setVertex(at + 3, i, 0, 0, 0, r, g, b, a)
+      bars:setVertex(at + 4, i - 1, 0, 0, 0, r, g, b, a)
+    end
+  end
+  barred = added
+  lg.setColor(1, 1, 1)
+  local left = x + w - last * step
+  if last < P.KEEP then
+    bars:setDrawRange(last * 12 + 1, (P.KEEP - last) * 12)
+    lg.draw(bars, left - w, y + h, 0, step, h)
+  end
+  bars:setDrawRange(1, last * 12)
+  lg.draw(bars, left, y + h, 0, step, h)
+end
+
+local LEFT, TALL = 4, 26 -- where the panel begins, the height of the graph
+
+-- How large the panel is with the fonts that are set
+local function measured()
+  local App, all = require("src.app"), Settings.perf == "all"
   local font, bold = App.fonts.tiny, App.fonts.small
-  local row, w = font:getHeight(), bold:getWidth(shown.fps) + font:getWidth(shown.frame) + 18
-  local h = bold:getHeight() + 4
+  local w, h = bold:getWidth(shown.fps) + font:getWidth(shown.frame) + 18, bold:getHeight() + 4
   if all then
     for _, l in ipairs(shown.lines) do
-      h = h + (l[1] and row or 4)
+      h = h + (l[1] and font:getHeight() or 4)
       if l[1] then w = math.max(w, font:getWidth(l[1]) + font:getWidth(l[2]) + 22) end
     end
     h = h + 32
   end
-  local x, y = 4, 4
+  shown.w, shown.h = w, h
+end
+
+-- All but the graph
+local function panel()
+  local lg, App = love.graphics, require("src.app")
+  local font, bold = App.fonts.tiny, App.fonts.small
+  local x, y, w = LEFT, LEFT, shown.w
   lg.setColor(0.03, 0.05, 0.1, 0.8)
-  lg.rectangle("fill", x, y, w, h, 3, 3)
+  lg.rectangle("fill", x, y, w, shown.h, 3, 3)
   x, y, w = x + 6, y + 2, w - 12
   shade(shown.mean, 1)
   lg.setFont(bold)
@@ -393,17 +442,47 @@ local function panel()
   lg.setFont(font)
   lg.setColor(1, 1, 1)
   lg.print(shown.frame, x + w - font:getWidth(shown.frame), y + bold:getBaseline() - font:getBaseline())
-  if not all then return end
-  y = y + bold:getHeight()
-  graph(x, y, w, 26)
-  y = y + 30
+  if not shown.blocks then return end
+  y = y + bold:getHeight() + TALL + 4
   for _, block in ipairs(shown.blocks) do -- a line at a time took longer than the whole game
     lg.setColor(0.7, 0.8, 0.95)
     lg.print(block[1], x, y)
     lg.setColor(1, 1, 1)
     lg.printf(block[2], x, y, w, "right")
-    y = y + block.count * row + 4
+    y = y + block.count * font:getHeight() + 4
   end
+end
+
+local function pictures()
+  local lg = love.graphics
+  local x, y, w = LEFT + 6, LEFT + 2 + require("src.app").fonts.small:getHeight(), shown.w - 12
+  if kept then
+    meshed(x, y, w, TALL)
+  else
+    graph(x, y, w, TALL)
+  end
+  lg.setColor(1, 1, 1, 0.35)
+  for _, rate in ipairs({ 60, 30 }) do
+    lg.rectangle("fill", x, y + TALL - TALL / (rate * TOP), w, 0.5)
+  end
+end
+
+-- k: px of the screen for one of the panel
+local function paint(scaled, k)
+  local lg = love.graphics
+  local w, h = math.ceil((LEFT + shown.w) * k) + 1, math.ceil((LEFT + shown.h) * k) + 1
+  if not sheet or sheet:getWidth() < w or sheet:getHeight() < h then
+    if sheet then w, h = math.max(w, sheet:getWidth()), math.max(h, sheet:getHeight()) end
+    sheet = lg.newCanvas(w, h, { dpiscale = 1 })
+    sheet:setFilter("nearest", "nearest")
+  end
+  lg.push("all")
+  lg.reset()
+  lg.setCanvas(sheet)
+  lg.clear(0, 0, 0, 0)
+  scaled(panel)
+  lg.pop()
+  shown.painted = true
 end
 
 local function draw()
@@ -423,12 +502,33 @@ local function draw()
     shown.blocks = shown.lines and blocks(shown.lines)
     since, waste = t, 0
   end
-  local lg, View = love.graphics, require("src.core.view")
+  local lg, View, Fonts = love.graphics, require("src.core.view"), require("src.fonts")
+  local less, d = math.min(1, View.h / 300), lg.getDPIScale()
+  local function scaled(f, scale)
+    lg.scale(scale or View.scale * d)
+    Fonts.scaled(less, f)
+  end
+  if not shown.w then
+    lg.push()
+    scaled(measured)
+    lg.pop()
+  end
+  if kept and not shown.painted then paint(scaled, View.scale * d * less) end
   lg.push("all")
   lg.origin()
   lg.translate(View.ox, View.oy)
-  lg.scale(View.scale)
-  require("src.fonts").scaled(math.min(1, View.h / 300), panel)
+  if kept then
+    lg.setColor(1, 1, 1)
+    lg.setBlendMode("alpha", "premultiplied")
+    lg.draw(sheet, 0, 0, 0, 1 / d)
+    lg.setBlendMode("alpha")
+    if shown.blocks then scaled(pictures, View.scale) end
+  else
+    scaled(function()
+      panel()
+      if shown.blocks then pictures() end
+    end, View.scale)
+  end
   lg.pop()
 end
 

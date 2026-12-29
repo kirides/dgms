@@ -6,7 +6,8 @@
 local VITA = love._os == "Vita"
 local Channel = require("loader.channel")
 -- CHANNELS: `address` in the state is kept as it was typed, and may be a folder on the device (src/update.lua asks)
-local V = { WRAPPER = 1, CHANNELS = true }
+-- LOVE goes up when the app gets another version of LÖVE: src/cpp.lua says what depends on it
+local V = { WRAPPER = 1, CHANNELS = true, LOVE = 1 }
 local NEEDS = VITA and "vita" or "wrapper"
 local DIR, STATE = "app/", "app/state.lua"
 local fs = love.filesystem

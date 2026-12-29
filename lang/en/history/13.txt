@@ -2,5 +2,8 @@
 - Version history: the notes of the last releases are listed by release, and what was missing in them is there now.
 - Android: battles and walking run more smoothly, with shorter pauses at new places and when the first battle begins.
 - Android: the new setting "Battery saver" keeps the game on the power-saving processor cores, still with 60 frames per second on the tablet we tested.
+- Android: text, boxes and characters are drawn in C++ like on the PS Vita, which makes menus faster. The switches on the page "Performance" can turn it off.
+- The performance overlay itself takes far less time.
+- Android: maps are no longer black on phones with an older graphics chip such as the Adreno 306.
 - Setting "Minimap" (Video): off, on or swipe. With swipe there is no minimap; drag the place with a finger or the mouse to look around, as on the DS. Let go and the view returns to you.
 - The button for the farm (V, Back) now goes through minimap, farm and swipe. If you turned the minimap off, it only switches the farm.

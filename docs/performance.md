@@ -2,6 +2,8 @@
 
 F3, or the setting "Performance overlay", switches between one line, all numbers and off (`src/perf.lua`).
 While it is shown, a row is added to `perf.txt` in the save folder every 2 seconds, with tabs between the columns, for comparing runs.
+The numbers change twice a second, so the panel is painted once for that time, and the graph is a mesh in which each picture only changes its own bar. Drawn
+anew each time, all numbers took 2.7 ms of a picture on a slow core of a tablet, more than a third of a battle; now they take about 0.4 ms.
 
 | Number | Meaning |
 |---|---|
@@ -85,8 +87,14 @@ Measured with Digimon World DS on a tablet with a Snapdragon 662 (four fast and 
 | Longest frame at a new place, median of 16 | 26 ms | 19 ms | 29 ms |
 | Work for a frame of a battle, on a slow core at its full clock | 13.9 ms | 7.8 ms | 7.8 ms |
 
+Drawing in C++ (`tools/vita/draw.cpp`) takes a further 5 % off a battle there and about 20 % off the menus with the most text, each on a slow core.
+
 A Moto G3 from 2015 (four equal cores, 32 bit, with a test build of the engine) shows World DS with 60 frames per second as well. Its battles ran at about
 1360 MHz before and at 1000 MHz now. The Lua compiler makes no difference there.
+
+Its graphics chip, an Adreno 306, needs care: when a shader looks up a colour with a number that it has just read from another picture, a plain `Texel`
+reads the wrong picture. `src/ui/layers.lua` gives the level of the picture there (`textureLod`), which works. Compare pictures of such a device with those of
+another one, not only with its own.
 
 When measuring, take the processor time of the thread (`CLOCK_THREAD_CPUTIME_ID`), not the clock, and note which cores it ran on and how fast: a phone that
 has little to do slows its cores down, so the same work seems to take longer.

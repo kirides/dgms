@@ -153,15 +153,19 @@ function S:center(slot)
   if slot ~= 0 then Events.center(self, slot) end
 end
 
-local function sprite(self, o, x, y)
+local function figure(self, o)
   local content = App.content
   local id = o.id or o.mon and content.species[self.deed.m.id].walker
-  local sp = id and content.fieldSprite and content.fieldSprite(id)
+  return id and content.fieldSprite and content.fieldSprite(id) or nil
+end
+
+local function sprite(self, o, x, y)
+  local sp = figure(self, o)
   G.lifted(o.glow)
   if sp then
     G.fieldSprite(sp, o.dir + (o.walking and not o.fixed and o.dir < 8 and 8 or 0), self.ticks_, x, y, nil, o.image)
   elseif o.mon then
-    G.digimon(content, self.deed.m.id, x, y, 30)
+    G.digimon(App.content, self.deed.m.id, x, y, 30)
   end
   if o.glow then G.lifted() end
 end
@@ -182,7 +186,10 @@ function S:draw(cx, cy, w, h)
   Picture.draw(self.map, list, cx, cy, self.ticks_, nil, function(s, x, y)
     local e = self.emotes[s.o]
     local anim = e and bubbles and bubbles.anims[e.n]
-    if anim then G.fieldSprite(bubbles, e.n, math.min(e.ticks, anim.length - 1), x + 9, y - 24) end
+    if not anim then return end
+    local sp = figure(self, s.o)
+    local across, up = Sprites.corner(sp, sp and Sprites.at(sp, s.o.dir % 8, 0))
+    G.fieldSprite(bubbles, e.n, math.min(e.ticks, anim.length - 1), x + across, y + up)
   end)
   for _, p in ipairs(self.effects) do
     G.fieldSprite(

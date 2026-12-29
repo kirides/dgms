@@ -238,7 +238,8 @@ Different on purpose, or assumed:
   affected by days (the original has 40 places in all, 8 along and 4 x 8 on farms, and the days go through the farms only); training with a friend's Digimon is left out. Selling a farm is refused when
   its Digimon do not fit on the others.
 - **Scenes.** Side scripts, routes of people, camera moves and the bubbles over heads ("!", "...", a drop) are read from the code; all 170
-  places ran through with them; in melonDS only the first scene of Dawn and the one after a lost battle in World DS were compared. Everybody who walks looks where they go: the
+  places ran through with them; in melonDS only the first scene of Dawn and the one after a lost battle in World DS were compared. Where a bubble stands is read from the file of each figure (half its width, its height; Lost Evolution has a place of its own)
+  and agrees with the first scenes of World DS and Lost Evolution in an emulator (2026-12-29). Everybody who walks looks where they go: the
   program takes the direction from the movement (Dawn 0x02062BB4) unless mark 0x4000 is set (0x5F and 0x60 there, 0x68 and 0x69 in World DS). The colour behind a map and who stands in front of whom are read as well. Skipped: the effects of the
   presentation before a new game (script 0). What looked like a picture for a new tamer rank (0x13C in place 7) is the player naming the new farm.
   Places have no other flashes or tints.

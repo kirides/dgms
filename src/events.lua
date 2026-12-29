@@ -27,7 +27,7 @@ local Union = require("src.union")
 local Rules = require("data.rules")
 local Num = require("src.num")
 
-local BUBBLE = 70 -- ticks that a bubble stays over a head
+local BUBBLE = 70 -- ticks that a bubble stays over a head, if the game has no `emoteTicks`
 local SCREEN = require("data.ui.field").screen
 local Typed = require("src.typed")
 local STILL = 150 -- so long the window stays over a picture in which nothing moves
@@ -324,6 +324,7 @@ function E:arrived(q)
   if q.top then return not self.upper or self.upper:arrived({ slot = q.slot, route = q.route, effect = q.effect }) end
   if q.effect then return self:effectOver(q.effect) end
   if q.pose then return self:posed(q.pose) end
+  if q.bubble then return not self.emotes[who(self, q.bubble) or false] end
   return not (q.route and self.routes[q.slot] or self.moves[q.slot])
 end
 
@@ -431,9 +432,10 @@ function E:tickLooks()
   for _, s in pairs(self.shades or {}) do
     s.at = s.at + 1
   end
+  local most = App.content.game.maps and App.content.game.maps.emoteTicks or BUBBLE
   for o, e in pairs(self.emotes) do
     e.ticks = e.ticks + 1
-    if e.ticks >= BUBBLE then self.emotes[o] = nil end
+    if e.ticks >= most then self.emotes[o] = nil end
   end
   for _, o in pairs(self.field.slots) do
     if o.glow then o.glow.at = o.glow.at + 1 end

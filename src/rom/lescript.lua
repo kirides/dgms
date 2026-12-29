@@ -389,11 +389,8 @@ on(106, function(s, v) -- turns to somebody
   s:tell("toward", v(1), tx - x, ty - y)
   stand(s, v(1), v(3), -1)
 end)
-on(81, function(s, v)
-  s:tell("emote", v(1), v(2))
-  s.shown = 70
-end)
-on(82, function() pause(60) end)
+on(81, function(s, v) s:tell("emote", v(1), v(2)) end)
+on(82, function(_, v) ask({ type = "arrive", bubble = v(1) }) end) -- until the bubble over somebody is gone
 
 -- The view --------------------------------------------------------------------
 on(71, function(s, v) s:tell("center", v(1)) end)

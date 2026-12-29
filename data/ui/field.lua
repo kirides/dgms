@@ -10,6 +10,8 @@ return {
   -- The view runs ahead of the one it follows, by a pixel each step he walks: so far to the sides, up and down. The same
   -- in all four games (World DS 0x021FCB90, Dawn 0x02201BA0, Lost Evolution 0x020A6344).
   ahead = { side = 30, up = 15, down = 0 },
+  -- a finger moves the view (setting "Minimap: swipe"): share of the way per step, after the finger and back
+  swipe = { follow = 0.5, back = 0.2 },
   screen = { w = 256, h = 192 }, -- what the DS shows: where a scene moves the view, it counts from there
   reach = { x = 8, y = 5 }, -- how far around the box of a person one can speak to them, in map pixels
   -- steps between the player and the first Digimon behind, and between the Digimon: 20 pixels in the original (melonDS)

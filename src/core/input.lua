@@ -4,6 +4,7 @@
 --                                     came down
 --   scene:dragged(kind, x, y, dy)     a finger that moves, where there is no list (src/ui/list.lua): "start", "move",
 --     "end". Without it, it is up and down
+--   scene:grabs(x, y)                 true: there the mouse drags like a finger, and a click counts when it is let go
 --   Input.isDown(action), Input.move()   held state; move() is an analog vector of length 0..1
 --   scene:typed(text)                 letters, while Input.typing is set; Backspace and Return then are "delete" and
 --                                     "finish"
@@ -127,7 +128,7 @@ end
 -- Forget everything held, e.g. when the window loses focus and the release events never arrive.
 function I.releaseAll()
   axes = {}
-  I.fingers = {}
+  I.fingers, I.mouse = {}, nil
   I.padTouch = nil
   I.knob = nil
   releaseWhere(function() return true end)
@@ -268,10 +269,54 @@ function I.joystickremoved(js)
   end
 end
 
+local function slipped(from, x, y) return (x - from.x) ^ 2 + (y - from.y) ^ 2 > Config.pad.slip ^ 2 end
+
 function I.mousepressed(x, y)
   I.capture = nil -- a click or tap calls off waiting for a new key
+  local vx, vy = View.toVirtual(x, y)
+  if I.onGrab and I.onGrab(vx, vy) then
+    I.mouse = { x = vx, y = vy, last = vy, atX = x, atY = y }
+    return
+  end
   if I.onPointer then I.onPointer(View.toVirtual(x, y)) end -- first: it was aimed at the screen as it is
   I.use("key")
+end
+
+function I.mousemoved(x, y)
+  local m = I.mouse
+  if not m then return end
+  local vx, vy = View.toVirtual(x, y)
+  if not m.moved then
+    if not slipped(m, vx, vy) then return end
+    m.moved = true
+    I.use("key")
+    if I.onDrag then I.onDrag("start", m.x, m.y, 0) end
+  end
+  if I.onDrag then I.onDrag("move", vx, vy, vy - m.last) end
+  m.last = vy
+end
+
+function I.mousereleased(x, y)
+  local m = I.mouse
+  I.mouse = nil
+  if not m then return end
+  if m.moved then
+    local vx, vy = View.toVirtual(x, y)
+    if I.onDrag then I.onDrag("end", vx, vy, 0) end
+    return
+  end
+  if I.onPointer then I.onPointer(View.toVirtual(m.atX, m.atY)) end
+  I.use("key")
+end
+
+-- Whether a finger or the mouse is dragging now. Its end may never be told: another device was used, or the window lost
+-- the focus.
+function I.dragging()
+  if I.mouse and I.mouse.moved then return true end
+  for _, f in pairs(I.fingers) do
+    if f.moved and not f.stick then return true end
+  end
+  return false
 end
 
 -- On-screen stick at the left and buttons at the right for touch. They keep away from the edges, where a finger that
@@ -320,7 +365,7 @@ local function waking(id, vx, vy, kind)
     return true
   end
   if finger.asleep then
-    if (vx - finger.x) ^ 2 + (vy - finger.y) ^ 2 > P.slip ^ 2 then
+    if slipped(finger, vx, vy) then
       I.use("touch")
       finger.asleep, finger.since = nil, I.frame
     end
@@ -410,7 +455,7 @@ function I.touch(id, x, y, kind)
   if finger and finger.cross then return steer(finger, source, vx, vy) end
   if finger and finger.since then finger = newFinger(id, vx, vy) end -- the layout for a finger is there now
   if not finger then return end
-  if not finger.moved and (vx - finger.x) ^ 2 + (vy - finger.y) ^ 2 > P.slip ^ 2 then
+  if not finger.moved and slipped(finger, vx, vy) then
     finger.moved = true
     if not finger.stick and I.onDrag then I.onDrag("start", finger.x, finger.y, 0) end
   end

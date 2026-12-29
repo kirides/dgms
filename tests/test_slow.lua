@@ -39,4 +39,17 @@ Slow.begin()
 Slow.begin()
 t.fail = nil
 assert(#said == 2 and not said[2]:find("read 30"))
+
+-- An import, long picture after long picture, leaves the lines of the game alone; and there is an end to those as well
+local function pauses(n)
+  for _ = 1, n do
+    now = now + 1
+    Slow.begin()
+  end
+end
+pauses(500)
+assert(#said == Slow.TITLE, #said)
+require("src.app").content = {}
+pauses(500)
+assert(#said == Slow.TITLE + Slow.MOST + 1 and said[#said]:find("not written down"), #said)
 print("ok")

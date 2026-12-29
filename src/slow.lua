@@ -2,12 +2,14 @@
 -- of players, which behave unlike the computer this is written on.
 --   Slow.install()   once, when love.graphics is ready
 --   Slow.begin()   Slow.lap("rules")   Slow.lap("drawing")   for each picture; Slow.skip() when the game was out of sight
+local App = require("src.app")
 local Log = require("src.log")
 local Native = require("src.native")
-local S = { LEAST = 0.12, NAMED = 0.008, MOST = 200 } -- s of a pause; of what is named in it; lines in a run
+local S = { LEAST = 0.12, NAMED = 0.008, MOST = 200, TITLE = 40 } -- s of a pause; of what is named in it; lines in a run: of a game, and before one
+-- is played, where an import makes each picture take long
 local begun, mark
 local parts, sums, times, inside = {}, {}, {}, {}
-local lines = 0
+local lines, before = 0, 0
 
 local function clock() return love.timer.getTime() end
 
@@ -92,9 +94,15 @@ end
 
 function S.begin()
   local t = clock()
-  if begun and t - begun >= S.LEAST and lines < S.MOST then
-    lines = lines + 1
-    report(t - begun)
+  if begun and t - begun >= S.LEAST then
+    if App.content then
+      lines = lines + 1
+      if lines <= S.MOST then report(t - begun) end
+      if lines == S.MOST then Log.info("pause", "more of them are not written down") end
+    else
+      before = before + 1
+      if before <= S.TITLE then report(t - begun) end
+    end
   end
   local Disk, Rom = require("src.diskcache"), require("src.rom.romfile")
   S.disk = S.disk or {}

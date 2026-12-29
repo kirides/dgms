@@ -20,6 +20,16 @@ end
 
 function N.isOurs(n) return type(n) == "number" and n >= N.FIRST and n <= N.LAST end
 function N.name(n) return names[n] end
+-- What to write down or to sort by instead of n, the same in every run: the name, or n itself if it is of the game
+function N.key(n) return names[n] or n end
+-- ... and back
+function N.number(kind, key) return N.isName(key) and N.of(kind, key) or key end
+-- Order of such numbers that is the same in every run: those of the game first, then by name
+function N.before(a, b)
+  local x, y = N.key(a), N.key(b)
+  if type(x) == type(y) then return x < y end
+  return type(x) == "number"
+end
 function N.mod(name) return name:match("^(.-):") end
 
 return N

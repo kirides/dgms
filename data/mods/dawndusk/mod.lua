@@ -13,6 +13,17 @@ return {
   skills = require("data.mods.dawndusk.skills"),
   balance = require("data.mods.dawndusk.balance"),
 
+  -- Bosses of World DS whose species only this mod brings, so that they can digivolve like it (src/grown.lua): number in
+  -- World DS = number in Dawn and Dusk
+  bosses = {
+    [216] = 291, -- SkullGreymon
+    [219] = 301, -- ShogunGekomon
+    [221] = 337, -- Kimeramon
+    [224] = 360, -- Lucemon Chaos Mode
+    [344] = 435, -- Armageddemon
+    [356] = 484, -- Lilithmon
+  },
+
   -- From here on species and items have the numbers of Dawn and Dusk, only areas are those of World DS.
 
   -- What only two Digimon together become there (DNA digivolution). World DS has none, so the first one digivolves on

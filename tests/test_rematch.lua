@@ -265,6 +265,38 @@ for _, g in ipairs({ 5, { id = 99, step = 1, at = 1, level = 9 }, { id = 3 }, { 
   kept(s).grown = { ["1@11"] = g }
   assert(enter().sprite == 1, "a damaged one")
 end
+
+-- A form that another mod brought: the save has its name, as its number is another one in the next run. It waits while
+-- that mod is off.
+local Kept, Numbers = require("src.modding.kept"), require("src.modding.numbers")
+local ours = Numbers.of("species", "other:7")
+content.species[ours] = species(ours, 2)
+local lines = content.species[1].evolutions
+content.species[1].evolutions = { { target = ours, level = 25, needs = {} } }
+story(30, 2, 3, 5)
+kept(s).wins["1@11"], kept(s).grown = 4, {}
+assert(enter().sprite == ours and kept(s).grown["1@11"].id == "other:7", "its name in the save")
+field.slots[M.slot].talk()
+assert(asked.text == T("rematch.grown", "S1", "S" .. ours))
+s.modded = Kept.out({}, s, content).modded
+assert(enter().sprite == ours, "after saving")
+content.species[ours], content.species[1].evolutions = nil, lines
+kept(s).wins["1@11"] = 9
+assert(enter().sprite == 1 and kept(s).grown["1@11"].id == "other:7", "it waits")
+content.species[ours] = species(ours, 2)
+assert(enter().sprite == ours, "and comes back")
+kept(s).grown["1@11"].id, kept(s).wins["1@11"] = ours, 4
+to = enter().sprite
+assert(to == 3 or to == 5, "a number from an older version says nothing")
+content.species[ours] = nil
+
+-- a boss whose species another mod brings digivolves like that one
+content.species[1].kind, content.species[1].evolutions = 7, {}
+content.species[7].evolutions = lines
+kept(s).grown = {}
+to = enter().sprite
+assert(to == 3 or to == 5, "by the lines of its kind")
+content.species[1].kind, content.species[1].evolutions, content.species[7].evolutions = nil, lines, {}
 kept(s).grown = {}
 story(10)
 

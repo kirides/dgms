@@ -140,7 +140,7 @@ A library that lies there is also used by tests and scripts that only want the L
     luajit tests/test_mixer.lua /tmp/dgms.so      sound: the same up to rounding
 
 **Checks with real ROMs**, all in `tests/`: `check_maps.lua`, `check_store.lua`, `check_offline.lua` (what is available without wireless) and `check_mods.lua` take
-the path of the ROM from the environment variable `DWDS_ROM`, `check_mods.lua` also from `DAWN_ROM`, `check_modding.lua` (mods of others, .sav without them) also `SAVE`, a `save-dwds.lua`. `luajit tests/check_locate.lua ROM` finds the tables of any ROM by signatures alone; with `dawn` behind the ROM of Dusk it compares what it found with the known addresses. `luajit tests/check_content.lua ROM` writes checksums of everything a reader returns, to compare two versions.
+the path of the ROM from the environment variable `DWDS_ROM`, `check_mods.lua` and `check_together.lua` also from `DAWN_ROM`, `check_modding.lua` (mods of others, .sav without them) also `SAVE`, a `save-dwds.lua`. `luajit tests/check_locate.lua ROM` finds the tables of any ROM by signatures alone; with `dawn` behind the ROM of Dusk it compares what it found with the known addresses. `luajit tests/check_content.lua ROM` writes checksums of everything a reader returns, to compare two versions.
 
 **Comparing two versions:** `python tests/shots.py OLD NEW` plays two folders of the code the same way and compares every picture.
 Use it for changes that must not be visible. `--game` and `--library` play an imported game instead of the demo.

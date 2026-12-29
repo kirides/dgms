@@ -2,81 +2,72 @@
 -- and as large as the screen needs it, and that takes the place of the picture of the sheet (G.pose in src/gfx.lua). So
 -- all that is done with pictures works with it: outlines, turning white, fading. Where the setting "3D models" is off
 -- or the graphics chip can't do it, the sheet is shown.
---   model = { read = function(file) -> bytes, high, medium, low, lowest = files, animations = { stand, attack, hurt, special = names },
+--   model = { read = function(file) -> bytes, high, medium, low, lowest = files, animations = { stand, attack, hurt, special, walk, cheer = names },
 --     scale = px of the sheet for a unit of the model, turn, tilt = radians, w, h = of a picture of the sheet, fx, fy =
 --     the feet in it }
-local Glb = require("src.glb")
-local Log = require("src.log")
-local Cache = require("src.cache")
-local M = {}
+-- What stands in a landscape itself (src/ui/figures.lua) takes from here:
+--   M.loaded(model, detail) -> { { mesh, colour }, ..., model = of src/glb.lua, tall, wide }
+--   M.has(model, detail)  is it there already?
+--   M.begin(model, detail, seconds)  loads it a little further, one at a time; false: it is no good
+--   M.skinned(count, head, vertex, pixel)  a shader for so many bones: vertex and pixel are its functions; there are INPUT and
+--     void bend(vec4 v, out vec3 p, out vec3 n)
+  local Glb = require("src.glb")
+  local Log = require("src.log")
+  local Cache = require("src.cache")
+  local M = {}
 
--- What a level of detail means; the Vita shows the lowest one as "low". zoom: px of the picture for one of the sheet, at most; ticks: for so many sixtieths of a
--- second it stays the same
-local LEVELS = {
-  lowest = { files = { "lowest", "low", "medium", "high" }, zoom = 2, ticks = 5, msaa = 0 },
-  low = { files = { "low", "lowest", "medium", "high" }, zoom = 2, ticks = 3, msaa = 0 },
-  medium = { files = { "medium", "high", "low", "lowest" }, zoom = 3, ticks = 2, msaa = 2 },
-  high = { files = { "high", "medium", "low", "lowest" }, zoom = 6, ticks = 1, msaa = 4 },
+  -- What a level of detail means; the Vita shows the lowest one as "low". zoom: px of the picture for one of the sheet, at most; ticks: for so many sixtieths of a
+  -- second it stays the same
+  local LEVELS = {
+    lowest = { files = { "lowest", "low", "medium", "high" }, zoom = 2, ticks = 5, msaa = 0 },
+    low = { files = { "low", "lowest", "medium", "high" }, zoom = 2, ticks = 3, msaa = 0 },
+    medium = { files = { "medium", "high", "low", "lowest" }, zoom = 3, ticks = 2, msaa = 2 },
+    high = { files = { "high", "medium", "low", "lowest" }, zoom = 6, ticks = 1, msaa = 4 },
 }
-local LARGEST = 1024 -- px of a side of a picture
--- Pictures: room for six Digimon in three poses each and some more, so that none has to go while a battle begins. In the
--- emulator of the Vita, what was painted soon after a canvas went was wrong now and then: the wheel lost its ground.
-local KEPT = 24
-local ROOM = 512 -- px of a side of the canvas all are drawn on, at least: it need not be replaced by a larger one
-local SEEN = 16 -- a picture asked for among the last so many may be on the screen
-local pictures, layer = {}, nil -- { key, canvas, w, h, msaa, used }
-local clock = 0
--- The meshes and textures of so many models stay on the graphics chip, and of all that were seen a moment ago
-local MODELS = 12
-local numbers, given = setmetatable({}, { __mode = "k" }), 0 -- of the models: never the same twice, unlike tostring(model)
-local function numberOf(model)
-  if not numbers[model] then
-    given = given + 1
-    numbers[model] = given
+  local LARGEST = 1024 -- px of a side of a picture
+  -- Pictures: room for six Digimon in three poses each and some more, so that none has to go while a battle begins. In the
+  -- emulator of the Vita, what was painted soon after a canvas went was wrong now and then: the wheel lost its ground.
+  local KEPT = 24
+  local ROOM = 512 -- px of a side of the canvas all are drawn on, at least: it need not be replaced by a larger one
+  local SEEN = 16 -- a picture asked for among the last so many may be on the screen
+  local pictures, layer = {}, nil -- { key, canvas, w, h, msaa, used }
+  local clock = 0
+  -- The meshes and textures of so many models stay on the graphics chip, and of all that were seen a moment ago
+  local MODELS = 18
+  local numbers, given = setmetatable({}, { __mode = "k" }), 0 -- of the models: never the same twice, unlike tostring(model)
+  local function numberOf(model)
+    if not numbers[model] then
+      given = given + 1
+      numbers[model] = given
+    end
+    return numbers[model]
   end
-  return numbers[model]
-end
 
--- What a vertex has. LÖVE 12 wants to know it by numbers, LÖVE 11 by names
-local FORMAT, INPUT = {}, ""
-local new = love and love.getVersion and love.getVersion() >= 12
-for i, a in ipairs({
-  { "VertexPosition", 3, 0 },
-  { "VertexNormal3", 3, 3 },
-  { "VertexTexCoord", 2, 1 },
-  { "VertexBones", 4, 4 },
-  { "VertexWeights", 4, 5 },
-}) do
-  FORMAT[i] = new and { location = a[3], format = "floatvec" .. a[2] } or { a[1], "float", a[2] }
-  if a[3] > 2 then
-    INPUT = ("%s%s vec%d %s;\n"):format(
-      INPUT,
-      new and ("layout(location = %d) in"):format(a[3]) or "attribute",
-      a[2],
-      a[1]
-    )
+  -- What a vertex has. LÖVE 12 wants to know it by numbers, LÖVE 11 by names
+  local FORMAT, INPUT = {}, ""
+  local new = love and love.getVersion and love.getVersion() >= 12
+  for i, a in ipairs({
+    { "VertexPosition", 3, 0 },
+    { "VertexNormal3", 3, 3 },
+    { "VertexTexCoord", 2, 1 },
+    { "VertexBones", 4, 4 },
+    { "VertexWeights", 4, 5 },
+  }) do
+    FORMAT[i] = new and { location = a[3], format = "floatvec" .. a[2] } or { a[1], "float", a[2] }
+    if a[3] > 2 then
+      INPUT = ("%s%s vec%d %s;\n"):format(
+        INPUT,
+        new and ("layout(location = %d) in"):format(a[3]) or "attribute",
+        a[2],
+        a[1]
+      )
+    end
   end
-end
 
-local shaders, edge = {}, nil
--- The graphics chip moves the vertices. count: bones, in steps of eight, since old phones have little room for them. The
--- Vita has room for 64 and takes long to compile a shader, so there it is one for almost all models.
-local function shader(count)
-  local step = love._os == "Vita" and 64 or 8
-  count = math.min(Glb.BONES, math.ceil(count / step) * step)
-  shaders[count] = shaders[count]
-    or love.graphics.newShader((new and "#pragma language glsl3\n" or "") .. ([[
-    varying vec3 normal;
-    #ifdef VERTEX
-    %s
-    uniform vec4 bones[%d];
-    uniform vec4 place; // px of the feet, px for a unit, and depth for one
-    uniform vec4 turn;  // sine and cosine of the direction and of the tilt
-    vec3 view(vec3 p) {
-      p = vec3(p.x * turn.y + p.z * turn.x, p.y, p.z * turn.y - p.x * turn.x);
-      return vec3(p.x, p.y * turn.w - p.z * turn.z, p.y * turn.z + p.z * turn.w);
-    }
-    vec4 position(mat4 all, vec4 v) {
+  -- A vertex and its normal where the bones have moved them
+  local BEND = [[
+      uniform vec4 bones[%d];
+      void bend(vec4 v, out vec3 p, out vec3 way) {
       vec4 a = vec4(0.0), b = vec4(0.0), c = vec4(0.0);
       int n = int(VertexBones.x + 0.5) * 3;
       a += bones[n] * VertexWeights.x; b += bones[n + 1] * VertexWeights.x; c += bones[n + 2] * VertexWeights.x;
@@ -87,21 +78,53 @@ local function shader(count)
       n = int(VertexBones.w + 0.5) * 3;
       a += bones[n] * VertexWeights.w; b += bones[n + 1] * VertexWeights.w; c += bones[n + 2] * VertexWeights.w;
       vec4 q = vec4(v.xyz, 1.0);
-      vec3 p = view(vec3(dot(a, q), dot(b, q), dot(c, q)));
-      normal = view(vec3(dot(a.xyz, VertexNormal3), dot(b.xyz, VertexNormal3), dot(c.xyz, VertexNormal3)));
+      p = vec3(dot(a, q), dot(b, q), dot(c, q));
+      way = vec3(dot(a.xyz, VertexNormal3), dot(b.xyz, VertexNormal3), dot(c.xyz, VertexNormal3));
+    }
+]]
+-- The graphics chip moves the vertices. count: bones, in steps of eight, since old phones have little room for them. The
+-- Vita has room for 64 and takes long to compile a shader, so there it is one for almost all models.
+function M.steps(count)
+  local step = love._os == "Vita" and 64 or 8
+  return math.min(Glb.BONES, math.ceil(count / step) * step)
+end
+
+function M.skinned(count, head, vertex, pixel)
+  count = M.steps(count)
+  local start = new and "#pragma language glsl3\n" or ""
+  return love.graphics.newShader(
+    ("%s%s\n#ifdef VERTEX\n%s%s%s\n#endif\n#ifdef PIXEL\n%s\n#endif"):format(
+      start, head, INPUT, BEND:format(count * 3), vertex, pixel
+    )
+  )
+end
+
+local shaders, edge = {}, nil
+local function shader(count)
+  count = M.steps(count)
+  shaders[count] = shaders[count]
+    or M.skinned(count, "varying vec3 normal;", [[
+    uniform vec4 place; // px of the feet, px for a unit, and depth for one
+    uniform vec4 turn;  // sine and cosine of the direction and of the tilt
+    vec3 view(vec3 p) {
+      p = vec3(p.x * turn.y + p.z * turn.x, p.y, p.z * turn.y - p.x * turn.x);
+      return vec3(p.x, p.y * turn.w - p.z * turn.z, p.y * turn.z + p.z * turn.w);
+    }
+    vec4 position(mat4 all, vec4 v) {
+      vec3 p, n;
+      bend(v, p, n);
+      p = view(p);
+      normal = view(n);
       vec4 s = all * vec4(place.x + p.x * place.z, place.y - p.y * place.z, 0.0, 1.0);
       // the two sides of a cape lie in the same place: the one that looks this way is a little nearer
       s.z = clamp(0.5 - p.z * place.w - normalize(normal).z * 0.002, 0.0, 1.0) * s.w;
       return s;
-    }
-    #endif
-    #ifdef PIXEL
+    }]], [[
     vec4 effect(vec4 colour, Image t, vec2 uv, vec2 at) {
       float light = smoothstep(-0.02, 0.06, dot(normalize(normal), vec3(-0.4216, 0.7027, 0.5731)));
       vec4 c = Texel(t, uv);
       return vec4(c.rgb * colour.rgb * mix(vec3(0.66, 0.68, 0.82), vec3(1.0), light), 1.0);
-    }
-    #endif]]):format(INPUT, count * 3))
+    }]])
   return shaders[count]
 end
 
@@ -122,7 +145,29 @@ local function outline()
   return edge
 end
 
--- The meshes of a file: { model = ..., images = { [key] = image }, { mesh, colour }, ... }
+-- How high it is while it stands, and how far it reaches from its feet to the sides, for most of it: wings and tails stand out. Some hover
+local function measured(m, anim)
+  local bones, tall, low, far = Glb.pose(m, anim, 0, { bones = Glb.bones(m) }), 0, math.huge, {}
+  for _, p in ipairs(m.parts) do
+    for i = 1, #p.vertices, 3 do
+      local v = p.vertices[i]
+      local at = { 0, 0, 0 }
+      for k = 1, 4 do
+        for r = 1, 3 do
+          local b = bones[v[8 + k] * 3 + r]
+          at[r] = at[r] + v[12 + k] * (b[1] * v[1] + b[2] * v[2] + b[3] * v[3] + b[4])
+        end
+      end
+      tall, low = math.max(tall, at[2]), math.min(low, at[2])
+      if i % 600 == 1 and Glb.pause then Glb.pause() end
+      far[#far + 1] = math.sqrt(at[1] * at[1] + at[3] * at[3])
+    end
+  end
+  table.sort(far)
+  return tall - 0.6 * math.max(0, low), far[math.ceil(#far * 0.8)] or 0
+end
+
+-- The meshes of a file: { model = ..., images = { [key] = image }, tall, wide = units, { mesh, colour }, ... }
 local function meshes(model, file)
   local names = {}
   for _, name in pairs(model.animations) do
@@ -130,11 +175,14 @@ local function meshes(model, file)
   end
   local images = {}
   local out = { model = Glb.read(model.read(file) or "", names), images = images }
+  out.tall, out.wide = measured(out.model, model.animations.stand)
   for i, p in ipairs(out.model.parts) do
+    if Glb.pause then Glb.pause() end
     local mesh = love.graphics.newMesh(FORMAT, p.vertices, "triangles", "static")
     mesh:setVertexMap(p.map)
     if p.picture then
       if not images[p.key] then
+        if Glb.pause then Glb.pause() end
         local data = love.image.newImageData(love.filesystem.newFileData(p.picture, "model.png"))
         images[p.key] = love.graphics.newImage(data, { mipmaps = true })
         data:release() -- Lua does not know how large it is, and would keep it for long
@@ -158,13 +206,45 @@ function kept.free(all)
   end
 end
 
-local function loaded(model, l)
+-- What is there for this level: the key of its meshes, and the file
+local function found(model, l)
   for _, name in ipairs(l.files) do
-    if model[name] then
-      local key = numberOf(model) .. ":" .. name
-      return kept:get(key) or kept:put(key, meshes(model, model[name]))
-    end
+    if model[name] then return numberOf(model) .. ":" .. name, model[name] end
   end
+end
+
+local function loaded(model, l)
+  local key, file = found(model, l)
+  if key then return kept:get(key) or kept:put(key, meshes(model, file)) end
+end
+
+function M.loaded(model, detail) return loaded(model, LEVELS[detail]) end
+function M.has(model, detail)
+  local key = found(model, LEVELS[detail])
+  return key ~= nil and kept:get(key) ~= nil
+end
+
+local task -- { key, co }: the one that is loading
+function M.begin(model, detail, seconds)
+  local key, file = found(model, LEVELS[detail])
+  if not key then return false end
+  if not task then task = { key = key, co = coroutine.create(function() return meshes(model, file) end) } end
+  if task.key ~= key then return true end
+  local now = love.timer.getTime
+  local stop = now() + seconds
+  Glb.pause = function()
+    if now() >= stop then coroutine.yield() end
+  end
+  local ok, all = coroutine.resume(task.co)
+  Glb.pause = nil
+  if coroutine.status(task.co) ~= "dead" then return true end
+  task = nil
+  if not ok then
+    Log.warn("mod", "3D model %s: %s", file, tostring(all))
+    return false
+  end
+  kept:put(key, all)
+  return true
 end
 
 local function made(w, h, msaa)

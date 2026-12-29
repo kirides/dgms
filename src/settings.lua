@@ -15,6 +15,7 @@ local S = {
   reflections = true,
   models = "high", -- figures of resource packs in battle: "off", "sprites", or how fine the 3D models are (src/model.lua)
   lands = "high", -- places in 3D, where a resource pack has them: "off", or how fine (src/land.lua)
+  walkers = true, -- Digimon and people in those places as 3D models, where a resource pack has them
   landView = "free", -- they are seen in perspective and the player can turn the camera, "deep": he can't, or "straight" as
   -- in the original
   partyCards = false,
@@ -119,6 +120,7 @@ S.list = {
       { "high", "choice.figures.high" },
     },
   },
+  { key = "walkers", label = "setting.walkers", choices = SWITCH },
   {
     key = "landView",
     label = "setting.landView",

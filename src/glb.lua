@@ -1,7 +1,8 @@
 -- Reads a 3D model of a resource pack: glTF 2.0 in one file (.glb) with a skeleton and animations, as Blender and other
 -- programs write it. Plain numbers in Lua tables, so that it works without FFI; src/model.lua draws it.
 --   M.read(bytes, names) -> model; names = { [name of an animation] = true }: only those are read; nil: all
---   M.pose(model, name, time) -> bones: { { 4 numbers }, ... }, three rows for each bone
+--   M.pose(model, name, time, more) -> bones: { { 4 numbers }, ... }, three rows for each bone. more = { bones = the table for
+--     them, from, at, share = another animation, its time, and how much of it is left }, all optional
 local hasFFI, ffi = pcall(require, "ffi")
 local M = { BONES = 80, VERTICES = 60000 } -- the most a model may have; shaders of phones have room for no more bones
 local floor, min, max, sqrt = math.floor, math.min, math.max, math.sqrt
@@ -100,6 +101,12 @@ local function numbers(s, from, kind, n, out)
   end
 end
 
+-- Reading a large model takes up to a tenth of a second. Who does it in a coroutine sets M.pause, which is called often then
+-- and may yield.
+local function pause()
+  if M.pause then M.pause() end
+end
+
 local function whole(n) return type(n) == "number" and n >= 0 and n % 1 == 0 end
 
 -- Accessor i of the file: its numbers in one list, how many entries, and how many numbers each has
@@ -123,7 +130,10 @@ local function accessor(f, i)
     error("an accessor ends behind the file", 0)
   end
   if step == size then
-    numbers(f.bytes, from, kind, a.count * width, out)
+    for n = 0, a.count - 1, 500 do
+      numbers(f.bytes, from + n * size, kind, min(500, a.count - n) * width, out)
+      pause()
+    end
   else
     for n = 0, a.count - 1 do
       numbers(f.bytes, from + n * step, kind, width, out)
@@ -214,6 +224,7 @@ local function mesh(f, m, node)
         if not whole(d[8 + k]) or d[8 + k] >= #m.joints then error("a vertex at a bone that does not exist", 0) end
       end
       list[i + 1] = d
+      if i % 300 == 299 then pause() end
     end
     if p.indices then
       for i, n in ipairs((accessor(f, p.indices))) do
@@ -258,6 +269,14 @@ local function animation(f, m, a)
   return out
 end
 
+function M.bones(m) -- an empty table for M.pose
+  local out = {}
+  for i = 1, #m.joints * 3 do
+    out[i] = { 0, 0, 0, 0 }
+  end
+  return out
+end
+
 function M.read(bytes, names)
   if bytes:sub(1, 4) ~= "glTF" or #bytes < 28 then error("this is no .glb file", 0) end
   local head = {}
@@ -297,10 +316,7 @@ function M.read(bytes, names)
     m.names[name] = true
     if not names or names[name] then m.anims[name] = animation(f, m, a) end
   end
-  m.now, m.world, m.bones = {}, {}, {}
-  for i = 1, #m.joints * 3 do
-    m.bones[i] = { 0, 0, 0, 0 }
-  end
+  m.now, m.world, m.bones = {}, {}, M.bones(m)
   return m
 end
 
@@ -341,14 +357,44 @@ local function sample(r, time, now)
   end
 end
 
--- The bones as they are `time` seconds into an animation; without one as the model was built. The same table each time.
-function M.pose(m, name, time)
-  local a, now, world = name and m.anims[name], m.now, m.world
+local function moved(m, name, time, now)
+  local a = name and m.anims[name]
   for i = 1, m.nodes * 10 do
     now[i] = m.rest[i]
   end
   for _, r in ipairs(a and a.tracks or {}) do
     sample(r, time, now)
+  end
+  return now
+end
+
+-- Between two poses, share: of the second one
+local function mix(m, now, other, share)
+  for p = 0, m.nodes * 10 - 10, 10 do
+    local dot, size = 0, 0
+    for i = p + 4, p + 7 do
+      dot = dot + now[i] * other[i]
+    end
+    local s = dot < 0 and -share or share
+    for i = p + 1, p + 10 do
+      local turned = i > p + 3 and i < p + 8
+      now[i] = now[i] * (1 - share) + other[i] * (turned and s or share)
+      if turned then size = size + now[i] * now[i] end
+    end
+    size = 1 / sqrt(max(size, 1e-12))
+    for i = p + 4, p + 7 do
+      now[i] = now[i] * size
+    end
+  end
+end
+
+-- The bones as they are `time` seconds into an animation; without one as the model was built. The same table each time,
+-- if none is given.
+function M.pose(m, name, time, more)
+  local now, world = moved(m, name, time, m.now), m.world
+  if more and more.from and more.share > 0 then
+    m.other = m.other or {}
+    mix(m, now, moved(m, more.from, more.at, m.other), more.share)
   end
   for _, i in ipairs(m.order) do
     local p, o, q = i * 10, i * 12, m.parent[i]
@@ -373,7 +419,7 @@ function M.pose(m, name, time)
       world[o + 9], world[o + 10], world[o + 11], world[o + 12] = a31, a32, a33, a34
     end
   end
-  local bind, bones = m.bind, m.bones
+  local bind, bones = m.bind, more and more.bones or m.bones
   for n, i in ipairs(m.joints) do
     local g = (n - 1) * 16
     for r = 0, 2 do

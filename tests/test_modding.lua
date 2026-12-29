@@ -650,6 +650,15 @@ for _, art in pairs(content.modArt.figures) do
   seen = art.model
 end
 assert(seen.lowest == "robot.glb" and not seen.low and not seen.high)
+-- People as models, with or without another sheet; those of other games are passed over
+local BODY = '{ model = { file = "%s", scale = 16, animations = { stand = "idle", walk = "punch" } } }'
+local function people(file) return ("return { people = { dwds = { [31] = %s }, dawn = { [2] = 5 } } }"):format(BODY:format(file)) end
+wrong = pack(people("robot.glb"))
+assert(not wrong.looks, wrong.looks)
+assert(content.modArt.bodies[31].model.high == "robot.glb" and not content.modArt.walkers[31])
+assert(#content.modArt.bodies[31].model.read("robot.glb") > 1000)
+wrong = pack(people("nobody.glb"))
+assert(wrong.looks and wrong.looks:find("no file nobody.glb", 1, true), wrong.looks)
 clear()
 
 -- "Battle sprites" off: the figures of the game, not those of resource packs

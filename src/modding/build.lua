@@ -594,14 +594,15 @@ end
 
 -- The 3D model of a battle figure, for src/model.lua
 local TURNS = math.pi / 180
+local POSES = { stand = true, attack = true, hurt = true, special = true, walk = true, cheer = true }
 function B:model(v, where)
   local d = self:read("model", v, where)
   local out = { high = d.file, medium = d.medium, low = d.low, lowest = d.lowest, scale = d.scale, animations = {} }
   if not (d.file or d.medium or d.low or d.lowest) then self:fail(where, "file is missing") end
   out.turn, out.tilt = (d.turn or 0) * TURNS, (d.tilt or 0) * TURNS
   for pose, name in pairs(d.animations or { stand = "stand", attack = "attack", hurt = "hurt" }) do
-    if pose ~= "stand" and pose ~= "attack" and pose ~= "hurt" and pose ~= "special" or type(name) ~= "string" then
-      self:fail(where, "animations has the names of stand, attack, hurt and special")
+    if not POSES[pose] or type(name) ~= "string" then
+      self:fail(where, "animations has the names of stand, attack, hurt, special, walk and cheer")
     end
     out.animations[pose] = name
   end
@@ -611,7 +612,8 @@ end
 
 -- Pictures that take the place of those of the game: resources.lua of a resource pack, or mod.resources. What a game does
 -- not have is passed over, so that one pack can be for all games. Returns how many things of this game it was about.
---   { digimon = { [name] = { walker, picture, face, model } }, people, portraits = { [game] = { [number] = picture } },
+--   { digimon = { [name] = { walker, picture, face, model } }, people, portraits = { [game] = { [number] = picture } }, for people also
+--     { model = ... },
 --     items = { [name] = { icon, picture } }, areas = { [game] = { { file, built, arrows } } } }
 function B:resources(v, where)
   local d, n, content, add = self:read("resources", v, where), 0, self.content, self.add
@@ -697,7 +699,17 @@ function B:resources(v, where)
       local at = ("%s.%s.%s"):format(where, key, tostring(game))
       if type(list) ~= "table" then self:fail(at, "a list for each game expected: { dwds = { [31] = ... } }") end
       for number, file in pairs(game == self.game.id and list or {}) do
-        art(kind, self:value(number, "whole", 0, 9999, at), given(file, ("%s[%s]"):format(at, tostring(number)), kind))
+        local here = ("%s[%s]"):format(at, tostring(number))
+        number = self:value(number, "whole", 0, 9999, at)
+        local model = key == "people" and type(file) == "table" and file.model
+        if model then art("bodies", number, { model = self:model(model, here .. ".model") }) end
+        if not model or file.file then
+          if model then
+            file = copy(file)
+            file.model = nil
+          end
+          art(kind, number, given(file, here, kind))
+        end
         n = n + 1
       end
     end

@@ -999,7 +999,8 @@ function Field:reflect(cx, cy, hero, walking)
   Water.draw(self.map, list, cx, cy, self.t)
 end
 
-function Field:heroSprite() return fieldSprite(self.p.look or St.hero(App.state, App.content)) end
+function Field:heroNumber() return self.p.look or St.hero(App.state, App.content) end
+function Field:heroSprite() return fieldSprite(self:heroNumber()) end
 
 -- The animation of someone: a movement of its own (E:pose), else the usual ones; then its tick
 function Field:motion(o, usual)

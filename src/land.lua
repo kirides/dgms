@@ -21,6 +21,7 @@ L.LEVELS = { "high", "medium", "low" }
 -- The pictures show the world from 30 degrees above, without perspective: a step to the north is half as long as one to
 -- the side
 local LIFT = 2 / math.sqrt(3) -- a px of height in the picture is so many in space
+L.LIFT = LIFT
 local FAR = 600 -- px from the eye to the middle of the view, in perspective
 local NEAREST, FARTHEST = 0.15, 9 -- of that distance
 local ROOM = 4000 -- px before and behind the middle, without perspective

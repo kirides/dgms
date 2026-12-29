@@ -265,7 +265,8 @@ return {
         scale = 41.4, turn = -40, tilt = 10, animations = { stand = "idle", attack = "bite", hurt = "ouch", special = "fire" } },
     },
   },
-  people = { dwds = { [31] = { file = "tamer.png", width = 32, height = 32 } } },  -- map sprites by their number in a game
+  people = { dwds = { [31] = { file = "tamer.png", width = 32, height = 32 },        -- map sprites by their number in a game
+    [30] = { model = { file = "doctor.glb", scale = 16, animations = { ... } } } } },  -- or a 3D model, for areas in 3D
   portraits = { dwds = { [12] = "tamer_face.png" } },                              -- portraits by their number in a game
   items = { ["HP Chip S"] = { icon = "chip.png", picture = "chip_large.png" } },
   areas = { dwds = { { file = "mountains/area.lua" } } },                          -- landscapes in 3D for the places of a game
@@ -287,15 +288,18 @@ A `model` takes the place of the `picture` in battles. The `picture` is needed a
   Position, rotation and scale of bones can move, shapes (morph targets) cannot. The model looks along +Z and stands at 0, 0, 0, with +Y up.
 - `scale`: how many px of the battle sheet one unit of the model is high. `turn` and `tilt`: from where it is seen, in degrees. The team is seen from behind by itself.
 - `animations`: the names in the file for `stand`, `attack`, `hurt` and, if there is one, `special`; without it the first three have just these names. Each takes as long as the same one of the `picture`, however long the animation is: `special` needs both.
+  In [areas in 3D](#areas-in-3d) the models also stand in for the map sprites of Digimon. There `walk` (or run) and `cheer` count, too, each at its own speed; without them it stands.
 - `medium`, `low` and `lowest`: the same model with fewer triangles and smaller textures, for weaker devices. A missing one is replaced by another one, also when only its file is missing. As a rule of thumb: up to 8000, 3000, 1000 and
   500 triangles, and textures of 1024, 512, 256 and 128 px. Players choose with "Battle sprites" in the settings: off (the figures of the game), resource sprites (the `picture`), or 3D low, medium or high. At first it is high, and low on phones, in the browser and on the PS Vita, where low is the `lowest` level.
 
 ### Areas in 3D
 
 An area is a landscape that is shown instead of the pictures of several neighbouring places. In the area one walks from place to place without loading.
-For the game all stays the same: walls, exits, scripts and saves still belong to the places, and people and Digimon stay sprites.
+For the game all stays the same: walls, exits, scripts and saves still belong to the places.
+Digimon, the player and people are shown as 3D models where a resource pack has one for them, as high as their sprites, and as sprites where not. "Figures there in 3D" in the settings turns that off. What people do only in scenes is still shown with their sprites.
 Players choose "Places in 3D" (off, low, medium, high) and "View in 3D" (free camera, with perspective, or as in the original) in the settings. When something is wrong with an area, its pictures are shown.
 
+[`tools/places3d/people.py`](../tools/places3d/people.py) makes a pack of people out of simple figures in a Blender file: it gives them bones and lets them stand, run and cheer.
 [`tools/places3d/export.py`](../tools/places3d/export.py) makes the files out of a Blender file. Sun, shadows and light from the sky are painted onto the textures there, the game has no light of its own:
 
     blender -b "Area.blend" -P tools/places3d/export.py -- area.json my_pack/mountains --only medium

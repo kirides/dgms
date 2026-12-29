@@ -1,0 +1,214 @@
+-- Digimon in places in 3D (src/ui/landview.lua) as models of a resource pack, in the place of their sprites. They stand in
+-- the landscape itself: walls hide them, and they are seen from where the camera is.
+--   F.of(content, number, anim)  the model for a sprite of the map, nil: the sprite is to be shown. anim: a pose it has now
+--   F.ready(model, frame, atOnce)  its meshes, nil while there was no time to load them yet: it goes bit by bit
+--   F.draw(o, all, model, see)  o = who: { dir, walking, pose, ghost, glow, sprite }; see = { eye, page (as the shaders get
+--     them), x, y, h = the feet, over, more = { r, g, b } to add, alpha, veil =
+--     colour behind walls, t = seconds }
+--   F.shade(all, k, see)   the shadow under it
+local Glb = require("src.glb")
+local Land = require("src.land")
+local Model = require("src.model")
+local Settings = require("src.settings")
+local Sprites = require("src.rom.fieldsprites")
+local F = {}
+
+-- Directions of the sprites (Sprites.DIRS) as degrees to the left of the south, seen from above; 16 and up are poses
+local ROUND = { [0] = 180, [1] = 135, [2] = 90, [3] = 45, [4] = 225, [5] = 270, [6] = 315, [7] = 0 }
+local POSES = { [16] = { 0 }, [17] = { 0, "cheer" }, [18] = { 135 }, [19] = { 45 }, [20] = { 225 }, [21] = { 315 } }
+local TURNING = 14 -- how fast it turns to where it goes, each second
+local CHANGE = 0.14 -- seconds from one animation to the next
+local STEPS = { high = 1, medium = 1, low = 2 } -- frames for which the bones stay as they are
+local WIDEST = 0.85 -- how far it may reach to a side, for its height as a sprite
+local SUN = { -0.517, 0.776, 0.362 } -- where the light of the landscapes comes from: east, up, south
+local NONE = { 0, 0, 0, 0 }
+local BEFORE = 3 -- px nearer than they are: no toes in the snow
+
+-- Which model ----------------------------------------------------------------------------------------------------------
+
+local known = setmetatable({}, { __mode = "k" }) -- { [content] = { [number of a sprite] = model } }
+function F.of(content, number, anim)
+  local art, bodies = content.modArt and content.modArt.figures, content.modArt and content.modArt.bodies
+  if not (art and number and Settings.walkers) then return nil end
+  local by = known[content]
+  if not by then
+    by = {}
+    for id, sp in pairs(content.species) do
+      local a = type(sp) == "table" and sp.walker and art[id]
+      if a and a.model and a.model.read then by[sp.walker] = by[sp.walker] or a.model end
+    end
+    for n, a in pairs(bodies or {}) do -- of people
+      by[n] = a.model
+    end
+    known[content] = by
+  end
+  if anim and anim >= 16 and bodies and bodies[number] then return nil end -- what people do in scenes only their sprites can
+  local model = by[number]
+  return model and not model.broken and model or nil
+end
+
+local SLICE = 0.003 -- seconds of a frame for loading while somebody walks
+local turn -- the frame in which something was loaded already
+function F.ready(model, frame, atOnce)
+  local detail = Settings.lands
+  if not Model.has(model, detail) then
+    if turn == frame and not atOnce then return nil end
+    turn = frame
+    repeat
+      if not Model.begin(model, detail, atOnce and 1 or SLICE) then
+        model.broken = true
+        return nil
+      end
+    until not atOnce or Model.has(model, detail)
+    if not Model.has(model, detail) then return nil end
+  end
+  return Model.loaded(model, detail)
+end
+
+-- Moving ----------------------------------------------------------------------------------------------------------------
+
+local states = setmetatable({}, { __mode = "k" })
+local count = 0
+local function near(a) return (a + 180) % 360 - 180 end
+
+-- What it does now: the bones, and where it looks
+local function state(o, all, model, t)
+  local pose = o.pose and POSES[o.pose.anim] or o.dir >= 16 and POSES[o.dir]
+  local dir = o.pose and o.pose.anim < 16 and o.pose.anim or o.dir
+  local round = pose and pose[1] or ROUND[dir % 8]
+  local names = model.animations
+  local name = pose and pose[2] or (o.walking and not o.fixed or dir >= 8 and dir < 16) and "walk" or "stand"
+  name = names[name] and name or "stand"
+  local s = states[o]
+  if not s or s.model ~= all.model then
+    count = count + 1
+    s = { model = all.model, name = name, at = count * 0.37, round = round, t = t, share = 0, frames = 0 }
+    s.bones = Glb.bones(all.model)
+    states[o] = s
+  end
+  local dt = math.max(0, math.min(0.1, t - s.t))
+  s.t = t
+  if s.name ~= name then
+    s.from, s.fromAt, s.share, s.name, s.at = s.name, s.at, 1, name, 0
+  end
+  s.at, s.share = s.at + dt, math.max(0, s.share - dt / CHANGE)
+  s.round = s.round + near(round - s.round) * (1 - math.exp(-TURNING * dt))
+  if s.frames <= 0 then
+    s.frames = STEPS[Settings.lands] or 1
+    local a, b = all.model.anims[names[name]], s.from and all.model.anims[names[s.from]]
+    local more = { bones = s.bones, share = s.share }
+    if b then
+      more.from, more.at = names[s.from], s.fromAt % math.max(b.length, 0.01)
+    end
+    Glb.pose(all.model, names[name], a and s.at % math.max(a.length, 0.01) or 0, more)
+  end
+  s.frames = s.frames - 1
+  return s
+end
+
+-- Px in space for a unit of the model, so that it is as high as its sprite
+function F.size(o, all)
+  local f = Sprites.at(o.sprite, 7, 0)
+  local high = (f and Sprites.height(o.sprite, f) or 24) * Land.LIFT
+  return math.min(high / math.max(all.tall, 0.001), high * WIDEST / math.max(all.wide, 0.001))
+end
+
+-- Drawing ---------------------------------------------------------------------------------------------------------------
+
+local shaders, spot, disc = {}, nil, nil
+local VERTEX = [[
+  uniform vec4 foot; // on the ground: x, y, height; px in space for a unit
+  uniform vec4 turned; // sine and cosine; how much nearer it is, and how flat its depth is
+  ONTO
+  vec4 position(mat4 all, vec4 v) {
+    vec3 p, n;
+    bend(v, p, n);
+    p = vec3(p.x * turned.y + p.z * turned.x, p.y, p.z * turned.y - p.x * turned.x) * foot.w;
+    normal = vec3(n.x * turned.y + n.z * turned.x, n.y, n.z * turned.y - n.x * turned.x);
+    return onto(all, vec4(foot.x + p.x, foot.y + p.z * 0.5, foot.z + p.y * 0.8660254, 1.0));
+  }
+]]
+local PIXEL = [[
+  uniform vec3 sun;
+  uniform vec3 more;
+  uniform vec4 veil; // every other px in this colour: a figure lies over itself, so it can't be mixed in
+  vec4 effect(vec4 colour, Image t, vec2 uv, vec2 at) {
+    if (veil.a > 0.0) {
+      if (mod(floor(at.x) + floor(at.y), 2.0) < 0.5) discard;
+      return vec4(veil.rgb, 1.0);
+    }
+    vec3 n = normalize(normal);
+    float light = smoothstep(-0.05, 0.12, dot(n, sun));
+    vec3 k = Texel(t, uv).rgb * colour.rgb * mix(vec3(0.62, 0.66, 0.82), vec3(1.0), light);
+    return vec4(clamp(k + more, vec3(0.0), vec3(1.0)), colour.a);
+  }
+]]
+
+-- The two sides of a cape lie in the same place: the one that looks this way is a little nearer. In front of everything: all
+-- of its depth in a slice before the rest
+local DEEP = [[
+    float away = -((normal.z * side.x - normal.x * side.y) * side.w + normal.y * side.z);
+    s.z = (s.z + deep.x * (0.5 * away - turned.z)) * turned.w - (1.0 - turned.w) * 0.98 * s.w;]]
+local function onto(stand, depth) return (stand:gsub("position", "onto"):gsub("REST", depth)) end
+
+-- stand: the function that brings a point of the area into the picture (src/ui/landview.lua)
+local function shader(stand, bones)
+  local steps = Model.steps(bones)
+  shaders[steps] = shaders[steps]
+    or Model.skinned(bones, "varying vec3 normal;", (VERTEX:gsub("ONTO", onto(stand, DEEP))), PIXEL)
+  return shaders[steps]
+end
+
+function F.draw(o, all, model, see)
+  local lg, s = love.graphics, state(o, all, model, see.t)
+  local on, k = shader(see.stand, #all.model.joints), F.size(o, all)
+  local a = math.rad(s.round)
+  see.send(on)
+  on:send("bones", unpack(s.bones))
+  on:send("foot", { see.x, see.y, see.h, k })
+  on:send("turned", { math.sin(a), math.cos(a), BEFORE, see.over and 0.1 or 1 })
+  on:send("sun", SUN)
+  on:send("more", see.more)
+  lg.setShader(on)
+  local function draw()
+    for _, p in ipairs(all) do
+      lg.setColor(p.colour[1], p.colour[2], p.colour[3], see.alpha)
+      lg.draw(p.mesh)
+    end
+  end
+  if see.veil then -- what a wall hides is seen through it. First, or it would be hidden by itself, too
+    on:send("veil", see.veil)
+    lg.setDepthMode("greater", false)
+    draw()
+  end
+  on:send("veil", NONE)
+  lg.setDepthMode("lequal", true)
+  draw()
+end
+
+local new = love and love.getVersion and love.getVersion() >= 12
+function F.shade(o, all, see)
+  local lg = love.graphics
+  spot = spot
+    or lg.newShader((new and "#pragma language glsl3\n" or "") .. "varying vec2 far;\n#ifdef VERTEX\nuniform vec4 foot;\n" .. onto(see.stand, "s.z -= deep.x * 6.0;") .. [[
+      vec4 position(mat4 all, vec4 v) {
+        far = v.xy;
+        return onto(all, vec4(foot.x + v.x * foot.w, foot.y + v.y * foot.w * 0.5, foot.z + 0.5, 1.0));
+      }
+      #endif
+      #ifdef PIXEL
+      vec4 effect(vec4 c, Image t, vec2 uv, vec2 at) { return vec4(c.rgb, c.a * smoothstep(1.0, 0.55, length(far))); }
+      #endif]])
+  disc = disc
+    or lg.newMesh(new and { { location = 0, format = "floatvec3" } } or { { "VertexPosition", "float", 3 } }, {
+      { -1, -1, 0 }, { 1, -1, 0 }, { 1, 1, 0 }, { -1, 1, 0 },
+    }, "fan", "static")
+  see.send(spot)
+  spot:send("foot", { see.x, see.y, see.h, all.wide * F.size(o, all) * 1.05 })
+  lg.setShader(spot)
+  lg.setColor(0.05, 0.07, 0.2, 0.42 * see.alpha)
+  lg.setDepthMode("lequal", false)
+  lg.draw(disc)
+end
+
+return F

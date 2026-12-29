@@ -1028,6 +1028,7 @@ setting.bossArt = Single bosses in battle art
 setting.reflections = Reflections in water
 setting.models = Battle sprites
 setting.lands = Places in 3D
+setting.walkers = Figures there in 3D
 setting.landView = View in 3D
 choice.land.straight = as in the original
 choice.land.deep = with perspective

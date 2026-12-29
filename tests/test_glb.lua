@@ -24,6 +24,32 @@ assert(z[1] * -0.33 + z[2] * 0.5 + z[4] > 0.25)
 local first = Glb.pose(m, "punch", -5)[1][4]
 assert(first == Glb.pose(m, "punch", 0)[1][4], "before its beginning")
 
+-- Between two animations: share is how much is left of the first; bones into a table of one's own
+local own = Glb.bones(m)
+local alone = Glb.pose(m, "punch", 0.5)[4 * 3 + 3][4]
+local other = Glb.pose(m, "idle", 0.2)[4 * 3 + 3][4]
+assert(Glb.pose(m, "idle", 0.2, { bones = own, from = "punch", at = 0.5, share = 1 }) == own)
+assert(near(own[4 * 3 + 3][4], alone))
+Glb.pose(m, "idle", 0.2, { bones = own, from = "punch", at = 0.5, share = 0 })
+assert(near(own[4 * 3 + 3][4], other))
+Glb.pose(m, "idle", 0.2, { bones = own, from = "punch", at = 0.5, share = 0.5 })
+local half = own[4 * 3 + 3][4]
+assert((half - alone) * (half - other) < 0, "between them")
+-- Reading can be interrupted, and gives the same
+local stops = 0
+Glb.pause = function()
+  stops = stops + 1
+  coroutine.yield()
+end
+local co, slow = coroutine.create(function() return Glb.read(bytes) end), nil
+repeat
+  local ok, got = coroutine.resume(co)
+  assert(ok, got)
+  slow = got
+until coroutine.status(co) == "dead"
+Glb.pause = nil
+assert(stops > 3 and #slow.parts == #m.parts and near(Glb.pose(slow, "punch", 0.5)[4 * 3 + 3][4], alone))
+
 -- Only the animations that are asked for are read, the names of all are known
 local few = Glb.read(bytes, { idle = true })
 assert(few.anims.idle and not few.anims.punch and few.names.punch)

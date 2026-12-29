@@ -19,6 +19,7 @@ local View = require("src.core.view")
 local Input = require("src.core.input")
 local U = require("data.ui.field")
 local Reuse = require("src.reuse")
+local Figures = require("src.ui.figures")
 local V = {}
 
 local MSAA = { high = 4, medium = 2, low = 0 }
@@ -178,7 +179,7 @@ function V.ready(area)
   local files, detail = Land.files(area, Settings.lands)
   if here and here.area == area and here.detail == detail then return true end
   V.leave()
-  local all = { area = area, detail = detail, parts = {} }
+  local all = { area = area, detail = detail, parts = {}, fresh = true } -- fresh: nobody walks yet, there is time to load
   local ok, why = pcall(function()
     if not files then error("no meshes", 0) end
     shaders()
@@ -359,7 +360,60 @@ local function hidden(field, walking)
   people:send("veil", { 0, 0, 0, 0 })
 end
 
-local function everyone(field, eye, mx, my, fine, at)
+-- The player like the others: who, and what he does
+local player = {}
+local function hero(field, walking)
+  local p = field.p
+  player.number, player.sprite = field:heroNumber(), field:heroSprite()
+  player.x, player.y, player.dir, player.walking = p.x, p.y, field.dir, walking and not p.fixed
+  player.pose, player.ghost = p.pose, p.ghost
+  return player.sprite and player
+end
+
+-- The team comes to a place on the spot of the player, sprites behind one another. Models would stand in each other: who
+-- follows is seen when there is room between him and those before him. 0 to 1
+local ROOM, FADE = 7, 7 -- px
+local function apart(field, o)
+  local far = math.huge
+  local function from(x)
+    if x and not x.hidden then far = math.min(far, math.sqrt((x.x - o.x) ^ 2 + 4 * (x.y - o.y) ^ 2)) end
+  end
+  from(field.p)
+  for i = 1, 3 do
+    local x = field.slots[i]
+    if x and x.behind and x.behind < o.behind then from(x) end
+  end
+  return math.max(0, math.min(1, (far - ROOM) / FADE))
+end
+
+-- As a model of a resource pack, if there is one; false: as a sprite
+local see = { stand = STAND, more = { 0, 0, 0 } }
+local function figure(field, o, eye, x, y, over, dim, send)
+  local model = Figures.of(require("src.app").content, o.number, o.pose and o.pose.anim or o.dir)
+  if not model then return false end
+  local h = height(o == player and field.p or o, x, y)
+  local into = select(4, Land.spot(eye, x, y, h))
+  if Land.behind(eye, into) then return true end
+  local all = Figures.ready(model, field.t, here.fresh)
+  if not all then return false end
+  local glow = o.glow and G.glow(o.glow)
+  for i = 1, 3 do
+    see.more[i] = (glow and glow[i] or 0) - dim
+  end
+  see.x, see.y, see.h, see.over, see.t, see.send = x, y + h, h, over, field.t, send
+  see.veil = o == player and eye.free and VEIL or nil
+  see.alpha = o.ghost and field.events.alpha or 1
+  if o.behind and not o.away then see.alpha = see.alpha * apart(field, o) end
+  if see.alpha <= 0 then return true end
+  love.graphics.origin()
+  Figures.shade(o, all, see)
+  Figures.draw(o, all, model, see)
+  love.graphics.setShader(people)
+  love.graphics.setDepthMode("lequal", false)
+  return true
+end
+
+local function everyone(field, eye, mx, my, fine, at, send)
   local lg, area, events = love.graphics, here.area, field.events
   local dim = events.shades and events:shaded("people") or 0
   local function put(o, x, y, over, draw)
@@ -393,15 +447,19 @@ local function everyone(field, eye, mx, my, fine, at)
   local walking, turn = field.walking or field.p.walking, eye.free and V.turn or nil
   for _, e in ipairs(list) do
     local o = e.o
-    put(o, o.x, o.y, e.over, function()
-      if o == field.p then
-        if turn then hidden(field, walking) end
-        turned(turn, field, field:heroSprite(), function() field:drawPlayer(0, 0, walking) end)
-      else
-        turned(turn, o, o.sprite, function() field:drawObject(o, o.x, o.y) end)
-      end
-    end)
+    local who = o == field.p and hero(field, walking) or o
+    if not figure(field, who, eye, o.x + at[1], o.y + at[2], e.over, dim, send) then
+      put(o, o.x, o.y, e.over, function()
+        if o == field.p then
+          if turn then hidden(field, walking) end
+          turned(turn, field, field:heroSprite(), function() field:drawPlayer(0, 0, walking) end)
+        else
+          turned(turn, o, o.sprite, function() field:drawObject(o, o.x, o.y) end)
+        end
+      end)
+    end
   end
+  here.fresh = false
   G.darker()
   local bubbles = require("src.app").content.emotes
   for o, e in pairs(bubbles and events.emotes or {}) do
@@ -439,12 +497,14 @@ local function paint(field)
   local clear = area.sea and area.sea.colour or field.back or { 0, 0, 0 }
   lg.setCanvas(on.depth and { on.canvas, depthstencil = on.depth } or { on.canvas, depth = true })
   lg.clear(math.max(0, clear[1] - dark), math.max(0, clear[2] - dark), math.max(0, clear[3] - dark), 1, true, true)
-  for _, s in ipairs({ ground, sea }) do
+  local function send(s)
     s:send("eye", { eye.x, eye.y, eye.h, eye.far and 1 / eye.far or 0 })
     s:send("page", { mx, my, fine, 0 })
     s:send("deep", { eye.a, eye.b })
     s:send("side", { eye.cos, eye.sin, eye.down, eye.flat })
   end
+  send(ground)
+  send(sea)
   lg.setShader(ground)
   ground:send("by", dark)
   lg.setDepthMode("less", true)
@@ -456,7 +516,7 @@ local function paint(field)
   lg.setMeshCullMode("none")
   lg.setBlendMode("alpha")
   water(area, eye, dark, field.t)
-  everyone(field, eye, mx, my, fine, at)
+  everyone(field, eye, mx, my, fine, at, send)
   lg.setDepthMode()
 end
 

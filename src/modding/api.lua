@@ -155,11 +155,11 @@ return function(add)
       set(
         content,
         "modArt",
-        { figures = {}, walkers = {}, faces = {}, icons = {}, pictures = {}, looks = {}, items = {} }
+        { figures = {}, walkers = {}, faces = {}, icons = {}, pictures = {}, looks = {}, items = {}, bodies = {} }
       )
     end
-    if type(art) == "table" and art.file then
-      if not Packs.has(id, art.file) then error("there is no file " .. art.file, 0) end
+    if type(art) == "table" and (art.file or kind == "bodies") then
+      if art.file and not Packs.has(id, art.file) then error("there is no file " .. art.file, 0) end
       art.read = function(name) return Packs.read(id, name) end
       local levels, there = { "high", "medium", "low", "lowest" }, false
       for _, name in ipairs(levels) do
@@ -185,8 +185,8 @@ return function(add)
         end
       end
       if art.model then art.model.read = art.read end
-      local key = kind .. " " .. art.file
-      if love and love.image and (not art.over or look(key)) then
+      local key = art.file and kind .. " " .. art.file
+      if key and love and love.image and (not art.over or look(key)) then
         local ok, why = require("src.modding.art").make(kind, art)
         if not ok then error(art.file .. ": " .. why, 0) end
       end

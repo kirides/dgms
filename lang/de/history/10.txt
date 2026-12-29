@@ -10,3 +10,5 @@
 - Die Kästchen für die Reichweite einer Technik waren auf den Digimon-Seiten spiegelverkehrt und stimmen jetzt. Blau heißt jetzt wie im Original, dass eine Technik immer dieselben Plätze trifft.
 - Die Blasen über den Köpfen („!“, „...“ und andere) stehen jetzt neben dem Kopf, statt ihn zu verdecken, bei jeder Figur in der Höhe wie im Original.
 - Lost Evolution: Die Blasen über den Köpfen fehlten in Szenen und sind jetzt da.
+- Kampf: Die Markierung der gewählten Technik oder des gewählten Items bleibt im Rahmen ihrer Liste.
+- Kampf: Die Technikliste zeigt das Element einer Technik als Symbol des Spiels statt als Wort.

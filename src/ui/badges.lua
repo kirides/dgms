@@ -28,10 +28,12 @@ function M.race(n, x, y)
   return true
 end
 
-function M.element(n, x, y)
-  local signs = App.content.game.classic.elements
-  local sp = signs and signs[n] and App.content.menuSprite(signs[n])
-  if sp then G.frame(sp, 0, x, y + math.floor((16 - sp.h) / 2)) end
+-- The sign of element n in any theme, 16 px, a: how strong; nothing where the game has none, as for "None" in Dawn
+function M.element(n, x, y, a)
+  local c = App.content
+  local signs = c.menuSprite and c.game.classic and c.game.classic.elements -- the demo has no pictures
+  local sp = signs and signs[n] and c.menuSprite(signs[n])
+  if sp then G.frame(sp, 0, x, y + math.floor((16 - sp.h) / 2), 1, a) end
 end
 
 return M

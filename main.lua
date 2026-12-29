@@ -129,11 +129,12 @@ local function listen()
       Scenes.call("pointer", x, y)
     end
   end
+  Input.onGrab = function(x, y) return Scenes.call("grabs", x, y) end
   local left = 0 -- px of a drag that did not make a step yet
   Input.onDrag = function(kind, x, y, dy)
     if List.drag(kind, x, y, dy) then return end
     local top = Scenes.top()
-    if top and top.dragged then return top:dragged(kind, x, y, dy) end
+    if top and top.dragged and top:dragged(kind, x, y, dy) ~= false then return end -- false: not for the scene
     if Input.padVisible and Input.padShown then return end
     left = kind == "move" and left + dy or 0
     while math.abs(left) >= 24 do
@@ -367,6 +368,12 @@ function love.quit()
 end
 function love.mousepressed(x, y, b, istouch)
   if not istouch and b == 1 then Input.mousepressed(x, y) end
+end
+function love.mousemoved(x, y, _, _, istouch)
+  if not istouch then Input.mousemoved(x, y) end
+end
+function love.mousereleased(x, y, b, istouch)
+  if not istouch and b == 1 then Input.mousereleased(x, y) end
 end
 
 function love.touchpressed(id, x, y) Input.touch(id, x, y, "pressed") end

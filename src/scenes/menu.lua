@@ -227,7 +227,7 @@ function Menu:pressed(a, isRepeat)
   if way and way:pressed(a, isRepeat) then return end
   if self.tab == 1 and self:arranging(a) then return end
   local page = self.pages[TABS[self.tab]]
-  if a ~= "tab_prev" and a ~= "tab_next" and page and page:pressed(a) then return end
+  if a ~= "tab_prev" and a ~= "tab_next" and page and page:pressed(a, isRepeat) then return end
   if self.gallery and a == "secondary" then return self:turnDex() end
   if self.gallery and self.eggs:pressed(a) then return end
   if self.eggs and TABS[self.tab] == "digidex" and (a == "primary" or a == "left" or a == "right") then

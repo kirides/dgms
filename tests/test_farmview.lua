@@ -93,6 +93,44 @@ do -- the box with the result comes in from the left within 8 steps, stays and l
   assert(Farmview.slide(0) == -256 and Farmview.slide(4) == -128 and Farmview.slide(8) == 0)
   assert(Farmview.slide(U.stay - 8) == 0 and Farmview.slide(U.stay - 4) == 128 and Farmview.slide(U.stay) == 256)
 end
+do -- where the C++ is there the view waits until src/ahead.lua has made all of it, and is not made twice
+  local Native, Ahead, Picture = require("src.native"), require("src.ahead"), require("src.ui.farmpicture")
+  package.loaded["src.memory"].spare = function() return true end
+  love.timer.getTime = os.clock
+  local loads, freed, load, free = 0, 0, Picture.load, Picture.free
+  Picture.load = function(n)
+    loads = loads + 1
+    Native.pause()
+    return load(n)
+  end
+  Picture.free = function() freed = freed + 1 end
+  Native.there, Settings.farm = true, true
+  App.content.farm.goods[3].levels = { { sprites = {} } }
+  local w = V.new()
+  w:step()
+  assert(w.alpha == 0 and loads == 0)
+  for _ = 1, 40 do
+    Ahead.step()
+    w:step()
+  end
+  assert(w.alpha > 0 and loads == 1 and w.map and not w.work, "made once, and seen")
+  w = V.new() -- switched off while it is made, and after it
+  for steps = 1, 40 do
+    for _ = 1, steps do
+      Settings.farm = true
+      w:step()
+      if w.alpha > 0 then break end
+      Ahead.step()
+    end
+    Settings.farm = false
+    for _ = 1, 60 do
+      w:step()
+    end
+    assert(w.alpha == 0 and not w.work and not w.map)
+  end
+  assert(freed > 0)
+  Native.there, Picture.load, Picture.free = false, load, free
+end
 do -- a tap while a scene plays ends it; the view that fades out draws nothing of it, and a second tap begins afresh
   Settings.farmEvents = true
   App.content.game.farm.day = 100

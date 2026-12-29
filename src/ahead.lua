@@ -1,8 +1,10 @@
--- What the player may need next, made while they walk about and before they get there: what the first battle needs
--- (src/ui/battle/early.lua), the pictures of the battles here, then the places the exits lead to, the nearest first,
--- with their people and battles. The conversions run on other cores (Native.task); what only the main thread can do is
--- spread over many frames. Only where the C++ of the game is there: else a place would cost one long frame all the same.
+-- What the player may need next, made while they walk about and before they get there: the Digimon of the team and the
+-- main page of the menu, what the first battle needs (src/ui/battle/early.lua), the pictures of the battles here, then
+-- the places the exits lead to, the nearest first, with their people and battles, and the other pages of the menu. The
+-- conversions run on other cores (Native.task); what only the main thread can do is spread over many frames. Only where
+-- the C++ of the game is there: else a place would cost one long frame all the same.
 --   Ahead.place(field)   the player has come to a place   Ahead.step()   once for each frame there   Ahead.stop()
+--   Ahead.first(task)   what somebody waits for now, such as the farm view
 -- Nobody has to wait for it: who needs a thing that is not there yet makes it as before.
 local App = require("src.app")
 local Disk = require("src.diskcache")
@@ -11,11 +13,12 @@ local Memory = require("src.memory")
 local Native = require("src.native")
 local Places = require("src.places")
 local A = {}
-local BUDGET = 0.002 -- seconds of a frame after which no further piece is begun
+local BUDGET = 0.004 -- seconds of a frame after which no further piece is begun
 local REST = 20 -- frames after an arrival in which there is enough to do
 local KINDS = 24 -- so many species at most: content.sprite keeps 40
 local list, at, task, rest = {}, 0, nil, 0
 local early -- the content that is ready for its first battle
+local menu, pages -- those that are ready for the menu, and for its other pages
 
 function A.stop()
   if task then task:close() end
@@ -39,14 +42,15 @@ local function battles(content, add, info, groups, seen)
     local walker = content.species[id].walker -- how the team is shown, and small enemies
     if walker and content.fieldSprite then add(content.fieldSprite, walker) end
   end
-  for _, m in ipairs(App.state.party or {}) do
-    fighter(m.id)
-  end
   behind(info.background)
+  if not info.background then
+    for _, id in pairs(groups or {}) do
+      behind(content.groups and content.groups[id] and content.groups[id].background)
+    end
+  end
   for _, id in pairs(groups or {}) do
     local g = content.groups and content.groups[id]
     if g then
-      if not info.background then behind(g.background) end
       for _, s in ipairs(g.slots or {}) do
         fighter(s.species)
         for _, m in ipairs(s.members or {}) do
@@ -102,6 +106,24 @@ function A.place(field)
     list[#list + 1] = function() return f(unpack(a)) end
   end
   local flags, seen, walkers, full = App.state.flags, { kinds = 0 }, {}, false
+  -- Who is seen first in the menu and in each battle. In the menu there are also those who wait.
+  for _, team in ipairs(content.sprite and { App.state.party or {}, App.state.reserve or {} } or {}) do
+    for _, m in ipairs(team) do
+      if not seen[m.id] and content.species[m.id] then
+        seen[m.id] = true
+        add(content.sprite, m.id)
+        local walker = content.species[m.id].walker
+        if walker and content.fieldSprite then add(content.fieldSprite, walker) end
+      end
+    end
+  end
+  if menu ~= content then
+    local Menu = require("src.scenes.menu") -- at once, while the place is loading anyway
+    add(function()
+      Menu.prepare()
+      menu = content
+    end)
+  end
   if early ~= content then
     local Early = require("src.ui.battle.early")
     Early.begin()
@@ -110,7 +132,10 @@ function A.place(field)
     end
     add(function() early = content end)
   end
-  battles(content, add, field.map.info, field.groups, seen)
+  -- where the script of a place says who lives there (World DS), it has not run yet
+  local groups = field.groups
+  if not next(groups or {}) and maps.groups then groups = maps.groups(field.index, flags) end
+  battles(content, add, field.map.info, groups, seen)
   local near = exits(content, field)
   for _, e in ipairs(near) do
     add(function()
@@ -129,27 +154,55 @@ function A.place(field)
     end
     battles(content, add, e.info, maps.groups and maps.groups(e.index, flags), seen)
   end
+  if pages ~= content then
+    add(function()
+      require("src.scenes.menu").prepareRest()
+      pages = content
+    end)
+  end
   rest = REST
 end
 
-function A.step()
-  if not task and not list[at + 1] then return end
+-- Goes on with a task as far as fits into a frame -> true when it is over
+local function work(t, budget)
+  local start, over = love.timer.getTime(), false
+  repeat
+    over = t:go()
+  until over or not t:able() or love.timer.getTime() - start > budget
+  -- what is broken shows when it is needed
+  if over and t.why then Log.info("ahead", "%s", tostring(t.why)) end
+  return over
+end
+
+-- t: a gentle task that goes first in the next step, before all of the list. Who needs it says so again for each step,
+-- and looks at t.over.
+local HURRY = 0.008 -- seconds of a frame for it: somebody is looking at the place where it is missing
+local urgent
+function A.first(t) urgent = t end
+
+-- budget: seconds, where a frame has more or less room than in a place
+A.steps = 0 -- how often it was called: not every scene does
+function A.step(budget)
+  A.steps = A.steps + 1
+  budget = budget or BUDGET
+  local now = urgent
+  urgent = nil
+  if not now and not task and not list[at + 1] then return end
   if rest > 0 then
     rest = rest - 1
     return
   end
   if not Memory.spare() then return end
+  if now then
+    now.over = work(now, math.max(budget, HURRY))
+    return
+  end
   if not task then
     at = at + 1
     task = Native.task(list[at])
     task.gentle = true
   end
-  local start, over = love.timer.getTime(), false
-  repeat
-    over = task:go()
-  until over or not task:able() or love.timer.getTime() - start > BUDGET
-  if not over then return end
-  if task.why then Log.info("ahead", "%s", tostring(task.why)) end -- what is broken shows when the player gets there
+  if not work(task, budget) then return end
   task = nil
   if not list[at + 1] then list, at = {}, 0 end
 end

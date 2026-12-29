@@ -3,6 +3,7 @@
 -- nil. l, t, r, b: how much stays as it is at each side when the part takes another size (compose), what is between
 -- them is repeated.
 local Sprites = require("src.rom.fieldsprites")
+local Native = require("src.native")
 local M = {}
 
 local CLEAR = string.char(0, 0, 0, 0)
@@ -15,30 +16,39 @@ local function hex(s)
   return (s:gsub("..", function(d) return string.char(tonumber(d, 16)) end))
 end
 
--- The box { x, y, w, h } of a picture as rows of pixels, each a string of four bytes
+-- The box { x, y, w, h } of a picture as rows of pixels, each a string with four bytes for one: a table for each pixel
+-- took a PS Vita ten times as long
 local function crop(p, box)
   local rows = {}
+  local x, wide = box[1], math.max(0, math.min(box[3], p.w - box[1]))
+  local beside = CLEAR:rep(box[3] - wide)
   for y = 0, box[4] - 1 do
-    local row = {}
-    for x = 0, box[3] - 1 do
-      local px, py = box[1] + x, box[2] + y
-      local at = (py * p.w + px) * 4
-      row[x + 1] = px < p.w and py < p.h and p.rgba:sub(at + 1, at + 4) or CLEAR
-    end
-    rows[y + 1] = row
+    if y % 32 == 31 then Native.pause() end
+    local at = ((box[2] + y) * p.w + x) * 4
+    rows[y + 1] = box[2] + y < p.h and p.rgba:sub(at + 1, at + wide * 4) .. beside or CLEAR:rep(box[3])
   end
   return rows
 end
+
+-- The pixels of a row through f(pixel) -> another one or nil; f is asked once for each colour
+local function through(f)
+  return setmetatable({}, {
+    __index = function(known, px)
+      known[px] = f(px) or px
+      return known[px]
+    end,
+  })
+end
+
+local function put(row, x, w, px) return row:sub(1, x * 4) .. px:rep(w) .. row:sub((x + w) * 4 + 1) end
 
 -- What can be done with the pixels, in this order: every step is { kind, ... }, places count from the corner of the
 -- part.
 local STEPS = {
   -- takes n columns or rows out
   columns = function(rows, from, n)
-    for _, row in ipairs(rows) do
-      for _ = 1, n do
-        table.remove(row, from + 1)
-      end
+    for y, row in ipairs(rows) do
+      rows[y] = row:sub(1, from * 4) .. row:sub((from + n) * 4 + 1)
     end
   end,
   rows = function(rows, from, n)
@@ -49,9 +59,7 @@ local STEPS = {
   -- fills a box with the pixels of one column of the same rows: takes words off a plate
   wipe = function(rows, x, y, w, h, from)
     for j = y + 1, y + h do
-      for i = x + 1, x + w do
-        rows[j][i] = rows[j][from + 1]
-      end
+      rows[j] = put(rows[j], x, w, rows[j]:sub(from * 4 + 1, from * 4 + 4))
     end
   end,
   -- takes the pixels of some colours out
@@ -60,18 +68,15 @@ local STEPS = {
     for _, c in ipairs({ ... }) do
       gone[hex(c)] = true
     end
-    for _, row in ipairs(rows) do
-      for x = 1, #row do
-        if gone[row[x]:sub(1, 3)] then row[x] = CLEAR end
-      end
+    local to = through(function(px) return gone[px:sub(1, 3)] and CLEAR end)
+    for y, row in ipairs(rows) do
+      rows[y] = row:gsub("....", to)
     end
   end,
   -- clears a box
   clear = function(rows, x, y, w, h)
     for j = y + 1, y + h do
-      for i = x + 1, x + w do
-        rows[j][i] = CLEAR
-      end
+      rows[j] = put(rows[j], x, w, CLEAR)
     end
   end,
 }
@@ -114,6 +119,7 @@ function M.new(parts, panel, sprite, colours, keep)
   local function make(def)
     local p = source(def)
     if not p then return nil end
+    Native.pause()
     local rows = crop(p, def.box or { 0, 0, p.w, p.h })
     for _, s in ipairs(def.steps or {}) do
       STEPS[s[1]](rows, s[2], s[3], s[4], s[5], s[6])
@@ -122,31 +128,34 @@ function M.new(parts, panel, sprite, colours, keep)
     for from, key in pairs(def.fills or {}) do
       new[hex(from)] = colours[key] and bytes(colours[key]) or nil
     end
-    for _, row in ipairs(rows) do
-      for x = 1, #row do
-        local n = new[row[x]:sub(1, 3)]
-        if n and row[x]:byte(4) > 0 then row[x] = n .. row[x]:sub(4) end
+    if next(new) then
+      local to = through(function(px)
+        local n = new[px:sub(1, 3)]
+        return n and px:byte(4) > 0 and n .. px:sub(4)
+      end)
+      for y, row in ipairs(rows) do
+        if y % 16 == 0 then Native.pause() end
+        rows[y] = row:gsub("....", to)
       end
     end
     if def.without then -- only what differs from another part: a sign without its plate
       local b = get(def.without)
       if not b then return nil end
       for y, row in ipairs(rows) do
-        for x = 1, #row do
-          local at = ((y - 1 + (def.dy or 0)) * b.w + x - 1 + (def.dx or 0)) * 4
-          if row[x] == b.rgba:sub(at + 1, at + 4) then row[x] = CLEAR end
+        if y % 8 == 0 then Native.pause() end
+        local out, from = {}, (y - 1 + (def.dy or 0)) * b.w + (def.dx or 0)
+        for x = 0, #row / 4 - 1 do
+          local px, at = row:sub(x * 4 + 1, x * 4 + 4), (from + x) * 4
+          out[x + 1] = px == b.rgba:sub(at + 1, at + 4) and CLEAR or px
         end
+        rows[y] = table.concat(out)
       end
-    end
-    local lines = {}
-    for y, row in ipairs(rows) do
-      lines[y] = table.concat(row)
     end
     local e = def.edges or { 0, 0, 0, 0 }
     return {
-      w = #rows[1],
+      w = #rows[1] / 4,
       h = #rows,
-      rgba = table.concat(lines),
+      rgba = table.concat(rows),
       l = e[1],
       t = e[2],
       r = e[3],

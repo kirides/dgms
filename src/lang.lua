@@ -7,6 +7,7 @@
 -- What a language does not have is shown in English, for words of the game as the ROM has them.
 local Log = require("src.log")
 local Names = require("src.names")
+local Slice = require("src.slice")
 -- official: Digimon have their official names; turn: another number whenever the words have changed
 local L = { code = "en", game = nil, official = false, turn = 0 }
 local own, base = {}, {} -- our words in the language and in English
@@ -19,15 +20,18 @@ local index = setmetatable({}, { __mode = "k" }) -- the same: [table][key]
 
 -- Files. In LÖVE those of the game and of the save folder together, so a language can be added or completed without
 -- touching the game.
+local listed = {} -- until the language changes: a list takes a PS Vita 30 ms
 local function names(dir)
   if not (love and love.filesystem and love.filesystem.getDirectoryItems) then -- in tests
     local f = io.open(dir .. "/ui.txt")
     if f then f:close() end
     return f and { "ui.txt" } or {}
   end
-  local out = love.filesystem.getDirectoryItems(dir)
-  table.sort(out)
-  return out
+  if not listed[dir] then
+    listed[dir] = love.filesystem.getDirectoryItems(dir)
+    table.sort(listed[dir])
+  end
+  return listed[dir]
 end
 
 local function read(path)
@@ -38,19 +42,84 @@ local function read(path)
   return s
 end
 
+local EVERY = 32 -- lines or texts, then a rest (src/slice.lua): those of a game are 2 MB, three seconds on a PS Vita
+local function plain(c) return c == "n" and "\n" or c end
+
+local function read1(line, into)
+  local id, words = line:match("^%s*([^%s#=][^%s=]*)%s*=%s?(.*)$")
+  if not id then return end
+  if words:find("%s", -1) then words = words:match("^(.-)%s*$") end -- slow, and most have nothing at their end
+  if words:find("\\", 1, true) then words = words:gsub("\\(.)", plain) end
+  if words ~= "" then into[id] = words end
+end
+
 -- Lines "id = text"; "#" starts a comment line. In the text: \n a new line, \\ a backslash.
-function L.parse(text, into)
+-- later: a table that gets the lines of what is said, msg/<file>/<number>, as they are: { ["msg/3/"] = { piece, ... } }
+-- They are 19 of 20 lines of a game, and few of them are ever needed: L.later finds one of them.
+function L.parse(text, into, later)
   into = into or {}
-  for line in (text:gsub("^\239\187\191", "") .. "\n"):gmatch("(.-)\r?\n") do
-    local id, words = line:match("^%s*([^%s#=][^%s=]*)%s*=%s?(.-)%s*$")
-    if id and words ~= "" then into[id] = (words:gsub("\\(.)", function(c) return c == "n" and "\n" or c end)) end
+  text = text:gsub("^\239\187\191", "")
+  local n, at, last = 0, 1, #text
+  local open, from -- the piece that goes on: how its lines begin, and where it does
+  local function close(to)
+    if not open then return end
+    later[open] = later[open] or {}
+    table.insert(later[open], 1, "\n" .. text:sub(from, to)) -- of two with the same id the last one counts
+    open = nil
   end
+  while at <= last do
+    local to = text:find("\n", at, true) or last + 1
+    n = n + 1
+    if n % EVERY == 0 then Slice.rest() end
+    if not (open and text:sub(at, at + #open - 1) == open) then
+      close(at - 1)
+      open, from = later and text:byte(at) == 109 and text:match("^msg/[^%s/=]+/", at) or nil, at
+      if not open then read1(text:sub(at, to - 1), into) end
+    end
+    at = to + 1
+  end
+  close(last)
   return into
 end
 
+local function later(lists, id)
+  local pieces = lists[id:match("^msg/[^%s/=]+/")]
+  for i, piece in ipairs(pieces or {}) do
+    if type(piece) == "table" then -- of a packed file: { its bytes, from, to }
+      local ok, text = pcall(love.data.decompress, "string", "zlib", piece[1]:sub(piece[2], piece[3]))
+      if not ok then Log.warn("lang", "%s is damaged: %s", id, tostring(text)) end
+      piece = "\n" .. (ok and text or "")
+      pieces[i] = piece
+    end
+    local from, to = piece:find("\n" .. id, 1, true)
+    local out = {}
+    while from do -- of two with the same id the last one counts
+      if piece:find("^%s*=", to + 1) then read1(piece:sub(from + 1, (piece:find("\n", to, true) or 0) - 1), out) end
+      from, to = piece:find("\n" .. id, to, true)
+    end
+    if out[id] then return out[id] end
+  end
+end
+
+-- texts[id] also finds those in the pieces of L.parse, and else what `rest` has
+local pieces = setmetatable({}, { __mode = "k" }) -- by the list of texts
+local function whole(texts, lists, rest)
+  pieces[texts] = lists
+  return setmetatable(texts, {
+    __index = function(_, id)
+      local s = type(id) == "string" and id:byte() == 109 and later(lists, id)
+      if s then
+        texts[id] = s
+        return s
+      end
+      return rest and rest[id]
+    end,
+  })
+end
+
 -- game: nil reads the files with our own words, else those named after it (dwds.txt, dwds-quests.txt). Files can be
--- packed with gzip (dwds.txt.gz). The packed ones are read first, so that what stands in a plain one counts. A name
--- can begin with several games (dawn-dusk-texts.txt).
+-- packed with gzip (dwds.txt.gz), or in parts (dwds.txt.parts, see tools/release.py). The packed ones are read first, so
+-- that what stands in a plain one counts. A name can begin with several games (dawn-dusk-texts.txt).
 local GAMES = { dwds = true, dawn = true, dusk = true, lostevo = true }
 local function belongs(name, game)
   local any = false
@@ -62,28 +131,76 @@ local function belongs(name, game)
   return not game and not any
 end
 
+-- The letters in a text that not every font has, into a set. tools/release.py writes them into the first line of each
+-- file, "#letters ż ó"; only where that is missing they are looked for.
+local seen = setmetatable({}, { __mode = "k" }) -- the sets, by the lists of texts
+local function look(text, set)
+  local line = text:match("^#letters([^\r\n]*)")
+  if line then
+    for c in line:gmatch("%S+") do
+      set[c] = true
+    end
+    return
+  end
+  local at = 1
+  while at <= #text do
+    Slice.rest()
+    local to = text:find("\n", at + 4096, true) or #text
+    for c in text:sub(at, to):gmatch("[\196-\225\227-\237][\128-\191]+") do
+      set[c] = true
+    end
+    at = to + 1
+  end
+end
+
+-- A file of tools/release.py's parts(): the lines that are not said, and into `lists` where the others are
+local function unpackParts(s, lists)
+  local at = s:find("\n\n", 1, true) + 2
+  local texts
+  for name, size in s:sub(1, at - 1):gmatch("\n(%S+) (%d+)") do
+    local to = at + size - 1
+    if name == "-" then
+      texts = love.data.decompress("string", "zlib", s:sub(at, to))
+    elseif lists then
+      lists[name] = lists[name] or {}
+      table.insert(lists[name], 1, { s, at, to })
+    end
+    at = to + 1
+  end
+  return texts
+end
+
 -- only: the id of the one text that is wanted
 local function load(code, game, only)
-  local out, all = {}, names("lang/" .. code)
-  for _, ending in ipairs({ "%.txt%.gz$", "%.txt$" }) do
+  local out, all, lists = {}, names("lang/" .. code), game and not only and {} or nil
+  local set = {}
+  for _, ending in ipairs({ "%.txt%.parts$", "%.txt%.gz$", "%.txt$" }) do
     for _, name in ipairs(all) do
       local stem = name:match("^(%w[%w_%-]*)" .. ending)
       if stem and belongs(stem, game) then
-        local text = read("lang/" .. code .. "/" .. name)
+        local text, first = read("lang/" .. code .. "/" .. name), nil
+        if text and ending:find("parts", 1, true) then
+          first = text:match("^[^\n]*")
+          local ok, plain = pcall(unpackParts, text, lists)
+          if not ok then Log.warn("lang", "lang/%s/%s is damaged: %s", code, name, tostring(plain)) end
+          text = ok and plain or nil
+        end
         if text and ending:find("gz", 1, true) then
           local ok, plain = pcall(love.data.decompress, "string", "gzip", text)
           if not ok then Log.warn("lang", "lang/%s/%s is damaged: %s", code, name, tostring(plain)) end
           text = ok and plain or nil
         end
+        if text and not only then look(first or text, set) end
         if text and only then
           local at = ("\n" .. text):find("\n%s*" .. only:gsub("%p", "%%%0") .. "%s*=")
           text = at and text:sub(at):match("^[^\n]*")
         end
-        if text then L.parse(text, out) end
+        if text then L.parse(text, out, lists) end
       end
     end
   end
-  return out
+  seen[out] = set
+  return lists and whole(out, lists) or out
 end
 
 -- The words of a game. What the language lacks is there in English, if the engine has it: not every ROM is English.
@@ -91,11 +208,11 @@ end
 local function ofGame(code, game)
   local out = load(code, game)
   if code == "en" then return out end
-  local rest = {}
-  for id, text in pairs(load("en", game)) do
-    if out[id] == nil then rest[id] = text end
+  local rest, all = {}, load("en", game)
+  for id, text in pairs(all) do
+    if rawget(out, id) == nil then rest[id] = text end
   end
-  return setmetatable(out, { __index = rest })
+  return whole(out, pieces[out], whole(rest, pieces[all]))
 end
 
 -- The bytes of a packed file with something else than words, lang/<code>/<name>: that of the language or the English
@@ -126,6 +243,7 @@ end
 
 -- { { code, name }, ... } of all languages there are, English first. The name is the word "language.name" in it.
 function L.list()
+  listed = {}
   local out = { { "en", "English" } }
   for _, code in ipairs(names("lang")) do
     if code ~= "en" and code:match("^[%w_%-]+$") and #names("lang/" .. code) > 0 then
@@ -258,13 +376,29 @@ local TABLES = {
   { "farm", "farm", "gate" },
 }
 
+local function rare(list)
+  if not seen[list] then -- given as a table (L.set)
+    seen[list] = {}
+    for _, text in pairs(list) do
+      look(text, seen[list])
+    end
+  end
+  return seen[list]
+end
+
 -- A game is being read: from now on Lang.bind and Lang.say mean this one. Call it before its reader starts.
 function L.begin(game)
+  -- First what takes long. In between other frames may be shown, with all as it was, and the language may change.
+  local new, code
+  repeat
+    code = L.code
+    new = ofGame(code, game.id)
+  until code == L.code
   for _, b in ipairs(bound) do
     b[1][b[2]] = b[4]
   end -- lists of data/games are shared by the games, so they get their originals back
   bound, L.game, now, L.turn = {}, game.id, game.id, L.turn + 1
-  index, words = setmetatable({}, { __mode = "k" }), { [now] = ofGame(L.code, now) }
+  index, words = setmetatable({}, { __mode = "k" }), { [now] = new }
   L.bind(game, "playerName", "player")
   if game.heroNames then L.bind(game.heroNames, "girl", "player/girl") end
   for _, e in ipairs(TABLES) do
@@ -288,7 +422,7 @@ end
 
 -- Another language, at once
 function L.use(code)
-  L.code, L.turn = code, L.turn + 1
+  L.code, L.turn, listed = code, L.turn + 1, {}
   base = load("en")
   own = code == "en" and base or load(code)
   for game in pairs(words) do
@@ -300,15 +434,11 @@ end
 -- All letters of the language's words, ours and of the game, that not every font has: { "ą", "ж", ... }. Neither signs nor
 -- those of Western Europe.
 function L.letters()
-  local seen, out = {}, {}
+  local all, out = {}, {}
   for _, list in ipairs({ own, words[now] or {} }) do
-    for _, text in pairs(list) do
-      if text:find("[\196-\225\227-\237]") then
-        for c in text:gmatch("[\196-\237][\128-\191]+") do
-          if not seen[c] and c:byte() ~= 226 then
-            seen[c], out[#out + 1] = true, c
-          end
-        end
+    for c in pairs(rare(list)) do
+      if not all[c] then
+        all[c], out[#out + 1] = true, c
       end
     end
   end

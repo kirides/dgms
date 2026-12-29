@@ -88,6 +88,17 @@ for i = 1, 400 do
   both("longer", function() return Lz.longer(u32(0x11 + 256 * n) .. body) end)
   both("expand", function() return Okumura.expand(u32(#body) .. body, n) end)
 end
+assert(Native.knows("backwards") and not Native.knows("nothing"))
+for i = 1, 400 do
+  local n, before = dice(1, 4000), dice(0, 300)
+  local size = n + 8 + dice(0, 3)
+  local s = junk(before, true) .. junk(n, i % 2 == 0) .. junk(size - n - 8)
+  local more = i % 5 == 0 and dice(0, 9) or dice(n, 4 * n) -- how much longer it gets
+  local from = i % 7 == 0 and dice(0, 255) or size - n
+  s = s .. char(size % 256, floor(size / 256), i % 50 == 0 and 9 or 0, from) .. u32(more)
+  local keep = i % 3 == 0 and dice(1, 9000) or nil
+  both("backwards", function() return Okumura.backwards(s, keep) end)
+end
 both("short", function() return Lz.decomp("\16\1") end)
 both("other", function() return Lz.decomp("abc") end)
 

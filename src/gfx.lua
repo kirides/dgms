@@ -233,8 +233,55 @@ function G.partOf(content, id, fit, dx)
   return (best + 0.5 - w / 2) * s, (h - (c[1] + c[2] + 1) / 2) * s
 end
 
+-- Whether make() has been run: one after the other they are run beside the game (src/ahead.lua), so that no frame waits
+-- 0.1 s for a picture. Whoever draws asks again with every frame, and leaves the picture out until then. It is
+-- true all the same after PATIENCE questions, when there is no memory for work beside the game, and after ALONE of them in
+-- a scene that does not let src/ahead.lua work.
+local PATIENCE, ALONE = 90, 4
+local waiting, owner = {}, nil -- { task, questions, steps of src/ahead.lua at the first } by key; whose they are
+local function ready(content, key, make)
+  if owner ~= content then
+    for _, w in pairs(waiting) do
+      w[1]:close()
+    end
+    waiting, owner = {}, content
+  end
+  local w, Ahead = waiting[key], require("src.ahead")
+  if not w then
+    w = { Native.task(make), 0, Ahead.steps }
+    w[1].gentle, waiting[key] = true, w
+  end
+  w[2] = w[2] + 1
+  if w[1].over or w[2] > (Ahead.steps == w[3] and ALONE or PATIENCE) then
+    w[1]:close()
+    waiting[key] = nil
+    return true
+  end
+  Ahead.first(w[1])
+  return false
+end
+
+-- While G.patient is true, as in a menu, a Digimon whose pictures nobody has read yet is not drawn.
+local function there(content, id)
+  local key = keyOf(content, id)
+  return G.cache:get(key) ~= nil or ready(content, key, function() content.sprite(id) end)
+end
+
+-- content.menuSprite(n) for a face beside words, or nil while it is being read
+local faces = {} -- the last ones that were there: { [number] = true }
+function G.face(content, n)
+  if not Native.there then return content.menuSprite(n) end
+  if faces.of ~= content then faces = { of = content } end
+  if not faces[n] then
+    if not ready(content, "face " .. n, function() content.menuSprite(n) end) then return nil end
+    faces[n] = true
+  end
+  return content.menuSprite(n)
+end
+
 -- Draw species id with its feet at (x, y), fitted into box size `fit` (px), optional flip; pose: see G.pose.
 function G.digimon(content, id, x, y, fit, flip, alpha, pose)
+  if G.patient and Native.there and content.sprite and not there(content, id) then return end
   local img = G.image(content, id)
   love.graphics.setColor(1, 1, 1, alpha or 1)
   if not img then

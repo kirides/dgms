@@ -74,7 +74,7 @@ double field(lua_State *L, int table, int i)
 	return n;
 }
 
-// lz(s)   longer(s): type 0x11   expand(s, size)   -> unpacked
+// lz(s)   longer(s): type 0x11   expand(s, size)   backwards(s, from, stop, want)   -> unpacked
 struct Unpack : Work
 {
 	Bytes in;
@@ -99,6 +99,17 @@ struct Expand : Unpack
 		return in.size + size;
 	}
 	bool run() override { return expand(in, size, out); }
+};
+struct Backwards : Unpack
+{
+	size_t from, stop, want;
+	size_t read(lua_State *L) override
+	{
+		in = bytes(L, 2);
+		from = number(L, 3), stop = number(L, 4), want = number(L, 5);
+		return in.size + want;
+	}
+	bool run() override { return backwards(in, from, stop, want, out); }
 };
 
 // cells(entries, w, h, tiles, from, four, colours or nil) -> px, 256 bytes: 1 where the number of a colour occurs
@@ -507,7 +518,7 @@ struct Unbake : Work
 };
 
 template <class T> Work *make() { return new T; }
-const struct { const char *name; Work *(*make)(); } WORKS[] = {{"lz", make<Unpack>}, {"longer", make<Longer>}, {"expand", make<Expand>},
+const struct { const char *name; Work *(*make)(); } WORKS[] = {{"lz", make<Unpack>}, {"longer", make<Longer>}, {"expand", make<Expand>}, {"backwards", make<Backwards>},
 	{"cells", make<Picture>}, {"objects", make<Figure>}, {"water", make<Water>}, {"paint", make<Paint>}, {"holes", make<Holes>}, {"bc1", make<Bc1>},
 	{"shorten", make<Shorten>}, {"columns", make<Columns>}, {"bake", make<Bake>}, {"unbake", make<Unbake>}};
 

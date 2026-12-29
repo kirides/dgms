@@ -60,6 +60,14 @@ package.loaded["src.ui.battle.early"] = {
     end }
   end,
 }
+local menus = 0
+package.loaded["src.scenes.menu"] = {
+  prepare = function()
+    Native.pause()
+    menus = menus + 1
+  end,
+  prepareRest = function() end,
+}
 local Places, Ahead = require("src.places"), require("src.ahead")
 local read, filled, made = {}, {}, {}
 local maps, content = {}, { game = {}, species = {}, groups = {} }
@@ -152,4 +160,18 @@ come(1)
 walk(500)
 assert(#filled == 0)
 assert(early == 1, "for the first battle only")
+assert(menus == 1, "for the first menu only")
+
+-- The menu also shows those who wait
+made, App.state.reserve = {}, { { id = 8 } }
+come(1)
+walk(500)
+assert(table.concat(made, ","):find("fighter 8", 1, true), table.concat(made, ", "))
+App.state.reserve = nil
+
+-- In World DS a script says who lives in a place, after the arrival; the picture behind battles belongs to the group
+made, infos[1].background, content.groups[1].background = {}, nil, 7
+Ahead.place({ map = Places.load(content, 1), index = 1, groups = {}, p = { x = 0, y = 0 } })
+walk(500)
+assert(made[1] == "behind 7" and made[2] == "fighter 1", table.concat(made, ", "))
 print("ok")

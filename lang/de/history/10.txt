@@ -16,3 +16,6 @@
 - World DS, Dawn, Dusk: „Platz“ hat jetzt wie im Original den Knopf zum Wechseln mit einem Digimon aus der Reserve. Das kostet den Zug.
 - Moderner Kampfbildschirm: Der Wechsel mit der Reserve hat eine Seite mit Porträts, den fünf Plätzen und einer letzten Nachfrage, im Stil des jeweiligen Designs.
 - World DS, Dawn, Dusk: Das Tempo der Digimon in der Reserve zählt wie im Original für die Reihenfolge der Züge.
+- Sprechblasen: Die Schrift bleibt gleich groß, egal ob ein Text zwei oder drei Zeilen hat, und einzelne Wörter stehen nicht mehr allein in einer Zeile.
+- Deutsch: Rund 1.100 Texte in World DS, Dawn und Dusk sind neu umbrochen oder kürzer, damit sie in die Sprechblasen passen.
+- World DS: Der helle Ring um das Porträt schneidet den dunklen Rand der Sprechblase nicht mehr ab.

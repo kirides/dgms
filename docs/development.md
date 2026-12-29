@@ -135,6 +135,7 @@ A library that lies there is also used by tests and scripts that only want the L
     sh tests/native.sh /tmp/dgms.so
     luajit tests/test_native.lua /tmp/dgms.so     pictures: the same bytes
     luajit tests/test_fill.lua /tmp/dgms.so       "Prepare pictures"
+    python tests/syncthing.py SYNCTHING          the Syncthing client against the real one, see [syncthing.md](syncthing.md)
     luajit tests/test_mixer.lua /tmp/dgms.so      sound: the same up to rounding
 
 **Checks with real ROMs**, all in `tests/`: `check_maps.lua`, `check_store.lua`, `check_offline.lua` (what is available without wireless) and `check_mods.lua` take

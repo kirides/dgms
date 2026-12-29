@@ -2,7 +2,8 @@
 -- travel gate leads to waits in its old place until it is beaten again. Never where the story has something going on:
 -- the script of the place is run on a copy of the game first (src/ghost.lua). Which boss it is and what it becomes
 -- follows from the seed of the playthrough.
--- Kept in the save: { days, wins = { [boss] = victories in rematches }, now = { boss, ... } }, a boss is "<species>@<place>".
+-- Kept in the save: { days, wins = { [boss] = victories in rematches }, grown = { [boss] = what it has become },
+-- now = { boss, ... } }, a boss is "<species>@<place>".
 local Ghost = require("src.ghost")
 local Grown = require("src.grown")
 local Seed = require("src.seed")
@@ -107,6 +108,7 @@ return function(add)
     local r = add.data(state)
     r.days = type(r.days) == "number" and r.days or 0
     r.wins = type(r.wins) == "table" and r.wins or {}
+    r.grown = type(r.grown) == "table" and r.grown or {}
     local now = {}
     for _, key in ipairs(type(r.now) == "table" and r.now or {}) do
       if bosses[key] and #now < mod.most then now[#now + 1] = key end
@@ -150,22 +152,51 @@ return function(add)
     if other then table.insert(r.now, i, other.key) end
   end
 
-  -- What it has become: it goes one step further after each `grows` victories, as long as there is one
+  -- What it has become: { id, step = digivolutions so far, at = victories by then, level = the one it had then }
   local function form(state, b)
-    local id = b.species
-    for i = 1, math.floor(wins(state, b) / mod.grows) do
-      local ahead, least = {}, math.huge
-      for _, f in ipairs(Grown.later(content, id)) do
-        if f.steps < least then
-          ahead, least = {}, f.steps
-        end
-        if f.steps == least then ahead[#ahead + 1] = f.id end
-      end
-      local to = Seed.pick(state, ahead, "rematch", b.key, i)
-      if not to then break end
-      id = to
+    local g = data(state).grown[b.key]
+    local id = type(g) == "table" and g.id
+    if id and content.species[id] and type(g.step) == "number" and type(g.at) == "number" then
+      if type(g.level) == "number" and g.at <= wins(state, b) then return g end
     end
-    return id
+    return { id = b.species, step = 0, at = 0, level = content.species[b.species].wild.level }
+  end
+  -- The level it has in its next rematch
+  local function level(state, b)
+    local f = form(state, b)
+    return math.min(99, f.level + mod.levels * (wins(state, b) + 1 - f.at))
+  end
+
+  -- Has the story come so far that such a form is nothing special? As many beaten bosses as mod.common says are on its
+  -- stage or above, and as many on the level it needs.
+  local function common(state, id)
+    local stage, needs, high, strong = Grown.stage(content, id), Grown.needs(content, id) or 0, 0, 0
+    for _, b in ipairs(bosses) do
+      if state.flags[b.won] then
+        if Grown.stage(content, Grown.kind(content, b.species)) >= stage then high = high + 1 end
+        if content.species[b.species].wild.level >= needs then strong = strong + 1 end
+      end
+    end
+    return high >= mod.common and strong >= mod.common
+  end
+
+  -- After a victory: it goes one step further when it has lost `grows` times in its form and the story is so far. The
+  -- seed decides which way, also when that one has to wait.
+  local function grow(state, b)
+    local f, n = form(state, b), wins(state, b)
+    if n - f.at < mod.grows then return end
+    local ahead, least = {}, math.huge
+    for _, l in ipairs(Grown.later(content, f.id)) do
+      if l.steps < least then
+        ahead, least = {}, l.steps
+      end
+      if l.steps == least then ahead[#ahead + 1] = l.id end
+    end
+    local to = Seed.pick(state, ahead, "rematch", b.key, f.step + 1)
+    if not to or not common(state, to) then return end
+    -- its next rematch is at least on the level at which one can get this form
+    local had = math.max(f.level + mod.levels * (n - f.at), (Grown.needs(content, to) or 0) - mod.levels)
+    data(state).grown[b.key] = { id = to, step = f.step + 1, at = n, level = had }
   end
 
   add.hook("day", function(state)
@@ -190,7 +221,7 @@ return function(add)
   add.hook("enemies", function(state, _, wild, enemies, rng)
     local b = wild.mod and wild.mod.rematch
     if not b then return end
-    local n, to = wins(state, b), form(state, b)
+    local n, to = wins(state, b), form(state, b).id
     local share = mod.stronger ^ (n + 1)
     local more = mod.levels * (n + 1)
     local function strong(id, record)
@@ -202,9 +233,8 @@ return function(add)
         m.parts[place] = St.newWild(content, part.id, Rules.wildLevels, rng, strong(part.id))
       end
       if m.id == b.species and to ~= b.species then
-        -- at least on the level at which one can get this form
-        local level = math.max(content.species[m.id].wild.level + more, Grown.needs(content, to) or 0)
-        enemies[i] = St.newWild(content, to, Rules.wildLevels, rng, strong(to, Grown.record(content, m.id, to, level)))
+        local record = Grown.record(content, m.id, to, level(state, b))
+        enemies[i] = St.newWild(content, to, Rules.wildLevels, rng, strong(to, record))
       else
         enemies[i] = St.newWild(content, m.id, Rules.wildLevels, rng, strong(m.id))
       end
@@ -219,12 +249,13 @@ return function(add)
     boss.dir = field.direction(field.p.x - boss.x, field.p.y - boss.y, true)
     local words = T(Seed.pick(state, HELLO, "rematch", b.key, "hello"))
     if n > 0 then words = T("rematch.again") end
-    if n > 0 and n % mod.grows == 0 and id ~= b.species then
+    if n > 0 and n == form(state, b).at and id ~= b.species then
       words = T("rematch.grown", content.species[b.species].name, name)
     end
     local function won()
       local r = data(state)
       r.wins[b.key] = n + 1
+      grow(state, b)
       for i = #r.now, 1, -1 do
         if r.now[i] == b.key then table.remove(r.now, i) end
       end
@@ -258,7 +289,7 @@ return function(add)
       if b.map == field.index then
         local at = free(state, b)
         if not at then return move(state, i) end
-        local id = form(state, b)
+        local id = form(state, b).id
         local sprite = content.species[id].walker or content.species[b.species].walker
         field:put(mod.slot, { sprite = sprite, x = at[1], y = at[2], open = true })
         local boss = field.slots[mod.slot]

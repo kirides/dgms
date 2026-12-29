@@ -20,3 +20,4 @@
 - German: about 1,100 texts in World DS, Dawn and Dusk have new line breaks or are shorter, so that they fit the speech bubbles.
 - World DS: the light ring around the portrait no longer cuts the dark outline of the speech bubble.
 - The Digimon that follow on the map are the right ones at once after a change in battle or in the Digivice. Before, they only changed in the next place.
+- Mod "Natural Growth": Ultimates come from Gold Tamer on, one rank later than before. In all games a wild Digimon also gets no further than is common in the wild at its level, so no Ultimates turn up while the others are still Champions.

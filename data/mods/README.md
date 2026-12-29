@@ -84,7 +84,8 @@ option also from the bag. It only changes `content.restoration` (`times`, `insta
 ## growth
 
 "Natural Growth" for all games: in random encounters one of the enemies can have digivolved. The tamer rank says how often
-and up to which stage, the seed of the playthrough into which form. It is at most 5 levels below the mean of the team, which
+and up to which stage, but never one that is still rare in the wild at its level (`common`). The seed of the playthrough
+says into which form. It is at most 5 levels below the mean of the team, which
 lifts it up to level 60 or to what its form asks for. EXP, bits and food rise with it. Numbers: `mod.lua`.
 `tests/test_growth.lua` checks it.
 
@@ -104,9 +105,11 @@ a time, each in another area whose gate is open; the travel gate shows a banner 
 - Never where the story goes on: `src/ghost.lua` runs the script of the place on a copy of the game that nobody sees. A
   scene, a battle, a quest in the area or the boss itself being there means another boss gets the turn. This is looked at
   again when the gate opens and when the player comes to the place.
-- Each rematch raises the boss by three levels; stats, EXP and bits rise with the level as in the game (`Grown.level`). All of
-  them get another 15 % on top of the last rematch. After every second victory the boss goes one step further in
-  its digivolutions, if it has any. The seed decides which way.
+- Each rematch raises the boss by one level; stats, EXP and bits rise with the level as in the game (`Grown.level`). All of
+  them get another 15 % on top of the last rematch.
+- After four victories the boss goes one step further in its digivolutions, if it has any, and again after four more. The
+  seed decides which way. It waits until the story is that far: some beaten bosses must be on the stage of the new form
+  or above, and as many on the level it needs: two for an Ultimate, five for a Mega (`common`). Then it has at least that level.
 - The save keeps it in the data of the mod; without the mod it stays there untouched.
 
 `tests/test_rematch.lua` checks it without a ROM.

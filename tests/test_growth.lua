@@ -52,7 +52,10 @@ local function battles(n, state, ids, wild)
       if m.id ~= ids[i] then
         changed = changed + 1
         into[m.id] = (into[m.id] or 0) + 1
-        assert(m.wild.money >= ids[i] and m.wild.exp[0] >= ids[i] and m.level == 5, "without a team it keeps its level")
+        assert(
+          m.wild.money >= ids[i] and m.wild.exp[0] >= ids[i] and (state.party or m.level == 5),
+          "without a team it keeps its level"
+        )
       end
     end
     assert(#enemies == #ids and changed <= 1, "only one of them")
@@ -77,46 +80,70 @@ assert(battles(500, { seed = 1 }, { 1, 2, 3 }) == 0, "off")
 apply(true)
 assert(#Mods.list({ id = "lostevo" }) == 1 and #Mods.list({ id = "dawn" }) == 1)
 
--- the rank says how often and how far
+-- the rank says how often and how far, as long as the level is high enough
+local high = { { level = 60 } }
 for rank = 0, 5 do
-  local n, into = battles(4000, { seed = 77, rank = rank }, { 1 })
+  local n, into = battles(4000, { seed = 77, rank = rank, party = high }, { 1 })
   assert(math.abs(n / 40 - mod.chance[rank]) < 2.5, "how often: " .. n)
   assert(Grown.stage(content, only(into)) == mod.stage[rank], "how far")
 end
 assert(only(select(2, battles(500, { seed = 1 }, { 1, 2 }))) == 2, "a Normal Tamer meets no Champions")
 assert(battles(500, { seed = 1 }, { 2, 7 }) == 0, "nobody can")
-assert(only(select(2, battles(500, { seed = 1, rank = 5 }, { 6, 3 }))) == 6, "the one that can, whatever its place")
+assert(
+  only(select(2, battles(500, { seed = 1, rank = 5, party = high }, { 6, 3 }))) == 6,
+  "the one that can, whatever its place"
+)
+
+-- a high rank alone is not enough: no stage that is still rare in the wild at its level
+local function far(team, own)
+  content.species[1].wild.level = own or 5
+  local state = { seed = 1, rank = 5, party = { { level = team } } }
+  local stage = Grown.stage(content, only(select(2, battles(500, state, { 1 }))))
+  content.species[1].wild.level = 5
+  return stage
+end
+local common = mod.common.dwds
+for stage = 2, 4 do
+  assert(far(common[stage] + mod.below) == stage and far(common[stage] + mod.below - 1) == stage - 1, "by the team")
+  assert(far(5, common[stage]) == stage, "by its own level")
+end
+for _, id in ipairs(mod.game) do
+  for _, stage in ipairs(mod.stages[id] or mod.stage) do
+    assert((mod.common[id][stage] or 0) <= mod.top, "each stage can be reached")
+  end
+end
 
 -- the seed says which one
 local forms = {}
 for seed = 1, 40 do
-  forms[only(select(2, battles(200, { seed = seed, rank = 1 }, { 2 })))] = true
+  forms[only(select(2, battles(200, { seed = seed, rank = 1, party = high }, { 2 })))] = true
 end
 assert(forms[3] and forms[4], "another playthrough, another form")
 
 -- its level: at most 5 below the mean of the team, up to 60 or what the form asks for
-local function grown(...)
+local function grown(id, ...)
   local team = {}
   for i, l in ipairs({ ... }) do
     team[i] = { level = l }
   end
   for _ = 1, 500 do
-    local enemies = { { id = 5 } }
+    local enemies = { { id = id } }
     Mods.tell(content, "enemies", { seed = 1, rank = 5, party = team }, content, {}, enemies, math.random)
-    if enemies[1].id ~= 5 then return enemies[1] end
+    if enemies[1].id ~= id then return enemies[1] end
   end
 end
-assert(grown(8).level == 5 and grown(20, 30, 40).level == 25 and grown(65).level == 60 and grown(90).level == 60)
+assert(grown(1, 8).level == 5 and grown(1, 20, 30, 40).level == 25)
+assert(grown(5, 65).level == 60 and grown(5, 90).level == 60)
 content.species[5].evolutions[1].level = 72
-assert(grown(65).level == 60 and grown(75).level == 70 and grown(90).level == 72)
+assert(grown(5, 65).level == 60 and grown(5, 75).level == 70 and grown(5, 90).level == 72)
 content.species[5].evolutions[1].level = 1
-assert(grown(60).hp > grown(30).hp and grown(60).wild.exp[0] > grown(30).wild.exp[0])
+assert(grown(5, 60).hp > grown(5, 46).hp and grown(5, 60).wild.exp[0] > grown(5, 46).wild.exp[0])
 
 -- battles of the story, giants and bosses stay as they are
 assert(battles(500, { seed = 1, rank = 5 }, { 1, 2 }, { fixed = true }) == 0)
 assert(battles(500, { seed = 1, rank = 5 }, { 8 }) == 0)
 content.species[8].of = 2 -- a record of its own, but an ordinary one: grows like its species
-assert(only(select(2, battles(500, { seed = 1, rank = 5 }, { 8 }))) == 6)
+assert(only(select(2, battles(500, { seed = 1, rank = 5, party = high }, { 8 }))) == 6)
 for _ = 1, 200 do
   local enemies = { { id = 2, parts = {} } }
   Mods.tell(content, "enemies", { seed = 1, rank = 5 }, content, {}, enemies, math.random)

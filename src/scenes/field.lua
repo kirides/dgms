@@ -35,6 +35,8 @@ local Places = require("src.places")
 local Disk = require("src.diskcache")
 local RomFile = require("src.rom.romfile")
 local Seamless = require("src.seamless")
+local Land = require("src.land")
+local LandView = require("src.ui.landview")
 
 local Field = {}
 Field.__index = Field
@@ -108,11 +110,8 @@ end
 -- on: the player walks on from the place before, see Field:pass
 function Field:load(index, x, y, trigger, on)
   Log.info("place", "%s, trigger %s", tostring(index), tostring(trigger))
-  local region = Seamless.region(App.content, index)
-  if not region then Seamless.leave() end
-  self.world = region and Seamless.enter(App.content, region, index) or nil
-  local map = self.world and self.world.map or Places.load(App.content, index)
-  self.map, self.index, self.warm = map, index, false
+  local map = self:ground(index)
+  self.warm = false
   self.cast, self.mirrored = Reuse.list(), Reuse.list() -- who is drawn, and who in the water
   local maps = App.content.maps
   self.triggers = {}
@@ -141,6 +140,19 @@ function Field:load(index, x, y, trigger, on)
   self.events = Events.new(self, index, self.events)
   Ahead.place(self)
   self:surround()
+end
+
+-- What the place looks like: its picture, or as a part of a world of several, or of an area in 3D
+function Field:ground(index)
+  local land = Land.find(App.content, index)
+  if land and not LandView.ready(land) then land = nil end
+  if not land then LandView.leave() end
+  self.land = land
+  local region = land and Seamless.landscape(App.content, land) or Seamless.region(App.content, index)
+  if not region then Seamless.leave() end
+  self.world = region and Seamless.enter(App.content, region, index) or nil
+  self.map, self.index = self.world and self.world.map or Places.load(App.content, index), index
+  return self.map
 end
 
 -- Where several places are one world: who and what stands in the others
@@ -229,6 +241,7 @@ function Field:put(slot, o)
     y = o.y,
     dir = o.dir or 7,
     sprite = sp,
+    number = o.sprite,
     over = o.over,
     layer = o.layer,
     depth = o.depth or 0,
@@ -543,6 +556,10 @@ function Field:resume()
   Input.padVisible, self.swipe = true, nil
   Sound.music(self.tune)
   Farm.visit(App.state, App.content) -- the Digivice may show another farm now
+  if self.index and Land.find(App.content, self.index) ~= self.land or self.land and not LandView.ready(self.land) then
+    self:ground(self.index) -- the setting is another one
+    self:surround()
+  end
   self:relieve()
   if Evolve.undecided(App.state) then Scenes.push(require("src.scenes.learn").new()) end
 end
@@ -1121,25 +1138,27 @@ end
 
 -- The layers of the map, the characters among them
 function Field:drawMap()
+  if self.land and not self.pane and LandView.show() then return end
   local lg = love.graphics
   local cx, cy, zoom = self:camera()
+  local world = self.world and not self.world.region.land and self.world
   lg.push()
   lg.scale(zoom)
-  if self.world then
-    self.world:turn(self.t * TICKS)
+  if world then
+    world:turn(self.t * TICKS)
   else
     Layers.turn(self.map, self.t * TICKS)
   end
   local drawn, dim = false, self.events.shades and self.events:shaded("back") or 0
   if dim > 0 then Layers.dim(dim) end
-  for _, d in ipairs(self.world and self.world:layers() or {}) do
+  for _, d in ipairs(world and world:layers() or {}) do
     if not drawn and not d.below then
       characters(self, cx, cy, zoom, dim)
       drawn = true
     end
     Layers.draw(d[1], d[2] - cx, d[3] - cy)
   end
-  for i, l in ipairs(self.world and {} or self.map.layers) do
+  for i, l in ipairs(world and {} or self.map.layers) do
     if i == 2 then
       self:drawLevel("between", cx, cy)
       self:drawBubbles(cx, cy, "between")
@@ -1195,7 +1214,7 @@ function Field:drawDisplay()
   end
   if Settings.minimap == "on" then
     local map, x, y = self.map, 0, 0
-    if self.world then
+    if self.world and not self.world.region.land then
       map, x, y = self.world:overview()
     end
     local name = self.map.info.name or ""
@@ -1232,6 +1251,10 @@ end
 
 function Field:prepare()
   if self.pane or self.backdrop then return end
+  if self.land and not LandView.paint(self) then
+    self:ground(self.index)
+    self:surround()
+  end
   self.events.window:prepare(self.t)
   if not self.events.busy then self.farm:prepare() end
   if not self.warm then self.warm = Dialog.warm() end -- one picture at a time
@@ -1324,7 +1347,12 @@ function Field:pointer(x, y)
     return self:switchFarm("toggle")
   end
   local cx, cy, zoom = self:camera()
-  self.target = { x = x / zoom + cx, y = y / zoom + cy }
+  local tx, ty = x / zoom + cx, y / zoom + cy
+  if self.land then
+    local lx, ly = LandView.under(self, x, y)
+    tx, ty = lx or tx, ly or ty
+  end
+  self.target = { x = tx, y = ty }
 end
 
 return Field

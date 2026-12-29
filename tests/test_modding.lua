@@ -621,6 +621,17 @@ for text, why in pairs({
   wrong = pack(text)
   assert(wrong.looks and wrong.looks:find(why, 1, true), text .. "\n" .. tostring(wrong.looks))
 end
+-- An area in 3D: a table beside its files, for one game
+local AREA = [[return { w = 8, h = 8, places = { [%s] = { 0, 0 } }, heights = { file = "h", cell = 4, columns = 2, rows = 2, zero = 0 },
+  low = { { file = "a", texture = "b", vertices = 3, corners = 3, box = { 0, 0, 8, 8 } } } }]]
+local lands = "return { areas = { [%q] = { { file = 'land/area.lua', built = { 5 } } }, other = { { file = 'none.lua' } } } }"
+files["mods/looks/land/area.lua"], files["mods/looks/land/h"] = AREA:format("7"), "abcd"
+wrong = pack(lands:format(content.game.id))
+assert(not wrong.looks, wrong.looks)
+assert(#content.lands == 1 and content.lands[1].built[5] and content.lands[1].read("h") == "abcd")
+files["mods/looks/land/area.lua"] = "return { w = 8 }"
+wrong = pack(lands:format(content.game.id))
+assert(wrong.looks and wrong.looks:find("w and h are missing", 1, true), tostring(wrong.looks))
 -- With only one of the levels of a model the others are left out
 wrong, said = pack(
   (look("robot.glb", "idle"):gsub('file = "robot.glb"', 'file = "big.glb", medium = "mid.glb", low = "robot.glb"'))

@@ -14,6 +14,8 @@ local S = {
   bossArt = true, -- the only enemy of a story battle keeps its battle sprite all the same
   reflections = true,
   models = "high", -- figures of resource packs in battle: "off", "sprites", or how fine the 3D models are (src/model.lua)
+  lands = "high", -- places in 3D, where a resource pack has them: "off", or how fine (src/land.lua)
+  landView = "deep", -- they are seen in perspective, or "straight" as in the original
   partyCards = false,
   farm = false,
   farmEvents = true,
@@ -38,9 +40,9 @@ local S = {
   places = 32, -- MB of graphics memory for the places left behind, see src/places.lua
 }
 if love ~= nil and love._os == "Android" then
-  S.fullscreen, S.fps, S.models = true, 60, "low"
+  S.fullscreen, S.fps, S.models, S.lands = true, 60, "low", "low"
 elseif love ~= nil and love._os == "Vita" then
-  S.fullscreen, S.reflections, S.models = true, false, "low" -- what we add to the picture costs memory, and there is little
+  S.fullscreen, S.reflections, S.models, S.lands = true, false, "low", "low" -- what we add to the picture costs memory, and there is little
 end
 local FILE = "settings.lua"
 S.cppText, S.cppSprites, S.cppBoxes = true, true, true -- drawing in C++, see src/core/cdraw.lua
@@ -49,7 +51,9 @@ if love ~= nil and love._os == "Vita" then
 elseif require("src.web").on or love ~= nil and (love._os == "Android" or love._os == "iOS") then
   S.places = 16
 end
-if require("src.web").on then S.models = "low" end
+if require("src.web").on then
+  S.models, S.lands = "low", "low"
+end
 if love ~= nil and (love._os == "Vita" or love._os == "Android" or love._os == "iOS") then S.compress = true end
 
 local VOLUMES = { { 0, "choice.off" }, { 0.3, "choice.quiet" }, { 0.6, "choice.normal" }, { 1, "choice.loud" } }
@@ -103,6 +107,21 @@ S.list = {
       { "medium", "choice.figures.medium" },
       { "high", "choice.figures.high" },
     },
+  },
+  {
+    key = "lands",
+    label = "setting.lands",
+    choices = {
+      { "off", "choice.off" },
+      { "low", "choice.figures.low" },
+      { "medium", "choice.figures.medium" },
+      { "high", "choice.figures.high" },
+    },
+  },
+  {
+    key = "landView",
+    label = "setting.landView",
+    choices = { { "straight", "choice.land.straight" }, { "deep", "choice.land.deep" } },
   },
   { key = "farm", label = "setting.farm", choices = SWITCH },
   { key = "farmEvents", label = "setting.farmEvents", choices = SWITCH },

@@ -1,0 +1,159 @@
+-- Areas in 3D out of resource packs (docs/modding.md, "Areas in 3D"). For the game a place stays what it is: positions, walls,
+-- exits and scripts count in px of its picture. An area says where the pictures of its places lie in one large picture,
+-- and how high the ground is that one sees at each of its px. So each spot of a picture is one in space, and the
+-- landscape can be drawn there instead of the picture, with everyone standing where they always did.
+-- Here is what can be done without LÖVE; src/ui/landview.lua draws it.
+--   L.find(content, place) -> area, or nil when there is none, the setting is off or it can't be drawn here
+--   L.region(content, area) -> its places as one world, for src/seamless.lua
+--   L.height(area, x, y)    -> how high the ground is that is seen there, px
+--   L.look(x, y, h, deep)   -> eye: looks at the ground of height h that is seen at x, y; deep: in perspective
+--   L.spot(eye, x, y, h)    -> x, y from the middle of the view, how many times as large, how far behind the middle
+--   L.under(area, eye, x, y) -> which px of the area is seen there, from the middle of the view
+--   L.depth(eye, into)      -> what the depth buffer says for that, 0 (near) to 1
+-- Positions: x, y in px of the large picture. The ground there lies at y + h of the ground without any height.
+local Log = require("src.log")
+local floor, max, min = math.floor, math.max, math.min
+local L = {}
+
+L.LEVELS = { "high", "medium", "low" }
+-- The pictures show the world from 30 degrees above, without perspective: a step to the north is half as long as one to
+-- the side. In px that count the same in all directions, one of the picture is
+L.NORTH, L.UP = math.sqrt(3), 1 / math.sqrt(3) -- so far from the eye: north on the ground, and up
+local FAR = 600 -- px from the eye to the middle of the view, in perspective
+local NEAREST, FARTHEST = 0.15, 9 -- of that distance
+local ROOM = 4000 -- px before and behind the middle, without perspective
+
+function L.find(content, index)
+  local detail = require("src.settings").lands
+  if detail == "off" or not content then return nil end
+  for _, area in ipairs(content.lands or {}) do
+    if area.places[index] and not area.broken then return area end
+  end
+end
+
+-- What is wrong with the table of an area, nil: nothing
+function L.check(a)
+  local function numbers(t, n)
+    for i = 1, n do
+      if type(t) ~= "table" or type(t[i]) ~= "number" then return false end
+    end
+    return true
+  end
+  if type(a) ~= "table" or type(a.w) ~= "number" or type(a.h) ~= "number" then return "w and h are missing" end
+  if type(a.places) ~= "table" or not next(a.places) then return "places are missing" end
+  for _, at in pairs(a.places) do
+    if not numbers(at, 2) then return "places: { [number] = { x, y } } expected" end
+  end
+  local h = a.heights
+  if type(h) ~= "table" or type(h.file) ~= "string" or not numbers({ h.cell, h.columns, h.rows, h.zero }, 4) then
+    return "heights: file, cell, columns, rows and zero are needed"
+  end
+  if a.sea and not (type(a.sea) == "table" and type(a.sea.height) == "number" and numbers(a.sea.colour, 3)) then
+    return "sea: height and colour are needed"
+  end
+  local any = false
+  for _, level in ipairs(L.LEVELS) do
+    for _, p in ipairs(a[level] or {}) do
+      any = true
+      local names = type(p) == "table" and type(p.file) == "string" and type(p.texture) == "string"
+      if not names or not numbers({ p.vertices, p.corners }, 2) or not numbers(p.box, 4) then
+        return level .. ": file, texture, vertices, corners and box are needed"
+      end
+    end
+  end
+  if not any then return "high, medium or low is needed" end
+end
+
+function L.fail(area, why)
+  area.broken = true -- the pictures from now on
+  Log.warn("mod", "3D area %s: %s", tostring(area.name), tostring(why))
+end
+
+-- The files of a level of detail: that one, or the next one there is
+function L.files(area, detail)
+  local order = { high = { "high", "medium", "low" }, medium = { "medium", "low", "high" }, low = { "low", "medium", "high" } }
+  for _, name in ipairs(order[detail] or order.high) do
+    if area[name] then return area[name], name end
+  end
+end
+
+function L.height(area, x, y)
+  local h = area.heights
+  if not h.bytes then
+    h.bytes = area.read(h.file) or ""
+    if #h.bytes ~= h.columns * h.rows then error(h.file .. ": columns times rows bytes expected", 0) end
+  end
+  local i = max(0, min(h.columns - 1, floor(x / h.cell)))
+  local j = max(0, min(h.rows - 1, floor(y / h.cell)))
+  return h.bytes:byte(j * h.columns + i + 1) - h.zero
+end
+
+function L.look(x, y, h, deep)
+  local eye = { x = x, y = y + h, h = h, far = deep and FAR or nil }
+  if deep then
+    local a = FARTHEST / (FARTHEST - NEAREST)
+    eye.a, eye.b = a / FAR, a - NEAREST * a
+  else
+    eye.a, eye.b = 1 / (2 * ROOM), 0.5
+  end
+  return eye
+end
+
+local function from(eye, x, y, h)
+  local north, up = y + h - eye.y, h - eye.h
+  return x - eye.x, north - up, -(L.NORTH * north + L.UP * up)
+end
+
+function L.spot(eye, x, y, h)
+  local across, down, into = from(eye, x, y, h)
+  local s = eye.far and 1 / max(NEAREST, 1 + into / eye.far) or 1
+  return across * s, down * s, s, into
+end
+
+function L.under(area, eye, x, y)
+  local ax, ay = eye.x + x, eye.y - eye.h + y
+  if not eye.far then return ax, ay end
+  for _ = 1, 8 do
+    local sx, sy, s = L.spot(eye, ax, ay, L.height(area, ax, ay))
+    ax, ay = ax + (x - sx) / s, ay + (y - sy) / s
+  end
+  return ax, ay
+end
+
+function L.depth(eye, into)
+  local z = eye.a * into + eye.b
+  return eye.far and z / max(NEAREST, 1 + into / eye.far) or z
+end
+
+-- Two places are joined at an exit when both lie beside each other there: whoever takes it arrives where he already is
+local NEAR = 110 -- px between an exit and where one arrives
+function L.region(content, area)
+  if area.region then return area.region end
+  local maps, region = content.maps, { land = area, places = {}, arrows = area.arrows or {}, open = {}, w = area.w, h = area.h }
+  local list = {}
+  for index in pairs(area.places) do
+    list[#list + 1] = index
+  end
+  table.sort(list)
+  for _, index in ipairs(list) do
+    local at, info = area.places[index], maps.info(index)
+    if info then
+      local p = { place = index, x = at[1], y = at[2], parts = {}, joins = {} }
+      for k, e in pairs(info.exits or {}) do
+        local to, t = area.places[e.map], info.triggers[k]
+        local x, y
+        if to and e.map ~= index and t and t.x1 and not t.button then x, y = maps.arrival(e.map, e.trigger) end
+        if x then
+          local dx = x + to[1] - at[1] - (t.x1 + t.x2 + 1) * 4
+          local dy = y + to[2] - at[2] - (t.y1 + t.y2 + 1) * 4
+          if math.abs(dx) < NEAR and math.abs(dy) < NEAR then p.joins[k] = e.map end
+        end
+      end
+      region.places[#region.places + 1] = p
+    end
+  end
+  area.region = region
+  return region
+end
+
+return L

@@ -268,6 +268,7 @@ return {
   people = { dwds = { [31] = { file = "tamer.png", width = 32, height = 32 } } },  -- map sprites by their number in a game
   portraits = { dwds = { [12] = "tamer_face.png" } },                              -- portraits by their number in a game
   items = { ["HP Chip S"] = { icon = "chip.png", picture = "chip_large.png" } },
+  areas = { dwds = { { file = "mountains/area.lua" } } },                          -- landscapes in 3D for the places of a game
 }
 ```
 
@@ -288,6 +289,27 @@ A `model` takes the place of the `picture` in battles. The `picture` is needed a
 - `animations`: the names in the file for `stand`, `attack`, `hurt` and, if there is one, `special`; without it the first three have just these names. Each takes as long as the same one of the `picture`, however long the animation is: `special` needs both.
 - `medium`, `low` and `lowest`: the same model with fewer triangles and smaller textures, for weaker devices. A missing one is replaced by another one, also when only its file is missing. As a rule of thumb: up to 8000, 3000, 1000 and
   500 triangles, and textures of 1024, 512, 256 and 128 px. Players choose with "Battle sprites" in the settings: off (the figures of the game), resource sprites (the `picture`), or 3D low, medium or high. At first it is high, and low on phones, in the browser and on the PS Vita, where low is the `lowest` level.
+
+### Areas in 3D
+
+An area is a landscape that is shown instead of the pictures of several neighbouring places. In the area one walks from place to place without loading.
+For the game all stays the same: walls, exits, scripts and saves still belong to the places, and people and Digimon stay sprites.
+Players choose "Places in 3D" (off, low, medium, high) and "View in 3D" (with perspective, or as in the original) in the settings. When something is wrong with an area, its pictures are shown.
+
+[`tools/places3d/export.py`](../tools/places3d/export.py) makes the files out of a Blender file. Sun, shadows and light from the sky are painted onto the textures there, the game has no light of its own:
+
+    blender -b "Area.blend" -P tools/places3d/export.py -- area.json my_pack/mountains --only medium
+
+- In Blender the area is seen as in the pictures of the game: from the south, 30 degrees from above, without perspective, 16 px for one unit. There is a collection "<Area> 1", "<Area> 2", ... for each part, and "Water".
+  `area.json` says where the picture of each place lies in the picture of the whole area; the top of the script describes it.
+- It writes `area.lua`, `heights.bin` and for each level and part a mesh and a texture. Of `high`, `medium` and `low` one is enough; a missing one is replaced by another. As they come out of the script, a part has up to about 30000, 12000 or
+  5000 triangles and a texture of 2048, 1024 or 512 px.
+- `--parts 1,2` makes only these parts, so several runs can share the work. `--samples 16` is quick for a first look.
+
+In `resources.lua`, besides `file`:
+
+- `built = { 432, 433 }`: map sprites, by number, that are part of the landscape already, like crates and ladders. They are not drawn, but still do what they did.
+- `arrows = { 459 }`: map sprites that are arrows at the exits. They are gone where the way goes on without loading.
 
 ## Battle effects
 

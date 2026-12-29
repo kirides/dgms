@@ -173,8 +173,15 @@ local SHAPES = {
     tilt = { "number", -90, 90 },
     animations = { "table" },
   },
+  area = { file = { "text!" }, built = { "table" }, arrows = { "table" } },
   -- resources.lua
-  resources = { digimon = { "table" }, people = { "table" }, portraits = { "table" }, items = { "table" } },
+  resources = {
+    digimon = { "table" },
+    people = { "table" },
+    portraits = { "table" },
+    items = { "table" },
+    areas = { "table" },
+  },
   looks = { walker = { "any" }, picture = { "any" }, face = { "any" }, model = { "table" } },
   icons = { icon = { "any" }, picture = { "any" } },
   wild = {
@@ -605,7 +612,7 @@ end
 -- Pictures that take the place of those of the game: resources.lua of a resource pack, or mod.resources. What a game does
 -- not have is passed over, so that one pack can be for all games. Returns how many things of this game it was about.
 --   { digimon = { [name] = { walker, picture, face, model } }, people, portraits = { [game] = { [number] = picture } },
---     items = { [name] = { icon, picture } } }
+--     items = { [name] = { icon, picture } }, areas = { [game] = { { file, built, arrows } } } }
 function B:resources(v, where)
   local d, n, content, add = self:read("resources", v, where), 0, self.content, self.add
   local function art(kind, number, file)
@@ -693,6 +700,14 @@ function B:resources(v, where)
         art(kind, self:value(number, "whole", 0, 9999, at), given(file, ("%s[%s]"):format(at, tostring(number)), kind))
         n = n + 1
       end
+    end
+  end
+  for game, list in pairs(d.areas or {}) do
+    local at = ("%s.areas.%s"):format(where, tostring(game))
+    if type(list) ~= "table" then self:fail(at, "a list for each game expected: { dwds = { { file = ... } } }") end
+    for i, area in ipairs(game == self.game.id and list or {}) do
+      add.land(self:read("area", area, ("%s[%d]"):format(at, i)))
+      n = n + 1
     end
   end
   local items = d.items and index(content.items) or {}

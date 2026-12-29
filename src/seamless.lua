@@ -15,6 +15,7 @@
 --   world:layers()               { { layer, x, y, below = drawn before the people }, ... } in the order they are drawn
 --   world:arrow(place, o)        is this object an arrow at an exit that is none any more?
 local Ghost = require("src.ghost")
+local Land = require("src.land")
 local Layers = require("src.ui.layers")
 local Places = require("src.places")
 local floor = math.floor
@@ -32,6 +33,9 @@ function S.region(content, index)
     end
   end
 end
+
+-- In 3D the places of an area always are one world
+function S.landscape(content, land) return Land.region(content, land) end
 
 -- A picture layer that shows only its parts of the world: everything else is asked of the layer itself
 local function only(l, parts)
@@ -75,6 +79,7 @@ function S.enter(content, region, index)
         end
       end
     end
+    if region.land then here:bridge() end
   end
   here.shut = {}
   here.index, here.place, here.map = index, here.at[index], here.at[index].map
@@ -123,6 +128,31 @@ end
 
 function W:shift(from, to) return self.at[from].x - self.at[to].x, self.at[from].y - self.at[to].y end
 function W:bounds() return -self.place.x, -self.place.y, self.region.w, self.region.h end
+
+-- The ground of two places may end a few px before each other. Around their exits the cells between both are opened.
+local AROUND = 12 -- cells
+-- px to one side and the other
+local BETWEEN = { { 8, 0 }, { 0, 8 }, { 16, 0 }, { 16, 8 }, { 16, -8 }, { 12, 12 }, { 12, -12 } }
+function W:bridge()
+  local function free(p, x, y) return not p.map.blocked(x - p.x, y - p.y) end
+  for _, p in ipairs(self.list) do
+    for k, to in pairs(p.data.joins) do
+      local t, q = p.map.info.triggers[k], self.at[to]
+      local mx, my = floor((p.x / CELL) + (t.x1 + t.x2) / 2), floor((p.y / CELL) + (t.y1 + t.y2) / 2)
+      for cy = my - AROUND, my + AROUND do
+        for cx = mx - AROUND, mx + AROUND do
+          local x, y = cx * CELL + CELL / 2, cy * CELL + CELL / 2
+          for _, d in ipairs(BETWEEN) do
+            local x1, y1, x2, y2 = x - d[1], y - d[2], x + d[1], y + d[2]
+            if free(p, x1, y1) and free(q, x2, y2) or free(q, x1, y1) and free(p, x2, y2) then
+              self.open[cy * self.region.w + cx] = true
+            end
+          end
+        end
+      end
+    end
+  end
+end
 
 -- One may walk where any of the places lets one: the walls of a place that lie on the ground of the next are none
 function W:wall(x, y)

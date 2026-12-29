@@ -131,6 +131,25 @@ return function(add)
     checked[key], left = true, left - 1
     return true
   end
+  -- An area in 3D, see src/land.lua: a table in a file beside its meshes
+  function add.land(d)
+    local folder = d.file:match("^(.*/)") or ""
+    local ok, area = pcall(Manifest.data, Packs.read(id, d.file) or error("there is no file " .. d.file, 0))
+    if not ok then error(d.file .. ": " .. tostring(area), 0) end
+    local wrong = require("src.land").check(area)
+    if wrong then error(d.file .. ": " .. wrong, 0) end
+    area.arrows, area.built = d.arrows, {}
+    for _, sprite in ipairs(d.built or {}) do
+      area.built[sprite] = true
+    end
+    area.read = function(name) return Packs.read(id, folder .. name) end
+    local list = {}
+    for i, l in ipairs(content.lands or {}) do
+      list[i] = l
+    end
+    table.insert(list, 1, area) -- the later mod counts
+    set(content, "lands", list)
+  end
   function add.art(kind, number, art)
     if not content.modArt then
       set(

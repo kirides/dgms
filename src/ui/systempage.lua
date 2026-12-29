@@ -48,7 +48,7 @@ local GENERAL = { { "system.settings", "language", "names", "textSpeed", "music"
 local VIDEO = {
   { "system.display", "theme", "font", "transparent", "fullscreen", "uiScale" },
   { "system.inbattle", "battle", "pictures", "smallEnemies", "bossArt", "models" },
-  { "system.onmap", "partyCards", "minimap", "mapScale", "farm", "farmScale", "farmEvents", "reflections" },
+  { "system.onmap", "partyCards", "minimap", "mapScale", "farm", "farmScale", "farmEvents", "reflections", "lands", "landView" },
 }
 local PERFORMANCE = {
   { "system.pace", "fps", "saving", "sleep", "perf" },

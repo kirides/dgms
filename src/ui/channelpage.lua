@@ -1,5 +1,6 @@
--- The update channel in the launcher: a line of text to edit, with keyboard, mouse, finger or controller. It takes the
--- place of the games, like the version history (src/ui/history.lua), which leads here and which it goes back to.
+-- A line of text to edit in the launcher, with keyboard, mouse, finger or controller: the update channel, or a folder
+-- (src/ui/syncbox.lua). It takes the place of the games, like the version history (src/ui/history.lua), which leads to
+-- the update channel.
 local T = require("src.lang").text
 local View = require("src.core.view")
 local Input = require("src.core.input")
@@ -17,9 +18,34 @@ P.__index = P
 local BACK, PAD = 64, 8
 local BUTTONS = { "save", "paste", "copy", "all", "default" }
 
--- title: the launcher (src/scenes/title.lua); back(): shows the page before this one
-function P.new(title, back)
-  local self = setmetatable({ title = title, back = back, edit = Edit.new(Update.get()), spots = {} }, P)
+-- What is edited: title, text, default; save(text): true, or nil and the id of the sentence why not; saved(title): after
+-- the page is gone; asks(text): what follows from the text, or nil when it is wrong; about: below all
+local function channel()
+  local about = T("channel.about", Channel.DEFAULT)
+  if not Update.running() then about = about .. "\n\n" .. T("channel.checkout") end
+  return {
+    title = "channel.title",
+    text = Update.get(),
+    default = Channel.DEFAULT,
+    save = Update.set,
+    saved = function(title)
+      if not Update.running() then return title:say(T("channel.saved")) end
+      title:ask(T("channel.title"), T("channel.restart"), {
+        { label = T("channel.now"), act = function() love.event.quit("restart") end },
+      })
+    end,
+    asks = function(text)
+      local index = Channel.index(text)
+      return index and T("channel.asks", index:gsub("//[^/@]+@", "//"))
+    end,
+    about = about,
+  }
+end
+
+-- title: the launcher (src/scenes/title.lua); back(): shows the page before this one; what: see above
+function P.new(title, back, what)
+  what = what or channel()
+  local self = setmetatable({ title = title, back = back, what = what, edit = Edit.new(what.text), spots = {} }, P)
   self.edit:selectAll()
   self.keyboard = love.keyboard.hasTextInput()
   self.repeats = love.keyboard.hasKeyRepeat()
@@ -64,19 +90,16 @@ function ACT:copy()
   if self.edit:copy(true) then self.title:say(T("channel.copied")) end
 end
 function ACT:all() self.edit:selectAll() end
-function ACT:default() self.edit:set(Channel.DEFAULT) end
+function ACT:default() self.edit:set(self.what.default) end
 function ACT:save()
   local title = self.title
-  local ok, why = Update.set(self.edit.text)
+  local ok, why = self.what.save(self.edit.text)
   if not ok then
     self.wrong = why
     return
   end
   self:leave()
-  if not Update.running() then return title:say(T("channel.saved")) end
-  title:ask(T("channel.title"), T("channel.restart"), {
-    { label = T("channel.now"), act = function() love.event.quit("restart") end },
-  })
+  self.what.saved(title)
 end
 
 function P:act(name)
@@ -170,7 +193,7 @@ function P:draw(top, bottom)
   D.button(T("report.back"), x, top + 6, BACK, 20, self.at == -1)
   lg.setFont(App.fonts.normal)
   color(C.text)
-  lg.print(T("channel.title"), x + BACK + 12, top + 8)
+  lg.print(T(self.what.title), x + BACK + 12, top + 8)
   self:drawField(x, y, w, tall)
   y = y + tall + 8
   local n = #BUTTONS
@@ -182,21 +205,16 @@ function P:draw(top, bottom)
   end
   y = y + tall + 8
   lg.setFont(small)
-  local index = Channel.index(self.edit.text)
+  local asks = self.what.asks(self.edit.text)
   local said = self.title:message()
-  local text = self.wrong and T(self.wrong)
-    or said
-    or index and T("channel.asks", index:gsub("//[^/@]+@", "//"))
-    or T("channel.wrong")
-  color((self.wrong or not index) and C.red or said and C.green or C.cyan)
+  local text = self.wrong and T(self.wrong) or said or asks or T("channel.wrong")
+  color((self.wrong or not asks) and C.red or said and C.green or C.cyan)
   lg.printf(text, x, y, w)
   local _, lines = small:getWrap(text, w)
   y = y + #lines * small:getHeight() + 8
   color(C.mute)
-  local about = T("channel.about", Channel.DEFAULT)
-  if not Update.running() then about = about .. "\n\n" .. T("channel.checkout") end
   View.scissor(x, y, w, math.max(0, bottom + 38 - y))
-  lg.printf(about, x, y, w)
+  lg.printf(self.what.about, x, y, w)
   View.scissor()
 end
 

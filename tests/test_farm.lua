@@ -530,6 +530,7 @@ love = {
       return true
     end,
     getInfo = function() return true end,
+    read = function() return ("a"):rep(32) end, -- the id of the device
     load = function() return (loadstring or load)(file) end,
   },
 }

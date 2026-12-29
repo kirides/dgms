@@ -2,3 +2,4 @@
 - Versionsverlauf: Die Notizen der letzten Veröffentlichungen stehen jetzt je Version, und was darin fehlte, ist ergänzt.
 - Einstellung „Minikarte“ (Grafik): aus, an oder wischen. Beim Wischen gibt es keine Minikarte; zieh den Ort mit dem Finger oder der Maus, um dich umzusehen, wie auf dem DS. Lässt du los, kehrt die Ansicht zu dir zurück.
 - Die Taste für die Farm (V, Back) wechselt jetzt zwischen Minikarte, Farm und Wischen. Ist die Minikarte ausgeschaltet, schaltet sie nur die Farm um.
+- Cross-Save: Der neue Knopf im Launcher gleicht deine Spielstände mit deinen anderen Geräten ab, über einen Ordner, den Syncthing auf allen gleich hält. Nur wenn du „Jetzt abgleichen“ drückst, in beide Richtungen. Hast du auf zwei Geräten weitergespielt, wählst du, welcher Spielstand weitergeht, und der andere bleibt erhalten.

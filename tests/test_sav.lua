@@ -471,7 +471,7 @@ for _, game in ipairs({ dwds, dawn, dusk }) do
     a.farm[2].raceExp, a.farm[2].personality = {}, 0
     a.farm[2].name = b.farm[2].name
   end
-  b.seed = a.seed -- the original has no room for it, so whoever comes back from there gets a new one
+  b.seed, b.play = a.seed, a.play -- the original has no room for them, so whoever comes back from there gets new ones
   same(a, b, game.id)
 
   -- the place

@@ -7,6 +7,7 @@ local Log = require("src.log")
 local Mods = require("src.mods")
 local Kept = require("src.modding.kept")
 local Seed = require("src.seed")
+local Play = require("src.playthrough")
 local Typed = require("src.typed")
 local named
 local St = {}
@@ -578,6 +579,7 @@ function St.copy(s, content)
     best = s.best,
     place = s.place,
     seed = s.seed, -- src/seed.lua
+    play = s.play, -- src/playthrough.lua
     away = s.away, -- those of a mod that is off (src/mods.lua)
     saved = os.time(),
   } -- for the list of saves: where one is, and when it was written
@@ -637,6 +639,7 @@ end
 
 function St.save(s, content)
   if s.vars then s.vars.saves = (s.vars.saves or 0) + 1 end -- the tamer card of Lost Evolution counts them
+  if not content.demo and not content.trial then s.play = Play.count(s.play) end
   return love.filesystem.write(saveName(content), St.text(St.copy(s, content)))
 end
 
@@ -650,6 +653,8 @@ end
 
 -- Completes what a save holds, ours or one of the original (src/sav.lua), and gives it back.
 function St.restore(data, content)
+  data.play = Play.saved(data)
+  if data.play.format > Play.FORMAT then error(Lang.text("saves.newer"), 0) end
   data.seed = Seed.saved(data) -- before anything in it changes
   Kept.back(data)
   deedsIn(data)

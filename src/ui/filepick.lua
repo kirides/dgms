@@ -47,6 +47,20 @@ function F.open(title, name, pattern, done)
   return ok
 end
 
+-- A folder: done(path) or done(nil, why) as above. Android has no such dialog.
+function F.folder(title, done)
+  if Web.on or love._os == "Android" or not love.window.showFileDialog then return false end
+  return (
+    pcall(love.window.showFileDialog, "openfolder", function(folders, _, err)
+      if folders and folders[1] then
+        done(folders[1])
+      elseif err then
+        done(nil, tostring(err))
+      end
+    end, { title = title, multiselect = false, attachtowindow = true })
+  )
+end
+
 -- Where to put a file. name: the one proposed. done(path) or done(nil, why) as above.
 function F.save(title, kind, pattern, name, done)
   if not F.available() then return false end

@@ -17,7 +17,7 @@ This is a prototype. [What works](docs/status.md), [open questions](OPEN_QUESTIO
 - Keyboard, mouse, controller and touch
 - English and German
 - Imports `.sav` files of the original games and exports them again
-- Any number of save slots, with backups
+- Any number of save slots, with backups, and [cross-save](docs/crosssave.md) through a folder that Syncthing shares
 - Fast forward up to 20x, several UI themes, [mods](docs/modding.md), your own or those of others
 - Updates itself from GitHub, a web server or a folder
 
@@ -39,6 +39,7 @@ On the first start, choose your `.nds` file in the launcher or drop it on the wi
 ## Documentation
 
 - [Playing](docs/playing.md): importing, saves, controls, bug reports
+- [Cross-save](docs/crosssave.md): the same saves on several devices
 - [Updates](docs/updates.md): update channel, publishing a release
 - [Reproducible builds](docs/reproducible.md): build a release again and compare it with the download
 - Platforms: [Android](docs/android.md), [PS Vita](docs/vita.md), [browser](docs/web.md)

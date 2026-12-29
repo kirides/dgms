@@ -21,6 +21,7 @@ What differs between the games, and what can be modded, is in `data/`.
 | `src/reuse.lua` | Lists that are filled anew in each picture without making garbage |
 | `src/mods.lua`, `data/mods/` | [Built-in mods](../data/mods/README.md), order and checks of all mods |
 | `src/modding/`, `src/ails.lua`, `src/plans.lua` | [Mods of others](modding.md): interface, packages, saves; effects and skills over several turns |
+| `src/sync.lua`, `src/syncfolder.lua`, `src/syncvita.lua`, `src/playthrough.lua` | [Cross-save](crosssave.md): rules, folder, the Vita's own way, which save is the later one |
 | `src/heal.lua` | Repairs damaged or edited saves when they are loaded |
 | `src/log.lua`, `src/report.lua`, `src/crash.lua` | Log, bug report, error screen |
 | `src/writer.lua` | Appends to the log and the picture cache on a thread |

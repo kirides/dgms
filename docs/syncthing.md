@@ -1,7 +1,7 @@
 # Syncthing client
 
 `tools/syncthing` is a small [Syncthing](https://syncthing.net) device in C++, for systems Syncthing does not run on, such as the PS Vita.
-It is the first part of cross-save. **The game does not use it yet.**
+On the Vita it is part of the engine and used for [cross-save](crosssave.md) (`tools/vita/sync.cpp`, `src/syncvita.lua`).
 
 Syncthing itself is written in Go, which has no version for the Vita. The client is therefore written anew from the
 [description of the protocol](https://docs.syncthing.net/specs/bep-v1) and checked against the real Syncthing. It knows nothing of the game or of LÖVE, so that
@@ -27,4 +27,4 @@ The first `run` ends with "stranger": Syncthing on the other side now shows the 
 
 ## Tests
 
-`python tests/syncthing.py SYNCTHING` runs it against the real Syncthing on the same computer, about a minute.
+`python tests/syncthing.py SYNCTHING` runs it against the real Syncthing on the same computer, about a minute. With `vita` behind it, only what the launcher of the Vita does with it, a few seconds.

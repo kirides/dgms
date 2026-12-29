@@ -20,6 +20,7 @@ list(FILTER SRC INCLUDE REGEX "\\.(c|cpp)$")
 list(FILTER LIBS EXCLUDE REGEX "/(enet|luasocket|OSDependent/Windows)/")
 set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/vita.cpp PROPERTIES COMPILE_DEFINITIONS "ENGINE_ID=\"${ENGINE_ID}\"")
 file(GLOB PORT ${CMAKE_CURRENT_SOURCE_DIR}/*.c ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
+list(APPEND PORT ${CMAKE_CURRENT_SOURCE_DIR}/../syncthing/client.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../syncthing/wire.cpp) # for sync.cpp
 
 if(NOT VGX_DIR)
 # vitaGL as VitaSDK's package builds it, but it keeps the shaders it has compiled (ux0:data/shader_cache/<title id>): the console takes about

@@ -7,7 +7,7 @@ local A = {}
 local FIND_CLASS, OCCURRED, CLEAR, PUSH, POP = 6, 15, 17, 19, 20
 local NEW_OBJECT, METHOD, CALL_OBJECT, CALL_VOID = 30, 33, 36, 63
 local STATIC_METHOD, CALL_STATIC_OBJECT, STATIC_FIELD, GET_STATIC_OBJECT = 113, 116, 144, 145
-local STRING, CHARS, RELEASE_CHARS, BYTES, SET_BYTES = 167, 169, 170, 176, 208
+local STRING, CHARS, RELEASE_CHARS, ITEM, BYTES, SET_BYTES = 167, 169, 170, 173, 176, 208
 
 local OLDEST = 29 -- Android 10: Downloads without asking for a permission
 local READ = 1 -- Intent.FLAG_GRANT_READ_URI_PERMISSION
@@ -28,6 +28,7 @@ typedef void (*dw_void)(const dw_jni **, void *, void *, const dw_jvalue *);
 typedef void *(*dw_field)(const dw_jni **, void *, void *);
 typedef const char *(*dw_chars)(const dw_jni **, void *, uint8_t *);
 typedef void (*dw_release)(const dw_jni **, void *, const char *);
+typedef void *(*dw_item)(const dw_jni **, void *, int32_t);
 typedef void *(*dw_bytes)(const dw_jni **, int32_t);
 typedef void (*dw_set)(const dw_jni **, void *, int32_t, int32_t, const char *);
 ]]
@@ -214,6 +215,24 @@ function A.share(name, kind, data)
     local chooser = java:static(Intent, "createChooser", form, intent, java:string(name))
     java:call(activity, "android/content/Context", "startActivity", "(Landroid/content/Intent;)V", chooser)
   end)
+end
+
+-- The folder in Android/media that belongs to this app and that others may use as well, such as Syncthing. Android makes
+-- it. Returns its path, or nil and why not.
+function A.mediaFolder()
+  local path
+  local ok, why = with(function(java, activity)
+    local all = java:call(activity, "android/content/Context", "getExternalMediaDirs", "()[Ljava/io/File;")
+    local first = all ~= nil and java:check(java:f(ITEM, "dw_item")(java.env, all, 0)) or nil
+    if first == nil then error("Android gave no folder", 0) end
+    local s = java:call(first, "java/io/File", "getAbsolutePath", "()Ljava/lang/String;")
+    local chars = java:f(CHARS, "dw_chars")(java.env, s, nil)
+    if chars == nil then error("no memory", 0) end
+    path = ffi.string(chars)
+    java:f(RELEASE_CHARS, "dw_release")(java.env, s, chars)
+  end)
+  if not ok then return nil, why end
+  return path
 end
 
 return A

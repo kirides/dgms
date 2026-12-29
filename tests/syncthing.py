@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Checks the small Syncthing client (tools/syncthing) against the real Syncthing, both on this computer.
 
-    python tests/syncthing.py SYNCTHING     its program, https://github.com/syncthing/syncthing/releases
+    python tests/syncthing.py SYNCTHING [vita]     its program, https://github.com/syncthing/syncthing/releases
 
-Needs a C++ compiler and OpenSSL. Everything is made in a new folder under the one for temporary files and removed at the end.
+vita: only the part of the launcher of the Vita, which also needs LuaJIT and takes some seconds; else both. Needs a C++ compiler and OpenSSL. Everything is made in a new folder under the one for temporary files and removed at the end.
 """
 import json, os, pathlib, random, re, shutil, subprocess, sys, tempfile, time, urllib.request
 
@@ -270,7 +270,43 @@ def main(program):
         shutil.rmtree(work)
 
 
+def vita(program):
+    """The same through src/syncvita.lua and tools/vita/sync.cpp, as the launcher of the Vita does it"""
+    work = pathlib.Path(tempfile.mkdtemp(prefix="dgms-syncvita-"))
+    there = None
+    try:
+        library = work / "dgmssync.so"
+        flags = subprocess.run(["pkg-config", "--cflags", "luajit"], capture_output=True, text=True, check=True).stdout.split()
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O1", "-Wall", "-shared", "-fPIC", *flags,
+                        *(str(HERE / "tools" / f) for f in ("vita/sync.cpp", "syncthing/client.cpp", "syncthing/wire.cpp")),
+                        "-lssl", "-lcrypto", "-lpthread", "-o", str(library)], check=True)
+        there = Reference(program, work)
+
+        def lua(step):
+            r = subprocess.run(["luajit", "tests/syncvita.lua", library, work / "vita", step, there.id, str(there.port)], cwd=HERE,
+                               capture_output=True, text=True, timeout=60)
+            assert r.returncode == 0, r.stdout + r.stderr
+            return r.stdout
+
+        own = lua("first").split()[-1]
+        there.add(own)
+        (there.dir / "live.txt").write_text("from there")
+        there.share(own)
+        until(lambda: there.api(f"db/status?folder={FOLDER}").get("globalFiles"), "the folder is not read")
+        lua("second")
+        names = sorted(f.split(".")[-1] for f in files(there.dir))
+        assert names == ["dwsave", "dwsync", "txt"], files(there.dir).keys()
+        print("ok the launcher of the Vita")
+    finally:
+        if there:
+            there.stop()
+        shutil.rmtree(work)
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) < 2 or sys.argv[2:] not in ([], ["vita"]):
         sys.exit(__doc__)
-    main(os.path.abspath(sys.argv[1]))
+    if shutil.which("luajit"):
+        vita(os.path.abspath(sys.argv[1]))
+    if len(sys.argv) == 2:
+        main(os.path.abspath(sys.argv[1]))

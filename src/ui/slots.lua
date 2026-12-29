@@ -8,6 +8,7 @@ local App = require("src.app")
 local Disk = require("src.diskcache")
 local Opening = require("src.opening")
 local Saves = require("src.saves")
+local Sync = require("src.sync")
 local Seed = require("src.seed")
 local Games = require("src.games")
 local Mods = require("src.mods")
@@ -309,16 +310,20 @@ function S:actions()
     {
       T("slots.delete"),
       function()
-        t:ask(T("slots.deletetitle", save.slot), T("slots.deleteask", save.name, clock(save.time)), {
-          {
-            label = T("slots.delete"),
+        local function row(label, everywhere)
+          return {
+            label = T(label),
             act = function()
+              Sync.forget(save, everywhere)
               local ok = Saves.remove(save)
               t:refresh()
               t:say(ok and T("slots.deleted") or T("slots.notdeleted"), not ok)
             end,
-          },
-        })
+          }
+        end
+        local rows = Sync.folder() and { row("sync.deletehere", false), row("sync.deleteall", true) }
+          or { row("slots.delete") }
+        t:ask(T("slots.deletetitle", save.slot), T("slots.deleteask", save.name, clock(save.time)), rows)
       end,
     },
     mods,

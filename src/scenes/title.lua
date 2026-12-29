@@ -28,8 +28,10 @@ local Saves = require("src.saves")
 local Slots = require("src.ui.slots")
 local History = require("src.ui.history")
 local Version = require("src.version")
+local Web = require("src.web")
 local List = require("src.ui.list")
 local Pick = require("src.ui.filepick")
+local SyncBox = require("src.ui.syncbox")
 local lg = love.graphics
 
 local Title = {}
@@ -51,6 +53,9 @@ function Title.new(opts)
     { label = "launch.demo", act = function() self:demo() end },
     { label = "system.report", act = function() self:askReport() end },
   }
+  if not Web.on then -- a page cannot open a folder of the player
+    table.insert(self.buttons, 3, { label = "sync.title", act = function() SyncBox.open(self) end })
+  end
   local version = Version.now()
   self.heads = { -- the buttons at the top right; narrow, wide: their width in such a view
     {
@@ -672,6 +677,16 @@ end
 function Title:openHistory()
   if self.slots then self.slots:close() end
   self.box, self.slots = nil, History.new(self)
+end
+
+-- A line of text to type in the place of the games. what: see src/ui/channelpage.lua; back(): what comes afterwards
+function Title:write(what, back)
+  if self.slots then self.slots:close() end
+  self.box, self.slots =
+    nil, require("src.ui.channelpage").new(self, function()
+      self.slots = nil
+      if back then back() end
+    end, what)
 end
 
 -- Input -----------------------------------------------------------------------

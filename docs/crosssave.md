@@ -35,6 +35,10 @@ that moment. Syncthing needs a while to pass the files on; if a save is not ther
 - A copy in another slot is a playthrough of its own.
 - Settings, mods and imported games are not exchanged. If a mod is missing, the launcher says what it takes with it, as always.
 
+![What came of it: a newer save and a new one](images/cross-save/result.png)
+
+![Played on two devices: which save goes on?](images/cross-save/conflict.png)
+
 ## In the folder
 
 Each file is written by one device only, so two devices never change the same one. `<device>.dwsync` lists what a device has, and

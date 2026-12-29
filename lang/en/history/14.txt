@@ -1,3 +1,7 @@
+## Battle
+- Attacks that hit several times, like Bunny Pummel, let you choose a target for each hit, as in the original games. "Select 2 more times" shows how many are left; going back starts the choice again.
+- Each hit is now shown by itself, with its own animation and its own damage or miss, instead of one sum.
+
 ## Mods
 - Digimon World DS: Boss Rematch and Natural Growth work together with "Digimon of Dawn and Dusk" and "Time Stranger Evolutions". A boss that has become a Digimon of Dawn or Dusk stays that one after the game is started again.
 - With the Digimon of Dawn and Dusk, the bosses SkullGreymon, Kimeramon and Lucemon can digivolve in rematches, too, and ShogunGekomon with Time Stranger Evolutions as well.

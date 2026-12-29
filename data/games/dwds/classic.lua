@@ -19,11 +19,26 @@ return {
   confirm = { B.confirm, 192, -8 },
   back = { B.back, 192, 16 },
   moveBack = { B.back, 192, 40 },
+  swap = { B.swap, 192, 64 }, -- to those who wait, when there are any
+  relief = {
+    front = 72, -- where the cards of the team stand, and of those who wait
+    wait = 136,
+    frame = { "b_dwin", 24, 152 },
+    back = { B.back, 192, 16 },
+    undo = { B.back, 192, 24 }, -- when all in front were down
+    over = { B.over, 192, 0 },
+    change = "b_win02",
+    ok = "b_win02a",
+  },
   buttonHeight = 24,
   -- how the pages come and go, see src/ui/battle/classic.lua; menu: the title and the buttons, leaves: it goes
   pace = {
     came = { mark = 2, words = 8 }, -- steps until the red mark and the words of the support are there
     landed = { words = 7, mark = 8 },
+    -- to those who wait and back; own: the step their cards are in place, undo: the button there. Seen in every sixth step
+    ["move>relief"] = { over = 26, ready = 38, all = 38, back = { 6 }, swap = { 6 }, foe = { 18 }, own = 36, undo = 34 },
+    ["relief>move"] = { over = 8, ready = 36, all = 36, undo = { 0 }, own = 8, back = 22, foe = 34 },
+    called = { ready = 16, all = 16, own = 16, undo = true },
     ["command>skills"] = {
       over = 10,
       ready = 22,
@@ -164,7 +179,7 @@ return {
     food = 64,
     drops = { 16, 120 },
   },
-  colours = { bt_lvup_pn = "bt_exp_pn01" },
+  colours = { bt_lvup_pn = "bt_exp_pn01", b_win02a = "b_win02" },
   -- the patterns behind INFORMATION and NEXT DIGIMON wander: px a second to the left and up (measured in melonDS)
   roll = { bt_hlp_pn = { 0, 15 }, bt_ndm_pn = { 60, 0 } },
   panels = {

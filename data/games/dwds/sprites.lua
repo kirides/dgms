@@ -4,11 +4,13 @@ return {
   battle = {
     title = 3, -- "Battle Menu"
     skill = 4,
+    swap = 5, -- to those who wait
     item = 6,
     run = 7,
     confirm = 8,
     back = 9,
     move = 10,
+    over = 11, -- "End" there
     cursor = 12,
     up = 13,
     down = 14,

@@ -106,14 +106,45 @@ end
 -- turn order (0x0224A0C8, 0x02249F64) -----------------------------------------
 -- Everyone has a clock; the lowest acts and pays its step, 200000 / speed. When the fastest is more than five times as
 -- fast as the slowest, the speeds are squeezed so that it is exactly five times.
-function C.steps(units)
-  C.support(units)
-  local lo, hi = math.huge, 0
-  local function speed(m) return math.max(1, Rules.stat(m, "spd")) end
-  for _, m in ipairs(units) do -- also those that are down
-    lo, hi = math.min(lo, speed(m)), math.max(hi, speed(m))
+-- units.reserve: those who wait behind the team. Their clocks run as well and their speed counts for the slowest and the
+-- fastest, but their turns pass (World DS 0x0224A0C8 and 0x0223140C, seen in DeSmuME there and in Dawn).
+
+-- All who have a clock, as the original lists them: the team, those who wait, the enemies. Answers the list and how many
+-- are before those who wait. Eggs are no fighters.
+local function clocks(units)
+  local all, n = units.clocks or {}, 0
+  units.clocks = all
+  local function add(m)
+    n = n + 1
+    all[n] = m
   end
   for _, m in ipairs(units) do
+    if not m.enemy then add(m) end
+  end
+  units.ahead = n
+  for _, m in ipairs(units.reserve or {}) do
+    if not m.egg then add(m) end
+  end
+  units.waiting = n - units.ahead
+  for _, m in ipairs(units) do
+    if m.enemy then add(m) end
+  end
+  for i = #all, n + 1, -1 do
+    all[i] = nil
+  end
+  return all
+end
+local function waits(units, i) return i > units.ahead and i <= units.ahead + units.waiting end
+
+function C.steps(units)
+  C.support(units)
+  local all = clocks(units)
+  local lo, hi = math.huge, 0
+  local function speed(m) return math.max(1, Rules.stat(m, "spd")) end
+  for _, m in ipairs(all) do -- also those that are down
+    lo, hi = math.min(lo, speed(m)), math.max(hi, speed(m))
+  end
+  for _, m in ipairs(all) do
     local s = speed(m)
     if hi > 5 * lo then s = lo + math.floor((s - lo) * math.floor(4000 * lo / (hi - lo)) / 1000) end
     m.step = math.floor(200000 / math.max(1, s))
@@ -121,18 +152,21 @@ function C.steps(units)
   end
 end
 
-local function first(units)
-  local best
-  for _, m in ipairs(units) do
-    if not (m.enemy and body(m).hp <= 0) and (not best or m.clock < best.clock) then best = m end
+-- Answers who it is and the number in the list
+local function first(all)
+  local best, at
+  for i, m in ipairs(all) do
+    if not (m.enemy and body(m).hp <= 0) and (not best or m.clock < best.clock) then
+      best, at = m, i
+    end
   end
-  return best
+  return best, at
 end
 
 -- Its turn: in Dawn and Dusk whoever had the same clock waits a little longer (0x0222AA58)
-local function pay(units, m)
+local function pay(all, m)
   if m.statusStays then
-    for _, o in ipairs(units) do
+    for _, o in ipairs(all) do
       if o ~= m and o.clock == m.clock then o.clock = o.clock + 1 end
     end
   end
@@ -143,29 +177,39 @@ end
 function C.next(units)
   C.steps(units)
   for _ = 1, 1000 do
-    local m = first(units)
+    local m, at = first(units.clocks)
     if not m then return nil end
-    pay(units, m)
-    if body(m).hp > 0 then return m end
+    pay(units.clocks, m)
+    if body(m).hp > 0 and not waits(units, at) then return m end
   end
+end
+
+-- `new` comes from the reserve for `old`: it keeps its own clock and what is on it, so it acts when its turn comes.
+function C.replace(_, units, old, new)
+  for i, m in ipairs(units) do
+    if m == old then units[i] = new end
+  end
+  old.support, old.guarding, old.protects = nil, false, nil
+  C.steps(units)
+  C.guards(units)
 end
 
 -- The next n turns, without changing anything; a part of a boss shows as the boss.
 -- The screen asks in each picture, so the copies are used again; they keep no fighter.
 local copies, sim = {}, {}
 function C.preview(units, n)
-  local out = {}
-  for i, m in ipairs(units) do
+  local out, all = {}, units.clocks or clocks(units)
+  for i, m in ipairs(all) do
     local c = copies[i] or {}
     copies[i], sim[i] = c, c
     c.ref, c.enemy, c.hp, c.clock, c.step = body(m), m.enemy, body(m).hp, m.clock or 0, m.step or 1
     c.statusStays = m.statusStays
   end
   for _ = 1, 100 do
-    local m = first(sim)
+    local m, at = first(sim)
     if not m or #out == n then break end
     pay(sim, m)
-    if m.hp > 0 then out[#out + 1] = m.ref end
+    if m.hp > 0 and not waits(units, at) then out[#out + 1] = m.ref end
   end
   for i = #sim, 1, -1 do
     sim[i].ref, sim[i] = nil, nil
@@ -262,7 +306,8 @@ end
 function C.prepare() end
 function C.begin(content, units)
   C.clear(units)
-  for _, m in ipairs(units) do
+  C.clear(units.reserve or {})
+  for _, m in ipairs(clocks(units)) do
     m.lends, m.statusStays = C.lends(content, m), content.game.statusStays
   end
   C.steps(units)

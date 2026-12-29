@@ -151,6 +151,8 @@ return {
   menu = require("data.games.dwds.menu"), -- parts of the original menus
   classic = require("data.games.dwds.classic"), -- parts of the original battle screens
   moveEmpty = "first", -- one moves only to places where nobody stands, the cursor begins at the first one
+  swapOnMove = true, -- the page for moving has a button "SWAP" to those who wait
+  reliefFrom = "first", -- there one begins at the left, else at the one that acts
   disk = { first = 230 }, -- the skills of the Digivolve Disk, see C.diskSkill in src/combat.lua
   bareFarm = true, -- on a farm nobody wears anything (overlay 5, 0x022942F8)
   skillFx = true, -- dat/wz and dat/bgeff, see src/rom/skillfx.lua

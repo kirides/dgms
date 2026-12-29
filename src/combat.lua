@@ -350,6 +350,12 @@ function C.reach(side, skill, target)
   return out
 end
 
+-- The number behind "Effect" where a skill is chosen, as in the original: only what does damage has one, else nil
+function C.power(skill)
+  local e = skill.kind == 0 and skill.effects and skill.effects[1]
+  return e and e.value or nil
+end
+
 -- Whom one can aim at on a side: everybody still there, each part of a large boss for itself, from the left to the
 -- right. Answers the list and the number in it of the first of the side that is there (of a boss the part with the HP).
 function C.aims(side)
@@ -661,8 +667,8 @@ end
 --   { who, cured } | { who, revived }; down = true when that knocked it out.
 -- side: all those it could be aimed at. targets.picks = { [n] = those that hit n reaches }, without it all hits go to
 -- `targets`. The results have `strikes`, one for each hit that found somebody: { on = those it reached, from, to = the
--- numbers of its results, after = { { who, hp, sp, status } } as they are then }. fixes: { ko = false, resist = false } does what
--- the original does, see src/fixes.lua.
+-- numbers of its results, after = { { who, hp, sp, status } } as they are then }.
+-- fixes: { ko = false, resist = false } does what the original does, see src/fixes.lua.
 function C.use(a, skill, targets, rng, side, fixes)
   local r = {}
   if a.sp and a.sp >= 0 then a.sp = math.max(0, a.sp - C.cost(a, skill)) end -- below 0: never runs out

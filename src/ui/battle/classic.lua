@@ -663,11 +663,8 @@ local function figures(n, x, y, style)
   end
 end
 
--- What stands behind "Effect": only what does damage has a number there
-local function power(skill)
-  local e = skill.kind == 0 and skill.effects and skill.effects[1]
-  return e and e.value or C.none or ""
-end
+-- What stands behind "Effect"
+local function power(skill) return Combat.power(skill) or C.none or "" end
 
 -- The arrows at a list sway: a period of 32 ticks, 4 px (melonDS)
 local function sway(t) return math.floor(math.abs(16 - math.floor(t * 60) % 32) / 4) end

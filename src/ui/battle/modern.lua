@@ -111,13 +111,13 @@ function M.pointer(self, x, y)
       return self:command(b.id)
     end
   elseif self.phase == "skills" then
-    local px, py, w, row = M.skillBox(self)
-    local top = py + L.skills.pad[2]
+    local px, py, w, row, _, top = M.skillBox(self)
     local i = math.floor((y - top) / row) + 1
     if x >= px and x < px + w and self:skillList()[i] and y >= top then
       self.cursor = i
       return self:pressed("primary")
     end
+    if x >= px and x < px + w and y >= py and y < top then return end -- the line above the skills
     self.phase = "command"
   elseif self.phase == "bag" then
     local again = self.bag:click(x, y)
@@ -647,15 +647,16 @@ local function listAt(self)
   local wheel, up = anchor(L.wheel)
   -- for a finger it stands over the cross where there is no room beside it
   if Input.device == "touch" and x < wheel + L.touch.cross.shown then y = up - L.touch.cross.shown - 6 end
-  return x, y, wide
+  return math.max(4, x), y, wide
 end
 
+-- Place and width of the list of skills, height of a row and of all, and where the first row begins
 function M.skillBox(self)
   local S = L.skills
   local x, y, wide = listAt(self)
-  local n, more = #self:skillList(), 2 * S.pad[2]
+  local n, more = #self:skillList(), 2 * S.pad[2] + S.head
   local row = Input.touchMode and Layout.clamp(math.floor((y - 6 - more) / math.max(1, n)), S.row, S.touch) or S.row
-  return x, y - n * row - more, wide, row, n * row + more
+  return x, y - n * row - more, wide, row, n * row + more, y - n * row - S.pad[2]
 end
 
 function M.drawBag(self)
@@ -668,22 +669,28 @@ function M.drawBag(self)
 end
 
 function M.drawSkills(self)
-  local S, x, y, w, row, h = L.skills, M.skillBox(self)
+  local S, x, y, w, row, h, top = L.skills, M.skillBox(self)
+  local tiny = App.fonts.tiny
   piece("frame")(x, y, w, h)
+  lg.setFont(tiny)
+  lg.setColor(Skin.colours.note)
+  lg.printf(T("digimon.effect"), x, top - 2 - tiny:getHeight(), w - 8 - S.mp, "right")
+  lg.printf(T("stat.sp"), x, top - 2 - tiny:getHeight(), w - 8, "right")
   local side = S.range + (Input.touchMode and S.larger[2] or 0)
   for i, s in ipairs(self:skillList()) do
-    local yy = y + S.pad[2] + (i - 1) * row
+    local yy = top + (i - 1) * row
     if i == self.cursor then piece("chosen")(x + S.pad[1], yy, w - 2 * S.pad[1], row) end
     local able = self:usable(s)
     local c = able and { 1, 1, 1 } or { 0.55, 0.6, 0.65 }
     local up = (row - S.row) / 2
     Badges.element(s.element, x + 10, yy + math.floor((row - 14) / 2), able and 1 or 0.5)
-    local name, font = Layout.fit(s.name, w - 37 - side, App.fonts.small, App.fonts.tiny)
+    local name, font = Layout.fit(s.name, w - 37 - side, App.fonts.small, tiny)
     G.text(name, x + 29, Layout.middle(yy, row, font), c, font)
     Skin.range(s, x + w - 2 - side, yy + math.floor((row - 6) / 2), true)
-    lg.setFont(App.fonts.tiny)
+    lg.setFont(tiny)
     lg.setColor(c)
-    lg.printf(T("battle.cost", Combat.cost(self.actor, s)), x, yy + 3 + up, w - 8, "right")
+    lg.printf(Combat.power(s) or "-", x, yy + 3 + up, w - 8 - S.mp, "right")
+    lg.printf(Combat.cost(self.actor, s), x, yy + 3 + up, w - 8, "right")
   end
 end
 

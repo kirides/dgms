@@ -915,7 +915,6 @@ battle.money = +{1} Bits
 battle.victory = Sieg! +{1} EP
 battle.lost = Dein Team wurde besiegt ...
 battle.nomp = Nicht genug MP.
-battle.cost = {1} MP
 battle.namelevel = {1}  Lv {2}
 battle.turn = ZUG
 battle.target = ZIEL

@@ -113,3 +113,27 @@ a time, each in another area whose gate is open; the travel gate shows a banner 
 - The save keeps it in the data of the mod; without the mod it stays there untouched.
 
 `tests/test_rematch.lua` checks it without a ROM.
+
+## seamless
+
+"Seamless World" for World DS and Dawn, a proof of concept: neighbouring places are one landscape. One walks from one to the
+next without a black screen, sees across the border, and people and things of the other places stand there. So far these are
+the five places of Data Forest and four of Chip Forest.
+
+- `plan.lua` says which places belong together. `<game>.lua` is made from that and a ROM, and holds only numbers: where each
+  place lies, which cells of its picture are seen, and which ground is opened at the joins. No picture is stored.
+- The pictures of neighbouring places show the same landscape at their exits, so `tools/seamless.lua` finds by itself how they
+  fit. It cuts them along the line that shows least, takes out the light at the exits, and fills gaps with pieces of
+  the same pictures.
+- To the game the player is in one place as ever, with its script, enemies and saves (`src/seamless.lua`). At a join the
+  scripts of both places run, but nothing goes dark. When a script has something to say there, or does not let the player
+  through, it is as without the mod.
+- A save made with the mod is good without it: who stands where the place alone has a wall is put to its entrance.
+
+Another area, or another game: add it to `plan.lua`, and the game to `mod.lua`, then
+
+    luajit tools/seamless.lua ROM > data/mods/seamless/<game>.lua
+
+This only works where the pictures overlap. Most outdoor areas of World DS do; many indoor places do not.
+`tests/test_seamless.lua` checks it without a ROM, `tests/check_seamless.lua` walks through all of it with real ones
+(`DWDS_ROM`, `DAWN_ROM`).

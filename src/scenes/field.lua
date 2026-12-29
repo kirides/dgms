@@ -34,6 +34,7 @@ local Ahead = require("src.ahead")
 local Places = require("src.places")
 local Disk = require("src.diskcache")
 local RomFile = require("src.rom.romfile")
+local Seamless = require("src.seamless")
 
 local Field = {}
 Field.__index = Field
@@ -104,9 +105,13 @@ function Field:scene(map, events)
 end
 
 -- trigger: the rectangle the player arrives in, -1 when a saved game continues
-function Field:load(index, x, y, trigger)
+-- on: the player walks on from the place before, see Field:pass
+function Field:load(index, x, y, trigger, on)
   Log.info("place", "%s, trigger %s", tostring(index), tostring(trigger))
-  local map = Places.load(App.content, index)
+  local region = Seamless.region(App.content, index)
+  if not region then Seamless.leave() end
+  self.world = region and Seamless.enter(App.content, region, index) or nil
+  local map = self.world and self.world.map or Places.load(App.content, index)
   self.map, self.index, self.warm = map, index, false
   self.cast, self.mirrored = Reuse.list(), Reuse.list() -- who is drawn, and who in the water
   local maps = App.content.maps
@@ -117,7 +122,8 @@ function Field:load(index, x, y, trigger)
   self.groups = maps.script and {} or maps.groups(index, App.state.flags)
   self.p = { x = x, y = y }
   self.look, self.trail, self.beside, self.back = nil, nil, nil, map.back or map.info.back
-  self.glide, self.ahead, self.swipe = nil, Gaze.still(), nil
+  self.glide, self.ahead, self.swipe = nil, on and self.ahead or Gaze.still(), nil
+  self.team = on and on.team or nil
   self.raise, self.raised = 0, 0
   self.objects, self.slots = {}, {}
   -- A script places people itself; without one, take what the map lists.
@@ -134,11 +140,78 @@ function Field:load(index, x, y, trigger)
   App.state.vars[4] = trigger -- the script asks where the player came from
   self.events = Events.new(self, index, self.events)
   Ahead.place(self)
+  self:surround()
+end
+
+-- Where several places are one world: who and what stands in the others
+function Field:surround()
+  if not self.world then return end
+  for i = #self.objects, 1, -1 do
+    if self.objects[i].beyond then table.remove(self.objects, i) end
+  end
+  for _, o in ipairs(self.world:neighbours(App.state)) do
+    local n = #self.objects
+    self:put(nil, o)
+    local new = self.objects[n + 1]
+    for i = 1, new and n or 0 do -- in the picture of both places
+      local x = self.objects[i]
+      if x.sprite == new.sprite and x.x == new.x and x.y == new.y then
+        table.remove(self.objects)
+        break
+      end
+    end
+  end
+end
+
+-- Exit k, and the place it leads to belongs to the same world: the scripts of both run as ever, but nothing goes dark,
+-- nobody waits, and the player walks on. A script that has something else to say stops that.
+local HUSH = 16 -- ticks: the scripts wait so long at most while it is dark
+function Field:cross(k, to)
+  local from = self.index
+  self.crossing, self.events.quiet = to, true
+  if not self.events:fire(k) then
+    self.events.quiet, self.crossing = nil, nil
+    return false
+  end
+  for _ = 1, 100 do
+    local e = self.events
+    local q = e.request
+    if not (e.quiet and e.busy and q.type == "wait" and q.ticks <= HUSH) then break end
+    e:go()
+  end
+  self.events.quiet, self.crossing = nil, nil
+  -- the way is still closed: the other place has walls again
+  if self.index == from and self.world then self.world.shut[to] = true end
+  return true
+end
+
+-- The player is in the next place now, on the same spot of the world
+function Field:pass(index, trigger)
+  local dx, dy = self.world:shift(self.index, index)
+  local team = {}
+  for i = 1, 3 do
+    local o = self.slots[i]
+    if o and o.behind and not o.away then team[i] = { o.x + dx, o.y + dy, o.dir } end
+  end
+  for _, at in ipairs(self.trail or {}) do
+    at[1], at[2] = at[1] + dx, at[2] + dy
+  end
+  team.trail = self.trail
+  self:load(index, self.p.x + dx, self.p.y + dy, trigger, { team = team })
+  self.events.quiet = true
+  self.events:go()
+end
+
+-- Where the map begins and how large it is, in px of the place
+function Field:bounds()
+  if self.world then return self.world:bounds() end
+  return 0, 0, self.map.w, self.map.h
 end
 
 -- Objects and people of the map. slot: the number scripts know it by, nil for fixed ones. o = nil removes it.
 -- Those with a body or an outline block the way.
 function Field:put(slot, o)
+  if o and self.world and not o.beyond and self.world:arrow(self.index, o) then o = nil end
   if slot and self.slots[slot] then
     for i, x in ipairs(self.objects) do
       if x == self.slots[slot] then
@@ -160,6 +233,7 @@ function Field:put(slot, o)
     layer = o.layer,
     depth = o.depth or 0,
     slot = slot,
+    beyond = o.beyond,
     w = math.floor(f.bw / 2),
     h = f.bh,
     pose = o.pose and { anim = o.pose, at = 0 },
@@ -191,6 +265,16 @@ function Field:followers()
     local m = App.state.party[i]
     self:put(i, m and { sprite = App.content.species[m.id].walker, x = self.p.x, y = self.p.y - 1, dir = self.dir })
     if m then self:behind(i, App.content.species[m.id].walker) end
+  end
+  local team = self.team -- they walk on, too
+  self.team = nil
+  if not (team and team.trail) then return end
+  self.trail = team.trail
+  for i = 1, 3 do
+    local o, at = self.slots[i], team[i]
+    if o and at then
+      o.x, o.y, o.dir = at[1], at[2], at[3]
+    end
   end
 end
 
@@ -225,7 +309,7 @@ function Field:regroup(places)
     if not self.map.info.team then return end
     places = nil
   end
-  local p, wall, last = self.p, self.map.blocked, U.follow * U.speed
+  local p, wall, last = self.p, (self.world or self.map).blocked, U.follow * U.speed
   if not places then
     for _, d in ipairs({ { 0, -1 }, { -1, 0 }, { 1, 0 }, { 0, 1 } }) do -- where there is room
       local free = true
@@ -307,7 +391,7 @@ end
 -- What stops the player now, see Walk.solid. A scene can leave the player at something that must stop him, like the beam
 -- in the Junk Factory of World DS, or in the middle of somebody.
 function Field:walls()
-  local wall, near = self.map.blocked, {}
+  local wall, near = (self.world or self.map).blocked, {}
   for _, o in ipairs(self.objects) do
     if o.block and not o.hidden and math.abs(o.x - self.p.x) < 80 and math.abs(o.y - self.p.y) < 80 then
       near[#near + 1] = o
@@ -359,6 +443,8 @@ function Field:arrive(index, trigger)
   if App.content.maps.instead then
     index, trigger = App.content.maps.instead(index, trigger, App.state.flags)
   end
+  if self.crossing and self.crossing == index then return self:pass(index, trigger) end
+  if self.events then self.events.quiet = nil end
   if not App.content.maps.arrival(index, trigger) then -- unknown entrance: take the first one there is
     local list = {}
     for k in pairs(App.content.maps.info(index).triggers) do
@@ -406,6 +492,29 @@ function Field:remember()
     if o and o.behind then behind[#behind + 1] = { math.floor(o.x), math.floor(o.y) } end
   end
   App.state.behind = behind
+  if self.world then self:stand() end
+end
+
+-- A save has to be good without the world, too: who stands on what is a wall in the picture of this place alone is put to
+-- the nearest entrance.
+function Field:stand()
+  local wall, p = self.map.blocked, self.p
+  if Walk.corners(wall, math.floor(p.x), math.floor(p.y), U.body) == 0 then return end
+  local best, far = nil, math.huge
+  for k in pairs(self.world.place.data.joins) do
+    local e = self.map.info.exits[k]
+    for _, back in pairs(App.content.maps.info(e.map).exits) do
+      local x, y = nil, nil
+      if back.map == self.index then x, y = App.content.maps.arrival(self.index, back.trigger, App.state.flags) end
+      local d = x and math.abs(x - p.x) + math.abs(y - p.y)
+      if d and d < far then
+        best, far = { x, y }, d
+      end
+    end
+  end
+  if best then
+    App.state.pos, App.state.behind = best, nil
+  end
 end
 
 function Field:enter()
@@ -627,6 +736,16 @@ function Field:step()
   local k
   k, self.inside = Walk.fire(self.triggers, self.p.x, self.p.y, vx, vy, self.inside)
   if self.inside ~= self.arrived then self.arrived = nil end
+  if self.world then
+    local to = k and self.world:join(k)
+    if to and not self.world:free(k, self.p.x, self.p.y) then -- not there yet
+      to, k = nil, nil
+    end
+    if not k then
+      to, k = self.world:other(self.p.x, self.p.y)
+    end
+    if to and self:cross(k, to) then return true end
+  end
   if k and self.events:fire(k) then
     self.target = nil
     return true
@@ -687,7 +806,7 @@ end
 -- the upper screen
 function Field:frame()
   if self.pane then return self.pane.w, self.pane.h, 1, 1 end
-  local zoom = View.fillZoom(U.view.w, U.view.h, self.map.w)
+  local zoom = View.fillZoom(U.view.w, U.view.h, (select(3, self:bounds())))
   return View.w, View.h, zoom, zoom * View.density()
 end
 
@@ -742,7 +861,8 @@ function Field:lookAround()
   if s.to and not (Input.dragging() and self:grabs()) then Gaze.release(s) end
   local w, h, zoom = self:frame()
   local x, y = self:home()
-  if Gaze.swipe(s, x, y, { self.map.w - w / zoom, self.map.h - h / zoom }) then self.swipe = nil end
+  local bx, by, bw, bh = self:bounds()
+  if Gaze.swipe(s, x - bx, y - by, { bw - w / zoom, bh - h / zoom }) then self.swipe = nil end
 end
 
 -- Top left corner of the view in map pixels, and px of the view for one of the map; small maps are centred. goal: where
@@ -761,12 +881,13 @@ function Field:home(goal)
   local w, h, zoom, fine = self:frame()
   local vw, vh = w / zoom, h / zoom
   local cx, cy = self:middle()
-  local x = axis(cx, vw, self.map.w)
+  local bx, by, bw, bh = self:bounds()
+  local x = axis(cx, vw, bw, bx)
   if self.beside then -- the player must not be behind that window
     x = math.min(x, self.p.x - (self.beside + U.upper.clear) / zoom)
   end
-  local y, raise = axis(cy, vh, self.map.h), goal and self.raise or self.raised
-  if raise > 0 then y = math.max(math.min(y, 0), y - raise) end -- not beyond the upper edge of the map
+  local y, raise = axis(cy, vh, bh, by), goal and self.raise or self.raised
+  if raise > 0 then y = math.max(math.min(y, by), y - raise) end -- not beyond the upper edge of the map
   return x, y, zoom, fine
 end
 
@@ -774,7 +895,7 @@ end
 function Field:drawExits(cx, cy)
   if App.content.maps.hasArrows or self.t % 1 > 0.7 then return end
   for k in pairs(self.map.info.exits) do
-    local t = self.triggers[k]
+    local t = not (self.world and self.world:join(k)) and self.triggers[k]
     local dx = t and (t.dirs.right and 1 or 0) - (t.dirs.left and 1 or 0)
     local dy = t and (t.dirs.down and 1 or 0) - (t.dirs.up and 1 or 0)
     if t and (t.x2 > t.x1 or t.y2 > t.y1) and (dx ~= 0 or dy ~= 0) then
@@ -1004,10 +1125,21 @@ function Field:drawMap()
   local cx, cy, zoom = self:camera()
   lg.push()
   lg.scale(zoom)
-  Layers.turn(self.map, self.t * TICKS)
+  if self.world then
+    self.world:turn(self.t * TICKS)
+  else
+    Layers.turn(self.map, self.t * TICKS)
+  end
   local drawn, dim = false, self.events.shades and self.events:shaded("back") or 0
   if dim > 0 then Layers.dim(dim) end
-  for i, l in ipairs(self.map.layers) do
+  for _, d in ipairs(self.world and self.world:layers() or {}) do
+    if not drawn and not d.below then
+      characters(self, cx, cy, zoom, dim)
+      drawn = true
+    end
+    Layers.draw(d[1], d[2] - cx, d[3] - cy)
+  end
+  for i, l in ipairs(self.world and {} or self.map.layers) do
     if i == 2 then
       self:drawLevel("between", cx, cy)
       self:drawBubbles(cx, cy, "between")
@@ -1062,8 +1194,12 @@ function Field:drawDisplay()
     Hud.party((farm and select(3, FarmView.rect()) or small) + 20)
   end
   if Settings.minimap == "on" then
-    local map = self.map
-    Hud.minimap(map.info.name or "", map, self.back, self.p.x, self.p.y, U.minimap, 1 - self.farm.alpha)
+    local map, x, y = self.map, 0, 0
+    if self.world then
+      map, x, y = self.world:overview()
+    end
+    local name = self.map.info.name or ""
+    Hud.minimap(name, map, self.back, self.p.x + x, self.p.y + y, U.minimap, 1 - self.farm.alpha)
   end
   self:drawPlaceName()
   self.farm:draw(Scenes.top() ~= self)

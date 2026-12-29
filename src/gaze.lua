@@ -8,9 +8,11 @@ local M = {}
 
 function M.still() return { x = 0, y = 0, sx = 0, sy = 0 } end
 
-function M.axis(p, view, size)
-  if size <= view then return (size - view) / 2 end
-  return Num.clamp(p - view / 2, 0, size - view)
+-- from: where the map begins, 0 if it is not said
+function M.axis(p, view, size, from)
+  from = from or 0
+  if size <= view then return from + (size - view) / 2 end
+  return Num.clamp(p - view / 2, from, from + size - view)
 end
 
 -- What the view shows in its middle if the map does not end before: a point of its own, or the one it follows, less what
@@ -24,7 +26,11 @@ end
 -- The corner of what the DS would show now
 function M.corner(self)
   local x, y = self:middle()
-  return M.axis(x, U.screen.w, self.map.w), M.axis(y, U.screen.h, self.map.h)
+  local bx, by, w, h = 0, 0, self.map.w, self.map.h
+  if self.bounds then
+    bx, by, w, h = self:bounds()
+  end
+  return M.axis(x, U.screen.w, w, bx), M.axis(y, U.screen.h, h, by)
 end
 
 -- One step of the view: x, y: where the one it follows wants to go, also when a wall stops him

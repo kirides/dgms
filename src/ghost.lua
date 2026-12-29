@@ -16,7 +16,13 @@ local Host = {}
 Host.__index = function(_, name) return Host[name] or silent end
 function Host:hero() return true end
 function Host:trigger(k, rect) self.triggers[k] = rect end
-function Host:place(slot, o) self.slots[slot] = o and { x = o.x, y = o.y, sprite = o.sprite, open = o.open } or nil end
+function Host:place(slot, o) self.slots[slot] = o and copy(o) or nil end
+function Host:face(slot, dir)
+  if self.slots[slot] then self.slots[slot].dir = dir end
+end
+function Host:depth(slot, n)
+  if self.slots[slot] then self.slots[slot].depth = n end
+end
 function Host:remove(slot) self.slots[slot] = nil end
 function Host:clear() self.slots = {} end
 function Host:show(slot, on)

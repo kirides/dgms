@@ -49,6 +49,7 @@ local function free(entry)
     image:release()
   end
 end
+function P.free(map) free({ map = map }) end
 
 -- The picture for the map in the corner, where a theme wants one, is large and quickly drawn anew: it does not wait with
 -- the rest.
@@ -97,6 +98,9 @@ local function make(content, index, map)
   Layers.prepare(map)
   return map
 end
+
+-- One that nobody keeps here: who asks for it frees it with P.free(map)
+function P.make(content, index) return make(content, index, content.maps.load(index)) end
 
 function P.load(content, index)
   local maps = content.maps

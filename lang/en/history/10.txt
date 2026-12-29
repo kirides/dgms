@@ -8,3 +8,4 @@
 - PS Vita: the pictures of the digivolution film are prepared ahead, so it stutters less at the start.
 - Battle: the skill list of the modern battle screen shows which places each skill reaches, like the original.
 - The boxes for the range of a skill were mirrored in the Digimon pages and are now the right way round. Blue now means, as in the original, that a skill always reaches the same places.
+- Battle: the highlight of the chosen skill or item stays inside the frame of its list.

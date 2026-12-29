@@ -8,3 +8,4 @@
 - PS Vita: Die Bilder des Digitationsfilms werden im Voraus vorbereitet, damit er am Anfang weniger ruckelt.
 - Kampf: Die Technikliste im modernen Kampfbildschirm zeigt jetzt wie das Original, welche Plätze eine Technik erreicht.
 - Die Kästchen für die Reichweite einer Technik waren auf den Digimon-Seiten spiegelverkehrt und stimmen jetzt. Blau heißt jetzt wie im Original, dass eine Technik immer dieselben Plätze trifft.
+- Kampf: Die Markierung der gewählten Technik oder des gewählten Items bleibt im Rahmen ihrer Liste.

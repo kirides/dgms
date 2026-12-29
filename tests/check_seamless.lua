@@ -1,5 +1,5 @@
 -- Can one walk through the whole world that the mod "seamless" makes, and does it look like its places? With real ROMs:
---   DWDS_ROM=... DAWN_ROM=... luajit tests/check_seamless.lua
+--   DWDS_ROM=... luajit tests/check_seamless.lua
 package.path = "./?.lua;" .. package.path
 local Walk = require("src.walk")
 local body = require("data.ui.field").body
@@ -110,7 +110,7 @@ local function check(id, path)
   end
 end
 
-for id, name in pairs({ dwds = "DWDS_ROM", dawn = "DAWN_ROM" }) do
+for id, name in pairs({ dwds = "DWDS_ROM" }) do
   local path = os.getenv(name)
   if path then
     check(id, path)

@@ -169,18 +169,4 @@ return {
       },
     },
   },
-  dawn = {
-    {
-      id = "chip_forest",
-      places = { 70, 71, 72, 73 },
-      arrows = {},
-      seed = 7,
-      runs = {
-        { place = 72, x = 60, y = 28, w = 4, h = 9, to = 1, times = 13 }, -- the river
-        { place = 72, x = 3, y = 3, w = 4, h = 8, to = -1, times = 11 },
-        { place = 73, x = 89, y = 10, w = 4, h = 7, to = 1, times = 12 }, -- the cliffs in the south
-        { place = 73, x = 83, y = 26, w = 4, h = 7, to = 1, times = 14 },
-      },
-    },
-  },
 }

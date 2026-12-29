@@ -3,6 +3,7 @@
 -- then on; while it changes in every picture it is drawn piece by piece as before.
 --   Stills.draw(slot, keyOf, x, y, w, h, paint, ...)   paint(...) draws inside x, y, w, h; keyOf(...) -> a text with
 --     everything that its look depends on, nil: do not keep it. slot: its name; there is one canvas for each
+-- What comes after a part finds the line width, font and colour that drawing it would have left.
 --   Stills.prepare()   before each picture, while no canvas is set: paints those that are new
 --   Stills.clear()     for other fonts or colours
 local S = { LONG = 300, painted = 0 } -- pictures after which one that was not seen goes; painted: so far, for the tests
@@ -40,10 +41,15 @@ local function paint(s)
   lg.clear(0, 0, 0, 0)
   lg.translate(s.X - floor(s.X) + 1 - s.x * s.k, s.Y - floor(s.Y) + 1 - s.y * s.k)
   lg.scale(s.k)
+  lg.setLineWidth(s.before)
+  local none = lg.getFont()
   local usual = App.fonts
   App.fonts = s.fonts -- a part that is drawn larger has its own, see F.scaled in src/fonts.lua
   s.paint(unpack(s.args, 1, s.n))
   App.fonts = usual
+  s.width, s.font = lg.getLineWidth(), lg.getFont()
+  if s.font == none then s.font = nil end
+  s.r, s.g, s.b, s.a = lg.getColor()
   lg.pop()
   s.done, S.painted = true, S.painted + 1
 end
@@ -66,15 +72,16 @@ function S.draw(slot, keyOf, x, y, w, h, draw, ...)
   if not key then return draw(...) end
   local lg = love.graphics
   local X, Y = lg.transformPoint(x, y)
-  local s = held[slot]
+  local width, s = lg.getLineWidth(), held[slot]
   if not s then
     s = { args = {}, at = now }
     held[slot] = s
   end
   local before = s.at
   s.at = now
-  if s.key ~= key or s.X ~= X or s.Y ~= Y or s.w ~= w or s.h ~= h then
+  if s.key ~= key or s.X ~= X or s.Y ~= Y or s.w ~= w or s.h ~= h or s.before ~= width then
     s.key, s.x, s.y, s.w, s.h, s.X, s.Y, s.done, s.wanted = key, x, y, w, h, X, Y, false, false
+    s.before = width -- a part may count on that of the one before
     return draw(...)
   end
   if not s.done then
@@ -93,6 +100,9 @@ function S.draw(slot, keyOf, x, y, w, h, draw, ...)
   lg.setBlendMode("alpha", "premultiplied")
   lg.draw(s.canvas, s.left, s.top, 0, 1 / s.k, 1 / s.k)
   lg.setBlendMode("alpha")
+  lg.setColor(s.r, s.g, s.b, s.a)
+  if s.width ~= width then lg.setLineWidth(s.width) end
+  if s.font then lg.setFont(s.font) end
 end
 
 return S

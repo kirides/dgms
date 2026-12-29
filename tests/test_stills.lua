@@ -1,20 +1,27 @@
 -- Parts of the screen that seldom change are painted once and then drawn as one picture:  luajit tests/test_stills.lua
 package.path = "./?.lua;" .. package.path
+local width, colour, ink = 1, { 1, 1, 1, 1 }, "none"
 local ox, oy, k, stack, canvases, drawn = 0, 0, 2, {}, 0, {}
 local lg = {
   transformPoint = function(x, y) return ox + x * k, oy + y * k end,
   inverseTransformPoint = function(x, y) return (x - ox) / k, (y - oy) / k end,
-  push = function() stack[#stack + 1] = { ox, oy, k } end,
+  push = function() stack[#stack + 1] = { ox, oy, k, width, colour, ink } end,
   pop = function()
-    ox, oy, k = unpack(table.remove(stack))
+    ox, oy, k, width, colour, ink = unpack(table.remove(stack))
   end,
   reset = function()
-    ox, oy, k = 0, 0, 1
+    ox, oy, k, width, colour, ink = 0, 0, 1, 1, { 1, 1, 1, 1 }, "none"
   end,
   translate = function(x, y)
     ox, oy = ox + x * k, oy + y * k
   end,
   scale = function(s) k = k * s end,
+  getLineWidth = function() return width end,
+  setLineWidth = function(v) width = v end,
+  getColor = function() return unpack(colour) end,
+  setColor = function(...) colour = { ... } end,
+  getFont = function() return ink end,
+  setFont = function(f) ink = f end,
   newCanvas = function(w, h)
     canvases = canvases + 1
     return {
@@ -36,13 +43,17 @@ local function key() return look end
 local function paint(x, y)
   painted, font = painted + 1, App.fonts
   at = { lg.transformPoint(x, y) }
+  lg.setLineWidth(width * 2)
+  lg.setColor(0.1, 0.2, 0.3, 0.4)
+  lg.setFont("small")
 end
 -- One picture of the game; whether the part was painted piece by piece in it
 local function picture(x)
   S.prepare()
   local n = painted
-  drawn = {}
+  drawn, width, ink = {}, 1.5, "none"
   S.draw("card", key, x or 10, 20, 30, 8, paint, x or 10, 20)
+  assert(width == 3 and colour[2] == 0.2 and ink == "small", "what it leaves is the same either way")
   return painted > n
 end
 

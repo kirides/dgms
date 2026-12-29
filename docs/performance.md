@@ -64,7 +64,7 @@ When writing a scene, draw canvases that change every frame in `prepare` (`src/c
 Parts of the screen that seldom change are painted once into a canvas of their own and are one rectangle from then on (`src/core/stills.lua`): the touch
 buttons, the cards, the turn order and the small bars of a battle, and on the map the menu button, the cards of the party and the panel of the small map.
 Each has a key with everything its look depends on. While the key or the place changes, the part is drawn piece by piece as before. The colours differ by
-up to 2 of 255 from drawing it anew, and a single px of a rounded corner may come out differently. The Vita does without, nobody has measured it there.
+up to 3 of 255 from drawing it anew, and a single px of a rounded corner may come out differently. The Vita does without, nobody has measured it there.
 
 ## Phones and tablets
 
@@ -84,6 +84,9 @@ Measured with Digimon World DS on a tablet with a Snapdragon 662 (four fast and 
 | Longest frame when the first battle begins | 177 ms | 44 ms | 71 ms |
 | Longest frame at a new place, median of 16 | 26 ms | 19 ms | 29 ms |
 | Work for a frame of a battle, on a slow core at its full clock | 13.9 ms | 7.8 ms | 7.8 ms |
+
+A Moto G3 from 2015 (four equal cores, 32 bit, with a test build of the engine) shows World DS with 60 frames per second as well. Its battles ran at about
+1360 MHz before and at 1000 MHz now. The Lua compiler makes no difference there.
 
 When measuring, take the processor time of the thread (`CLOCK_THREAD_CPUTIME_ID`), not the clock, and note which cores it ran on and how fast: a phone that
 has little to do slows its cores down, so the same work seems to take longer.

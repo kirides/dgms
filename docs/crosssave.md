@@ -3,7 +3,7 @@
 Go on with the same game on another device: Windows, Linux, Android and PS Vita. The saves travel through a folder that [Syncthing](https://syncthing.net) keeps
 the same on all devices. Any other program that does this works as well. There is no server and no account.
 
-Android has not been tried on a real device yet. On a PS Vita, pairing with Syncthing has worked, but no save has been exchanged yet.
+It has been tried on a real PS Vita. Android and Windows have not been tried yet.
 
 ## Setting it up
 

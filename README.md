@@ -75,7 +75,7 @@ The game talks to Syncthing on your computer or phone by itself. Both have to be
 3. "Sync now". In Syncthing there, accept the new device and share the folder `dgms-saves` with it.
 4. "Sync now" again.
 
-<img src="docs/images/cross-save/vita-folder.png" width="32%" alt="The proposed folder"> <img src="docs/images/cross-save/vita-computer.png" width="32%" alt="Choosing the computer"> <img src="docs/images/cross-save/vita-sync.png" width="32%" alt="Sync now">
+<img src="docs/images/cross-save/vita-folder.png" width="49%" alt="The proposed folder"> <img src="docs/images/cross-save/vita-computer.png" width="49%" alt="Choosing the computer"> <img src="docs/images/cross-save/vita-sync.png" width="49%" alt="Sync now">
 
 </details>
 

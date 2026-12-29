@@ -31,6 +31,7 @@ local Version = require("src.version")
 local Web = require("src.web")
 local List = require("src.ui.list")
 local Pick = require("src.ui.filepick")
+local Keys = require("src.ui.vitakeys")
 local SyncBox = require("src.ui.syncbox")
 local lg = love.graphics
 
@@ -758,6 +759,7 @@ function Title:filedropped(file)
 end
 
 function Title:pressed(a)
+  if Keys.busy() then return end
   if self.job and self.job.over and a == "secondary" then self.job.stop = true end
   if self:busy() then return end
   local b = self.box
@@ -798,6 +800,7 @@ function Title:pressed(a)
 end
 
 function Title:pointer(x, y)
+  if Keys.busy() then return end
   if self.job and self.job.over then self.job.stop = true end
   if self:busy() then return end
   if self.box then
@@ -836,6 +839,7 @@ end
 
 function Title:update(dt)
   self.t = self.t + dt
+  Keys.update()
   if LOADER and not self.job then -- the loader of the apps asks for a new version while this is shown already
     local text, bad = LOADER.poll()
     if LOADER.result then -- apps from before 2026-12-28 have none

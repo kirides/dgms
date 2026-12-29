@@ -7,6 +7,7 @@ local Input = require("src.core.input")
 local App = require("src.app")
 local Edit = require("src.textedit")
 local Layout = require("src.ui.layout")
+local Keys = require("src.ui.vitakeys")
 local LangRom = require("src.langrom")
 local Log = require("src.log")
 local Settings = require("src.settings")
@@ -101,7 +102,17 @@ end
 -- at: number of a letter, 0 for "Import", -1 for "back"
 function P:focus(at)
   self.at, self.show = at, true
-  if at > 0 and not love.keyboard.hasTextInput() then love.keyboard.setTextInput(true) end
+  if at > 0 and not Keys.here() and not love.keyboard.hasTextInput() then love.keyboard.setTextInput(true) end
+end
+
+-- The Vita: as many letters as one likes, for this one and those after it
+function P:ask()
+  local ok, why = Keys.ask(T("langrom.type"), "", function(text)
+    for letter in text:gmatch(EVERY) do
+      if self.image and self.at > 0 then self:typed(letter) end
+    end
+  end)
+  if not ok then self.title:say(T("channel.nokeys", why), true) end
 end
 
 function P:typed(text)
@@ -149,6 +160,7 @@ function P:pressed(a)
   if a == "primary" or a == "finish" then
     if self.at == -1 then return self:leave() end
     if self.at == 0 then return self:import() end
+    if Keys.here() then return self:ask() end
     return self:focus(self.at % n + 1)
   end
   if self.at < 1 then
@@ -173,7 +185,8 @@ function P:pointer(x, y)
         self:focus(s.at)
         return self:pressed("primary")
       end
-      return self:focus(s.at)
+      self:focus(s.at)
+      return Keys.here() and self:ask() or nil
     end
   end
 end

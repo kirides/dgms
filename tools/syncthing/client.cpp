@@ -30,7 +30,7 @@ namespace syncing {
 static const uint32_t MAGIC = 0x2EA7D90B;
 static const uint32_t LONGEST = 24 * 1024 * 1024; // bytes of one message; a block has at most 16 MB
 static const uint32_t BLOCK = 128 * 1024;
-static const int SCAN = 10 * 1000, PING = 60 * 1000, SILENCE = 200 * 1000; // ms
+static const int SCAN = 10 * 1000, PING = 60 * 1000, SILENCE = 200 * 1000, NOTHING = 6 * 1000; // ms
 static const int DISCOVERY = 21027;
 enum { CLUSTER, INDEX, UPDATE, REQUEST, RESPONSE, PROGRESS, PINGED, CLOSE };
 
@@ -522,6 +522,7 @@ struct Client::Link
 	SSL *ssl = nullptr;
 	Bytes in;
 	int64_t heard = 0, spoke = 0;
+	int64_t moved = 0, since = 0; // when something other than a sign of life came, and when the folder was shared
 	Bytes why;
 	bool lost = false, failed = false, asked = false, shared = false, indexed = false, closed = false;
 	uint64_t sequence = 0;
@@ -931,22 +932,38 @@ struct Client::Link
 
 	void cluster(In m)
 	{
-		bool found = false;
+		Bytes other = who();
+		bool found = false, empty = false;
 		while (m.next())
 			if (m.field == 1)
 			{
 				Bytes id;
 				uint64_t stopped = 0;
+				bool nothing = false; // it has never had a file there
 				for (In f = m.message(); f.next();)
 					if (f.field == 1)
 						id = f.bytes();
 					else if (f.field == 7)
 						stopped = f.number;
-				found = found || (id == name && !stopped);
+					else if (f.field == 16)
+					{
+						Bytes device;
+						uint64_t sequence = 0;
+						for (In d = f.message(); d.next();)
+							if (d.field == 1)
+								device = d.bytes();
+							else if (d.field == 6)
+								sequence = d.number;
+						nothing = nothing || (device == other && !sequence);
+					}
+				if (id == name && !stopped)
+					found = true, empty = nothing;
 			}
 		if (found && !shared)
 		{
 			shared = true;
+			since = now();
+			asked = asked || empty; // Syncthing sends no list then
 			tell(nullptr);
 			indexed = true;
 			if (c.said)
@@ -983,6 +1000,8 @@ struct Client::Link
 				return gone("an answer was damaged");
 			body.swap(plain);
 		}
+		if (kind != PINGED)
+			moved = now();
 		In m(body);
 		switch (kind)
 		{
@@ -1211,6 +1230,7 @@ Client::End Client::run(const Device &to, const Bytes &name, const Bytes &dir, b
 		return end(OFFLINE);
 	link.cluster(to.id.empty() ? link.who() : to.id);
 	due = now() + SCAN;
+	link.moved = now();
 	int64_t patience = now() + 15000;
 	bool met = false;
 	while (!link.lost)
@@ -1236,6 +1256,10 @@ Client::End Client::run(const Device &to, const Bytes &name, const Bytes &dir, b
 			if (!link.look())
 				break;
 		}
+		if (link.shared && !link.asked && t - link.since > NOTHING)
+			link.asked = true; // all it had was left out of its list, so none came
+		if (once && link.shared && t - link.moved > still)
+			return end(STUCK);
 		if (link.shared && link.asked)
 			link.next();
 		if (once && link.same())

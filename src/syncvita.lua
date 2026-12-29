@@ -86,7 +86,7 @@ function V.fetch(title, done)
     end
     if r.over == "done" then return done() end
     if r.over == "stopped" then return title:say(T("sync.stopped")) end
-    if r.over == "stranger" or r.over == "unshared" then
+    if r.over == "stranger" or r.over == "unshared" or r.over == "stuck" then
       return done(T("sync." .. r.over, short(r.own), V.FOLDER, short(p.id)))
     end
     done(r.over == "failed" and T("sync.broken", r.why) or T("sync.offline", short(p.id)))

@@ -2,6 +2,7 @@
 // the engine; elsewhere it is only built for tests/test_syncvita.lua.
 //   S = require("dgms.sync")
 //   S.names(path) -> { name, ... } or nil                      the files in a folder anywhere on the device; S.make(path) -> whether it is there
+//   S.look(path) -> { folder, ... }, { file, ... } or nil      the same, told apart
 //   S.begin{ home, name, look = ms }                           which devices are there
 //   S.begin{ home, name, id, host, port, folder, dir }         makes the folder `dir` the same as `folder` of the device `id`, once. host and
 //                                                              port: where it was the last time, or none
@@ -42,7 +43,7 @@ struct Job
 
 Job *job = nullptr; // only the main thread sets it
 
-const char *const ENDS[] = {"stopped", "done", "offline", "stranger", "unshared", "wrong", "failed"};
+const char *const ENDS[] = {"stopped", "done", "offline", "stranger", "unshared", "wrong", "failed", "stuck"};
 
 void work(Job &j)
 {
@@ -201,6 +202,37 @@ int names(lua_State *L)
 	return 1;
 }
 
+bool isFolder(const std::string &dir, const dirent *e)
+{
+#ifdef __vita__
+	(void) dir;
+	return SCE_S_ISDIR(e->d_stat.st_mode); // it comes with the name, asking again would be slow
+#else
+	struct stat s;
+	return stat((dir + "/" + e->d_name).c_str(), &s) == 0 && S_ISDIR(s.st_mode);
+#endif
+}
+
+int look(lua_State *L)
+{
+	const char *path = luaL_checkstring(L, 1);
+	DIR *dir = opendir(path);
+	if (!dir)
+		return lua_pushnil(L), 1;
+	lua_newtable(L);
+	lua_newtable(L);
+	int folders = 0, files = 0;
+	while (dirent *e = readdir(dir))
+		if (strcmp(e->d_name, ".") && strcmp(e->d_name, ".."))
+		{
+			bool folder = isFolder(path, e);
+			lua_pushstring(L, e->d_name);
+			lua_rawseti(L, folder ? -3 : -2, folder ? ++folders : ++files);
+		}
+	closedir(dir);
+	return 2;
+}
+
 int make(lua_State *L)
 {
 	const char *path = luaL_checkstring(L, 1);
@@ -216,7 +248,7 @@ int make(lua_State *L)
 
 extern "C" int luaopen_dgms_sync(lua_State *L)
 {
-	static const luaL_Reg LIST[] = {{"begin", begin}, {"poll", poll}, {"stop", stop}, {"names", names}, {"make", make}, {nullptr, nullptr}};
+	static const luaL_Reg LIST[] = {{"begin", begin}, {"poll", poll}, {"stop", stop}, {"names", names}, {"look", look}, {"make", make}, {nullptr, nullptr}};
 	lua_newtable(L);
 	for (const luaL_Reg *r = LIST; r->name; r++)
 	{

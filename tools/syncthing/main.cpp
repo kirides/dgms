@@ -20,6 +20,8 @@ int main(int count, char **args)
 	signal(SIGPIPE, SIG_IGN);
 	setvbuf(stdout, nullptr, _IOLBF, 0);
 	syncing::Client client(args[1], "dgms");
+	if (const char *still = getenv("DGMS_STILL")) // for the tests
+		client.still = atoi(still);
 	syncing::Bytes why, what = args[2];
 	if (!client.ready(why))
 		return fprintf(stderr, "%s\n", why.c_str()), 1;
@@ -39,7 +41,7 @@ int main(int count, char **args)
 		to.host = at.substr(0, colon);
 		to.port = atoi(at.c_str() + colon + 1);
 		client.said = [](const char *what, const syncing::Bytes &name) { printf("%s %s\n", what, name.c_str()); };
-		static const char *const ENDS[] = {"stopped", "done", "offline", "stranger", "unshared", "wrong", "failed"};
+		static const char *const ENDS[] = {"stopped", "done", "offline", "stranger", "unshared", "wrong", "failed", "stuck"};
 		syncing::Client::End end = client.run(to, args[5], args[6], count > 7, why, stop);
 		printf("= %s %s\n", ENDS[end], why.c_str());
 		return end == syncing::Client::DONE || end == syncing::Client::STOPPED ? 0 : 1;

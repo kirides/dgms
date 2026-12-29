@@ -46,6 +46,7 @@ function S.set(path)
     local ok, why = Folder.open(path)
     if not ok then return nil, why end
     Folder.close()
+    if path ~= S.folder() and Folder.strange(path) then return nil, "sync.strange" end
   end
   -- the engine's client knows what was in the folder: all of that would seem to be deleted (src/syncvita.lua)
   if path ~= S.folder() then fs().remove("syncthing/files.txt") end

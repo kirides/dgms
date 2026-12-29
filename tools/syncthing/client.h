@@ -72,13 +72,15 @@ public:
 		STRANGER, // the other side does not know this device yet: it has to be added there
 		UNSHARED, // it knows us, but does not share the folder with us
 		WRONG,    // another device answered
-		FAILED    // something is wrong here, see why
+		FAILED,   // something is wrong here, see why
+		STUCK     // once: it is connected, but nothing goes on and the two sides are not the same
 	};
 	// Keeps the folder the same until something ends it. once: until both sides are the same.
 	End run(const Device &to, const Bytes &folder, const Bytes &dir, bool once, Bytes &why, const std::function<bool()> &stop = nullptr);
 	void rescan() { due = 0; }
 
 	uint64_t largest = 64 * 1024 * 1024; // files above it stay away
+	int still = 30 * 1000; // ms without anything new until `once` ends as STUCK
 	std::function<void(const char *what, const Bytes &name)> said; // "got", "removed", "conflict", "shared"
 
 private:

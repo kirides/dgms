@@ -1,6 +1,6 @@
 -- For tests/syncthing.py: what the launcher of the Vita does (src/syncvita.lua, src/syncfolder.lua), with the engine's part
 -- as a library and the real Syncthing on the other side.
---   luajit tests/syncvita.lua LIBRARY FOLDER first|second ID PORT
+--   luajit tests/syncvita.lua LIBRARY FOLDER first|second|third ID PORT
 package.path = "./?.lua;" .. package.path
 local library, home, step, id, port = unpack(arg)
 local T = require("src.lang").text -- reads its words before there are other files
@@ -75,17 +75,20 @@ if step == "first" then
   until r
   assert(r.over == "done" and native.poll() == nil and wrong:find(r.own:sub(1, 7), 1, true))
   print(r.own)
-else
+elseif step == "second" then
   love.filesystem.write(
     "save-dawn.lua",
     St.text({ name = "V", party = { { id = 1, level = 1 } }, play = Play.count() })
   )
   local wrong = fetch()
   assert(not wrong, wrong)
-  assert(love.filesystem.getInfo("shared/live.txt"), "what was there is here")
   local out, why = Sync.run({ "dawn" })
   assert(out, why)
   assert(#out.added == 0 and #Saves.list("dawn") == 1)
   wrong = fetch()
   assert(not wrong, wrong)
+else
+  local wrong = fetch()
+  assert(not wrong, wrong)
+  assert(love.filesystem.getInfo("shared/live.txt"), "what was there is here")
 end

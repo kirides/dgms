@@ -13,6 +13,7 @@ another homebrew app can use it too. It needs OpenSSL 1.1.1 and BSD sockets.
 - Keeps one folder the same in both directions: new, changed and deleted files, while it is connected.
 - When a file was changed on both sides, the later one stays and the other becomes a `.sync-conflict-` copy, as in Syncthing.
 - Checks each block before a file is replaced. An interrupted transfer changes nothing.
+- With `once`, it ends when both sides are the same, or as "stuck" when nothing has moved for 30 seconds.
 - Stops when the folder is not the one of last time (`.stfolder` is missing), so that a missing memory card deletes nothing elsewhere.
 
 What it leaves out: folders inside the folder, several folders at once, other networks (global discovery and relays), encrypted folders, and being called by others.

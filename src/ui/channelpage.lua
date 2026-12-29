@@ -9,6 +9,7 @@ local Channel = require("src.channel")
 local Edit = require("src.textedit")
 local Update = require("src.update")
 local Layout = require("src.ui.layout")
+local Keys = require("src.ui.vitakeys")
 local D = require("src.ui.launch")
 local C, color = D.C, D.color
 local lg = love.graphics
@@ -52,7 +53,7 @@ function P.new(title, back, what)
   love.keyboard.setKeyRepeat(true)
   Input.typing = true
   title.dragged = function(_, kind, x) self:dragged(kind, x) end
-  self:focus(Input.device == "pad" and 1 or 0)
+  self:focus(Input.device == "pad" and not Keys.here() and 1 or 0)
   return self
 end
 
@@ -71,11 +72,20 @@ function P:leave()
 end
 
 -- at: 0 for the text, -1 for "back", or the number of a button. Letters always go to the text; the keys that move the
--- cursor only while it is the text's turn. A phone shows its keyboard then.
+-- cursor only while it is the text's turn. A phone shows its keyboard then, the Vita only when the text is pressed.
 function P:focus(at)
   self.at = at
   Input.editor = at == 0 and function(key) return self.edit:key(key, Edit.held()) end or nil
-  if at == 0 and not love.keyboard.hasTextInput() then love.keyboard.setTextInput(true) end
+  if at == 0 and not Keys.here() and not love.keyboard.hasTextInput() then love.keyboard.setTextInput(true) end
+end
+
+function P:ask()
+  self.title:say(nil)
+  local ok, why = Keys.ask(T(self.what.title), self.edit.text, function(text)
+    if self.edit then self.edit:set(text) end
+    self.wrong = nil
+  end)
+  if not ok then self.title:say(T("channel.nokeys", why), true) end
 end
 
 function P:typed(text)
@@ -110,6 +120,7 @@ end
 
 function P:pressed(a)
   if a == "secondary" then return self:leave() end
+  if a == "primary" and self.at == 0 and Keys.here() then return self:ask() end
   if a == "finish" or a == "primary" then
     if self.at == -1 then return self:leave() end
     return self:act(BUTTONS[self.at] or "save")
@@ -133,6 +144,7 @@ function P:pointer(x, y)
       if s.at == -1 then return self:leave() end
       if s.at > 0 then return self:act(BUTTONS[s.at]) end
       self:focus(0)
+      if Keys.here() then return self:ask() end
       local _, shift = Edit.held()
       self.edit:press(x - self.from, self.wide, love.timer.getTime(), shift)
       self.held = love.mouse.isDown(1) and Input.device ~= "touch"
@@ -214,7 +226,8 @@ function P:draw(top, bottom)
   y = y + #lines * small:getHeight() + 8
   color(C.mute)
   View.scissor(x, y, w, math.max(0, bottom + 38 - y))
-  lg.printf(self.what.about, x, y, w)
+  local keys = Keys.here() and T("channel.keys", Input.tell("primary")) .. "\n\n" or ""
+  lg.printf(keys .. self.what.about, x, y, w)
   View.scissor()
 end
 

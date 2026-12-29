@@ -3,7 +3,7 @@
 Go on with the same game on another device: Windows, Linux, Android and PS Vita. The saves travel through a folder that [Syncthing](https://syncthing.net) keeps
 the same on all devices. Any other program that does this works as well. There is no server and no account.
 
-Android and the PS Vita have not been tried on a real device yet.
+Android has not been tried on a real device yet. On a PS Vita, pairing with Syncthing has worked, but no save has been exchanged yet.
 
 ## Setting it up
 
@@ -15,7 +15,8 @@ Syncthing. Another folder only works if Android lets the game write there.
 
 **PS Vita.** Syncthing does not run there, so the game speaks its language itself:
 
-1. Choose "Cross-save" and use the proposed folder `ux0:data/dgms-sync`.
+1. Choose "Cross-save" and use the proposed folder `ux0:data/dgms-sync`, or "Choose a folder" for another one. It must hold nothing but the saves, since
+   everything in it goes to the other devices.
 2. "Choose the computer" lists the devices with Syncthing in the same network. Pick one.
 3. "Sync now". The computer does not know the Vita yet, and the launcher says so. In Syncthing on the computer, accept the new device and share the folder
    `dgms-saves` with it.

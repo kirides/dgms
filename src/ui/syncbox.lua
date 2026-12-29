@@ -37,6 +37,46 @@ local function typed(title)
   }, function() B.open(title) end)
 end
 
+-- Through the folders of the device, where the system has no dialog for that: the Vita. path: "" shows the drives;
+-- from: the folder one comes back from
+local function browse(title, path, from)
+  local folders, strange = Folder.look(path)
+  if not folders then
+    browse(title, "")
+    return title:say(T("sync.noentry", path), true)
+  end
+  strange = strange and path ~= Sync.folder()
+  local rows, there, at = {}, false, nil
+  local function row(label, right, act) rows[#rows + 1] = { label = label, right = right, act = act } end
+  if not strange then row(T("sync.useit"), nil, function() set(title, path) end) end
+  for _, name in ipairs(folders) do
+    there = there or name:lower() == Folder.NAME
+  end
+  if path ~= "" and not there and path:match("[^/]+$"):lower() ~= Folder.NAME then
+    row(T("sync.make", Folder.NAME), nil, function()
+      local new = Folder.into(path, Folder.NAME)
+      if Folder.make(new) then return set(title, new) end
+      browse(title, path)
+      title:say(T("sync.notmade"), true)
+    end)
+  end
+  local around = Folder.around(path)
+  if around then row(T("sync.up"), around ~= "" and around or nil, function() browse(title, around, path) end) end
+  for _, name in ipairs(folders) do
+    local into = Folder.into(path, name)
+    row(name .. (path == "" and "" or "/"), nil, function() browse(title, into) end)
+    if into == from or not at and not from then at = #rows end
+  end
+  local text = path == "" and T("sync.drives") or path .. (strange and "\n\n" .. T("sync.strange") or "")
+  title:ask(T("sync.folder"), text, rows)
+  rows[#rows].act = function() B.open(title) end -- cancel; the button for "back" goes up instead
+  title.box.back = function()
+    if not around then return B.open(title) end
+    browse(title, around, path)
+  end
+  title.box.list.sel = at or 1
+end
+
 local function choose(title)
   local proposed = Folder.proposed()
   local rows, text = {}, T("sync.about")
@@ -53,6 +93,15 @@ local function choose(title)
           title:say(tostring(why), true)
         end
         if not Pick.folder(T("sync.folder"), done) then typed(title) end
+      end,
+    }
+  end
+  if Folder.browses() then
+    rows[#rows + 1] = {
+      label = T("sync.choose"),
+      act = function()
+        local now = Sync.folder() or proposed
+        browse(title, now and Folder.around(now) or "", now)
       end,
     }
   end

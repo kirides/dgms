@@ -84,7 +84,8 @@ class Ours:
         self.id = self.call("id").strip()
 
     def call(self, *args):
-        r = subprocess.run([self.program, str(self.home), *args], capture_output=True, text=True, timeout=60)
+        r = subprocess.run([self.program, str(self.home), *args], capture_output=True, text=True, timeout=60,
+                           env=dict(os.environ, DGMS_STILL="8000"))
         assert "ERROR: AddressSanitizer" not in r.stderr and "runtime error" not in r.stderr, r.stderr
         return r.stdout
 
@@ -129,6 +130,20 @@ def main(program):
         a.once("wrong", id=Ours(client, work, "x", there).id)
         ok("another device than the one that is meant")
 
+        # Syncthing does not send a list of nothing: the first time, both are mostly empty
+        there.share(a.id)
+        until(lambda: there.api(f"db/status?folder={FOLDER}").get("state") == "idle", "the folder is not read")
+        start = time.time()
+        a.once()
+        assert time.time() - start < 10, "it waits for a list that never comes"
+        (a.dir / "first.dwsave").write_bytes(b"the first one")
+        a.once()
+        until(same, "the first file")
+        (a.dir / "first.dwsave").unlink()
+        a.once()
+        until(same, "the first file goes")
+        ok("two empty folders")
+
         # Both ways at the first meeting; sizes around the ends of blocks
         (there.dir / "pc.json").write_text('{"saves": 1}')
         for size in (0, 1, 131071, 131072, 131073, 3000000):
@@ -136,7 +151,7 @@ def main(program):
             (a.dir / f"here-{size}.dwsave").write_bytes(random.randbytes(size))
         (there.dir / "text.txt").write_text("the same line again\n" * 20000)
         (there.dir / "größe ö.txt").write_text("names")
-        there.share(a.id)
+        there.scan()
         a.once()
         until(same, "the first meeting")
         assert len(files(a.dir)) == 15, files(a.dir).keys()
@@ -226,6 +241,16 @@ def main(program):
         assert not (a.dir / "sub").exists() and not (a.dir / ".hidden").exists()
         ok("folders and hidden files are left alone")
 
+        # Syncthing does not take a file: it says nothing, and we must not wait for ever
+        there.api(f"config/folders/{FOLDER}", {"type": "sendonly"}, "PATCH")
+        (a.dir / "unwanted.txt").write_text("not taken there")
+        a.once("stuck")
+        there.api(f"config/folders/{FOLDER}", {"type": "sendreceive"}, "PATCH")
+        (a.dir / "unwanted.txt").unlink()
+        a.once()
+        until(same, "after it was stuck")
+        ok("a folder there that takes nothing")
+
         # Staying connected, and Syncthing ending meanwhile
         log = open(work / "running.txt", "w")
         running = subprocess.Popen([client, a.home, *a.args()], stdout=log, stderr=log)
@@ -290,10 +315,13 @@ def vita(program):
 
         own = lua("first").split()[-1]
         there.add(own)
-        (there.dir / "live.txt").write_text("from there")
         there.share(own)
-        until(lambda: there.api(f"db/status?folder={FOLDER}").get("globalFiles"), "the folder is not read")
-        lua("second")
+        until(lambda: there.api(f"db/status?folder={FOLDER}").get("state") == "idle", "the folder is not read")
+        lua("second") # nothing on either side, as at the first time
+        assert sorted(f.split(".")[-1] for f in files(there.dir)) == ["dwsave", "dwsync"], files(there.dir).keys()
+        (there.dir / "live.txt").write_text("from there")
+        there.scan()
+        lua("third")
         names = sorted(f.split(".")[-1] for f in files(there.dir))
         assert names == ["dwsave", "dwsync", "txt"], files(there.dir).keys()
         print("ok the launcher of the Vita")

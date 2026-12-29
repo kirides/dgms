@@ -24,6 +24,7 @@ local Speed = require("src.speed")
 local Power = require("src.power")
 local Pace = require("src.pace")
 local Perf = require("src.perf")
+local Cores = require("src.cores")
 local Slow = require("src.slow")
 local Disk = require("src.diskcache")
 local Writer = require("src.writer")
@@ -32,6 +33,7 @@ local Log = require("src.log")
 local Cache = require("src.cache")
 local Memory = require("src.memory")
 local Labels = require("src.core.labels")
+local Stills = require("src.core.stills")
 local Report = require("src.report")
 local List = require("src.ui.list")
 local Skin = require("src.ui.skin")
@@ -158,7 +160,7 @@ function love.load(args)
   local os = love.system.getOS()
   if os == "Android" or os == "iOS" then Input.onPhone() end
   Settings.load()
-  View.sharp = Settings.font == "modern"
+  View.sharp, View.touch = Settings.font == "modern", Input.touchMode -- so that the right fonts are made at once
   Cdraw.choose(Settings.started)
   if Cdraw.there then Log.info("drawing", "in C++: %s", Cdraw.names()) end
   Batch.grouped = Settings.started.grouped
@@ -216,7 +218,9 @@ local function step()
 end
 
 function love.update(dt)
-  if not auto then Pace.wait(Power.limit(Settings.fps)) end
+  local limit = Power.limit(Settings.fps)
+  if not auto then Pace.wait(limit) end
+  Cores.update(limit, dt)
   Perf.begin()
   Slow.begin()
   Cache.tick()
@@ -298,6 +302,7 @@ function prepare()
   Skin.close = nil
   Scenes.prepare()
   Labels.prepare()
+  Stills.prepare()
   if not View.direct then picture() end
 end
 

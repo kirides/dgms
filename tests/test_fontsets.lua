@@ -36,6 +36,11 @@ local function picture(touch)
   return App.fonts.small, inside, own
 end
 local a, b, c = picture(false)
+local before = made
+Fonts.scaled(1.25, function() assert(App.fonts.small == b) end)
+assert(made == before, "it is there")
+Fonts.scaled(1.25, function() assert(App.fonts.big ~= App.fonts.small and not App.fonts.nothing) end)
+assert(made > before and made - before <= 5, "a larger set makes a size when it is used, with its signs")
 local d, e, f = picture(true)
 assert(a ~= b and a ~= d and b ~= e and c ~= f, "each of its own size")
 local first, told = made, noted

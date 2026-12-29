@@ -279,9 +279,12 @@ function G.face(content, n)
   return content.menuSprite(n)
 end
 
+-- Whether G.digimon does not draw it yet
+function G.waits(content, id) return G.patient and Native.there and content.sprite and not there(content, id) or false end
+
 -- Draw species id with its feet at (x, y), fitted into box size `fit` (px), optional flip; pose: see G.pose.
 function G.digimon(content, id, x, y, fit, flip, alpha, pose)
-  if G.patient and Native.there and content.sprite and not there(content, id) then return end
+  if G.waits(content, id) then return end
   local img = G.image(content, id)
   love.graphics.setColor(1, 1, 1, alpha or 1)
   if not img then

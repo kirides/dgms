@@ -532,6 +532,11 @@ local function tileGround(bw, bh, first, foe)
 end
 
 local TURN, PALE = { 15, 13, 11, 9, 8, classic = { "small", "tiny" } }, { 0.8, 0.97, 1 }
+function B.railRoom(n)
+  local R = U.rail
+  return R.width + 40, 45 + n * (R.height + math.max(0, R.gap))
+end
+
 -- Tiles at the right edge that rise to the right and touch each other, the first one larger; enemies stand out to the
 -- left, with a red tab
 function B.rail(order)

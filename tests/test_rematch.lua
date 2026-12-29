@@ -3,6 +3,7 @@
 package.path = "./?.lua;" .. package.path
 local Mods = require("src.mods")
 local M = require("data.mods.rematch.mod")
+local T = require("src.lang").text
 
 -- Bosses of species 1 to 5 in the places 11 to 15, one for each area; 6 is a second one in the first area
 package.loaded["tests.bosses"] = {
@@ -13,7 +14,7 @@ package.loaded["tests.bosses"] = {
   { 5, 4, 204, 15, 100, 100, 160, 100, 305, { 5 }, { 3 }, 7, 17 },
   { 6, 0, 200, 16, 100, 100, 160, 100, 306, { 6 }, { 3 }, 7, 17 },
 }
-M.bosses.dwds = "tests.bosses"
+M.bosses.dwds, M.common = "tests.bosses", { 3, 3, 3, 3 }
 local function species(id, stage, evolutions, more)
   local stats = { hp = 100, sp = 10, atk = 20, def = 20, spirit = 20, spd = 20 }
   local sp =
@@ -181,37 +182,91 @@ local function enemies(q, ...)
 end
 assert(enemies(nil, 1)[1].stats.hp == 100, "other battles stay as they are")
 local e = enemies(fought.q, 1)[1]
-assert(e.level == 13 and e.stats.hp > 115 and e.stats.hp < 160, "stronger by its level and by 15 %: " .. e.stats.hp)
+assert(e.level == 11 and e.stats.hp > 115 and e.stats.hp < 160, "stronger by its level and by 15 %: " .. e.stats.hp)
 assert(e.wild.expTotal > 115 and e.wild.exp[0] == e.wild.expTotal and e.wild.money > 115 and e.wild.food == 0)
 fought.done(true)
 asked.done()
 assert(kept(s).wins["1@11"] == 1 and waiting(s) == "" and not field.slots[M.slot])
 
--- the second one is stronger again; after it the boss digivolves, one step at a time, and not beyond the last form
+-- the second one is stronger again
 kept(s).now = { "1@11" }
 enter().talk()
 asked.done(0)
 local second = enemies(fought.q, 1)[1]
-assert(second.level == 16 and second.stats.hp > e.stats.hp * 1.15 and second.wild.money > e.wild.money * 1.15)
-fought.done(true)
-kept(s).now = { "1@11" }
+assert(second.level == 12 and second.stats.hp > e.stats.hp * 1.15 and second.wild.money > e.wild.money * 1.15)
+
+-- After four victories the boss digivolves, one step at a time, and not beyond the last form; but only when three beaten
+-- bosses are on that stage and three on the level the form needs
+local function win()
+  kept(s).now = { "1@11" }
+  enter().talk()
+  asked.done(0)
+  fought.done(true)
+  kept(s).now = { "1@11" }
+  return enter().sprite
+end
+local function story(level, ...)
+  for i = 1, 6 do
+    s.flags[300 + i] = i == 1
+    content.species[i].wild.level = 10
+  end
+  for _, i in ipairs({ ... }) do
+    s.flags[300 + i], content.species[i].wild.level = true, level
+  end
+end
+kept(s).wins["1@11"] = 2
+story(30, 2, 3, 5)
+assert(win() == 1, "not after three")
+story(24, 2, 3, 5)
+assert(win() == 1, "the others are not on the level it needs")
+story(30, 2, 3)
+assert(win() == 1, "only two are on its stage")
+story(30, 2, 3, 5)
 local to = enter().sprite
-assert(to == 3 or to == 5, "one of its next forms")
+assert(kept(s).wins["1@11"] == 5 and (to == 3 or to == 5), "one of its next forms")
 field.slots[M.slot].talk()
+assert(asked.text == T("rematch.grown", "S1", "S" .. to), asked.text)
 asked.done(0)
 e = enemies(fought.q, 1)[1]
 assert(e.id == to and e.level == 25 and e.stats.hp > second.stats.hp * 1.15, "on the level the form needs")
 assert(e.wild.money > second.wild.money and content.species[1].wild.money == 100)
-kept(s).wins["1@11"] = 40
-to = enter().sprite
-assert(to == 4 or to == 5)
+win()
+field.slots[M.slot].talk()
+asked.done(0)
+assert(asked.text == T("rematch.again") and enemies(fought.q, 1)[1].level == 26, "it rises on from there")
+story(30)
+assert(enter().sprite == to, "it stays what it has become")
+kept(s).grown["1@11"] = { id = 3, step = 1, at = 6, level = 24 }
+kept(s).wins["1@11"] = 9
+story(30, 2, 3, 5)
+assert(win() == 3, "nobody is on the stage above yet")
+for _, i in ipairs({ 2, 5, 6 }) do
+  content.species[i].stage = 3
+end
+story(30, 2, 5, 6)
+assert(win() == 4 and kept(s).grown["1@11"].step == 2)
+content.species[2].stage, content.species[5].stage, content.species[6].stage = 2, 2, 1
 seen = {}
-kept(s).wins["1@11"] = 2
+story(30, 2, 3, 5)
 for seed = 1, 30 do
   s.seed = seed
-  seen[enter().sprite] = true
+  kept(s).wins["1@11"], kept(s).grown = 3, {}
+  seen[win()] = true
 end
 assert(seen[3] and seen[5], "the seed decides")
+kept(s).wins["1@11"], kept(s).grown = 2, nil
+assert(enter().sprite == 1, "a save from before with a form that came too early")
+kept(s).wins["1@11"], kept(s).grown = 4, nil
+story(30, 2, 3, 5)
+to = enter().sprite
+assert(to == 3 or to == 5, "a save from before with victories enough: one step")
+kept(s).wins["1@11"] = 2
+for _, g in ipairs({ 5, { id = 99, step = 1, at = 1, level = 9 }, { id = 3 }, { id = 3, step = 1, at = 7, level = 9 } }) do
+  kept(s).grown = { ["1@11"] = g }
+  assert(enter().sprite == 1, "a damaged one")
+end
+kept(s).grown = {}
+story(10)
 
 -- a giant: its parts get stronger with it
 kept(s).now, field.index = { "2@12" }, 12
@@ -221,7 +276,7 @@ assert(#fought.q.members == 3 and fought.q.places[1] == 2)
 local giant = require("src.state").newWild(content, 2, { 1, 1 }, rng)
 giant.parts = { [2] = require("src.state").newWild(content, 8, { 1, 1 }, rng) }
 Mods.tell(content, "enemies", s, content, { mod = fought.q.mod }, { giant }, rng)
-assert(giant.parts[2].level == 13 and giant.parts[2].stats.hp > 115)
+assert(giant.parts[2].level == 11 and giant.parts[2].stats.hp > 115)
 
 -- the gate shows it; when the story has come to the place, another one takes the turn
 local function gate()

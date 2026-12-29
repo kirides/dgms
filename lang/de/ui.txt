@@ -786,6 +786,7 @@ battle.wholeaves = Wer geht?
 battle.changedone = Fertig
 battle.whochange = Wer übernimmt?
 battle.nochange = Aus der Reserve kann niemand übernehmen.
+battle.callrelief = Wechsle ein kampffähiges Digimon ein
 battle.encounter = DIGIMON aufgetaucht!
 battle.warning = WARNUNG!
 battle.scanning = Scannen

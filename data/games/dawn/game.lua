@@ -198,6 +198,8 @@ return {
   changes = require("data.games.dawn.changes"),
   flags = require("data.games.dawn.flags").dawn, -- names of the story flags, for mods
   moveEmpty = "first", -- one moves only to places where nobody stands, the cursor begins at the first one
+  swapOnMove = true, -- the page for moving has a button "SWAP" to those who wait
+  reliefStands = true, -- no fallen one comes in when all in front are down
   protect = true, -- "Guard" protects any place of the own side, see C.protect in src/combat.lua
   shadows = Sprites.field.shadows,
   -- src/rom/icons.lua

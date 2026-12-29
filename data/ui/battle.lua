@@ -54,6 +54,8 @@ return {
       { id = "change", label = "battle.swap", key = "tab_prev" },
       { id = "auto", label = "battle.auto", key = "tab_next" },
     },
+    -- on the page for moving, in games that change there (game.swapOnMove)
+    swap = { { id = "swap", label = "battle.swap", key = "menu" } },
     small = { w = 62, h = 20, gap = 4, up = 98, left = 27 }, -- left: clear of the one who stands there
   },
   -- skill list; touch: height of a row for a finger; the offset is its lower left corner;

@@ -10,3 +10,6 @@
 - Die Kästchen für die Reichweite einer Technik waren auf den Digimon-Seiten spiegelverkehrt und stimmen jetzt. Blau heißt jetzt wie im Original, dass eine Technik immer dieselben Plätze trifft.
 - Kampf: Die Markierung der gewählten Technik oder des gewählten Items bleibt im Rahmen ihrer Liste.
 - Kampf: Die Technikliste zeigt das Element einer Technik als Symbol des Spiels statt als Wort.
+- Kampf: Sind alle drei Digimon vorne besiegt, übernehmen wie im Original die Digimon aus der Reserve. Bisher war der Kampf verloren, obwohl welche von ihnen noch kämpfen konnten.
+- World DS, Dawn, Dusk: „Platz“ hat jetzt wie im Original den Knopf zum Wechseln mit einem Digimon aus der Reserve. Das kostet den Zug.
+- World DS, Dawn, Dusk: Das Tempo der Digimon in der Reserve zählt wie im Original für die Reihenfolge der Züge.

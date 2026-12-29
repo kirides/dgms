@@ -558,6 +558,16 @@ Different on purpose, or assumed:
   "Change" shows the team above and "ReliefDigimon" below: one picks somebody in either row, then somebody in the other one, and the two cards cross; Back ends it, and
   the turn is over once somebody changed. A fallen one may come in as well, but as long as nobody in front stands "Back" does nothing (0x0224BD54); the
   command needs somebody in the reserve who stands (0x02250A04), and for one that was thrown out anybody comes, fallen or not (0x0225E4A8). The modern look keeps its list.
+- **Relief Digimon in battle** (played in DeSmuME: full teams in World DS and Dawn, a team put into memory in Lost Evolution; Dusk is
+  taken to be the same).
+  When all in front are down and somebody who waits still stands, the battle goes on: "Change out with able Digimon", then the page "ReliefDigimon", as many
+  changes as one likes, "END" once somebody in front stands, no turn is paid (World DS 0x02233530 and 0x02231BC4, Lost Evolution 0x022502B4). A battle is lost only
+  when all six are down, which is looked at before a victory (0x022335A4). World DS and Lost Evolution let fallen ones come in there, too, Dawn does not.
+  "SWAP" on the page for moving changes one with one that waits and stands, asks "Change / Cancel", and takes the turn; poison does not hurt then (0x0223B64C, Dawn
+  0x02241C44). Those who wait have clocks that run all the time and count for the slowest and fastest (0x0224A0C8), but their turns pass; who comes in acts when its own
+  clock says so. *Ours:* the pages come and go at times taken from every sixth picture, "Change / Cancel" does not grow when it appears, and the modern look has lists
+  instead of the page, without asking once more. The words before the page are the same in all
+  games, Lost Evolution has "Switch to a Digimon that can fight." There somebody has to take over even when the enemies fell at the same time.
 - **Pages of a battle in World DS and Dawn** (round 23), measured in steps of 1/60 s: the tables `pace` in `data/games/*/classic.lua` say when title, buttons, card, list
   and the two rows leave and arrive, 8 px a step. The button one pressed blinks twice. For moving, the cursor begins at the first empty place, goes only to empty
   ones, and is at the first one again after each move; a touch on somebody does nothing. The card flies 48 px up and down in 16 steps each and 4 px a step across.

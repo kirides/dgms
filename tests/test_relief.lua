@@ -1,4 +1,4 @@
--- Lost Evolution: the cursor of "Change" and moving to empty places: luajit tests/test_relief.lua
+-- The cursor of "Relief Digimon" and moving to empty places: luajit tests/test_relief.lua
 package.path = "./?.lua;" .. package.path
 local Relief = require("src.ui.battle.relief")
 local a, b, c, x, y = { place = 1 }, { place = 3 }, { place = 5 }, {}, {}
@@ -44,4 +44,23 @@ r:move("left")
 at(2, 3)
 old, new = r:pick()
 assert(old == a and new == x)
+
+-- World DS, Dawn and Dusk: first who leaves, then the cursor only goes to those who may come in
+y.down = true
+local z = {}
+r = Relief.new({ a, b, c }, { y, x, z }, 1, function(m) return not m.down end)
+r:move("down")
+at(1, 1) -- not before somebody is picked
+assert(r:pick() == nil)
+at(2, 4)
+r:move("left")
+at(2, 4)
+r:move("right")
+at(2, 5)
+old, new = r:pick()
+assert(old == a and new == z)
+assert(r:back())
+at(1, 1)
+r = Relief.new({ a }, { y }, 1, function(m) return not m.down end)
+assert(r:pick() == nil and not r.picked, "nobody may come in")
 print("relief tests passed")

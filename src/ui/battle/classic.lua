@@ -118,6 +118,7 @@ local PAGES = {
 -- Cards fly 4 px a step, 48 px out of their row and into the other one; a page and its cards come and go 8 px a step
 local FLY = { by = 4, out = 12, up = 4, cards = 8 }
 local FLIES = { by = 4, out = 16, up = 3, cards = 8 } -- World DS, Dawn and Dusk
+local CROSSES = { by = 4, out = 8, up = 4, cards = 8 } -- there, from the team to those who wait
 local PLACES = 12 -- steps from one place to the next
 
 -- World DS, Dawn and Dusk (measured in melonDS): C.pace["page>page"] says what is seen on the way from one to the other, in
@@ -133,6 +134,7 @@ local ON = {
   skills = { menu = true, card = true, box = true },
   bag = { menu = true, box = true },
   move = { own = true, foe = true, back = true },
+  relief = { undo = true },
   target = { own = true, ok = true, back = true },
 }
 local function passes(self, act, to)
@@ -140,6 +142,8 @@ local function passes(self, act, to)
   if self.trans and not self.trans.ready and not self.released then return true end
   if not pace or self.released or self.changes then return false end
   local hit = to == "act" and "ok"
+    or to == "relief" and "swap"
+    or self.phase == "relief" and "undo"
     or (self.phase == "move" or self.phase == "target") and "back"
     or self.phase == "command" and "menu"
   self.trans =
@@ -242,10 +246,17 @@ local function rowsAway(self)
   return math.max(0, page.there - came) * FLY.cards, math.max(0, (page.foes or 0) - came) * FLY.cards
 end
 function M.reliefs() return App.content.game.classic.relief ~= nil end
+-- The page comes by itself, when all in front are down (World DS, Dawn and Dusk)
+function M.called(self)
+  local pace = App.content.game.classic.pace
+  if not pace then return end
+  self.trans = { pace = pace.called, t = 0, phase = "relief", to = "relief", who = self.actor, there = true }
+end
 -- cards: { m, from = { row, place }, to = { row, place } }; `act` follows when they are there
 function M.fly(self, cards, act)
   C = App.content.game.classic
   local far, way = math.abs(cards[1].to[2] - cards[1].from[2]), C.pace and FLIES or FLY
+  if C.pace and cards[1].from[1] ~= cards[1].to[1] then way = CROSSES end
   self.flight = { cards = cards, act = act, t = 0, phase = self.phase, way = way, over = 2 * way.out + far * PLACES }
   return true
 end
@@ -260,6 +271,9 @@ local function flying(self, dt)
     self.flight, self.rest, self.landed = nil, C.pace and 0 or 1, true
     f.act()
   elseif self.phase == "move" or self.phase == "relief" then
+    if self.restOn ~= self.phase then -- from one of the two pages to the other
+      self.restOn, self.rest = self.phase, nil
+    end
     if self.rest then
       self.rest = self.rest + dt * Slide.step
     elseif not C.menu.cross then
@@ -270,7 +284,7 @@ local function flying(self, dt)
       self.rest = 0
     end
   elseif not C.menu.cross then
-    self.rest = nil
+    self.rest, self.restOn = nil, nil
   end
 end
 -- Where a card is that flies, from its old place: to the right, down
@@ -289,6 +303,7 @@ local function rested(self)
   if C.pace then
     local when, tr = C.pace[self.landed and "landed" or "came"], self.trans
     local leaves = tr and tr.to == "command"
+    if tr and tr.to ~= self.phase and (tr.to == "relief" or self.phase == "relief") then return false, false end
     if leaves then return tr.t < tr.pace.own[1], true end
     return self.rest and not self.flight and rest >= when.words, self.rest and rest >= when.mark or self.flight ~= nil
   end
@@ -1196,6 +1211,7 @@ local function away(self, enemy)
     local own, foe = rowsAway(self)
     return enemy and -foe or own
   end
+  if self.phase == "move" and self.trans and self.trans.to == "relief" and not enemy then return 0 end -- they stay
   if self.trans and (self.trans.pace.own or self.trans.pace.foe) then
     return math.min(64, put(self, enemy and "foe" or "own") or 64) * (enemy and -1 or 1)
   end
@@ -1991,24 +2007,62 @@ end
 -- The card of who acts goes to the left when its cards come (Lost Evolution)
 local function leaves(self, at)
   local left = (math.floor(self.came or 99) + 2) * FLY.cards
-  if not C.menu.cross or self.parting or left > 128 then return end
+  if not C.menu.cross or self.parting or left > 128 or self.relieves then return end
   lg.push()
   lg.translate(-left, 0)
   actorCard(self, at)
   lg.pop()
 end
 
--- "Change" in Lost Evolution: the team above, those who wait below (src/ui/battle/relief.lua)
+-- "Relief Digimon": the team above, those who wait below (src/ui/battle/relief.lua)
 local function reliefY(at, row)
-  if row == 1 then return at.low.y + C.relief.front end
+  if row == 1 then return at.low.y + (C.pace and at.low.h - 192 or 0) + C.relief.front end
   return at.low.y + at.low.h - 192 + C.relief.wait
 end
+-- In World DS, Dawn and Dusk the team goes up from the page for moving while those who wait come from below, and back
+local function lowered(self)
+  local tr = self.trans
+  if not C.pace then return (rowsAway(self)) end
+  if not tr then return 0 end
+  if tr.to == "relief" then return math.max(0, tr.pace.own - math.floor(tr.t)) * FLIES.cards end
+  return math.floor(tr.t) * FLIES.cards
+end
+
+-- The buttons of that page, those that are there now: "back", "end"
+local function reliefButtons(self)
+  if not C.pace then return C.relief.back end
+  if self.sure or self.flight then return end
+  if self.relieves ~= "called" then return C.relief.back end
+  if self.relief.picked then return C.relief.undo end
+  for _, m in ipairs(self.party) do
+    if m.hp > 0 then return nil, C.relief.over end
+  end
+end
+
+-- "Change" or "OK" and "Cancel", the chosen one is larger: a picture with both, below it both as they are when chosen
+local function surePlace(at, i) return at.low.x + math.floor((at.low.w - 256) / 2) + 48 + (i - 1) * 80, at.low.y + 16 end
+local function sure(self, at, there)
+  if not (self.sure and there) or self.flight then return end
+  View.scissor(at.low.x, at.low.y, at.low.w, at.low.h)
+  for i = 1, 2 do
+    local x, y = surePlace(at, i)
+    local on = (i == 1) == (self.sure.yes or false)
+    panel(C.relief[self.sure.undo and "change" or "ok"], (i - 1) * 80, on and 32 or 0, 80, 32, x, y)
+  end
+  View.scissor()
+end
+
 local function relief(self, at)
-  local r, down = self.relief, (rowsAway(self))
+  local r, down = self.relief, lowered(self)
   local lends, chosen = rested(self)
   View.scissor(at.low.x, at.low.y, at.low.w, at.low.h)
   local frame, marks, cards, flight = C.relief.frame, {}, {}, self.flight
-  part(frame[1], cardX(at, 1) - 8 + frame[2], at.low.y + at.low.h - 192 + frame[3] + down)
+  local fx, fy = cardX(at, 1) - 8 + frame[2], at.low.y + at.low.h - 192 + frame[3] + down
+  if type(frame[1]) == "string" then
+    panel(frame[1], 0, 0, 232, 40, fx, fy)
+  else
+    part(frame[1], fx, fy)
+  end
   for row = 1, 2 do
     local y = reliefY(at, row) + down
     for i = r.FIRST[row], r.LAST do
@@ -2021,7 +2075,9 @@ local function relief(self, at)
           x, yy = x + dx, yy + dy
         end
       end
-      if not m or yy ~= y or x ~= cardX(at, i) then cards[#cards + 1] = { x = cardX(at, i), y = y } end
+      if not m or yy ~= y or x ~= cardX(at, i) then
+        cards[#cards + 1] = { x = cardX(at, i), y = y, front = row == 1 }
+      end
       if m then cards[#cards + 1] = { m = m, x = x, y = yy, last = yy ~= y } end
     end
   end
@@ -2036,7 +2092,7 @@ local function relief(self, at)
           face(c.m, c.x + 16, c.y)
           sign(c.m, c.x, c.y + 8, self.t)
           rank(c.m.level, c.x + 6, c.y + 24)
-        else
+        elseif not C.pace or c.front then -- there nothing but the frame is seen where nobody waits
           part(C.noCard, c.x, c.y, 0, 1, C.relief.empty)
         end
       end
@@ -2053,7 +2109,11 @@ local function relief(self, at)
   end
   View.scissor(at.low.x, at.low.y, at.low.w, at.low.h)
   if lends then support(self, at, reliefY(at, 1)) end
-  rising(at, C.relief.back, down)
+  if not C.pace then return rising(at, C.relief.back, down) end
+  sure(self, at, lends)
+  local back, over = reliefButtons(self)
+  if back then press(self, at, back, "undo") end
+  if over then press(self, at, over, "undo") end
 end
 
 function M.draw(self)
@@ -2151,6 +2211,7 @@ function M.draw(self)
     if lends then support(self, at, cardY(self, at)) end
     if C.pace then
       press(self, at, C.moveBack, "back")
+      if self:canSwap() then press(self, at, C.swap, self.trans and self.trans.hit == "swap" and "swap" or "back") end
     else
       rising(at, C.moveBack, (rowsAway(self)))
     end
@@ -2340,16 +2401,28 @@ function M.pointer(self, x, y)
     end
   elseif phase == "move" then
     if on(C.moveBack) then return self:pressed("secondary") end
+    if C.swap and self:canSwap() and on(C.swap) then return self:pressed("menu") end
     for i = 1, 5 do
       if inside(cardX(at, i), cardY(self, at), PLACE, 48) then return self:move(i) end
     end
   elseif phase == "relief" and C.relief then
-    if on(C.relief.back) then return self:pressed("secondary") end
+    for i = 1, self.sure and 2 or 0 do
+      local bx, by = surePlace(at, i)
+      if inside(bx, by, 80, 32) then
+        self.sure.yes = i == 1
+        return self:pressed("primary")
+      end
+    end
+    if self.sure then return end
+    local back, over = reliefButtons(self)
+    if back and on(back) then return self:pressed("secondary") end
+    if over and on(over) then return self:pressed("menu") end
     local r = self.relief
     for row = 1, 2 do
       for i = r.FIRST[row], r.LAST do
         if inside(cardX(at, i), reliefY(at, row), PLACE, 48) and r:who(row, i) then
           if r.picked and row == r.picked.row then r:back() end -- another one of the same row
+          if r.may and (row == 2 and not (r.picked and r.may(r:who(row, i)))) then return end
           r.row, r.col = row, i
           return self:pressed("primary")
         end

@@ -205,6 +205,7 @@ return {
   protect = true, -- "Guard", see C.protect in src/combat.lua
   moveEmpty = "last", -- one moves only to places where nobody stands, the cursor begins at the last one
   bagTurns = true, -- in a battle the list of things goes on at its other end
+  reliefFirst = true, -- somebody has to take over even when all enemies are down as well
   autoAndChange = true, -- the commands "Auto" and "Change"
   starters = { "Agumon", "Gabumon", "Patamon" }, -- for tests
   starterLevel = 10,

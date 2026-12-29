@@ -49,15 +49,19 @@ local function around()
   return out
 end
 
--- Lost Evolution: two more commands on small plates over the wheel, each with a key of its own
-local function more(x, y)
+-- More commands on small plates over the wheel, each with a key of its own: two in Lost Evolution, and in the other games
+-- one to those who wait while somebody moves. Answers all of them, or the one at x, y.
+local function more(self, x, y)
   local cx, cy = anchor(L.wheel)
-  for i, b in ipairs(App.content.game.autoAndChange and L.wheel.more or {}) do
+  local all = self.phase == "command" and App.content.game.autoAndChange and L.wheel.more
+    or self.phase == "move" and self:canSwap() and L.wheel.swap
+    or NONE
+  for i, b in ipairs(all) do
     local m = L.wheel.small
-    b.x, b.y, b.w, b.h = cx - m.left + (i - 1.5) * (m.w + m.gap) - m.w / 2, cy - m.up, m.w, m.h
+    b.x, b.y, b.w, b.h = cx - m.left + (i - (#all + 1) / 2) * (m.w + m.gap) - m.w / 2, cy - m.up, m.w, m.h
     if x and Layout.holds({ b.x, b.y, b.w, b.h }, x, y) then return b end
   end
-  return not x and App.content.game.autoAndChange and L.wheel.more or nil
+  return not x and all or nil
 end
 
 -- The directions pick a command on the wheel, the same one again uses it, the opposite one goes back to the middle.
@@ -74,7 +78,7 @@ function M.pressed(self, a)
   elseif a == "secondary" then
     self.choice = nil
   else
-    for _, b in ipairs(more() or {}) do
+    for _, b in ipairs(more(self)) do
       if b.key == a then return self:command(b.id) end
     end
   end
@@ -85,7 +89,7 @@ function M.pointer(self, x, y)
     self:pressed("primary")
   elseif self.phase == "command" then
     local cx, cy = anchor(L.wheel)
-    local small = more(x, y)
+    local small = more(self, x, y)
     if small then return self:command(small.id) end
     local b = piece("wheel").at(around(), x - cx, y - cy)
     if b then
@@ -133,6 +137,7 @@ function M.pointer(self, x, y)
     end
     self:unaim()
   elseif self.phase == "move" then
+    if more(self, x, y) then return self:pressed("menu") end
     for i = 1, 5 do
       local px, py = M.place(self, i)
       if math.abs(x - px) < 22 and y > py - 50 and y < py + 14 then return self:move(i) end
@@ -581,18 +586,20 @@ function M.pads(self)
 end
 
 function M.drawWheel(self)
-  if Input.device == "touch" and CHOOSING[self.phase] and self.phase ~= "command" then return end -- the cross is there
-  local cx, cy = anchor(L.wheel)
-  piece("wheel").draw(cx, cy, around(), self.choice, self.phase == "command", self.t)
-  for _, b in ipairs(self.phase == "command" and more() or {}) do
+  -- for a finger the cross is there on the other pages
+  if Input.device ~= "touch" or not CHOOSING[self.phase] or self.phase == "command" then
+    local cx, cy = anchor(L.wheel)
+    piece("wheel").draw(cx, cy, around(), self.choice, self.phase == "command", self.t)
+  end
+  for _, b in ipairs(more(self)) do
     local c, key = self:cannot(b.id) and 0.5 or 1, Input.hint(b.key)
     piece("frame")(b.x, b.y, b.w, b.h)
     lg.setFont(App.fonts.small)
     lg.setColor(1, 1, 1, c)
-    local room = key and Input.device ~= "touch" and 12 or 0
+    local room, f = 0, key and Pads.isSign(key) and App.fonts.small or App.fonts.tiny
+    if key and Input.device ~= "touch" then room = math.max(12, f:getWidth(key) + 5) end
     lg.printf(T(b.label), b.x + 2 + room, b.y + (b.h - App.fonts.small:getHeight()) / 2, b.w - 4 - room, "center")
     if room > 0 then
-      local f = Pads.isSign(key) and App.fonts.small or App.fonts.tiny
       lg.setFont(f)
       lg.setColor(1, 0.86, 0.36, c)
       lg.print(key, b.x + 5, b.y + (b.h - f:getHeight()) / 2)

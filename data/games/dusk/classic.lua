@@ -8,6 +8,8 @@ out.colours = {
   bt_exp_pn00 = "bt_exp_pn00_m",
   bt_exp_pn01 = "bt_exp_pn01_m",
   bt_lvup_pn = "bt_exp_pn01_m",
+  b_win02 = "b_win02_m",
+  b_win02a = "b_win02_m",
 }
 out.box = { fill = { 0.22, 0.05, 0.78 }, line = { 0.7, 0.5, 1 } }
 out.text.box = { { 1, 1, 1 }, { 0.12, 0.02, 0.4 } }

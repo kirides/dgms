@@ -62,7 +62,7 @@ local NAMES = { -- the name of each part, and what stands in it
 }
 local HIGH = 26 -- px for the name of a part; for a finger it is larger
 local WIDE = 560 -- below this width what stands at the right goes under the list
-local UNDER, LONG = 78, 138 -- px for it there; LONG where fixes and mods are explained
+local UNDER = { general = 78, input = 60, performance = 78, fixes = 138 } -- px for it there, by part
 
 function P.new() return setmetatable({ list = List.new(nil, true), tab = 1, inside = false, tabRects = {} }, P) end
 
@@ -444,10 +444,48 @@ function P:drawList(x, y, w, h)
   if row then row.right = value end
 end
 
+-- What the tamer card tells: { { label, value }, ... }; long: as on the card of Lost Evolution
+function P:facts(long, girl)
+  local st, content, out = App.state, App.content, {}
+  local function add(label, value) out[#out + 1] = { label, tostring(value) } end
+  local progress = content.game.progress
+  if progress then
+    local rank = st.rank
+    for i, flag in ipairs(progress.flags or {}) do -- Lost Evolution: each won examination
+      if st.flags[flag] then rank = i end
+    end
+    add(T("system.rank"), progress.ranks[rank or 0] or rank)
+    add(T("system.points"), st.points or 0)
+    local goal = progress.tiers and progress.tiers[St.count(st, content, "tier") + 1]
+    if goal then add(T("system.next"), goal) end
+  end
+  if long then
+    if not self.had then -- counted once each time the page is opened: there are hundreds of species
+      local gallery, _, had = Quests.gallery(st, content)
+      self.had = math.floor(100 * had / math.max(1, #gallery)) .. "%"
+    end
+    add(T("system.gender"), T(girl and "system.girl" or "system.boy"))
+    add(T("system.collected"), self.had)
+  end
+  local t = math.floor(st.time or 0)
+  add(T("system.time"), ("%d:%02d"):format(math.floor(t / 3600), math.floor(t / 60) % 60))
+  add(T("system.digimon"), #st.party + #st.reserve + #st.farm)
+  if content.quests then
+    add(
+      T("system.quests"),
+      content.union and (require("src.union").of(content).count(st, content)) or Quests.count(st, content)
+    )
+  end
+  if long then
+    add(T("system.saves"), st.vars.saves or 0)
+    add(T("system.fled"), st.vars.fled or 0)
+  end
+  return out
+end
+
 -- Under the list, where there is no room beside it: the same in short
 function P:drawUnder(x, y, w, h)
-  local row, small, st = self.list:current(), App.fonts.small, App.state
-  local title, text
+  local row, small, title, text = self.list:current(), App.fonts.small, nil, nil
   if row and row.fix then
     title, text = Fixes.title(row.fix), Fixes.describe(App.content, row.fix)
   elseif row and row.about then
@@ -455,20 +493,25 @@ function P:drawUnder(x, y, w, h)
   elseif row and row.action then
     title, text = T("system.used"), labels(row.action)
   end
-  local t = math.floor(st.time or 0)
-  local top = Skin.card("green", x, y, w, h, title or T("system.info"))
-  if not text then
-    text = (st.name or App.content.game.playerName or T("tamer"))
-      .. "\n"
-      .. T("system.time")
-      .. (": %d:%02d"):format(math.floor(t / 3600), math.floor(t / 60) % 60)
+  local name = App.state.name or App.content.game.playerName or T("tamer")
+  local top = Skin.card("green", x, y, w, h, title or T("system.info") .. ": " .. name) + 2
+  if text then
+    local View = require("src.core.view")
+    View.scissor(x, top, w, y + h - top - 3)
+    love.graphics.setFont(small)
+    love.graphics.setColor(1, 1, 1)
+    love.graphics.printf(text, x + 7, top, w - 14)
+    return View.scissor()
   end
-  love.graphics.setFont(small)
-  love.graphics.setColor(1, 1, 1)
-  local View = require("src.core.view")
-  View.scissor(x, top, w, y + h - top - 3)
-  love.graphics.printf(text, x + 7, top + 2, w - 14)
-  View.scissor()
+  local wide = math.floor((w - 14) / 2)
+  for i, fact in ipairs(self:facts(false)) do -- in two columns
+    local fx, fy = x + 7 + (i - 1) % 2 * wide, top + math.floor((i - 1) / 2) * 17
+    if fy + 15 > y + h then break end
+    local value = small:getWidth(fact[2])
+    local label, f = Layout.fit(fact[1], wide - value - 24, small, App.fonts.tiny)
+    G.text(label, fx, fy, nil, f)
+    G.text(fact[2], fx + wide - 18 - value, fy, { 0.85, 1, 0.92 }, small)
+  end
 end
 
 -- The parts, the list of the chosen one, and at the right what a fix does, or the tamer card and the keys of the
@@ -484,7 +527,8 @@ function P:draw(x, y, w, h)
   self:drawTabs(x, y, tw)
   x, w = x + tw + 8, w - tw - 8
   if narrow then
-    local under = self.parts[self.tab] == "fixes" and LONG or UNDER
+    local under = UNDER[self.parts[self.tab]]
+    if not under then return self:drawList(x, y, w, h) end
     self:drawList(x, y, w, h - under - 6)
     return self:drawUnder(x, y + h - under, w, under)
   end
@@ -527,37 +571,8 @@ function P:draw(x, y, w, h)
     love.graphics.rectangle("fill", dx, yy + 14, dw - 6, 1)
     yy = yy + 18
   end
-  local progress = content.game.progress
-  if progress then
-    local rank = st.rank
-    for i, flag in ipairs(progress.flags or {}) do -- Lost Evolution: each won examination
-      if st.flags[flag] then rank = i end
-    end
-    line(T("system.rank"), progress.ranks[rank or 0] or rank)
-    line(T("system.points"), st.points or 0)
-    local goal = progress.tiers and progress.tiers[St.count(st, content, "tier") + 1]
-    if goal then line(T("system.next"), goal) end
-  end
-  if faces then
-    if not self.had then -- counted once each time the page is opened: there are hundreds of species
-      local gallery, _, had = Quests.gallery(st, content)
-      self.had = math.floor(100 * had / math.max(1, #gallery)) .. "%"
-    end
-    line(T("system.gender"), T(girl and "system.girl" or "system.boy"))
-    line(T("system.collected"), self.had)
-  end
-  local t = math.floor(st.time or 0)
-  line(T("system.time"), ("%d:%02d"):format(math.floor(t / 3600), math.floor(t / 60) % 60))
-  line(T("system.digimon"), #st.party + #st.reserve + #st.farm)
-  if content.quests then
-    line(
-      T("system.quests"),
-      content.union and (require("src.union").of(content).count(st, content)) or Quests.count(st, content)
-    )
-  end
-  if faces then
-    line(T("system.saves"), st.vars.saves or 0)
-    line(T("system.fled"), st.vars.fled or 0)
+  for _, fact in ipairs(self:facts(faces, girl)) do
+    line(fact[1], fact[2])
   end
   if row and row.action then
     yy = yy + 6

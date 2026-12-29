@@ -17,7 +17,7 @@ This is a prototype. [What works](docs/status.md), [open questions](OPEN_QUESTIO
 - Keyboard, mouse, controller and touch
 - English and German
 - Imports `.sav` files of the original games and exports them again
-- Any number of save slots, with backups, and [cross-save](docs/crosssave.md) through a folder that Syncthing shares
+- Any number of save slots, with backups, and [cross-save](#cross-save) between your devices
 - Fast forward up to 20x, several UI themes, [mods](docs/modding.md), your own or those of others
 - Updates itself from GitHub, a web server or a folder
 
@@ -35,6 +35,51 @@ This is a prototype. [What works](docs/status.md), [open questions](OPEN_QUESTIO
 The Windows zip, the APK and the VPK bring LÖVE along. Elsewhere, LÖVE 12 has no stable release yet: take a build from [LÖVE's GitHub Actions](https://github.com/love2d/love/actions), which needs a GitHub login.
 
 On the first start, choose your `.nds` file in the launcher or drop it on the window. It is needed only once.
+
+## Cross-save
+
+Play on one device and go on with the same save on another. [Syncthing](https://syncthing.net) carries the saves, without a server or an account.
+"Cross-save" in the launcher sets it up once. After that, press "Sync now" before and after you play.
+
+<details>
+<summary><b>Windows, Linux</b></summary>
+
+1. In Syncthing, share an empty folder with your other devices. Give it the folder ID `dgms-saves`.
+2. "Cross-save", "Choose a folder": take that folder.
+3. "Sync now".
+
+<img src="docs/images/cross-save/pc-folder.png" width="49%" alt="Choosing the folder"> <img src="docs/images/cross-save/pc-sync.png" width="49%" alt="Sync now">
+
+</details>
+
+<details>
+<summary><b>Android</b></summary>
+
+1. "Cross-save", "Use this folder".
+2. In your Syncthing app, share the same folder, with the folder ID `dgms-saves`.
+3. "Sync now".
+
+Not tried on a real phone yet.
+
+<img src="docs/images/cross-save/android-folder.png" width="49%" alt="The proposed folder"> <img src="docs/images/cross-save/android-sync.png" width="49%" alt="Sync now">
+
+</details>
+
+<details>
+<summary><b>PS Vita</b></summary>
+
+The game talks to Syncthing on your computer or phone by itself. Both have to be in the same network.
+
+1. "Cross-save", "Use this folder".
+2. "Choose the computer": pick the one with Syncthing.
+3. "Sync now". In Syncthing there, accept the new device and share the folder `dgms-saves` with it.
+4. "Sync now" again.
+
+<img src="docs/images/cross-save/vita-folder.png" width="32%" alt="The proposed folder"> <img src="docs/images/cross-save/vita-computer.png" width="32%" alt="Choosing the computer"> <img src="docs/images/cross-save/vita-sync.png" width="32%" alt="Sync now">
+
+</details>
+
+Played on two devices in between? You choose which save goes on, and the other one is kept. [More about cross-save](docs/crosssave.md)
 
 ## Documentation
 

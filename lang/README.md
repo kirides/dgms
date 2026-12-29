@@ -17,7 +17,8 @@ To save space a file can be packed with gzip: `dwds.txt.gz`. Plain files count m
 is shown. So a packed language can be corrected with a small `dwds.txt` that only has the changed lines.
 
 Here all files are plain, so that they can be read and corrected. The scripts that make the versions for players (`tools/release.py`,
-`tools/web/build.py`) pack every `.txt` of this folder.
+`tools/web/build.py`) pack every `.txt` of this folder. Those with what is said in a game (`msg/<file>/<number>`) become a
+`.txt.parts` with an index: every `<file>` is packed on its own and is only unpacked when the first text of it is needed.
 
 The notes of the versions, which the launcher shows, are files of their own: `en/history/<id>.txt`, see `data/versions.lua`. A language without them
 shows the English ones.

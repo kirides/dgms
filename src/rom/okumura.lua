@@ -55,6 +55,11 @@ function M.backwards(s, keep)
   if more == 0 then return keep and s:sub(-keep) or s, n end
   local r, stop, whole = n - head, n - (a + b * 256 + c * 65536), n + more
   local want = math.min(keep or whole, whole)
+  local function filled(tail) -- what is before the packed part lies there as it is
+    if #tail < want then tail = s:sub(1, whole - #tail):sub(-(want - #tail)) .. tail end
+    return tail, whole
+  end
+  if stop >= 0 and Native.knows("backwards") then return filled((Native.call("backwards", s, r, stop, want))) end
   local out, o = {}, 0 -- from the last byte on
   while r > stop and o < want do
     local flags = s:byte(r)
@@ -79,9 +84,7 @@ function M.backwards(s, keep)
       flags = flags * 2
     end
   end
-  local tail = join(out, math.min(o, want)):reverse()
-  if o < want then tail = s:sub(1, whole - o):sub(-(want - o)) .. tail end
-  return tail, whole
+  return filled(join(out, math.min(o, want)):reverse())
 end
 
 return M

@@ -5,7 +5,7 @@
 -- letters twice that stand between two pieces of a fallback font.
 local Lang = require("src.lang")
 local Log = require("src.log")
-local M = {}
+local M = { turn = 0 }
 local ASCENT, DESCENT = 942, 228 -- of our font, in 1000 of its size: screens are laid out for lines of this height
 
 local function u16(s, at) return s:byte(at + 1) * 256 + s:byte(at + 2) end
@@ -33,7 +33,8 @@ function M.level(s)
   return s
 end
 
-local datas, now, turn = {}, nil, nil
+local FEW = 10
+local datas, now, turn, last = {}, nil, nil, nil
 
 local function find(code, stem)
   local fs = love.filesystem
@@ -59,8 +60,24 @@ function M.get()
       now[key] = find(Lang.code, stem)
     end
     turn = Lang.turn
+    -- A few letters change nothing, see M.lacks
+    local sign = { Lang.code, #now.letters > FEW and table.concat(now.letters) or "" }
+    for _, key in ipairs({ "main", "bold", "pixel" }) do
+      sign[#sign + 1] = now[key] and now[key].name .. tostring(now[key].whole) or "-"
+    end
+    sign = table.concat(sign, " ")
+    if sign ~= last then
+      M.turn, last = M.turn + 1, sign
+    end
   end
   return now
+end
+
+-- Another number whenever fonts have to be made anew. A game that is opened brings its words, but mostly no new letters,
+-- and the fonts of a screen take a PS Vita 0.1 s.
+function M.turns()
+  M.get()
+  return M.turn
 end
 
 function M.data(name) return datas[name] end
@@ -71,7 +88,7 @@ function M.lacks(font)
   local n = 0
   for _, letter in ipairs(M.get().letters) do
     if not font:hasGlyphs(letter) then n = n + 1 end
-    if n > 10 then return true end
+    if n > FEW then return true end
   end
   return false
 end

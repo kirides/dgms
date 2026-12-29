@@ -3,6 +3,7 @@
 -- (content.menuSprite).
 local nitro = require("src.rom.nitro")
 local font = require("src.rom.font")
+local Native = require("src.native")
 local Cache = require("src.cache")
 local KEPT = 40 -- panels, 192 KB each, as in src/rom/shared.lua
 local M = {}
@@ -27,6 +28,7 @@ function M.new(file, charset)
           file("bg/" .. (tiles or name) .. ".NCGR"),
           file("bg/" .. (colours or name) .. ".NCLR"),
           file("bg/" .. name .. ".NSCR")
+        Native.pause()
         had = panels:put(
           key,
           c and p and s and nitro.screen(c, p, s, cols or 32, rows or 32, swap and { swap = swap }) or false
@@ -37,9 +39,12 @@ function M.new(file, charset)
     font = function(name)
       if fonts[name] == nil then
         local s = file("font/" .. name .. ".ntt")
-        fonts[name] = s and font.load(s, charset) or false
+        Native.pause()
+        local f = s and font.load(s, charset) or false
+        Native.pause()
         local p = s and file("font/" .. name .. ".ntp")
-        if p then fonts[name].palette = font.palette(p) end
+        if p then f.palette = font.palette(p) end
+        fonts[name] = f -- complete: in a task others go on in between
       end
       return fonts[name] or nil
     end,

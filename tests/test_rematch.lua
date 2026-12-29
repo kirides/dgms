@@ -14,7 +14,7 @@ package.loaded["tests.bosses"] = {
   { 5, 4, 204, 15, 100, 100, 160, 100, 305, { 5 }, { 3 }, 7, 17 },
   { 6, 0, 200, 16, 100, 100, 160, 100, 306, { 6 }, { 3 }, 7, 17 },
 }
-M.bosses.dwds, M.common = "tests.bosses", 3
+M.bosses.dwds, M.common = "tests.bosses", { 3, 3, 3, 3 }
 local function species(id, stage, evolutions, more)
   local stats = { hp = 100, sp = 10, atk = 20, def = 20, spirit = 20, spd = 20 }
   local sp =
@@ -222,8 +222,8 @@ assert(win() == 1, "the others are not on the level it needs")
 story(30, 2, 3)
 assert(win() == 1, "only two are on its stage")
 story(30, 2, 3, 5)
-local to = win()
-assert(kept(s).wins["1@11"] == 6 and (to == 3 or to == 5), "one of its next forms")
+local to = enter().sprite
+assert(kept(s).wins["1@11"] == 5 and (to == 3 or to == 5), "one of its next forms")
 field.slots[M.slot].talk()
 assert(asked.text == T("rematch.grown", "S1", "S" .. to), asked.text)
 asked.done(0)
@@ -255,7 +255,12 @@ for seed = 1, 30 do
 end
 assert(seen[3] and seen[5], "the seed decides")
 kept(s).wins["1@11"], kept(s).grown = 2, nil
-assert(enter().sprite == 1, "a save from before: it has to earn its form again")
+assert(enter().sprite == 1, "a save from before with a form that came too early")
+kept(s).wins["1@11"], kept(s).grown = 4, nil
+story(30, 2, 3, 5)
+to = enter().sprite
+assert(to == 3 or to == 5, "a save from before with victories enough: one step")
+kept(s).wins["1@11"] = 2
 for _, g in ipairs({ 5, { id = 99, step = 1, at = 1, level = 9 }, { id = 3 }, { id = 3, step = 1, at = 7, level = 9 } }) do
   kept(s).grown = { ["1@11"] = g }
   assert(enter().sprite == 1, "a damaged one")

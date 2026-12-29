@@ -177,10 +177,11 @@ return function(add)
         if content.species[b.species].wild.level >= needs then strong = strong + 1 end
       end
     end
-    return high >= mod.common and strong >= mod.common
+    local want = mod.common[stage] or 0
+    return high >= want and strong >= want
   end
 
-  -- After a victory: it goes one step further when it has lost `grows` times in its form and the story is so far. The
+  -- When it comes back: it goes one step further when it has lost `grows` times in its form and the story is so far. The
   -- seed decides which way, also when that one has to wait.
   local function grow(state, b)
     local f, n = form(state, b), wins(state, b)
@@ -255,7 +256,6 @@ return function(add)
     local function won()
       local r = data(state)
       r.wins[b.key] = n + 1
-      grow(state, b)
       for i = #r.now, 1, -1 do
         if r.now[i] == b.key then table.remove(r.now, i) end
       end
@@ -289,6 +289,7 @@ return function(add)
       if b.map == field.index then
         local at = free(state, b)
         if not at then return move(state, i) end
+        grow(state, b)
         local id = form(state, b).id
         local sprite = content.species[id].walker or content.species[b.species].walker
         field:put(mod.slot, { sprite = sprite, x = at[1], y = at[2], open = true })

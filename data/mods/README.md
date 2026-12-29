@@ -107,8 +107,8 @@ a time, each in another area whose gate is open; the travel gate shows a banner 
 - Each rematch raises the boss by one level; stats, EXP and bits rise with the level as in the game (`Grown.level`). All of
   them get another 15 % on top of the last rematch.
 - After four victories the boss goes one step further in its digivolutions, if it has any, and again after four more. The
-  seed decides which way. It waits until the story is that far: five beaten bosses must be on the stage of the new form
-  or above, and five on the level it needs (`common`). Then it has at least that level.
+  seed decides which way. It waits until the story is that far: some beaten bosses must be on the stage of the new form
+  or above, and as many on the level it needs: two for an Ultimate, five for a Mega (`common`). Then it has at least that level.
 - The save keeps it in the data of the mod; without the mod it stays there untouched.
 
 `tests/test_rematch.lua` checks it without a ROM.

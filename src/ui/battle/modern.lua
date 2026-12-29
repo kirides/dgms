@@ -15,6 +15,7 @@ local Lang = require("src.lang")
 local Scan = require("src.ui.battle.scan")
 local Wheel = require("src.ui.battle.wheel")
 local Pieces = require("src.ui.battle.pieces")
+local Change = require("src.ui.battle.change")
 local Gauge = require("src.ui.battle.gauge")
 local Theme = require("src.ui.theme")
 local L = require("data.ui.battle")
@@ -143,6 +144,8 @@ function M.pointer(self, x, y)
       if math.abs(x - px) < 22 and y > py - 50 and y < py + 14 then return self:move(i) end
     end
     self:menu()
+  elseif self.phase == "relief" then
+    Change.pointer(self, x, y)
   else
     self:pressed("primary")
   end
@@ -223,11 +226,15 @@ local function messageAt(self)
   return x, #self.enemies == 1 and y + 34 or y -- the bar of the only enemy is up there
 end
 
+-- The cards of the page "Relief Digimon" trade their places, see src/ui/battle/change.lua
+function M.fly(self, cards, act) return self.phase == "relief" and Change.fly(self, cards, act) end
+
 -- What the player is asked to choose
-local CHOOSING = { command = true, skills = true, bag = true, target = true, move = true }
+local CHOOSING = { command = true, skills = true, bag = true, target = true, move = true, relief = true }
 
 -- Whose turn it is steps forward, and back when it is over.
 function M.update(self, dt)
+  Change.update(self, dt)
   for _, m in ipairs(self.party) do
     local goal, was = self.actor == m and m.hp > 0 and self.phase ~= "move" and 1 or 0, m.forward or 0
     local by = dt / L.step.time
@@ -579,7 +586,7 @@ function M.fastSign(w) return math.max(math.floor((View.w - w) / 2), L.message.o
 
 -- The cross of directions and the button B; among the commands the wheel is the cross
 function M.pads(self)
-  if self.phase == "command" then return end
+  if self.phase == "command" or self.phase == "relief" then return end -- there one touches the plates
   local x, y = anchor(L.wheel)
   local c, b = L.touch.cross, L.touch.b
   return { x = x, y = y, r = c.r, shown = c.shown }, { x = View.w - b.x, y = View.h - b.y, r = b.r, shown = b.shown }
@@ -819,7 +826,8 @@ function M.draw(self)
     lg.print(f.text, m.pos[1] - 10, yy)
   end
   -- message banner
-  if self.message then
+  local said = self.phase == "relief" and Change.words(self) or self.message
+  if said then
     local x, y = messageAt(self)
     if self.results and #self.results > 0 then
       local w = 0
@@ -831,7 +839,7 @@ function M.draw(self)
       end
       piece("frame")(x + 10, y + 25, w + 2, #self.results * 14 + 7)
     end
-    piece("banner")(self.message, x, y, L.message.width)
+    piece("banner")(said, x, y, L.message.width)
     if self.results then
       for i, l in ipairs(self.results) do
         local icon = self.results.items and Icons.item(self.results.items[i])
@@ -840,8 +848,12 @@ function M.draw(self)
       end
     end
   end
-  M.drawWheel(self)
-  M.drawParty(self)
+  if self.phase == "relief" then
+    Change.draw(self, piece)
+  else
+    M.drawWheel(self)
+    M.drawParty(self)
+  end
   if self.phase == "target" then M.drawTarget(self) end
   if self.phase == "skills" then
     M.drawSkills(self)

@@ -140,7 +140,7 @@ local ON = {
 local function passes(self, act, to)
   local pace = C.pace and C.pace[self.phase .. ">" .. to]
   if self.trans and not self.trans.ready and not self.released then return true end
-  if not pace or self.released or self.changes then return false end
+  if not pace or self.released then return false end
   local hit = to == "act" and "ok"
     or to == "relief" and "swap"
     or self.phase == "relief" and "undo"
@@ -195,7 +195,7 @@ local BLINK = { at = 16, by = { 15 / 16, 15 / 16, 15 / 16 } }
 function M.parts(self, act, to)
   C = App.content.game.classic
   if not C.menu.cross then return passes(self, act, to) end
-  if not C.menu.cross or self.released or self.changes or not PAGES[self.phase] then return false end
+  if not C.menu.cross or self.released or not PAGES[self.phase] then return false end
   if self.parting or self.phase ~= "command" and (self.came or 0) < PAGES[self.phase].there then return true end
   self.parting = { phase = self.phase, who = self.actor, t = 0, act = act }
   return true
@@ -229,7 +229,7 @@ local function paged(self, dt)
 end
 -- How far a page still is from its place, or already gone; whether its words are seen
 local function slid(self)
-  if not C.menu.cross or self.changes then return 0, true end
+  if not C.menu.cross then return 0, true end
   if self.parting then return math.floor(self.parting.t) * PAGE.by, false end
   local came = self.came or math.huge
   return math.max(0, PAGE.there - math.floor(math.min(came, 99))) * PAGE.by, came >= PAGE.words
@@ -245,7 +245,6 @@ local function rowsAway(self)
   local came = math.floor(math.min(self.came or 99, 99))
   return math.max(0, page.there - came) * FLY.cards, math.max(0, (page.foes or 0) - came) * FLY.cards
 end
-function M.reliefs() return App.content.game.classic.relief ~= nil end
 -- The page comes by itself, when all in front are down (World DS, Dawn and Dusk)
 function M.called(self)
   local pace = App.content.game.classic.pace
@@ -802,8 +801,7 @@ end
 local function explained(self)
   local what, kind = chosen(self)
   if C.describe and self.phase == "target" then return end
-  -- whom to change: no text of its own
-  return C.describe and self.phase == "bag" and self.changes and self.message or what and describe(what, kind)
+  return what and describe(what, kind)
 end
 
 -- The same without the level on `w` px, where there is less room than 114: with 98 the MP are closer to the HP, with
@@ -835,7 +833,7 @@ local function described(self, at)
   local came, far = self.came or math.huge, 0
   if self.parting then
     far = math.floor(self.parting.t)
-  elseif not self.changes and came < PAGE.note then
+  elseif came < PAGE.note then
     far = PAGE.note - math.floor(came)
   end
   if wide() then
@@ -1862,14 +1860,6 @@ local function drawList(self, at, bag)
   end
   if first > 1 then part(C.up, x + (bag and 88 or 40), y - (bag and 10 or 11) + sway(self.t)) end
   if first + ROWS - 1 < n then part(C.down, x + (bag and 88 or 40), y + (bag and 45 or 44) + sway(self.t)) end
-  local m = self.changes and self.bag:current().mon
-  if m then -- who would take over
-    level(m, x2 + 14, y)
-    hp(m, x2 + 9, y + 18, 32)
-    number(m.hp .. "/", x2 + 4, y + 24, "right", 42)
-    number(m.stats.hp, x2 + 4, y + 33, "right", 42)
-    return
-  end
   local what, kind = chosen(self)
   if not what then return end
   reach(what, x2 + (bag and 11 or 9), y + (bag and 8 or 7))
@@ -2028,15 +2018,12 @@ local function lowered(self)
   return math.floor(tr.t) * FLIES.cards
 end
 
--- The buttons of that page, those that are there now: "back", "end"
+-- The buttons of that page, those that are there now
 local function reliefButtons(self)
   if not C.pace then return C.relief.back end
-  if self.sure or self.flight then return end
-  if self.relieves ~= "called" then return C.relief.back end
-  if self.relief.picked then return C.relief.undo end
-  for _, m in ipairs(self.party) do
-    if m.hp > 0 then return nil, C.relief.over end
-  end
+  if self.flight then return end
+  local back, over = self:reliefButtons()
+  return back and (self.relieves == "called" and C.relief.undo or C.relief.back), over and C.relief.over
 end
 
 -- "Change" or "OK" and "Cancel", the chosen one is larger: a picture with both, below it both as they are when chosen
@@ -2158,7 +2145,7 @@ function M.draw(self)
     if up[2] > 0 then placeCards(self, at, true) end
     self.cast:draw(places, 1, { at.low.x, at.low.y, at.low.w, at.low.h })
   end
-  local rows = phase == "bag" and C.rows and not self.changes
+  local rows = phase == "bag" and C.rows
   local tr = self.trans
   if tr and phase ~= "command" and phase ~= "skills" and phase ~= "bag" then -- what is left of the page before
     if tr.pace.card then actorCard(self, at) end
@@ -2334,7 +2321,7 @@ function M.pointer(self, x, y)
       return self:pressed("down")
     end
     self:pressed("secondary")
-  elseif phase == "bag" and C.rows and not self.changes then
+  elseif phase == "bag" and C.rows then
     if on(C.back) then return self:pressed("secondary") end
     local rx, ry, first, seen, n = M.rows(self, at)
     x, y = under(cardZoom(at), x, y)
@@ -2417,15 +2404,9 @@ function M.pointer(self, x, y)
     local back, over = reliefButtons(self)
     if back and on(back) then return self:pressed("secondary") end
     if over and on(over) then return self:pressed("menu") end
-    local r = self.relief
     for row = 1, 2 do
-      for i = r.FIRST[row], r.LAST do
-        if inside(cardX(at, i), reliefY(at, row), PLACE, 48) and r:who(row, i) then
-          if r.picked and row == r.picked.row then r:back() end -- another one of the same row
-          if r.may and (row == 2 and not (r.picked and r.may(r:who(row, i)))) then return end
-          r.row, r.col = row, i
-          return self:pressed("primary")
-        end
+      for i = self.relief.FIRST[row], self.relief.LAST do
+        if inside(cardX(at, i), reliefY(at, row), PLACE, 48) then return self:reliefAt(row, i) end
       end
     end
   else

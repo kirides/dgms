@@ -10,6 +10,7 @@ local Skin = require("src.ui.skin")
 local Classic = require("src.ui.battle.wheel")
 local Gauge = require("src.ui.battle.gauge")
 local L = require("data.ui.battle")
+local Portrait = require("src.ui.battle.portrait")
 local U = require("data.themes.cyber")
 local C, K = U.colours, U.skin
 local set, fill, box, put, picture = Paint.set, Paint.fill, Paint.box, Paint.put, Paint.picture
@@ -460,6 +461,56 @@ function B.card(m, r, active)
     end
     bar(bx + 15, yy - 2, w - 52 - 15 - 8 - room, 4, part, colour)
     Paint.line(s, x + w - 5, yy, "right", num, C.white, C.night, 1, 0.7)
+  end
+end
+
+-- A plate of the page "Relief Digimon", see src/ui/battle/pieces.lua: the portrait on its disc, below it the strip with
+-- the name
+local function placeGround(bw, bh, on, empty)
+  local l, t, r, b = Paint.edges(bw, bh)
+  local p = Paint.cut(bw, bh, 3, 7)
+  Paint.halo(p, 3, 2.2, on and C.cyan or C.glow, on and 0.2 or 0.08)
+  if on then
+    Paint.shaded(p, { 0.05, 0.5, 0.72, 0.96 }, { 0.02, 0.27, 0.5, 0.96 })
+  elseif empty then
+    Paint.shaded(p, { 0.02, 0.1, 0.28, 0.6 }, { 0.01, 0.05, 0.16, 0.7 })
+  else
+    Paint.shaded(p, { 0.03, 0.22, 0.55, 0.92 }, { 0.02, 0.1, 0.34, 0.94 })
+  end
+  if not empty then
+    fill(l + 1, t + 41, bw - 2, 13, { 0.01, 0.04, 0.13, 0.92 })
+    fill(l, t + 54, bw, 0.9, C.cyan, 0.9)
+  end
+  Paint.outline(p, on and 1.8 or 1.2, on and C.white or C.cyan, empty and not on and 0.5 or 1)
+  set(C.cyan, 0.9) -- a tab at the upper left
+  lg.polygon("fill", l + 3, t + 3, l + 16, t + 3, l + 13, t + 5, l + 5, t + 5, l + 5, t + 12, l + 3, t + 14)
+end
+local function placeDisc(on)
+  Paint.disc(19, { 0.05, 0.4, 0.7 }, { 0.01, 0.07, 0.2 })
+  Paint.lit(19, 1.8, 0, TAU, on and C.white or C.cyan, C.glow)
+end
+function B.place(m, r, on)
+  local x, y, w, h = r[1], r[2], r[3], r[4]
+  local kind = m and "cs.place" or "cs.place.empty"
+  box(kind, x, y, w, h, 7, 1, placeGround, false, not m)
+  if on > 0 then box(kind .. ".on", x, y, w, h, 7, on, placeGround, true, not m) end
+  if not m then return end
+  local cx = x + w / 2
+  put(picture(on > 0 and "cs.disc.on" or "cs.disc", 56, 56, placeDisc, on > 0), cx, y + 22)
+  Portrait.draw(m, cx, y + 22)
+  local tiny, num = Paint.fitting("0", 20, Paint.BOLD, LITTLE), Paint.fitting("0", 20, Paint.TECH, NUMBER)
+  Paint.line(tostring(m.level), x + w - 5, y + 11, "right", num, C.white, LEVEL_EDGE, 1, 1)
+  local f = Paint.fitting(m.name, w - 10, Paint.BOLD, NAME)
+  Paint.line((Layout.fit(m.name, w - 10, f)), cx, y + 47.5, "center", f, C.white, C.night, 1, 0.7)
+  local hp = Gauge.share(m, "hp")
+  for i = 1, 2 do
+    local yy, part, colour = y + 50 + i * 9.5, Gauge.share(m, "sp"), K.mp
+    if i == 1 then
+      part, colour = hp, hp > 0.25 and K.hp or C.danger
+    end
+    Paint.line(T(i == 1 and "stat.hp" or "stat.sp"), x + 5, yy, "left", tiny, C.hint)
+    bar(x + 19, yy - 2, w - 47, 4, part, colour)
+    Paint.line(tostring(i == 1 and m.hp or m.sp or 0), x + w - 5, yy, "right", num, C.white, C.night, 1, 0.7)
   end
 end
 

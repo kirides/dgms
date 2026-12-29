@@ -738,12 +738,14 @@ function Battle:callRelief()
     return
   end
   self.called = nil
-  self:openReserve(nil, "called")
+  self:openReserve("called")
 end
 
 -- The turn, or what came between two turns, is over, without what follows an action
 function Battle:goesOn()
-  self.relief, self.relieves, self.sure, self.swapped, self.changes, self.leaves = nil, nil, nil, nil, nil, nil
+  self.relief, self.relieves, self.sure, self.swapped = nil, nil, nil, nil
+  self:say(self.traded, "")
+  self.traded = nil
   self.phase, self.waitT = "wait", self:look().pause or 0.5
 end
 
@@ -769,60 +771,40 @@ function Battle:comeIn()
   self.phase, self.waitT = "wait", self:look().pause or 0.75
 end
 
--- The page for it in the original look, else a list. what: see Battle:canSwap
-function Battle:openReserve(message, what)
+-- The page for it. what: see Battle:canSwap
+function Battle:openReserve(what)
   self.relieves = what
-  if self:look().reliefs and self:look().reliefs() then
-    local at = self.actor and self.actor.place -- none when they were down from the start
-    if not at or self.actor.enemy or App.content.game.reliefFrom == "first" then at = self.party[1].place end
-    local first = App.content.game.swapOnMove and function(m) return self:mayCome(m) end or nil
-    self.relief = Relief.new(self.party, App.state.reserve, at, first)
-    self.phase, self.swapped, self.message, self.sure = "relief", nil, nil, nil
-    if self:look().called and what == "called" then self:look().called(self) end
-    return
-  end
-  self.leaves, self.swapped = nil, message ~= nil
-  if #self.party == 1 and not message then return self:openRelief(self.party[1]) end
-  local rows, at = { message and { label = T("battle.changedone"), done = true } }, 1
-  for _, m in ipairs(self.party) do
-    rows[#rows + 1] = { label = m.name, right = T("lv", m.level), mon = m }
-    if m == self.actor and not message then at = #rows end
-  end
-  self.bag, self.first, self.changes = List.new(rows), nil, true
-  self.bag.sel = at
-  self.phase, self.message = "bag", message or T("battle.wholeaves")
+  local at = self.actor and self.actor.place -- none when they were down from the start
+  if not at or self.actor.enemy or App.content.game.reliefFrom == "first" then at = self.party[1].place end
+  local first = App.content.game.swapOnMove and function(m) return self:mayCome(m) end or nil
+  self.relief = Relief.new(self.party, App.state.reserve, at, first)
+  self.phase, self.swapped, self.message, self.sure = "relief", nil, nil, nil
+  if self:look().called and what == "called" then self:look().called(self) end
 end
 
-function Battle:openRelief(old)
-  local rows = {}
-  for _, m in ipairs(App.state.reserve or {}) do
-    rows[#rows + 1] = { label = m.name, right = T("lv", m.level), mon = m, dim = m.hp <= 0 or not self:mayCome(m) }
-  end
-  self.leaves = old
-  self.bag, self.first, self.changes = List.new(rows), nil, true
-  self.phase, self.message = "bag", T("battle.whochange")
+-- Which buttons that page has now: to go back, to end it
+function Battle:reliefButtons()
+  if self.sure then return false, false end
+  if self.relieves ~= "called" or not App.content.game.swapOnMove or self.relief.picked then return true, false end
+  return false, #alive(self.party) > 0
 end
 
-function Battle:pickChange(row)
-  if row.done then return self:leaveBag() end
-  if not self.leaves then return self:openRelief(row.mon) end
-  local old, m = self.leaves, row.mon
-  if not self:mayCome(m) then return Sound.answer("no") end
-  local text = self:takeOver(old, m)
-  if self.relieves == "swap" then
-    self.message = text
-    return self:goesOn()
-  end
-  self:openReserve(text, self.relieves)
+-- Somebody or a place there was touched
+function Battle:reliefAt(row, i)
+  local r = self.relief
+  if self.sure or not r:who(row, i) then return end
+  if r.picked and row == r.picked.row then r:back() end -- another one of the same row
+  if r.may and row == 2 and not (r.picked and r.may(r:who(row, i))) then return end
+  r.row, r.col = row, i
+  self:pressed("primary")
 end
 
--- A change by the player: the turn stays with who comes in for the one that acts. Answers the words for it.
+-- A change by the player: the turn stays with who comes in for the one that acts.
 function Battle:takeOver(old, m)
-  local text = self:swapIn(old, m)
+  self.traded = self:swapIn(old, m)
   if old == self.actor then
     self.actor, self.acting = m, m
   end
-  return text
 end
 
 -- The two cards trade places, `act` follows
@@ -856,6 +838,7 @@ end
 
 function Battle:onRelief(a)
   local r = self.relief
+  self.message = nil -- that nobody stands
   if self.sure then return self:onSure(a) end
   local swap, called = self.relieves == "swap", self.relieves == "called" and App.content.game.swapOnMove
   if a == "primary" then
@@ -894,32 +877,19 @@ function Battle:leaveRelief()
   self.relief, self.sure = nil, nil
   if self.relieves == "swap" then return self:backToMove() end
   if not self.swapped then return self:menu() end
-  self.swapped = nil
+  self:say(self.traded, "")
+  self.swapped, self.traded = nil, nil
   self:wait(self:look().pause or 0.5)
 end
 
 -- From the change to the page for moving, where it began
 function Battle:backToMove()
-  self.relieves, self.changes, self.leaves = nil, nil, nil
+  self.relieves, self.traded = nil, nil
   self.phase, self.cursor, self.message = "move", self:firstFree() or self.actor.place, T("battle.where")
 end
 
--- Back from the list: of the items to the commands, of a change one step, and after a change the turn is over.
-function Battle:leaveBag()
-  if self.changes and self.leaves and (self.swapped or #self.party > 1) then
-    return self:openReserve(self.swapped and T("battle.wholeaves") or nil, self.relieves)
-  end
-  if self.changes and self:nobodyStands() then return end
-  if self.changes and self.relieves == "called" then return self:goesOn() end
-  if self.changes and self.relieves == "swap" then return self:backToMove() end
-  self.leaves, self.phase = nil, "command"
-  if not self.changes then return end
-  self.changes = nil
-  if self.swapped then
-    self.swapped = nil
-    self:wait(self:look().pause or 0.5)
-  end
-end
+-- Back from the list of the items to the commands
+function Battle:leaveBag() self.phase = "command" end
 
 -- "Auto" (Lost Evolution): it does something by itself, for this one turn (seen in melonDS)
 function Battle:auto()
@@ -962,13 +932,12 @@ function Battle:openBag()
     return
   end
   if self:look().plain then table.remove(rows, 1) end -- without the title of the only group
-  self.bag, self.first, self.changes = List.new(rows), nil, nil
+  self.bag, self.first = List.new(rows), nil
   self.phase, self.message = "bag", T("battle.whichitem")
 end
 
 function Battle:pickItem()
   local row = self.bag:current()
-  if self.changes then return self:pickChange(row) end
   if row.dim then
     self.message = T("battle.useless")
     return
@@ -1525,16 +1494,13 @@ function Battle:pressed(a, isRepeat)
     elseif a == "primary" and self.cursor ~= self.actor.place then
       self:move(self.cursor)
     elseif a == "menu" and self:canSwap() then
-      local function act() self:openReserve(nil, "swap") end
+      local function act() self:openReserve("swap") end
       if not self:parts(act, "relief") then act() end
     elseif a == "primary" or a == "secondary" or a == "menu" then
       if self:parts(function() self:menu() end, "command") then return end
       self:menu()
     end
   elseif self.phase == "relief" then
-    if not (self:look().reliefs and self:look().reliefs()) then
-      return self:openReserve(nil, self.relieves) -- the look was changed
-    end
     self:onRelief(a)
   elseif self.phase == "cast" and a == "primary" then
     self.castDone()

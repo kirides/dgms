@@ -476,6 +476,7 @@ local B, WHEEL = M.battle, U.wheel
 local Center = require("data.ui.battle").wheel.center
 local Classic = require("src.ui.battle.wheel")
 local Pieces = require("src.ui.battle.pieces")
+local Portrait = require("src.ui.battle.portrait")
 
 -- Four pieces of a ring around a glowing disc
 B.wheel = {}
@@ -634,6 +635,50 @@ function B.card(m, r, active)
     fill(tx, yy - 2, tw - 26, 4, C.dark, 0.75)
     bar(tx + 0.5, yy - 1.5, tw - 27, part, colour, 3)
     Paint.line(s, tx + tw, yy, "right", num, C.white, edge, 1, 0.6)
+  end
+end
+
+-- A plate of the page "Relief Digimon", see src/ui/battle/pieces.lua: dark, a chosen one orange
+local function placeGround(bw, bh, on, empty)
+  local p = Paint.rect(bw, bh)
+  if on then
+    Paint.halo(p, 4, 2, C.orange, 0.1)
+    Paint.shaded(p, { 1, 0.55, 0.06, 0.97 }, { 0.72, 0.26, 0.01, 0.97 })
+    Paint.outline(p, 1.2, { 1, 0.9, 0.55 })
+  else
+    Paint.shaded(p, { 0.1, 0.11, 0.14, empty and 0.5 or 0.95 }, { 0.035, 0.04, 0.055, empty and 0.6 or 0.97 })
+    Paint.outline(p, 0.8, C.line, empty and 0.5 or 0.8)
+  end
+  fill(-bw / 2, -bh / 2, 22, 1.8, on and C.white or C.amber, empty and not on and 0.5 or 1)
+end
+local function placeDisc(on)
+  Paint.disc(20.5, C.dark, C.dark)
+  Paint.disc(19, { 0.3, 0.2, 0.05 }, { 0.04, 0.04, 0.05 })
+  Paint.lit(19, 1.6, 0, TAU, on and C.white or C.amber, C.amber)
+end
+function B.place(m, r, on)
+  local x, y, w, h = r[1], r[2], r[3], r[4]
+  local kind = m and "ts.place" or "ts.place.empty"
+  box(kind, x, y, w, h, 8, 1, placeGround, false, not m)
+  if on > 0 then box(kind .. ".on", x, y, w, h, 8, on, placeGround, true, not m) end
+  if not m then return end
+  local cx, edge = x + w / 2, on > 0 and EMBER or C.dark
+  put(picture(on > 0 and "ts.disc.on" or "ts.disc", 60, 60, placeDisc, on > 0), cx, y + 23)
+  Portrait.draw(m, cx, y + 23)
+  local num, lv = Paint.fitting("0", 20, Paint.BOLD, NUMBER), T("lv", m.level)
+  Paint.line(lv, x + w - 4, y + 9, "right", num, on > 0 and C.white or C.cream, edge, 1, 0.6)
+  local f = Paint.fitting(m.name, w - 8, Paint.BOLD, NAME)
+  Paint.line((Layout.fit(m.name, w - 8, f)), cx, y + 49, "center", f, C.white, edge, 1, 0.8)
+  local hp = Gauge.share(m, "hp")
+  for i = 1, 2 do
+    local n, part, colour = m.sp or 0, Gauge.share(m, "sp"), C.white
+    if i == 1 then
+      n, part, colour = m.hp, hp, hp > 0.25 and (on > 0 and YELLOW or C.amber) or C.danger
+    end
+    local yy = y + 50 + i * 9
+    fill(x + 5, yy - 2, w - 34, 4, C.dark, 0.75)
+    bar(x + 5.5, yy - 1.5, w - 35, part, colour, 3)
+    Paint.line(tostring(n), x + w - 4, yy, "right", num, C.white, edge, 1, 0.6)
   end
 end
 

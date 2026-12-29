@@ -11,6 +11,7 @@ local Paint = require("src.ui.paint")
 local Layout = require("src.ui.layout")
 local Gauge = require("src.ui.battle.gauge")
 local L = require("data.ui.battle")
+local Portrait = require("src.ui.battle.portrait")
 local C, D = L.wheel.colours, L.pieces
 local lg = love and love.graphics
 local TAU = 2 * math.pi
@@ -112,6 +113,38 @@ function M.card(m, r, active)
   local hp = Gauge.share(m, "hp")
   value(T("stat.hp"), m.hp, hp, tx, y + 21, tw, hp > D.low and D.hp or D.danger)
   value(T("stat.sp"), m.sp or 0, Gauge.share(m, "sp"), tx, y + 31, tw, D.sp)
+end
+
+-- A plate of the page "Relief Digimon", r = { x, y, w, h }: m with its portrait, nil: nobody stands there; on: how strong
+-- the light is on a chosen one, 0 to 1
+function M.place(m, r, on)
+  local x, y, w, h = r[1], r[2], r[3], r[4]
+  pane(m and "place" or "place.empty", x, y, w, h, 9, 4, m and D.card or D.empty, nil, nil, m and 1 or 0.6)
+  if on > 0 then pane(m and "place.on" or "place.empty.on", x, y, w, h, 9, 4, D.active, C.hot[1], C.hot[2], on) end
+  local cx = x + w / 2
+  if not m then return end
+  local kind = on > 0 and "on" or "off"
+  local edge, glow = on > 0 and C.hot[1] or C.bright, on > 0 and C.hot[2] or C.glow
+  Paint.put(Paint.picture("ring.large." .. kind, 60, 60, ring, 19, edge, glow), cx, y + 23)
+  Portrait.draw(m, cx, y + 23)
+  local lv = T("lv", m.level)
+  Paint.line(lv, x + w - 5, y + 9, "right", Paint.fitting(lv, w / 2 - 20, Paint.TECH, NUMBER), C.hint, C.edge, 1, 0.7)
+  local tx, tw = x + 6, w - 12
+  local name = Paint.fitting(m.name, tw, Paint.TECH, SMALL)
+  Paint.line(
+    Layout.fit(m.name, tw, name),
+    cx,
+    y + 48,
+    "center",
+    name,
+    C.letters,
+    on > 0 and C.hotEdge or C.edge,
+    1,
+    0.9
+  )
+  local hp = Gauge.share(m, "hp")
+  value(T("stat.hp"), m.hp, hp, tx, y + 58, tw, hp > D.low and D.hp or D.danger)
+  value(T("stat.sp"), m.sp or 0, Gauge.share(m, "sp"), tx, y + 67, tw, D.sp)
 end
 
 -- The turn order: order[1] is next or has its turn

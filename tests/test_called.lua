@@ -14,7 +14,7 @@ love = {
 local Battle, App, Combat = require("src.scenes.battle"), require("src.app"), require("src.combat")
 local Sound = require("src.sound")
 Sound.answer, Sound.scene, Sound.menu = nothing, nothing, nothing
-local look = { reliefs = function() return true end }
+local look = {}
 Battle.look = function() return look end
 
 local function mon(name, place, hp, enemy)
@@ -106,23 +106,76 @@ s.wait = function() error("nothing ends a turn here") end
 s:pressed("secondary")
 assert(s.phase == "wait" and not s.relieves)
 
--- without the page: a list
-look.reliefs = nil
-s = battle(DAWN)
-s:advance()
-s:advance()
-assert(s.phase == "bag" and s.changes)
-s:pressed("secondary")
-assert(s.phase == "bag", "somebody has to come")
-s:pressed("primary")
-s:pressed("primary")
-assert(s.leaves == a and App.state.reserve[1] == x, "a fallen one does not come in")
-s:pressed("down")
-s:pressed("primary")
-assert(s.party[1] == y and s.bag:current().done)
-s:pressed("primary")
-assert(s.phase == "wait" and not s.changes)
-look.reliefs = function() return true end
+-- touched: somebody of the other row, another one of the same, a fallen one, an empty place; and which buttons there are
+s = called(DAWN)
+local function back_over()
+  return table.concat({ tostring((s:reliefButtons())), tostring((select(2, s:reliefButtons()))) }, " ")
+end
+assert(back_over() == "false false", "somebody has to come")
+s:reliefAt(2, 4)
+s:reliefAt(1, 1)
+assert(not s.relief.picked, "first who leaves")
+s:reliefAt(1, 2)
+s:reliefAt(1, 3)
+assert(s.relief.picked.col == 3 and back_over() == "true false")
+s:reliefAt(2, 3)
+assert(s.party[2] == b, "a fallen one does not come in")
+s:reliefAt(2, 4)
+assert(s.party[2] == y and y.place == 3 and not b.place and back_over() == "false true")
+
+-- the same by touching the page of the modern screen, in windows of all shapes
+do
+  local View, Input = require("src.core.view"), require("src.core.input")
+  local Change = require("src.ui.battle.change")
+  local seen = {}
+  local reliefAt, pressed = Battle.reliefAt, Battle.pressed
+  Battle.reliefAt = function(_, row, i) seen[row .. "/" .. i] = true end
+  Battle.pressed = function(self, act) seen[act .. (self.sure and tostring(self.sure.yes) or "")] = true end
+  for _, w in ipairs({ 360, 480, 640, 860 }) do
+    for _, device in ipairs({ "keys", "touch" }) do
+      View.w, View.h, Input.device, seen = w, 360, device, {}
+      local right = 0
+      local function all()
+        for px = 0, w - 1, 4 do
+          for py = 0, 359, 4 do
+            local n = 0
+            for _ in pairs(seen) do
+              n = n + 1
+            end
+            Change.pointer(s, px, py)
+            local now = 0
+            for _ in pairs(seen) do
+              now = now + 1
+            end
+            if now > n then right = math.max(right, px) end
+          end
+        end
+      end
+      s.sure = nil
+      all()
+      s.sure = {}
+      all()
+      s.sure = nil
+      for _, what in ipairs({
+        "1/1",
+        "1/2",
+        "1/3",
+        "1/4",
+        "1/5",
+        "2/3",
+        "2/4",
+        "2/5",
+        "menu",
+        "primarytrue",
+        "primaryfalse",
+      }) do
+        assert(seen[what], what .. " can't be touched at " .. w)
+      end
+      assert(right < w - (device == "touch" and 100 or 0), "under the button A")
+    end
+  end
+  Battle.reliefAt, Battle.pressed = reliefAt, pressed
+end
 
 -- lost: nobody stands any more, or those who wait may not fight; that is looked at before a victory
 s = battle(DS)

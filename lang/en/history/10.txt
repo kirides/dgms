@@ -14,4 +14,5 @@
 - Battle: the skill list shows the element of a skill as the sign of the game instead of a word.
 - Battle: when all three Digimon in front are down, the relief Digimon take over, as in the original. Before, the battle was lost although some of them could still fight.
 - World DS, Dawn, Dusk: "Move" now has the button to change with a relief Digimon, as in the original. It takes the turn.
+- Modern battle screen: changing with relief Digimon has a page with portraits, the five places and a last question, in the style of each theme.
 - World DS, Dawn, Dusk: the speed of relief Digimon counts for the order of turns, as in the original.

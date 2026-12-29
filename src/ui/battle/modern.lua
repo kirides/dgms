@@ -51,15 +51,27 @@ local function around()
 end
 
 -- More commands on small plates over the wheel, each with a key of its own: two in Lost Evolution, and in the other games
--- one to those who wait while somebody moves. Answers all of them, or the one at x, y.
+-- one to those who wait while somebody moves. Each is as wide as its key and its word need. Answers all of them, or the
+-- one at x, y.
 local function more(self, x, y)
   local cx, cy = anchor(L.wheel)
   local all = self.phase == "command" and App.content.game.autoAndChange and L.wheel.more
     or self.phase == "move" and self:canSwap() and L.wheel.swap
     or NONE
-  for i, b in ipairs(all) do
-    local m = L.wheel.small
-    b.x, b.y, b.w, b.h = cx - m.left + (i - (#all + 1) / 2) * (m.w + m.gap) - m.w / 2, cy - m.up, m.w, m.h
+  local m, n, total = L.wheel.small, #all, 0
+  local most = n > 0 and (m.room[n] - (n - 1) * m.gap) / n
+  for _, b in ipairs(all) do
+    local key, f = Input.device ~= "touch" and Input.hint(b.key) or nil, App.fonts.small
+    b.sign, b.signFont = key, key and Pads.isSign(key) and f or App.fonts.tiny
+    b.signs = key and b.signFont:getWidth(key) + m.pad[2] or 0
+    b.w = math.min(most, math.max(m.w, math.ceil(b.signs + f:getWidth(T(b.label)) + 2 * m.pad[1])))
+    total = total + b.w + m.gap
+  end
+  -- they grow to the left until they are at the edge
+  local left = math.max(m.edge, cx - m.left + (n * (m.w + m.gap) + m.gap) / 2 - total)
+  for _, b in ipairs(all) do
+    b.x, b.y, b.h = left, cy - m.up, m.h
+    left = left + b.w + m.gap
     if x and Layout.holds({ b.x, b.y, b.w, b.h }, x, y) then return b end
   end
   return not x and all or nil
@@ -599,17 +611,20 @@ function M.drawWheel(self)
     piece("wheel").draw(cx, cy, around(), self.choice, self.phase == "command", self.t)
   end
   for _, b in ipairs(more(self)) do
-    local c, key = self:cannot(b.id) and 0.5 or 1, Input.hint(b.key)
+    local c, pad = self:cannot(b.id) and 0.5 or 1, L.wheel.small.pad[1]
     piece("frame")(b.x, b.y, b.w, b.h)
-    lg.setFont(App.fonts.small)
+    local word, f = Layout.fit(T(b.label), b.w - 2 * pad - b.signs, App.fonts.small, App.fonts.tiny)
+    lg.setFont(f)
     lg.setColor(1, 1, 1, c)
-    local room, f = 0, key and Pads.isSign(key) and App.fonts.small or App.fonts.tiny
-    if key and Input.device ~= "touch" then room = math.max(12, f:getWidth(key) + 5) end
-    lg.printf(T(b.label), b.x + 2 + room, b.y + (b.h - App.fonts.small:getHeight()) / 2, b.w - 4 - room, "center")
-    if room > 0 then
-      lg.setFont(f)
+    lg.print(
+      word,
+      b.x + pad + b.signs + (b.w - 2 * pad - b.signs - f:getWidth(word)) / 2,
+      b.y + (b.h - f:getHeight()) / 2
+    )
+    if b.sign then
+      lg.setFont(b.signFont)
       lg.setColor(1, 0.86, 0.36, c)
-      lg.print(key, b.x + 5, b.y + (b.h - f:getHeight()) / 2)
+      lg.print(b.sign, b.x + pad, b.y + (b.h - b.signFont:getHeight()) / 2)
     end
   end
 end

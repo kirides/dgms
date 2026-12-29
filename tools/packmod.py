@@ -4,7 +4,7 @@
     python tools/packmod.py my_pack                  my_pack.zip beside the folder
     python tools/packmod.py my_pack --to X:\\mods     into another folder, or a name that ends with .zip
     python tools/packmod.py my_pack --models low     my_pack_low.zip with only the smallest 3D models, where there is little room
-    python tools/packmod.py my_pack --medium         my_pack_medium_low.zip with the medium and low 3D models, without the largest and the smallest
+    python tools/packmod.py my_pack --medium         my_pack_up_to_medium.zip with all 3D models but the largest
 
 One file is opened once, where a folder of hundreds is slow to open one by one, above all on the PS Vita. What is packed already
 (.png, .glb) is stored as it is, so that it is read in one go; only a file that becomes much smaller is compressed.
@@ -108,14 +108,14 @@ if __name__ == "__main__":
     ap.add_argument("--to", metavar="PATH", help="a folder, or the name of the .zip")
     some = ap.add_mutually_exclusive_group()
     some.add_argument("--models", choices=list(LEVELS), help="only this level of detail of the 3D models")
-    some.add_argument("--medium", action="store_true", help="only the medium and low levels of the 3D models")
+    some.add_argument("--medium", action="store_true", help="all levels of the 3D models up to medium: without high")
     a = ap.parse_args()
-    levels = ["medium", "low"] if a.medium else [a.models] if a.models else []
+    levels = ["medium", "low", "lowest"] if a.medium else [a.models] if a.models else []
     folder = os.path.abspath(a.folder)
     if not os.path.isdir(folder):
         sys.exit("%s is no folder" % a.folder)
     target = a.to or os.path.dirname(folder)
     if not target.lower().endswith(".zip"):
         os.makedirs(target, exist_ok=True)
-        target = os.path.join(target, "_".join([os.path.basename(folder)] + levels) + ".zip")
+        target = os.path.join(target, os.path.basename(folder) + ("_up_to_medium" if a.medium else "_" + a.models if a.models else "") + ".zip")
     pack(folder, target, levels)

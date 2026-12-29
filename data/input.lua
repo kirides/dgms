@@ -15,7 +15,7 @@ return {
     menu = { "key:tab", "key:c", "pad:start", "pad:y" },
     tab_prev = { "key:q", "key:pageup", "pad:leftshoulder" },
     tab_next = { "key:e", "key:pagedown", "pad:rightshoulder" },
-    farm = { "key:v", "pad:back" }, -- the farm at the top right, on and off
+    farm = { "key:v", "pad:back" }, -- at the top right: minimap, farm, or neither and a finger moves the view
     fullscreen = { "key:f11" },
     perf = { "key:f3", vita and "axis:rightx-" or nil }, -- frames per second, all numbers, off (src/perf.lua)
     -- fast forward (src/speed.lua): on and off, one step faster, one step slower.

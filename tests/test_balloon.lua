@@ -73,6 +73,15 @@ for _, look in ipairs({
   )
   local a0, a1, b0, b1 = range(B.box(U.body, 1.1))
   assert(a0 > x0 and a1 < x1 and b0 > y0 and b1 < y1)
+  -- the ring of the portrait lies inside the outline, or has one of its own
+  local r = U.ring
+  local out, half = r.r + r.w / 2, U.body.h / 2
+  for i = 0, 63 do
+    local x, y = r.x + math.cos(i * math.pi / 32) * out, r.y + math.sin(i * math.pi / 32) * out
+    local round = U.body.corner and 0 or U.body.round * (1 - math.sqrt(1 - ((y - U.body.y - half) / half) ^ 2))
+    assert(r.edge or x >= U.body.x + round + U.body.layers[2].inset - 0.1, look .. ": the ring cuts the outline")
+  end
+  assert(not r.edge or r.x - out - r.edge >= U.room[1])
   local reach
   for _, l in ipairs(U.body.layers) do
     if not l.body then

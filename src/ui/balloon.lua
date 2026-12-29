@@ -217,6 +217,12 @@ local function shape(tail, up, k)
     lg.setColor(l.colour)
     fill(B.box(U.plate, l.inset, l.top, l.bottom), soft)
   end
+  if tail ~= "plate" and r.edge then -- the outline around the ring; the balloon covers what lies inside of it
+    local reach = r.r + r.w / 2 + r.edge
+    lg.setColor(b.layers[1].colour)
+    lg.circle("fill", r.x, r.y, reach, 64)
+    if soft then lg.circle("line", r.x, r.y, reach, 64) end
+  end
   for _, l in ipairs(tail == "plate" and {} or b.layers) do
     lg.setColor(l.colour)
     fill(B.box(b, l.inset, l.top, l.bottom), soft)

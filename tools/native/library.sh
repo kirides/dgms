@@ -86,6 +86,14 @@ android() {
   # 16384: the size of a page on newer phones. libc++_shared.so is in the app as well
   "$BIN/$T-clang++" -shared -s -Wl,-z,nodelete -Wl,-z,now -Wl,-z,max-page-size=16384 -Wl,--no-undefined -Wl,--build-id=none \
     -Wl,--version-script="$WORK/dgms.map" -o "$OUT/dgms-android.so" "$WORK"/o/*.o "$WORK/libluajit.so" -lc++_shared
+  # Text, sprites and boxes (tools/vita/draw.cpp) with the classes of LÖVE 12 itself, which the app has as libliblove.so: a library of its own, so
+  # that the rest works with any LÖVE. What it takes from there is only looked up when it is loaded; without it all is drawn by Lua
+  curl -sSfL --retry 3 "https://github.com/love2d/love/archive/$LOVE.tar.gz" | tar xz -C "$WORK" --strip-components=1 --wildcards '*/src/*.h' '*/src/*.hpp'
+  "$BIN/$T-clang" -shared -fPIC -nostdlib -Wl,-soname,libliblove.so -o "$WORK/libliblove.so" -xc /dev/null
+  "$BIN/$T-clang++" -O2 -fPIC -std=c++17 -DDGMS_LOVE12 -I"$WORK/lua" -I"$WORK/src" -I"$WORK/src/modules" -I"$WORK/src/libraries" \
+    -ffile-prefix-map="$WORK"=lib -ffile-prefix-map="$VITA"=vita -c -o "$WORK/draw.o" "$VITA/draw.cpp"
+  "$BIN/$T-clang++" -shared -s -Wl,-z,nodelete -Wl,-z,now -Wl,-z,max-page-size=16384 -Wl,--build-id=none -Wl,--no-as-needed \
+    -Wl,--unresolved-symbols=ignore-all -o "$OUT/dgms-draw-android.so" "$WORK/draw.o" "$WORK/libliblove.so" "$WORK/libluajit.so" -lc++_shared
 }
 
 for os in ${*:-windows linux}; do $os; done

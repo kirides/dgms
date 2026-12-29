@@ -24,6 +24,46 @@ using namespace love::graphics;
 
 namespace {
 
+// The Vita has LÖVE 11, the app for Android LÖVE 12 (DGMS_LOVE12, see tools/native/library.sh), where some things have other names
+#ifdef DGMS_LOVE12
+typedef love::font::ColoredCodepoints Letters;
+typedef love::font::ColoredString Words;
+typedef Graphics::BatchedDrawCommand Request;
+typedef Graphics::BatchedVertexData Room;
+typedef CommonFormat Format;
+typedef TriangleIndexMode Order;
+const Order ORDER_QUADS = TRIANGLEINDEX_QUADS, ORDER_FAN = TRIANGLEINDEX_FAN, ORDER_STRIP = TRIANGLEINDEX_STRIP;
+Room request(Graphics *gfx, const Request &d) { return gfx->requestBatchedDraw(d); }
+Format flatFormat(bool flat) { return getSinglePositionFormat(flat); }
+bool onCanvas(Graphics *gfx) { return gfx->isRenderTargetActive(); }
+void decode(const std::string &text, Letters &to) { love::font::getCodepointsFromString(text, to.cps); }
+void blend(Graphics *gfx, bool multiplied) { gfx->setBlendMode(BLEND_ALPHA, multiplied ? BLENDALPHA_PREMULTIPLIED : BLENDALPHA_MULTIPLY); }
+std::vector<Font::DrawCommand> cornersOf(Font *font, const Letters &letters, const Colorf &color, std::vector<Font::GlyphVertex> &to, Vector2 at)
+{
+	return font->generateVertices(letters, Range(), color, to, 0, at);
+}
+#else
+typedef Font::ColoredCodepoints Letters;
+typedef Font::ColoredString Words;
+typedef Graphics::StreamDrawCommand Request;
+typedef Graphics::StreamVertexData Room;
+typedef vertex::CommonFormat Format;
+typedef vertex::TriangleIndexMode Order;
+const Order ORDER_QUADS = Order::QUADS, ORDER_FAN = Order::FAN, ORDER_STRIP = Order::STRIP;
+Room request(Graphics *gfx, const Request &d) { return gfx->requestStreamDraw(d); }
+Format flatFormat(bool flat) { return vertex::getSinglePositionFormat(flat); }
+bool onCanvas(Graphics *gfx) { return gfx->isCanvasActive(); }
+void decode(const std::string &text, Letters &to) { Font::getCodepointsFromString(text, to.cps); }
+void blend(Graphics *gfx, bool multiplied)
+{
+	gfx->setBlendMode(Graphics::BLEND_ALPHA, multiplied ? Graphics::BLENDALPHA_PREMULTIPLIED : Graphics::BLENDALPHA_MULTIPLY);
+}
+std::vector<Font::DrawCommand> cornersOf(Font *font, const Letters &letters, const Colorf &color, std::vector<Font::GlyphVertex> &to, Vector2 at)
+{
+	return font->generateVertices(letters, color, to, 0, at);
+}
+#endif
+
 Graphics *lg() { return Module::getInstance<Graphics>(Module::M_GRAPHICS); }
 
 // Text -------------------------------------------------------------------------------------------------------------------------------------------
@@ -92,9 +132,9 @@ Looks &looksOf(Font *font)
 	return l;
 }
 
-void layer(Look &l, Font *font, const Font::ColoredCodepoints &letters, const Colorf &color, float x, float y)
+void layer(Look &l, Font *font, const Letters &letters, const Colorf &color, float x, float y)
 {
-	for (const Font::DrawCommand &c : font->generateVertices(letters, color, l.corners, 0, Vector2(x, y)))
+	for (const Font::DrawCommand &c : cornersOf(font, letters, color, l.corners, Vector2(x, y)))
 	{
 		if (!l.commands.empty() && l.commands.back().texture == c.texture)
 			l.commands.back().vertexcount += c.vertexcount;
@@ -104,7 +144,7 @@ void layer(Look &l, Font *font, const Font::ColoredCodepoints &letters, const Co
 }
 
 // The letters once more in another colour, but only what lies above the cut. That is between two px, so each px stays as it was
-void upper(Look &l, Font *font, const Font::ColoredCodepoints &letters, const Colorf &color)
+void upper(Look &l, Font *font, const Letters &letters, const Colorf &color)
 {
 	size_t first = l.corners.size();
 	layer(l, font, letters, color, 0, 0);
@@ -131,8 +171,8 @@ void upper(Look &l, Font *font, const Font::ColoredCodepoints &letters, const Co
 
 void make(Look &l, Font *font, const std::string &text, const Colorf &inner, const Colorf &edge, const Colorf &top)
 {
-	Font::ColoredCodepoints letters;
-	Font::getCodepointsFromString(text, letters.cps);
+	Letters letters;
+	decode(text, letters);
 	// a letter that is new to the font may move all others in its picture: then once more
 	for (int again = 0; again < 3; again++)
 	{
@@ -201,12 +241,12 @@ bool text(Graphics *gfx, const char *s, size_t size, double x, double y, const P
 
 	for (const Font::DrawCommand &c : l->commands)
 	{
-		Graphics::StreamDrawCommand d;
+		Request d;
 		d.formats[0] = Font::vertexFormat;
-		d.indexMode = vertex::TriangleIndexMode::QUADS;
+		d.indexMode = ORDER_QUADS;
 		d.vertexCount = c.vertexcount;
 		d.texture = c.texture;
-		Font::GlyphVertex *to = (Font::GlyphVertex *) gfx->requestStreamDraw(d).stream[0];
+		Font::GlyphVertex *to = (Font::GlyphVertex *) request(gfx, d).stream[0];
 		const Font::GlyphVertex *from = &l->corners[c.startvertex];
 		const float zoom = (float) scale, left = (float) X, top = (float) Y;
 		for (int i = 0; i < c.vertexcount; i++)
@@ -220,7 +260,7 @@ bool text(Graphics *gfx, const char *s, size_t size, double x, double y, const P
 }
 
 // One text as LÖVE draws it, but beginning on a whole px
-void once(Graphics *gfx, const std::vector<Font::ColoredString> &s, double x, double y, float turn = 0, float sx = 1, float sy = 1, float ox = 0,
+void once(Graphics *gfx, const std::vector<Words> &s, double x, double y, float turn = 0, float sx = 1, float sy = 1, float ox = 0,
 	float oy = 0)
 {
 	Vector2 p = gfx->transformPoint(Vector2((float) x, (float) y));
@@ -300,7 +340,7 @@ int outlined(lua_State *L)
 		gfx->setColor(inner);
 		if (text(gfx, s, size, x, y, around, edge))
 			return;
-		std::vector<Font::ColoredString> one = {{std::string(s, size), Colorf(1, 1, 1, 1)}};
+		std::vector<Words> one = {{std::string(s, size), Colorf(1, 1, 1, 1)}};
 		gfx->setColor(edge);
 		for (size_t i = 0; i + 1 < around->at.size(); i += 2)
 			once(gfx, one, x + around->at[i], y + around->at[i + 1]);
@@ -447,7 +487,7 @@ void show(Graphics *gfx, const Strip *s, int anim, double ticks, float x, float 
 		return;
 	gfx->setColor(Colorf(1, 1, 1, alpha));
 	x -= f->ax, y -= f->ay;
-	if (!gfx->isCanvasActive()) // nothing of it on the screen
+	if (!onCanvas(gfx)) // nothing of it on the screen
 	{
 		Vector2 p = gfx->transformPoint(Vector2(x, y)), q = gfx->transformPoint(Vector2(x + s->w, y + s->h));
 		if (std::max(p.x, q.x) < 0 || std::max(p.y, q.y) < 0 || std::min(p.x, q.x) > gfx->getPixelWidth()
@@ -509,7 +549,7 @@ int line(lua_State *L)
 		gfx->setColor(inner);
 		if (text(gfx, s, size, x, y, at, edge))
 			return;
-		std::vector<Font::ColoredString> one = {{std::string(s, size), Colorf(1, 1, 1, 1)}};
+		std::vector<Words> one = {{std::string(s, size), Colorf(1, 1, 1, 1)}};
 		gfx->setColor(edge);
 		for (size_t i = 0; i + 1 < at->at.size(); i += 2)
 			once(gfx, one, x + at->at[i], y + at->at[i + 1]);
@@ -571,9 +611,9 @@ int put(lua_State *L)
 	luax_catchexcept(L, [&]() {
 		Graphics *gfx = lg();
 		gfx->setColor(Colorf(a, a, a, a));
-		gfx->setBlendMode(Graphics::BLEND_ALPHA, Graphics::BLENDALPHA_PREMULTIPLIED);
+		blend(gfx, true);
 		gfx->draw(image, Matrix4(x, y, turn, k, k, w, h, 0, 0));
-		gfx->setBlendMode(Graphics::BLEND_ALPHA, Graphics::BLENDALPHA_MULTIPLY);
+		blend(gfx, false);
 	});
 	return 0;
 }
@@ -668,19 +708,19 @@ Color32 between(const Shade &a, const Shade &b, double k)
 }
 
 // corners and shades, the way a mesh of LÖVE shows them, but together with what is drawn before and after
-void flush(lua_State *L, vertex::TriangleIndexMode mode)
+void flush(lua_State *L, Order mode)
 {
 	luax_catchexcept(L, [&]() {
 		Graphics *gfx = lg();
 		gfx->setColor(Colorf(1, 1, 1, 1));
 		const Matrix4 &t = gfx->getTransform();
 		bool flat = t.isAffine2DTransform();
-		Graphics::StreamDrawCommand d;
-		d.formats[0] = vertex::getSinglePositionFormat(flat);
-		d.formats[1] = vertex::CommonFormat::RGBAub;
+		Request d;
+		d.formats[0] = flatFormat(flat);
+		d.formats[1] = Format::RGBAub;
 		d.indexMode = mode;
 		d.vertexCount = (int) corners.size();
-		Graphics::StreamVertexData to = gfx->requestStreamDraw(d);
+		Room to = request(gfx, d);
 		if (flat)
 			t.transformXY((Vector2 *) to.stream[0], corners.data(), d.vertexCount);
 		else
@@ -707,7 +747,7 @@ int shaded(lua_State *L)
 {
 	points(L, 1);
 	across(shade(L, 2), shade(L, 3), lua_toboolean(L, 4));
-	flush(L, vertex::TriangleIndexMode::FAN);
+	flush(L, ORDER_FAN);
 	return 0;
 }
 
@@ -717,7 +757,7 @@ int band(lua_State *L)
 	float r = luaL_checknumber(L, 1) + luaL_checknumber(L, 3), b = luaL_checknumber(L, 2) + luaL_checknumber(L, 4);
 	corners.assign({Vector2(x, y), Vector2(r, y), Vector2(r, b), Vector2(x, b)});
 	across(shade(L, 5), shade(L, 6), lua_toboolean(L, 7));
-	flush(L, vertex::TriangleIndexMode::FAN);
+	flush(L, ORDER_FAN);
 	return 0;
 }
 
@@ -734,7 +774,7 @@ int disc(lua_State *L)
 		corners.push_back(Vector2((float) (cos(a) * r), (float) (sin(a) * r)));
 		shades.push_back(edge);
 	}
-	flush(L, vertex::TriangleIndexMode::FAN);
+	flush(L, ORDER_FAN);
 	return 0;
 }
 
@@ -754,7 +794,7 @@ int sector(lua_State *L)
 		shades.push_back(c1);
 		shades.push_back(c2);
 	}
-	flush(L, vertex::TriangleIndexMode::STRIP);
+	flush(L, ORDER_STRIP);
 	return 0;
 }
 

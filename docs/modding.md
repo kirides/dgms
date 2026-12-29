@@ -26,7 +26,7 @@ engine again after a change.
 
 A `.zip` stays packed: the game keeps it as one file in `mods/` and reads from it what it needs, so a pack of hundreds of pictures is opened once. That matters where
 opening files is slow, above all on the PS Vita. `python tools/packmod.py my_mod` packs a folder that way: `.png` and `.glb`, which are compressed already, are stored as they
-are. With `--models lowest` (or `low`, `medium`, `high`) only that level of the 3D models goes in, for devices with little room. Any other `.zip` works too. You can also copy the `.zip` into `mods/` yourself, under any name. When there is a folder and a `.zip` with the same `id`, the folder counts.
+are. With `--models lowest` (or `low`, `medium`, `high`) only that level of the 3D models goes in, for devices with little room, and with `--medium` the medium and the low one. Any other `.zip` works too. You can also copy the `.zip` into `mods/` yourself, under any name. When there is a folder and a `.zip` with the same `id`, the folder counts.
 
 ## mod.lua
 

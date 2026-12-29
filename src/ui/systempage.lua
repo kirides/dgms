@@ -4,6 +4,7 @@ local Input = require("src.core.input")
 local Skin = require("src.ui.skin")
 local Theme = require("src.ui.theme")
 local Layout = require("src.ui.layout")
+local View = require("src.core.view")
 local App = require("src.app")
 local G = require("src.gfx")
 local St = require("src.state")
@@ -62,7 +63,10 @@ local NAMES = { -- the name of each part, and what stands in it
 }
 local HIGH = 26 -- px for the name of a part; for a finger it is larger
 local WIDE = 560 -- below this width what stands at the right goes under the list
-local UNDER = { general = 78, input = 60, performance = 78, fixes = 138 } -- px for it there, by part
+local UNDER = { general = 78, input = 60, performance = 78, fixes = 78 } -- px for it there at least, by part
+local STRIP, REST = 20, 6 -- px of its card above and below the text
+local KEEP = { finger = 4, keys = 5 } -- rows of the list that stay on show, however long a text is
+local WAIT, PACE = 2.5, 14 -- a text that is still too long scrolls: seconds it stands still at both ends, px per second
 
 function P.new() return setmetatable({ list = List.new(nil, true), tab = 1, inside = false, tabRects = {} }, P) end
 
@@ -115,8 +119,8 @@ local function settingRow(item)
   local about
   if item.restart then
     local text = T(item.label .. ".text")
-    if Settings.waits(item) then text = text .. "\n\n" .. T("system.waits", Settings.label(item)) end
-    about = { T(item.label), text }
+    local longest = text .. "\n\n" .. T("system.waits", Settings.label(item))
+    about = { T(item.label), Settings.waits(item) and longest or text, longest }
   end
   return {
     label = T(item.label),
@@ -444,6 +448,63 @@ function P:drawList(x, y, w, h)
   if row then row.right = value end
 end
 
+-- What is told about a row: title, text, and the longest the text can get; nil where there is nothing
+local function told(row)
+  if row and row.fix then
+    local text = Fixes.describe(App.content, row.fix)
+    return Fixes.title(row.fix), text, text
+  elseif row and row.about then
+    return row.about[1], row.about[2], row.about[3] or row.about[2]
+  end
+end
+
+local function tall(text, font, w)
+  local _, lines = font:getWrap(text, w)
+  return #lines * font:getHeight() * font:getLineHeight()
+end
+
+-- Writes a text of any length into a box: where it is too long without empty lines, then in small letters, and if that
+-- does not help it scrolls by itself.
+function P:explain(text, x, y, w, h)
+  local lg, small, now = love.graphics, App.fonts.small, love.timer.getTime()
+  local f = self.fitted
+  if not f or f.text ~= text or f.w ~= w or f.h ~= h or f.small ~= small then -- worked out once, not in each picture
+    f = { text = text, w = w, h = h, small = small, shown = text, font = small, since = now }
+    f.high = tall(text, small, w)
+    if f.high > h then
+      f.shown = text:gsub("\n\n+", "\n")
+      f.high = tall(f.shown, small, w)
+    end
+    if f.high > h then
+      f.font = App.fonts.tiny
+      f.high = tall(f.shown, f.font, w)
+    end
+    self.fitted = f
+  end
+  local off, way = 0, f.high - h
+  if way > 0 then off = Layout.clamp(((now - f.since) % (2 * WAIT + way / PACE) - WAIT) * PACE, 0, way) end
+  View.scissor(x, y, w, h)
+  lg.setFont(f.font)
+  lg.setColor(1, 1, 1)
+  lg.printf(f.shown, x, y - math.floor(off), w)
+  View.scissor()
+end
+
+-- Height of the box under the list: enough for the longest text of the part, so that it stays the same from row to row
+function P:under(w, h)
+  local rows, font = self.list.rows, App.fonts.small
+  if self.sized ~= rows or self.sizedFor ~= w or self.sizedFont ~= font then
+    self.sized, self.sizedFor, self.sizedFont = rows, w, font
+    self.need = UNDER[self.parts[self.tab]] or 0
+    for _, row in ipairs(rows) do
+      local _, _, text = told(row)
+      if text then self.need = math.max(self.need, math.ceil(tall(text, font, w - 14)) + STRIP + REST) end
+    end
+  end
+  local keep = (Input.touchMode and KEEP.finger or KEEP.keys) * List.row() + 2 * List.FRAME
+  return math.min(self.need, h - keep - 6)
+end
+
 -- What the tamer card tells: { { label, value }, ... }; long: as on the card of Lost Evolution
 function P:facts(long, girl)
   local st, content, out = App.state, App.content, {}
@@ -485,24 +546,14 @@ end
 
 -- Under the list, where there is no room beside it: the same in short
 function P:drawUnder(x, y, w, h)
-  local row, small, title, text = self.list:current(), App.fonts.small, nil, nil
-  if row and row.fix then
-    title, text = Fixes.title(row.fix), Fixes.describe(App.content, row.fix)
-  elseif row and row.about then
-    title, text = row.about[1], row.about[2]
-  elseif row and row.action then
+  local row, small = self.list:current(), App.fonts.small
+  local title, text = told(row)
+  if row and row.action then
     title, text = T("system.used"), labels(row.action)
   end
   local name = App.state.name or App.content.game.playerName or T("tamer")
   local top = Skin.card("green", x, y, w, h, title or T("system.info") .. ": " .. name) + 2
-  if text then
-    local View = require("src.core.view")
-    View.scissor(x, top, w, y + h - top - 3)
-    love.graphics.setFont(small)
-    love.graphics.setColor(1, 1, 1)
-    love.graphics.printf(text, x + 7, top, w - 14)
-    return View.scissor()
-  end
+  if text then return self:explain(text, x + 7, top, w - 14, y + h - top - 4) end
   local wide = math.floor((w - 14) / 2)
   for i, fact in ipairs(self:facts(false)) do -- in two columns
     local fx, fy = x + 7 + (i - 1) % 2 * wide, top + math.floor((i - 1) / 2) * 17
@@ -527,8 +578,8 @@ function P:draw(x, y, w, h)
   self:drawTabs(x, y, tw)
   x, w = x + tw + 8, w - tw - 8
   if narrow then
-    local under = UNDER[self.parts[self.tab]]
-    if not under then return self:drawList(x, y, w, h) end
+    local under = self:under(w, h)
+    if under == 0 then return self:drawList(x, y, w, h) end
     self:drawList(x, y, w, h - under - 6)
     return self:drawUnder(x, y + h - under, w, under)
   end
@@ -536,14 +587,10 @@ function P:draw(x, y, w, h)
   self:drawList(x, y, lw, h)
   local row, dx = self.list:current(), x + lw + 12
   local dw, yy = x + w - dx, y + 2
-  if row and (row.fix or row.about) then
-    local title, text =
-      row.fix and Fixes.title(row.fix) or row.about[1], row.fix and Fixes.describe(content, row.fix) or row.about[2]
-    local top = Skin.card("green", dx, yy, dw - 6, h - 4, title)
-    love.graphics.setFont(small)
-    love.graphics.setColor(1, 1, 1)
-    love.graphics.printf(text, dx + 7, top + 2, dw - 20)
-    return
+  local title, text = told(row)
+  if text then
+    local top = Skin.card("green", dx, yy, dw - 6, h - 4, title) + 2
+    return self:explain(text, dx + 7, top, dw - 20, yy + h - 4 - top - 4)
   end
   Skin.fancy(T("system.info"), dx, yy, Skin.colours.gold, App.fonts.big)
   yy = yy + 28

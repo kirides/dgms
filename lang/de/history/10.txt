@@ -19,3 +19,4 @@
 - Sprechblasen: Die Schrift bleibt gleich groß, egal ob ein Text zwei oder drei Zeilen hat, und einzelne Wörter stehen nicht mehr allein in einer Zeile.
 - Deutsch: Rund 1.100 Texte in World DS, Dawn und Dusk sind neu umbrochen oder kürzer, damit sie in die Sprechblasen passen.
 - World DS: Der helle Ring um das Porträt schneidet den dunklen Rand der Sprechblase nicht mehr ab.
+- Mod „Natürliches Wachstum“: Ultras kommen ab Gold, einen Rang später als bisher. In allen Spielen kommt ein wildes Digimon außerdem nie weiter, als es in der Wildnis auf seinem Level üblich ist. So tauchen keine Ultras auf, solange die anderen noch Champions sind.

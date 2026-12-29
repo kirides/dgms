@@ -84,7 +84,8 @@ option also from the bag. It only changes `content.restoration` (`times`, `insta
 ## growth
 
 "Natural Growth" for all games: in random encounters one of the enemies can have digivolved. The tamer rank says how often
-and up to which stage, the seed of the playthrough into which form. It is at most 5 levels below the mean of the team, which
+and up to which stage, but never one that is still rare in the wild at its level (`common`). The seed of the playthrough
+says into which form. It is at most 5 levels below the mean of the team, which
 lifts it up to level 60 or to what its form asks for. EXP, bits and food rise with it. Numbers: `mod.lua`.
 `tests/test_growth.lua` checks it.
 

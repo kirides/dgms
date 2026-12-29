@@ -16,6 +16,8 @@ local U = require("data.ui.field").farm
 local Layout = require("src.ui.layout")
 local Num = require("src.num")
 local Typed = require("src.typed")
+local Ahead = require("src.ahead")
+local Native = require("src.native")
 local lg = love.graphics
 
 local V = {}
@@ -146,12 +148,95 @@ function V:nextDeed()
   end
 end
 
+local function fontOf(name) return App.content.battleParts and App.content.battleParts.font(name) end
+
+-- How many parts of the farm day are over
+local function clock(parts)
+  return Layout.clamp(math.floor((App.state.dayTime or 0) / App.content.game.farm.day * parts), 0, parts)
+end
+
+-- The frame around the picture when n parts of the day are over: a clock without a box shows them by its colours
+local function frame(s, n)
+  local swap = {}
+  for i = s.clock.box and s.clock.parts or n, s.clock.parts - 1 do
+    swap[s.clock.first + i] = s.clock.first + i + s.clock.dark
+  end
+  return App.content.battleParts.panel(s.panel, nil, swap)
+end
+
+-- What the view of farm i with picture n needs, into w; in a task it pauses
+local function make(w, i, n, deed)
+  local content = App.content
+  local s = content.game.farm.screen
+  for _, who in ipairs(content.farm.maps[n] and Picture.spots(i, content.farm.maps[n]) or {}) do
+    Picture.ready(who)
+    Native.pause()
+  end
+  if s and content.battleParts then
+    frame(s, clock(s.clock.parts))
+    Native.pause()
+    local name, said = fontOf(s.name.font), deed and fontOf("font00")
+    if name then T.ready(name, s.name.colours) end
+    Native.pause()
+    if said then T.ready(said, U.result.text.colours) end
+  end
+  if s and content.menuSprite then content.menuSprite(s.sign[1]) end
+  Native.pause()
+  w.map, w.places = Picture.load(n) -- last: these pictures are freed by hand
+end
+
+function V:drop()
+  local w = self.work
+  self.work = nil
+  if not w then return end
+  w.task:close()
+  if w.map then Picture.free(w.map) end
+end
+
+-- Whether all of it is there. In one piece it stopped the game on a PS Vita for 0.45 s, so src/ahead.lua makes it, and
+-- the view comes when it is done.
+function V:ready()
+  if not Native.there then return true end
+  local i = which(self, false)
+  local n = Picture.number(i)
+  if self.work and (self.work.i ~= i or self.work.n ~= n) then self:drop() end
+  if not self.work then
+    local w = { i = i, n = n }
+    w.task = Native.task(function() make(w, i, n, self.deed) end)
+    w.task.gentle = true
+    self.work = w
+  end
+  if not self.work.task.over then Ahead.first(self.work.task) end
+  return self.work.task.over or false
+end
+
+-- The frame for the next part of the day, before it begins
+function V:nextFrame()
+  local s = App.content.game.farm.screen
+  if not (Native.there and s and App.content.battleParts) or s.clock.box then return end
+  local n = clock(s.clock.parts) + 1
+  if n > s.clock.parts then n = 0 end
+  if self.later ~= n then
+    self.later = n
+    self.next = Native.task(function() frame(s, n) end)
+    self.next.gentle = true
+  end
+  if not self.next.over then Ahead.first(self.next) end
+end
+
 -- Fades in or out. Answers whether it is to be seen.
 function V:fade(quiet)
   -- a scene hides the view, the moment it takes to change places does not
   self.waited = quiet and (self.waited or 0) + 1 or 0
   local brief = self.alpha > 0 and self.waited <= U.patience
   local wanted = self.deed or Settings.farm and (not quiet or brief)
+  if self.alpha == 0 then
+    if not wanted then
+      self:drop()
+    elseif not self:ready() then
+      return wanted
+    end
+  end
   self.alpha = Num.toward(self.alpha, wanted and 1 or 0, 1 / U.fade)
   return wanted
 end
@@ -174,7 +259,13 @@ function V:loadFarm(leaving)
   local n = Picture.number(self.i)
   if self.number ~= n or self.from ~= self.i then
     if self.number ~= n then
-      self.map, self.places = Picture.load(n)
+      local w = self.work
+      self.work = nil
+      if w and w.map and w.n == n then
+        self.map, self.places = w.map, w.places
+      else
+        self.map, self.places = Picture.load(n)
+      end
     end
     self.number, self.from, self.cam, self.sight, self.tour, self.actors = n, self.i, nil, nil, nil, {}
   end
@@ -234,6 +325,7 @@ function V:step(quiet)
     return
   end
   self.ticks = self.ticks + 1
+  self:nextFrame()
   self:stepSign()
   if not self:loadFarm(not wanted) then return end
 
@@ -264,8 +356,6 @@ end
 
 local E = require("data.games.frames").emotes
 local BUBBLE = { E.drop, E.dots, E.exclamation, E.exclamation } -- by outcome of a deed
-
-local function fontOf(name) return App.content.battleParts and App.content.battleParts.font(name) end
 
 -- One line of text: in the font of the game, else in ours
 local function line(text, x, y, colours, font)
@@ -384,15 +474,12 @@ local function over(self, balloon)
   local s = content.game.farm.screen
   local parts = s and content.battleParts
   if parts then
-    local swap, box = {}, s.clock.box
-    for i = box and s.clock.parts or self.clock(s.clock.parts), s.clock.parts - 1 do
-      swap[s.clock.first + i] = s.clock.first + i + s.clock.dark
-    end
-    local p = parts.panel(s.panel, nil, swap)
+    local box = s.clock.box
+    local p = frame(s, clock(s.clock.parts))
     if p then
       Balloon.picture(p, 0, 0, U.w, U.h)
       if box then -- what is left of the day is dark, from above
-        local dark = math.floor(box[4] * (1 - self.clock(s.clock.parts) / s.clock.parts))
+        local dark = math.floor(box[4] * (1 - clock(s.clock.parts) / s.clock.parts))
         if dark > 0 then Balloon.picture(p, box[1], box[2], box[3], dark, U.w + box[1], box[2]) end
       end
     end
@@ -405,11 +492,6 @@ local function over(self, balloon)
     T.print(f, Typed.farm(content, App.state, self.i), s.name.x, s.name.y, s.name.colours, "center", s.name.w)
   end
   if balloon then balloon() end -- over everything, the frame and its name plate included, as in the original
-end
-
--- How many parts of the farm day are over
-local function clock(parts)
-  return Layout.clamp(math.floor((App.state.dayTime or 0) / App.content.game.farm.day * parts), 0, parts)
 end
 
 local function axis(p, view, size)
@@ -432,7 +514,6 @@ end
 local function inside(self)
   lg.clear(0.1, 0.16, 0.14, 1)
   local cx, cy = axis(self.cam[1], U.w, self.map.w), axis(self.cam[2], U.h, self.map.h)
-  self.clock = clock
   if self.stage then
     self.stage:draw(cx, cy, U.w, U.h)
     local t = self.stage.text

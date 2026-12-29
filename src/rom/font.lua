@@ -123,6 +123,7 @@ local function complete(f, line, free)
     if free(code) then todo[#todo + 1] = { text, code } end
   end
   for _, t in ipairs(todo) do
+    Native.pause()
     local text, code = t[1], t[2]
     local m = MARKED[text] or text == "\195\159" and { "B" }
     local base = m and f.code[m[1]]
@@ -216,6 +217,7 @@ local function drawn(f, value, free, line, tiles)
   local function plain()
     local out = {}
     for y = 0, f.height - 1 do
+      if y % 4 == 0 then Native.pause() end
       for col = 0, M.cols - 1 do
         local i = math.floor(y / h) * M.cols + col
         local wide = i >= f.count and 0 or math.max(0, math.min(w, math.ceil(f.shows and f.shows[i] or w)))
@@ -228,6 +230,7 @@ local function drawn(f, value, free, line, tiles)
   local function quick()
     local all, map, tw, th = {}, {}, w / 8, h / 8
     for i = 0, f.count - 1 do
+      if i % 64 == 63 then Native.pause() end
       if made[i] then
         local b = {}
         for ty = 0, th - 1 do
@@ -290,7 +293,9 @@ function M.load(s, charset)
   -- Fonts with charset.centred have narrow letters in the middle of the cell, but the advance is that of their ink. They
   -- are shown from the left as in the others; f.value stays what the ROM has.
   local left = {}
+  Native.pause()
   for i = 0, charset and charset.centred and f.count - 1 or -1 do
+    if i % 16 == 15 then Native.pause() end
     for x = w - 1, 0, -1 do
       for y = 0, h - 1 do
         if value(i, x, y) ~= 0 then left[i] = x end
@@ -308,6 +313,7 @@ function M.load(s, charset)
     local picture = look(i)
     times[picture] = (times[picture] or 0) + 1
   end
+  Native.pause()
   drawn(f, shown, function(i)
     local picture = look(i)
     return times[picture] >= 4 and picture:find("[^%z]") ~= nil
@@ -344,6 +350,7 @@ function M.nftr(s, decode, edge)
     local after = r:u32(widths + 12)
     widths = after > 0 and after - 8 or 0
   end
+  Native.pause()
   for i = 0, count - 1 do
     left[i], f.advance[i] = left[i] or 0, f.advance[i] or w
   end
@@ -354,6 +361,7 @@ function M.nftr(s, decode, edge)
     if ok and text and text ~= "" and not f.code[text] then f.code[text] = i end
   end
   while map > 0 do
+    Native.pause()
     local at = map - 8
     local first, last, kind = r:u16(at + 8), r:u16(at + 10), r:u16(at + 12)
     if kind == 0 then
@@ -362,6 +370,7 @@ function M.nftr(s, decode, edge)
       end
     elseif kind == 1 then
       for c = first, last do
+        if c % 256 == 255 then Native.pause() end
         has(c, r:u16(at + 20 + 2 * (c - first)))
       end
     else

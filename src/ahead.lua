@@ -3,6 +3,7 @@
 -- with their people and battles. The conversions run on other cores (Native.task); what only the main thread can do is
 -- spread over many frames. Only where the C++ of the game is there: else a place would cost one long frame all the same.
 --   Ahead.place(field)   the player has come to a place   Ahead.step()   once for each frame there   Ahead.stop()
+--   Ahead.first(task)   what somebody waits for now, such as the farm view
 -- Nobody has to wait for it: who needs a thing that is not there yet makes it as before.
 local App = require("src.app")
 local Disk = require("src.diskcache")
@@ -139,24 +140,41 @@ function A.place(field)
   rest = REST
 end
 
+-- Goes on with a task as far as fits into a frame -> true when it is over
+local function work(t)
+  local start, over = love.timer.getTime(), false
+  repeat
+    over = t:go()
+  until over or not t:able() or love.timer.getTime() - start > BUDGET
+  -- what is broken shows when it is needed
+  if over and t.why then Log.info("ahead", "%s", tostring(t.why)) end
+  return over
+end
+
+-- t: a gentle task that goes first in the next step, before all of the list. Who needs it says so again for each step,
+-- and looks at t.over.
+local urgent
+function A.first(t) urgent = t end
+
 function A.step()
-  if not task and not list[at + 1] then return end
+  local now = urgent
+  urgent = nil
+  if not now and not task and not list[at + 1] then return end
   if rest > 0 then
     rest = rest - 1
     return
   end
   if not Memory.spare() then return end
+  if now then
+    now.over = work(now)
+    return
+  end
   if not task then
     at = at + 1
     task = Native.task(list[at])
     task.gentle = true
   end
-  local start, over = love.timer.getTime(), false
-  repeat
-    over = task:go()
-  until over or not task:able() or love.timer.getTime() - start > BUDGET
-  if not over then return end
-  if task.why then Log.info("ahead", "%s", tostring(task.why)) end -- what is broken shows when the player gets there
+  if not work(task) then return end
   task = nil
   if not list[at + 1] then list, at = {}, 0 end
 end

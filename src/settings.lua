@@ -15,6 +15,7 @@ local S = {
   reflections = true,
   models = "high", -- figures of resource packs in battle: "off", "sprites", or how fine the 3D models are (src/model.lua)
   lands = "high", -- places in 3D, where a resource pack has them: "off", or how fine (src/land.lua)
+  landsOn = "high", -- what it was before it was switched off, see S.flat
   walkers = true, -- Digimon and people in those places as 3D models, where a resource pack has them
   landView = "free", -- they are seen in perspective and the player can turn the camera, "deep": he can't, or "straight" as
   -- in the original
@@ -181,6 +182,10 @@ S.list[#S.list + 1] = {
   choices = { { "off", "choice.off" }, { "fps", "choice.perf.fps" }, { "all", "choice.perf.all" } },
 }
 
+S.landsOn = S.lands
+-- Places in 3D off, and on again as they were
+function S.flat() S.set("lands", S.lands == "off" and S.landsOn or "off") end
+
 S.started = {}
 local function start()
   for _, item in ipairs(S.list) do
@@ -243,6 +248,7 @@ end
 
 function S.set(key, value)
   S[key] = value
+  if key == "lands" and value ~= "off" then S.landsOn = value end
   apply()
   S.save()
 end
@@ -268,6 +274,7 @@ function S.save()
       type(S[item.key]) == "string" and ("%q"):format(S[item.key]) or tostring(S[item.key])
     )
   end
+  out[#out + 1] = ("  landsOn = %q,\n"):format(S.landsOn)
   local off = {}
   for k in pairs(Fixes.off) do
     off[#off + 1] = ("[%q] = true"):format(k)
@@ -304,6 +311,10 @@ function S.load()
     for _, c in ipairs(item.choices) do
       if data[item.key] == c[1] then S[item.key] = c[1] end
     end
+  end
+  if S.lands ~= "off" then S.landsOn = S.lands end
+  for _, c in ipairs(S.item("lands").choices) do
+    if S.lands == "off" and c[1] ~= "off" and data.landsOn == c[1] then S.landsOn = c[1] end
   end
   start()
   Fixes.off = {}

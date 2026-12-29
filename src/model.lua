@@ -11,61 +11,61 @@
 --   M.begin(model, detail, seconds)  loads it a little further, one at a time; false: it is no good
 --   M.skinned(count, head, vertex, pixel)  a shader for so many bones: vertex and pixel are its functions; there are INPUT and
 --     void bend(vec4 v, out vec3 p, out vec3 n)
-  local Glb = require("src.glb")
-  local Log = require("src.log")
-  local Cache = require("src.cache")
-  local M = {}
+local Glb = require("src.glb")
+local Log = require("src.log")
+local Cache = require("src.cache")
+local M = {}
 
-  -- What a level of detail means; the Vita shows the lowest one as "low". zoom: px of the picture for one of the sheet, at most; ticks: for so many sixtieths of a
-  -- second it stays the same
-  local LEVELS = {
-    lowest = { files = { "lowest", "low", "medium", "high" }, zoom = 2, ticks = 5, msaa = 0 },
-    low = { files = { "low", "lowest", "medium", "high" }, zoom = 2, ticks = 3, msaa = 0 },
-    medium = { files = { "medium", "high", "low", "lowest" }, zoom = 3, ticks = 2, msaa = 2 },
-    high = { files = { "high", "medium", "low", "lowest" }, zoom = 6, ticks = 1, msaa = 4 },
+-- What a level of detail means; the Vita shows the lowest one as "low". zoom: px of the picture for one of the sheet, at most; ticks: for so many sixtieths of a
+-- second it stays the same
+local LEVELS = {
+  lowest = { files = { "lowest", "low", "medium", "high" }, zoom = 2, ticks = 5, msaa = 0 },
+  low = { files = { "low", "lowest", "medium", "high" }, zoom = 2, ticks = 3, msaa = 0 },
+  medium = { files = { "medium", "high", "low", "lowest" }, zoom = 3, ticks = 2, msaa = 2 },
+  high = { files = { "high", "medium", "low", "lowest" }, zoom = 6, ticks = 1, msaa = 4 },
 }
-  local LARGEST = 1024 -- px of a side of a picture
-  -- Pictures: room for six Digimon in three poses each and some more, so that none has to go while a battle begins. In the
-  -- emulator of the Vita, what was painted soon after a canvas went was wrong now and then: the wheel lost its ground.
-  local KEPT = 24
-  local ROOM = 512 -- px of a side of the canvas all are drawn on, at least: it need not be replaced by a larger one
-  local SEEN = 16 -- a picture asked for among the last so many may be on the screen
-  local pictures, layer = {}, nil -- { key, canvas, w, h, msaa, used }
-  local clock = 0
-  -- The meshes and textures of so many models stay on the graphics chip, and of all that were seen a moment ago
-  local MODELS = 18
-  local numbers, given = setmetatable({}, { __mode = "k" }), 0 -- of the models: never the same twice, unlike tostring(model)
-  local function numberOf(model)
-    if not numbers[model] then
-      given = given + 1
-      numbers[model] = given
-    end
-    return numbers[model]
+local LARGEST = 1024 -- px of a side of a picture
+-- Pictures: room for six Digimon in three poses each and some more, so that none has to go while a battle begins. In the
+-- emulator of the Vita, what was painted soon after a canvas went was wrong now and then: the wheel lost its ground.
+local KEPT = 24
+local ROOM = 512 -- px of a side of the canvas all are drawn on, at least: it need not be replaced by a larger one
+local SEEN = 16 -- a picture asked for among the last so many may be on the screen
+local pictures, layer = {}, nil -- { key, canvas, w, h, msaa, used }
+local clock = 0
+-- The meshes and textures of so many models stay on the graphics chip, and of all that were seen a moment ago
+local MODELS = 18
+local numbers, given = setmetatable({}, { __mode = "k" }), 0 -- of the models: never the same twice, unlike tostring(model)
+local function numberOf(model)
+  if not numbers[model] then
+    given = given + 1
+    numbers[model] = given
   end
+  return numbers[model]
+end
 
-  -- What a vertex has. LÖVE 12 wants to know it by numbers, LÖVE 11 by names
-  local FORMAT, INPUT = {}, ""
-  local new = love and love.getVersion and love.getVersion() >= 12
-  for i, a in ipairs({
-    { "VertexPosition", 3, 0 },
-    { "VertexNormal3", 3, 3 },
-    { "VertexTexCoord", 2, 1 },
-    { "VertexBones", 4, 4 },
-    { "VertexWeights", 4, 5 },
-  }) do
-    FORMAT[i] = new and { location = a[3], format = "floatvec" .. a[2] } or { a[1], "float", a[2] }
-    if a[3] > 2 then
-      INPUT = ("%s%s vec%d %s;\n"):format(
-        INPUT,
-        new and ("layout(location = %d) in"):format(a[3]) or "attribute",
-        a[2],
-        a[1]
-      )
-    end
+-- What a vertex has. LÖVE 12 wants to know it by numbers, LÖVE 11 by names
+local FORMAT, INPUT = {}, ""
+local new = love and love.getVersion and love.getVersion() >= 12
+for i, a in ipairs({
+  { "VertexPosition", 3, 0 },
+  { "VertexNormal3", 3, 3 },
+  { "VertexTexCoord", 2, 1 },
+  { "VertexBones", 4, 4 },
+  { "VertexWeights", 4, 5 },
+}) do
+  FORMAT[i] = new and { location = a[3], format = "floatvec" .. a[2] } or { a[1], "float", a[2] }
+  if a[3] > 2 then
+    INPUT = ("%s%s vec%d %s;\n"):format(
+      INPUT,
+      new and ("layout(location = %d) in"):format(a[3]) or "attribute",
+      a[2],
+      a[1]
+    )
   end
+end
 
-  -- A vertex and its normal where the bones have moved them
-  local BEND = [[
+-- A vertex and its normal where the bones have moved them
+local BEND = [[
       uniform vec4 bones[%d];
       void bend(vec4 v, out vec3 p, out vec3 way) {
       vec4 a = vec4(0.0), b = vec4(0.0), c = vec4(0.0);

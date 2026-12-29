@@ -162,3 +162,57 @@ assert(two.x == 200 and two.y == 20 and two.joins[0] == 1)
 Land.fail(area, "a test")
 assert(not Land.find(content, 1))
 print("ok")
+
+-- Which level of detail a part has: the nearer the finer, and not to and fro on a line between two of them
+do
+  local function part(x) return { file = "a", texture = "b", vertices = 3, corners = 3, box = { x, 0, x + 100, 100 } } end
+  local area = {}
+  for _, level in ipairs(Land.LEVELS) do
+    area[level] = { part(0), part(1000), part(4000) }
+  end
+  local function all(detail, x)
+    local t = {}
+    for i = 1, 3 do
+      t[i] = Land.wanted(area, i, detail, x, 50)
+    end
+    return table.concat(t, " ")
+  end
+  assert(all("high", 50) == "high medium low")
+  assert(all("medium", 50) == "medium low lowest")
+  assert(all("low", 50) == "low lowest lowest")
+  assert(all("high", 4050) == "low low high")
+  assert(Land.far({ 0, 0, 10, 10 }, 5, 5) == 0 and Land.far({ 0, 0, 10, 10 }, 5, 30) == 40, "north and south count twice")
+  local now, changes = "low", 0
+  for _, x in ipairs({ 240, 260, 240, 260, 300, 240, 260 }) do -- 140 to 200 px from the first part
+    local next = Land.wanted(area, 1, "low", x, 50, now)
+    if next ~= now then changes = changes + 1 end
+    now = next
+  end
+  assert(changes == 0, "who walks along the line loads nothing")
+  assert(Land.wanted(area, 1, "low", 500, 50, "low") == "lowest" and Land.wanted(area, 1, "low", 200, 50, "lowest") == "low")
+  area.high, area.medium = nil, nil
+  assert(all("high", 50) == "low low low", "what a small pack does not have is not asked for")
+end
+-- What is outside of the view is not drawn, whichever way one looks
+do
+  for _, eye in ipairs({ Land.look(500, 500, 0), Land.look(500, 500, 0, { yaw = 70, tilt = 30, zoom = 1 }) }) do
+    local function out(x, y, h) -- the ground under what is at y in the picture lies further south
+      return Land.outside(eye, { x - 5, y + h - 5, h, x + 5, y + h + 5, h + 10 }, 200, 200, 100, 100)
+    end
+    assert(not out(500, 500, 0), "what one looks at")
+    assert(not Land.outside(eye, { 0, 0, -10, 1000, 1000, 50 }, 200, 200, 100, 100), "one stands in it")
+    for i = 0, 400 do -- a point that can be seen never is in a box that is left out
+      local x, y, h = 100 + (i * 37) % 800, 100 + (i * 91) % 800, (i * 13) % 60
+      local sx, sy, _, into = Land.spot(eye, x, y, h)
+      if not Land.behind(eye, into) and math.abs(sx) < 200 and math.abs(sy) < 100 then assert(not out(x, y, h), i) end
+    end
+  end
+  assert(Land.outside(Land.look(500, 500, 0), { 900, 495, 0, 910, 505, 10 }, 200, 200, 100, 100))
+end
+-- A compressed texture without its smaller pictures
+do
+  local file = "DDS " .. ("x"):rep(8) .. "\8\0\0\0\8\0\0\0" .. ("x"):rep(8) .. "\4\0\0\0" .. ("x"):rep(96) .. ("a"):rep(32) .. "bbbbbbbb"
+  local got = require("src.bc1").first(file)
+  assert(#got == 160 and got:byte(29) == 1 and got:sub(-32) == ("a"):rep(32) and got:sub(33, 40) == file:sub(33, 40))
+end
+print("levels ok")

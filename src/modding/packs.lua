@@ -153,6 +153,15 @@ function P.read(id, file)
   Log.warn("mod", "%s: %s: %s", packed[id].path, file, tostring(s))
 end
 
+-- Where a file is, for who reads it on another thread: { path }, or in a .zip { path, at, bytes, deflated }. nil: only
+-- P.read can do it
+function P.source(id, file)
+  if not P.has(id, file) then return nil end
+  if not packed[id] then return { path = P.path(id, file) } end
+  local ok, at, bytes, deflated = pcall(packed[id].files[file].where)
+  return ok and at and { path = packed[id].path, at = at, bytes = bytes, deflated = deflated } or nil
+end
+
 -- Is a packed file a mod?
 function P.isMod(bytes)
   if not Archive.kind(bytes) then return false end

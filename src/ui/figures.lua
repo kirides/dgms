@@ -54,6 +54,7 @@ local SLICE = 0.003 -- seconds of a frame for loading while somebody walks
 local turn -- the frame in which something was loaded already
 function F.ready(model, frame, atOnce)
   local detail = Settings.lands
+  if detail == "low" and love._os == "Vita" then detail = "lowest" end
   if not Model.has(model, detail) then
     if turn == frame and not atOnce then return nil end
     turn = frame

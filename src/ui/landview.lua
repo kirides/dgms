@@ -1,7 +1,8 @@
 -- Draws a place in 3D: the landscape of an area (src/land.lua) with the light that is painted on its textures already, its
 -- sea, and the sprites of everyone as upright pictures in it, so that a wall before them hides them. All of it goes into
 -- a canvas of its own with a depth buffer, before the picture of the frame is begun.
---   V.ready(area)        loads what the setting asks for; false when that is not possible
+--   V.ready(area, index, x, y, on)   loads what the setting asks for around the player, who is at x, y of place `index`;
+--                        on: he has walked there; false when that is not possible
 --   V.paint(field)       the picture for this frame; false when that is not possible
 --   V.show(field)        draws it over the whole view      V.leave()  frees everything
 --   V.under(field, x, y) which px of the place is seen at x, y of the view
@@ -13,6 +14,7 @@
 --   V.heading(field, x, y)     the way on the map for one on the screen
 local G = require("src.gfx")
 local Land = require("src.land")
+local Bc1 = require("src.bc1")
 local Settings = require("src.settings")
 local Sprites = require("src.rom.fieldsprites")
 local View = require("src.core.view")
@@ -45,7 +47,9 @@ local SPEED = { yaw = 130, tilt = 60 } -- degrees a second
 local QUICK = 14 -- how soon the camera is where it should be, each second
 local VEIL = { 0.16, 0.2, 0.42, 0.55 } -- of the player behind a wall, and how much of it is seen
 
-local here -- what is loaded: { area, detail, parts = { { mesh, image, box }, ... } }
+local CLOSE = 260 -- px: parts so near are as fine as they should be before one sees them
+
+local here -- what is loaded: { area, detail, parts = { { mesh, image, level, spec = its entry in area.lua }, ... } }
 local shown -- { canvas, depth, w, h, msaa }
 local cast = Reuse.list()
 local stood = setmetatable({}, { __mode = "k" }) -- where everyone was and how high, see Land.stand
@@ -138,14 +142,87 @@ end
 
 -- Loading ---------------------------------------------------------------------------------------------------------------
 
-local function free(all)
-  for _, p in ipairs(all and all.parts or {}) do
+-- Each part of an area is there in one level of detail, which one depends on how far away it is (Land.wanted). So a large
+-- area takes hardly more memory than a small one. The files are read and unpacked on a thread, and one part keeps what it
+-- has until its next level is ready.
+local WORK = [[
+require("love.filesystem")
+require("love.data")
+require("love.image")
+local todo, over = ...
+local function read(s)
+  local file = assert((love.filesystem.openFile or love.filesystem.newFile)(s.path, "r"))
+  if not file:isOpen() then assert(file:open("r")) end
+  if s.at then file:seek(s.at) end
+  local bytes = s.at and file:read(s.bytes) or file:read()
+  file:close()
+  return s.deflated and love.data.decompress("string", "deflate", bytes) or bytes
+end
+while true do
+  local job = todo:demand()
+  if not job then return end
+  local ok, a, b, c = pcall(function()
+    local bytes = read(job.mesh)
+    if #bytes ~= job.size + job.corners then error("not as large as area.lua says", 0) end
+    local pixels = read(job.picture)
+    if job.first then pixels = require("src.bc1").first(pixels) end
+    local picture = love.filesystem.newFileData(pixels, job.name)
+    return love.data.newByteData(bytes:sub(1, job.size)), love.data.newByteData(bytes:sub(job.size + 1)),
+      job.packed and love.image.newCompressedData(picture) or love.image.newImageData(picture)
+  end)
+  over:push(ok and { true, a, b, c } or { false, tostring(a) })
+end
+]]
+local FIRST = love ~= nil and love._os == "Vita" -- see Bc1.first
+local worker, todo, over -- worker: false where there are no threads
+local job -- the one that is on its way: { area, i, level, got }
+
+local function begin()
+  if worker ~= nil then return worker end
+  worker = false
+  if love.thread and love._os ~= "Web" then
+    local ok, made = pcall(function()
+      local t = love.thread.newThread(WORK)
+      todo, over = love.thread.newChannel(), love.thread.newChannel()
+      return t:start(todo, over) ~= false and t
+    end)
+    worker = ok and made or false
+  end
+  return worker
+end
+
+-- Graphics chips can read a texture as BC1, which takes an eighth of the room and need not be unpacked. It has a little
+-- less colour, so only small devices take it (Settings.compress).
+local packs
+local function texture(p)
+  if p.compressed and Settings.compress then
+    if packs == nil then
+      local lg = love.graphics
+      packs = (lg.getTextureFormats and lg.getTextureFormats({ canvas = false }) or lg.getImageFormats()).DXT1 or false
+    end
+    if packs then return p.compressed, true end
+  end
+  return p.texture, false
+end
+
+local function release(p)
+  if p.mesh then
     p.mesh:release()
     p.image:release()
   end
+  p.mesh, p.image, p.level = nil, nil, nil
 end
 
-function V.leave()
+local function free(all)
+  for _, p in ipairs(all and all.parts or {}) do
+    release(p)
+  end
+end
+
+local STAYS = not ({ Vita = true, Android = true, iOS = true, Web = true })[love and love._os or ""]
+-- index: the place one is in now. While the player has 3D switched off there, a PC keeps it: it is back at once then
+function V.leave(index)
+  if here and STAYS and index and Settings.lands == "off" and here.area.places[index] then return end
   free(here)
   here = nil
   if shown then
@@ -155,46 +232,157 @@ function V.leave()
   shown = nil
 end
 
-local function part(area, p)
-  local bytes = area.read(p.file) or error("there is no file " .. p.file, 0)
-  local size = p.vertices * BYTES
-  if #bytes ~= size + p.corners * 2 then error(p.file .. ": not as large as area.lua says", 0) end
-  local vertices, corners = love.data.newByteData(bytes:sub(1, size)), love.data.newByteData(bytes:sub(size + 1))
+local function meshOf(p, vertices, corners)
   local mesh = love.graphics.newMesh(FORMAT, p.vertices, "triangles", "static")
   mesh:setVertices(vertices)
   mesh:setVertexMap(corners, "uint16")
   vertices:release()
   corners:release()
-  local picture = area.read(p.texture) or error("there is no file " .. p.texture, 0)
-  local data = love.image.newImageData(love.filesystem.newFileData(picture, p.texture))
+  return mesh
+end
+
+local function imageOf(data)
   local image = love.graphics.newImage(data, { mipmaps = true })
   data:release()
   image:setFilter("linear", "linear", 4)
-  mesh:setTexture(image)
-  return { mesh = mesh, image = image, box = p.box }
+  return image
 end
 
-function V.ready(area)
+local function take(part, p, level, mesh, image)
+  release(part)
+  mesh:setTexture(image)
+  part.mesh, part.image, part.level, part.spec = mesh, image, level, p
+end
+
+-- At once, while it is dark anyway or where there are no threads
+local function load(all, i, level)
+  local area, p = all.area, Land.level(all.area, i, level)
+  local bytes = area.read(p.file) or error("there is no file " .. p.file, 0)
+  local size = p.vertices * BYTES
+  if #bytes ~= size + p.corners * 2 then error(p.file .. ": not as large as area.lua says", 0) end
+  local name, packed = texture(p)
+  local pixels = area.read(name) or error("there is no file " .. name, 0)
+  if packed and FIRST then pixels = Bc1.first(pixels) end
+  local picture = love.filesystem.newFileData(pixels, name)
+  local data = packed and love.image.newCompressedData(picture) or love.image.newImageData(picture)
+  local mesh = meshOf(p, love.data.newByteData(bytes:sub(1, size)), love.data.newByteData(bytes:sub(size + 1)))
+  take(all.parts[i], p, level, mesh, imageOf(data))
+end
+
+local function drop(got)
+  for k = 2, 4 do
+    if got[1] and got[k] then got[k]:release() end
+  end
+end
+
+-- The next piece of work for the parts that should be finer or simpler, once for each frame. Nothing here takes long: a
+-- mesh, or a texture, or a new job for the thread.
+local function stream(all, x, y)
+  if job then
+    if not job.got then
+      job.got = over:pop()
+      if not job.got then return end
+    end
+    local got = job.got
+    if job.all ~= all or all ~= here then
+      if job.mesh then
+        job.mesh:release()
+        got[2], got[3] = nil, nil
+      end
+      drop(got)
+      job = nil
+    elseif not got[1] then
+      job = nil
+      error(got[2], 0)
+    elseif not job.mesh then
+      job.mesh = meshOf(job.spec, got[2], got[3])
+    else
+      take(all.parts[job.i], job.spec, job.level, job.mesh, imageOf(got[4]))
+      job = nil
+    end
+    return
+  end
+  local area, best, far, level = all.area, nil, math.huge, nil
+  for i, part in ipairs(all.parts) do
+    local want = Land.wanted(area, i, all.detail, x, y, part.level)
+    if want ~= part.level then
+      local d = Land.far(part.spec.box, x, y)
+      if d < far then
+        best, far, level = i, d, want
+      end
+    end
+  end
+  if not best then return end
+  local p = Land.level(area, best, level)
+  local name, packed = texture(p)
+  local mesh, picture = area.source and area.source(p.file), area.source and area.source(name)
+  if not (mesh and picture and begin()) then return load(all, best, level) end
+  todo:push({
+    mesh = mesh,
+    picture = picture,
+    name = name,
+    packed = packed,
+    first = packed and FIRST,
+    size = p.vertices * BYTES,
+    corners = p.corners * 2,
+  })
+  job = { all = all, i = best, level = level, spec = p }
+end
+
+-- Everything there is something of, and what is near as it should be. The rest gets finer while one plays.
+local function arrive(all, x, y)
+  for i, part in ipairs(all.parts) do
+    local p = Land.level(all.area, i, all.detail)
+    local near = Land.far(p.box, x, y)
+    if not part.mesh or near == 0 then
+      local level = near < CLOSE and all.detail or "lowest"
+      level = select(2, Land.level(all.area, i, level))
+      if part.level ~= level then load(all, i, level) end
+    end
+  end
+end
+
+-- index, x, y: where the player is; on: he came walking
+function V.ready(area, index, x, y, on)
   if not (love.graphics and love.graphics.newMesh) then return false end
-  local files, detail = Land.files(area, Settings.lands)
-  if here and here.area == area and here.detail == detail then return true end
-  V.leave()
-  local all = { area = area, detail = detail, parts = {}, fresh = true } -- fresh: nobody walks yet, there is time to load
+  local detail, at = Settings.lands, area.places[index]
+  if here and here.area == area and here.detail == detail and on then return true end
+  if here and here.area ~= area then V.leave() end
+  local all = here or { area = area, parts = {} }
+  all.detail = detail
+  if not on then -- nobody walks yet, there is time to load
+    all.fresh, all.h = true, nil
+  end
   local ok, why = pcall(function()
+    local files = Land.files(area, detail)
     if not files then error("no meshes", 0) end
     shaders()
     Land.height(area, 0, 0)
     for i, p in ipairs(files) do
-      all.parts[i] = part(area, p)
+      all.parts[i] = all.parts[i] or { spec = p }
     end
+    arrive(all, x + at[1], y + at[2])
   end)
   if not ok then
     free(all)
+    here = nil
     Land.fail(area, why)
     return false
   end
   here = all
   return true
+end
+
+-- What is loaded: { level, vertices, corners, texture bytes } for each part, for tests and measurements
+function V.loaded()
+  local out = {}
+  for i, p in ipairs(here and here.parts or {}) do
+    local w, h = p.image:getDimensions()
+    local small = p.image:getMipmapCount() > 1 and 4 / 3 or 1
+    local size = w * h * small * (p.image:getFormat() == "DXT1" and 0.5 or 4)
+    out[i] = { p.level, p.spec.vertices * BYTES + p.spec.corners * 2, size }
+  end
+  return out, job ~= nil
 end
 
 -- Drawing ---------------------------------------------------------------------------------------------------------------
@@ -284,9 +472,12 @@ local function look(field, coming)
   return Land.look(cx + at[1] + w2, cy + at[2] + h2, deep and h or 0, deep), w2 * fine, h2 * fine, fine, at
 end
 
-local function near(box, eye, mx, my, fine)
+-- Can something of a part be seen? w, h: px of the canvas, mx, my: where on it the eye looks
+local function near(p, eye, mx, my, fine, w, h)
+  if p.space then return not Land.outside(eye, p.space, mx / fine, (w - mx) / fine, my / fine, (h - my) / fine) end
   if eye.far then return true end
-  local w, h = mx / fine, my / fine
+  local box = p.box
+  w, h = mx / fine, my / fine
   local x, y = eye.x, eye.y - eye.h
   return box[1] < x + w and box[3] > x - w and box[2] < y + h and box[4] > y - h
 end
@@ -429,6 +620,7 @@ local function figure(field, o, eye, x, y, way, over, dim, send)
   return true
 end
 
+local BESIDE = 120 -- px: nobody reaches further to a side, or up
 local function everyone(field, eye, mx, my, fine, at, send)
   local lg, area, events = love.graphics, here.area, field.events
   local dim = events.shades and events:shaded("people") or 0
@@ -437,8 +629,14 @@ local function everyone(field, eye, mx, my, fine, at, send)
     upright(eye, mx, my, fine, px, py, o and height(o, px, py) or Land.height(area, px, py), over, draw)
   end
   local list = Reuse.clear(cast)
+  local W, H, room = shown.w, shown.h, BESIDE * fine
   local function add(o, nr)
     local x, y = o.x + at[1], o.y + at[2]
+    if o ~= field.p and not o.over and not o.pose then
+      local sx, sy, s = Land.spot(eye, x, y, height(o, x, y))
+      sx, sy, s = mx + sx * fine, my + sy * fine, room * s
+      if sx < -s or sx > W + s or sy < -s or sy > H + s then return end -- nobody sees that one
+    end
     local e = Reuse.add(list)
     e.o, e.nr, e.over = o, nr, o ~= field.p and field:level(o) == "over"
     e.depth = (e.over and 1000 or 0) + (o.depth or 0)
@@ -510,6 +708,7 @@ local function paint(field)
   local k = View.density()
   local on = canvas(math.ceil(W * k), math.ceil(H * k), MSAA[here.detail])
   local eye, mx, my, fine, at = look(field)
+  stream(here, field.p.x + at[1], field.p.y + at[2])
   local dark = field.events.shades and field.events:shaded("back") or 0
   local clear = area.sea and area.sea.colour or field.back or { 0, 0, 0 }
   lg.setCanvas(on.depth and { on.canvas, depthstencil = on.depth } or { on.canvas, depth = true })
@@ -528,7 +727,7 @@ local function paint(field)
   lg.setBlendMode("replace", "premultiplied")
   if eye.free then lg.setMeshCullMode("back") end -- a wall right before the eye is not in the way
   for _, p in ipairs(here.parts) do
-    if near(p.box, eye, mx, my, fine) then lg.draw(p.mesh) end
+    if near(p.spec, eye, mx, my, fine, on.w, on.h) then lg.draw(p.mesh) end
   end
   lg.setMeshCullMode("none")
   lg.setBlendMode("alpha")

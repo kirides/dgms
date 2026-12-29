@@ -294,9 +294,11 @@ A `model` takes the place of the `picture` in battles. The `picture` is needed a
 
 ### Areas in 3D
 
-An area is a landscape that is shown instead of the pictures of several neighbouring places. In the area one walks from place to place without loading.
+An area is a landscape that is shown instead of the pictures of several neighbouring places. One goes from place to place through the exits as ever, and sees what lies beyond them.
+With the mod "Seamless World" one walks through the whole area without loading.
 For the game all stays the same: walls, exits, scripts and saves still belong to the places.
 Digimon, the player and people are shown as 3D models where a resource pack has one for them, as high as their sprites, and as sprites where not. "Figures there in 3D" in the settings turns that off. What people do only in scenes is still shown with their sprites.
+G switches between 3D and the pictures of the game at any time, also in the middle of a talk.
 Players choose "Places in 3D" (off, low, medium, high) and "View in 3D" (free camera, with perspective, or as in the original) in the settings. When something is wrong with an area, its pictures are shown.
 
 [`tools/places3d/people.py`](../tools/places3d/people.py) makes a pack of people out of simple figures in a Blender file: it gives them bones and lets them stand, run and cheer.
@@ -306,8 +308,11 @@ Players choose "Places in 3D" (off, low, medium, high) and "View in 3D" (free ca
 
 - In Blender the area is seen as in the pictures of the game: from the south, 30 degrees from above, without perspective, 16 px for one unit. There is a collection "<Area> 1", "<Area> 2", ... for each part, and "Water".
   `area.json` says where the picture of each place lies in the picture of the whole area; the top of the script describes it.
-- It writes `area.lua`, `heights.bin` and for each level and part a mesh and a texture. Of `high`, `medium` and `low` one is enough; a missing one is replaced by another. As they come out of the script, a part has up to about 36000, 16000 or
-  8000 triangles and a texture of 2048, 1024 or 512 px.
+- It writes `area.lua`, `heights.bin` and for each level and part a mesh and a texture. Of `high`, `medium`, `low` and `lowest` one is enough; a missing one is replaced by another. As they come out of the script, a part has up to about 36000, 16000 or
+  8000 triangles and a texture of 2048, 1024 or 512 px; in `lowest` it is about 3000 and 256 px.
+- Only the parts near the player are as fine as the setting says, those further away are simpler, down to `lowest`. They are loaded while one walks. So give an area all levels below the finest one, and rather many small parts than
+  a few large ones. A pack for small devices needs only the files of `low` and `lowest`; `area.lua` can stay as it is.
+- For `low` and `lowest` it also writes compressed textures (`.dds`, an eighth of the memory), which phones and the PS Vita take if they can; `compressed` in `area.lua` names them. The `.jpg` is for all others.
 - `--parts 1,2` makes only these parts, so several runs can share the work. `--samples 16` is quick for a first look.
 
 In `resources.lua`, besides `file`:

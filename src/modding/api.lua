@@ -143,6 +143,11 @@ return function(add)
       area.built[sprite] = true
     end
     area.read = function(name) return Packs.read(id, folder .. name) end
+    area.source = function(name) return Packs.source(id, folder .. name) end
+    for _, level in ipairs(require("src.land").LEVELS) do -- a pack for a small device has only some of them
+      if area[level] and not Packs.has(id, folder .. area[level][1].file) then area[level] = nil end
+    end
+    if not require("src.land").files(area, "high") then error(d.file .. ": its meshes are missing", 0) end
     local list = {}
     for i, l in ipairs(content.lands or {}) do
       list[i] = l

@@ -34,8 +34,9 @@ function S.region(content, index)
   end
 end
 
--- In 3D the places of an area always are one world
-function S.landscape(content, land) return Land.region(content, land) end
+-- The places of an area in 3D are one world where the mod is on. Without it one goes from place to place as ever, and only
+-- sees the land around.
+function S.landscape(content, land) return content.seamless and Land.region(content, land) or nil end
 
 -- A picture layer that shows only its parts of the world: everything else is asked of the layer itself
 local function only(l, parts)
@@ -53,8 +54,15 @@ local function only(l, parts)
   )
 end
 
+-- In 3D only the walls of the places around are needed, not their pictures
+local function bare(content, index)
+  local map = content.maps.load(index)
+  map.layers = {}
+  return map
+end
+
 function W:add(content, p)
-  local map = Places.make(content, p.place)
+  local map = (self.region.land and bare or Places.make)(content, p.place)
   local place = { data = p, map = map, layers = {}, x = p.x, y = p.y }
   for i, l in ipairs(map.layers) do
     if #p.parts > 0 then place.layers[i] = only(l, p.parts) end
@@ -82,7 +90,8 @@ function S.enter(content, region, index)
     if region.land then here:bridge() end
   end
   here.shut = {}
-  here.index, here.place, here.map = index, here.at[index], here.at[index].map
+  here.index, here.place = index, here.at[index]
+  here.map = region.land and Places.load(content, index) or here.place.map
   local world = here
   world.blocked = function(x, y) return world:wall(x, y) end
   return world

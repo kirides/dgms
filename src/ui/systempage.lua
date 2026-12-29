@@ -30,6 +30,7 @@ local ACTIONS = {
   { "tab_prev", "action.tab_prev" },
   { "tab_next", "action.tab_next" },
   { "farm", "action.farm" },
+  { "flat", "action.flat" },
   { "fullscreen", "action.fullscreen" },
   { "fast", "action.fast" },
   { "faster", "action.faster" },

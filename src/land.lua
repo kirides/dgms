@@ -5,6 +5,9 @@
 -- Here is what can be done without LÖVE; src/ui/landview.lua draws it.
 --   L.find(content, place) -> area, or nil when there is none, the setting is off or it can't be drawn here
 --   L.region(content, area) -> its places as one world, for src/seamless.lua
+--   L.level(area, i, name)  -> the files of part i for that level of detail, or for the next one there is, and its name
+--   L.wanted(area, i, detail, x, y, now) -> the level part i should have while the player is at x, y; now: which it has
+--   L.outside(eye, space, left, right, up, down) -> nothing of a box can be seen, in px from the middle of the view
 --   L.height(area, x, y)    -> how high the ground is that is seen there, px
 --   L.stand(area, was, x, y) -> how high someone stands there, who was at was = { x, y, h } before; nil: nowhere
 --   L.look(x, y, h, deep, turn) -> eye: looks at the ground of height h that is seen at x, y; deep: in perspective;
@@ -17,7 +20,7 @@ local Log = require("src.log")
 local floor, max, min = math.floor, math.max, math.min
 local L = {}
 
-L.LEVELS = { "high", "medium", "low" }
+L.LEVELS = { "high", "medium", "low", "lowest" }
 -- The pictures show the world from 30 degrees above, without perspective: a step to the north is half as long as one to
 -- the side
 local LIFT = 2 / math.sqrt(3) -- a px of height in the picture is so many in space
@@ -59,12 +62,16 @@ function L.check(a)
     for _, p in ipairs(a[level] or {}) do
       any = true
       local names = type(p) == "table" and type(p.file) == "string" and type(p.texture) == "string"
-      if not names or not numbers({ p.vertices, p.corners }, 2) or not numbers(p.box, 4) then
+      local more = names and (not p.space or numbers(p.space, 6)) and (not p.compressed or type(p.compressed) == "string")
+      if not more or not numbers({ p.vertices, p.corners }, 2) or not numbers(p.box, 4) then
         return level .. ": file, texture, vertices, corners and box are needed"
       end
     end
   end
-  if not any then return "high, medium or low is needed" end
+  if not any then return "high, medium, low or lowest is needed" end
+  for _, level in ipairs(L.LEVELS) do
+    if a[level] and #a[level] ~= #L.files(a, "high") then return level .. ": as many parts as in the others are needed" end
+  end
 end
 
 function L.fail(area, why)
@@ -72,12 +79,47 @@ function L.fail(area, why)
   Log.warn("mod", "3D area %s: %s", tostring(area.name), tostring(why))
 end
 
+local ORDER = {
+  high = { "high", "medium", "low", "lowest" },
+  medium = { "medium", "low", "high", "lowest" },
+  low = { "low", "lowest", "medium", "high" },
+  lowest = { "lowest", "low", "medium", "high" },
+}
 -- The files of a level of detail: that one, or the next one there is
 function L.files(area, detail)
-  local order = { high = { "high", "medium", "low" }, medium = { "medium", "low", "high" }, low = { "low", "medium", "high" } }
-  for _, name in ipairs(order[detail] or order.high) do
+  for _, name in ipairs(ORDER[detail] or ORDER.high) do
     if area[name] then return area[name], name end
   end
+end
+
+function L.level(area, i, detail)
+  for _, name in ipairs(ORDER[detail] or ORDER.high) do
+    if area[name] and area[name][i] then return area[name][i], name end
+  end
+end
+
+-- Only what is near the player is as fine as the setting says; from the first of these distances on it is one level
+-- simpler, from the second on two. In px of the picture, those to the north and south count twice as they are half as long.
+local RINGS = { high = { 700, 2000 }, medium = { 500, 1500 }, low = { 150 }, lowest = {} }
+local SLACK = 120 -- further than that until it gets simpler again: who walks along such a line does not load all the time
+local AT = { high = 1, medium = 2, low = 3, lowest = 4 }
+function L.far(box, x, y)
+  local dx, dy = max(box[1] - x, x - box[3], 0), max(box[2] - y, y - box[4], 0) * 2
+  return math.sqrt(dx * dx + dy * dy)
+end
+local function steps(detail, far)
+  local n = 0
+  for _, ring in ipairs(RINGS[detail]) do
+    if far > ring then n = n + 1 end
+  end
+  return n
+end
+function L.wanted(area, i, detail, x, y, now)
+  local spec = L.level(area, i, detail)
+  local far, first = L.far(spec.box, x, y), AT[detail]
+  local n = steps(detail, far)
+  if now and AT[now] - first < n then n = max(steps(detail, far - SLACK), 0) end
+  return select(2, L.level(area, i, L.LEVELS[min(#L.LEVELS, first + n)]))
 end
 
 function L.height(area, x, y)
@@ -126,6 +168,20 @@ local function from(eye, x, y, h)
   local dx, dy, up = x - eye.x, 2 * (y + h - eye.y), LIFT * (h - eye.h)
   local rx, ry = dx * eye.cos + dy * eye.sin, dy * eye.cos - dx * eye.sin
   return rx, ry * eye.down - up * eye.flat, -(ry * eye.flat + up * eye.down)
+end
+
+function L.outside(eye, space, left, right, up, down)
+  local a, b, c, d, e = true, true, true, true, eye.far ~= nil
+  for i = 0, 7 do
+    local x, y, h = space[i % 2 * 3 + 1], space[floor(i / 2) % 2 * 3 + 2], space[floor(i / 4) * 3 + 3]
+    -- the ground of a point lies at its y without height, see from()
+    local rx, ry, into = from(eye, x, y - h, h)
+    local w = eye.far and 1 + into / eye.far or 1
+    a, b = a and rx < -left * w, b and rx > right * w
+    c, d = c and ry < -up * w, d and ry > down * w
+    e = e and w <= NEAREST
+  end
+  return a or b or c or d or e
 end
 
 -- Is that spot behind the eye?

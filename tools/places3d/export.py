@@ -9,12 +9,14 @@
 # and light from the sky (Cycles), so that the game only has to show it. For each level of detail:
 #   <level>_<n>.bin   vertices (20 bytes: x, y, height as floats in px of the picture, texture place as 2 x 16 bit,
 #                     normal as 4 x 8 bit), then the numbers of the corners, 16 bit each
-#   <level>_<n>.jpg   its texture
+#   <level>_<n>.jpg   its texture; of low and lowest also as .dds, see bc1.py
 # and for all levels:
 #   heights.bin       how high the ground is that one sees at each 4 x 4 px of the picture, one byte each
 #   area.lua          what the game has to know about them
 import bpy, bmesh, sys, os, json, math, struct
 import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bc1
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
@@ -36,6 +38,7 @@ LEVELS = {
     "high": dict(side=2048, ground=3, other=16, least=360, most=36000),
     "medium": dict(side=1024, ground=1.6, other=7, least=160, most=16000),
     "low": dict(side=512, ground=1.4, other=3, least=70, most=8000),
+    "lowest": dict(side=256, ground=.7, other=1.2, least=24, most=2600),  # what is far away on small devices
 }
 TO_EYE = Vector((0, -math.cos(math.radians(30)), math.sin(math.radians(30))))
 
@@ -217,7 +220,8 @@ def write(o, path):
     order = np.argsort(index.reshape(-1, 3).min(1), kind="stable"); index = index.reshape(-1, 3)[order].reshape(-1)
     if len(rows) > 65535: raise SystemExit(f"{path}: {len(rows)} corners, 65535 are possible")
     with open(path, "wb") as f: f.write(rows.tobytes()); f.write(index.astype("<u2").tobytes())
-    return dict(vertices=len(rows), corners=len(index), box=[float(px[:, 0].min()), float((px[:, 1] - px[:, 2]).min()), float(px[:, 0].max()), float((px[:, 1] - px[:, 2]).max())])
+    space = [float(f(px[:, k])) for f in (np.min, np.max) for k in range(3)]
+    return dict(space=space, vertices=len(rows), corners=len(index), box=[float(px[:, 0].min()), float((px[:, 1] - px[:, 2]).min()), float(px[:, 0].max()), float((px[:, 1] - px[:, 2]).max())])
 
 def prepare_cycles():
     p = bpy.context.preferences.addons["cycles"].preferences
@@ -286,6 +290,7 @@ def texture(o, full, l, path):
     good = (there.max(-1) > 0) & (own.max(-1) > 0) & (((there * 2 - 1) * (own * 2 - 1)).sum(-1) > 0) & (free[..., 0] > .15)
     print(f"{(own.max(-1) > 0).mean():.0%} of the texture used, {good.sum() / (own.max(-1) > 0).sum():.0%} of it good", flush=True)
     a = pixels(image); a[..., :3] = filled(a[..., :3], good); a[..., 3] = 1; image.pixels.foreach_set(a.ravel()); image.update()
+    if side <= 512: bc1.write(a[::-1, :, :3] * 255, path[:-4] + ".dds")
     image.filepath_raw = path; image.file_format = "JPEG"; image.save(filepath=path, quality=92)
     for i in way + [image]: bpy.data.images.remove(i)
     bpy.data.objects.remove(cage)
@@ -330,7 +335,9 @@ for lname, l in LEVELS.items():
         o.hide_render = True
         texture(o, wholes[i], l, os.path.join(OUT, f"{lname}_{i + 1}.jpg"))
         box = ", ".join(f"{math.floor(v) if k < 2 else math.ceil(v)}" for k, v in enumerate(info["box"]))
-        line = f'{{ file = "{lname}_{i + 1}.bin", texture = "{lname}_{i + 1}.jpg", vertices = {info["vertices"]}, corners = {info["corners"]}, box = {{ {box} }} }}'
+        space = ", ".join(f"{math.floor(v) if k < 3 else math.ceil(v)}" for k, v in enumerate(info["space"]))
+        small = f', compressed = "{lname}_{i + 1}.dds"' if l["side"] <= 512 else ""
+        line = f'{{ file = "{lname}_{i + 1}.bin", texture = "{lname}_{i + 1}.jpg", vertices = {info["vertices"]}, corners = {info["corners"]}, box = {{ {box} }}, space = {{ {space} }}{small} }}'
         open(os.path.join(OUT, f"{lname}_{i + 1}.txt"), "w").write(line)
         print("PART", lname, i + 1, info["corners"] // 3, "triangles", info["vertices"], "corners", flush=True)
         bpy.data.objects.remove(o)

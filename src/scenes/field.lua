@@ -110,7 +110,7 @@ end
 -- on: the player walks on from the place before, see Field:pass
 function Field:load(index, x, y, trigger, on)
   Log.info("place", "%s, trigger %s", tostring(index), tostring(trigger))
-  local map = self:ground(index)
+  local map = self:ground(index, x, y, on ~= nil)
   self.warm = false
   self.cast, self.mirrored = Reuse.list(), Reuse.list() -- who is drawn, and who in the water
   local maps = App.content.maps
@@ -142,17 +142,60 @@ function Field:load(index, x, y, trigger, on)
   self:surround()
 end
 
--- What the place looks like: its picture, or as a part of a world of several, or of an area in 3D
-function Field:ground(index)
+-- What the place looks like: its picture, or as a part of a world of several, or of an area in 3D. x, y: where the player
+-- is; on: he has walked there and did not just appear
+function Field:ground(index, x, y, on)
   local land = Land.find(App.content, index)
-  if land and not LandView.ready(land) then land = nil end
-  if not land then LandView.leave() end
+  if land and not LandView.ready(land, index, x, y, on) then land = nil end
+  if not land then LandView.leave(index) end
   self.land = land
-  local region = land and Seamless.landscape(App.content, land) or Seamless.region(App.content, index)
+  local region
+  if land then
+    region = Seamless.landscape(App.content, land)
+  else
+    region = Seamless.region(App.content, index)
+  end
   if not region then Seamless.leave() end
   self.world = region and Seamless.enter(App.content, region, index) or nil
   self.map, self.index = self.world and self.world.map or Places.load(App.content, index), index
   return self.map
+end
+
+-- The same place in 3D or as its picture, also in the middle of a talk
+local REACH = 64 -- px: so far from a wall somebody is put
+function Field:switchLand()
+  local there = false
+  for _, area in ipairs(App.content.lands or {}) do
+    there = there or area.places[self.index] and not area.broken
+  end
+  if not there then
+    self.toast = { text = T("field.no3d"), t = 3 }
+    return
+  end
+  Settings.flat()
+  self:anew()
+end
+
+function Field:anew()
+  local p, before = self.p, (self.world or self.map).blocked
+  local function stuck(wall, x, y) return Walk.corners(wall, math.floor(x), math.floor(y), U.body) end
+  before = stuck(before, p.x, p.y)
+  self:ground(self.index, p.x, p.y, true)
+  self:surround()
+  -- one may walk where several places are one world, and then stand in a wall of this place alone
+  local wall = (self.world or self.map).blocked
+  if stuck(wall, p.x, p.y) <= before then return end
+  for far = 2, REACH, 2 do
+    for i = 0, 15 do
+      local x, y = p.x + far * math.cos(i * math.pi / 8), p.y + far * math.sin(i * math.pi / 8)
+      if stuck(wall, x, y) == 0 then
+        p.x, p.y = math.floor(x), math.floor(y)
+        return
+      end
+    end
+  end
+  local x, y = self:nearest()
+  if x then p.x, p.y = x, y end
 end
 
 -- Where several places are one world: who and what stands in the others
@@ -514,10 +557,18 @@ end
 function Field:stand()
   local wall, p = self.map.blocked, self.p
   if Walk.corners(wall, math.floor(p.x), math.floor(p.y), U.body) == 0 then return end
-  local best, far = nil, math.huge
-  for k in pairs(self.world.place.data.joins) do
-    local e = self.map.info.exits[k]
-    for _, back in pairs(App.content.maps.info(e.map).exits) do
+  local x, y = self:nearest()
+  if x then
+    App.state.pos, App.state.behind = { x, y }, nil
+  end
+end
+
+-- The nearest entrance from another place
+function Field:nearest()
+  local p, best, far = self.p, nil, math.huge
+  for k, e in pairs(self.map.info.exits) do
+    local info = not (self.world and not self.world:join(k)) and App.content.maps.info(e.map)
+    for _, back in pairs(info and info.exits or {}) do
       local x, y = nil, nil
       if back.map == self.index then x, y = App.content.maps.arrival(self.index, back.trigger, App.state.flags) end
       local d = x and math.abs(x - p.x) + math.abs(y - p.y)
@@ -526,9 +577,7 @@ function Field:stand()
       end
     end
   end
-  if best then
-    App.state.pos, App.state.behind = best, nil
-  end
+  if best then return best[1], best[2] end
 end
 
 function Field:enter()
@@ -557,9 +606,8 @@ function Field:resume()
   Input.padVisible, self.swipe = true, nil
   Sound.music(self.tune)
   Farm.visit(App.state, App.content) -- the Digivice may show another farm now
-  if self.index and Land.find(App.content, self.index) ~= self.land or self.land and not LandView.ready(self.land) then
-    self:ground(self.index) -- the setting is another one
-    self:surround()
+  if self.index and Land.find(App.content, self.index) ~= self.land or self.land and not LandView.ready(self.land, self.index, self.p.x, self.p.y, true) then
+    self:anew() -- the setting is another one
   end
   self:relieve()
   if Evolve.undecided(App.state) then Scenes.push(require("src.scenes.learn").new()) end
@@ -863,7 +911,7 @@ Field.middle, Field.corner, Field.hurry = Gaze.middle, Gaze.corner, Gaze.hurry
 
 -- A finger or the mouse moves the view, see M.grab in src/gaze.lua
 function Field:grabs()
-  return (Settings.minimap == "swipe" or LandView.free(self) and LandView.ready(self.land)) and not self.events.busy
+  return (Settings.minimap == "swipe" or LandView.free(self) and self.land ~= nil) and not self.events.busy
 end
 
 -- In 3D they turn the free camera; two fingers bring it nearer
@@ -1288,8 +1336,7 @@ end
 function Field:prepare()
   if self.pane or self.backdrop then return end
   if self.land and not LandView.paint(self) then
-    self:ground(self.index)
-    self:surround()
+    self:anew()
   end
   self.events.window:prepare(self.t)
   if not self.events.busy then self.farm:prepare() end
@@ -1353,6 +1400,7 @@ function Field:menu()
 end
 
 function Field:pressed(a, isRepeat)
+  if a == "flat" then return not isRepeat and self:switchLand() or nil end
   if self.events.busy then return self.events:pressed(a) end
   if isRepeat or self.swipe then return end
   if a == "menu" then

@@ -39,14 +39,18 @@ local function battles(content, add, info, groups, seen)
     local walker = content.species[id].walker -- how the team is shown, and small enemies
     if walker and content.fieldSprite then add(content.fieldSprite, walker) end
   end
+  behind(info.background)
+  if not info.background then
+    for _, id in pairs(groups or {}) do
+      behind(content.groups and content.groups[id] and content.groups[id].background)
+    end
+  end
   for _, m in ipairs(App.state.party or {}) do
     fighter(m.id)
   end
-  behind(info.background)
   for _, id in pairs(groups or {}) do
     local g = content.groups and content.groups[id]
     if g then
-      if not info.background then behind(g.background) end
       for _, s in ipairs(g.slots or {}) do
         fighter(s.species)
         for _, m in ipairs(s.members or {}) do
@@ -110,7 +114,10 @@ function A.place(field)
     end
     add(function() early = content end)
   end
-  battles(content, add, field.map.info, field.groups, seen)
+  -- where the script of a place says who lives there (World DS), it has not run yet
+  local groups = field.groups
+  if not next(groups or {}) and maps.groups then groups = maps.groups(field.index, flags) end
+  battles(content, add, field.map.info, groups, seen)
   local near = exits(content, field)
   for _, e in ipairs(near) do
     add(function()

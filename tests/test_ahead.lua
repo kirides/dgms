@@ -152,4 +152,10 @@ come(1)
 walk(500)
 assert(#filled == 0)
 assert(early == 1, "for the first battle only")
+
+-- In World DS a script says who lives in a place, after the arrival; the picture behind battles belongs to the group
+made, infos[1].background, content.groups[1].background = {}, nil, 7
+Ahead.place({ map = Places.load(content, 1), index = 1, groups = {}, p = { x = 0, y = 0 } })
+walk(500)
+assert(made[1] == "behind 7" and made[2] == "fighter 1", table.concat(made, ", "))
 print("ok")

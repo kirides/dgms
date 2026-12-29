@@ -118,7 +118,7 @@ a time, each in another area whose gate is open; the travel gate shows a banner 
 
 "Seamless World" for World DS and Dawn, a proof of concept: neighbouring places are one landscape. One walks from one to the
 next without a black screen, sees across the border, and people and things of the other places stand there. So far these are
-the five places of Data Forest and four of Chip Forest.
+Data Forest, Packet Swamp (two groups) and Hard Mountains (91 to 97) in World DS, and four places of Chip Forest in Dawn.
 
 - `plan.lua` says which places belong together. `<game>.lua` is made from that and a ROM, and holds only numbers: where each
   place lies, which cells of its picture are seen, and which ground is opened at the joins. No picture is stored.
@@ -126,6 +126,7 @@ the five places of Data Forest and four of Chip Forest.
   fit. Everything beside the ways is put together from pieces of the same pictures, so that only tiles stand side by side
   that do so in the original, too: no tree and no cliff is cut through. What nothing in the pictures ends, like a river, can
   run on as a strip (`runs` in `plan.lua`).
+- Places that lie in a ring do not always close in the originals. Then `at` in `plan.lua` makes some ways a little longer.
 - To the game the player is in one place as ever, with its script, enemies and saves (`src/seamless.lua`). At a join the
   scripts of both places run, but nothing goes dark. When a script has something to say there, or does not let the player
   through, it is as without the mod.

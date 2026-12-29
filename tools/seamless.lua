@@ -23,6 +23,7 @@ local CELL = 8
 local SEARCH = 128 -- px around the place where exit and entrance lie on each other
 local AROUND = { 120, 80 } -- px around the exit that are compared
 local ALIKE = 0.2 -- share of them that has to be the same
+local PLAIN = 0.25 -- what a px in a plain surface counts for: ground and water are the same everywhere
 local SAME = 24 -- so much may the three channels of a px differ together
 local HALF = CELL * CELL / 2 -- a cell with so many px to walk on is ground
 local HALFWAY = CELL / 2
@@ -112,6 +113,10 @@ local function register(e)
   local a, b = e.from, e.to
   local ox, oy = floor((e.x - e.ax) / CELL + 0.5) * CELL, floor((e.y - e.ay) / CELL + 0.5) * CELL
   local best = { 0, ox, oy }
+  local function detail(p, u, v) -- something is drawn there
+    local c = p.px[v * p.w + u]
+    return u + 2 < p.w and p.px[v * p.w + u + 2] ~= c or v + 2 < p.h and p.px[(v + 2) * p.w + u] ~= c
+  end
   for y = oy - SEARCH, oy + SEARCH, CELL do
     for x = ox - SEARCH, ox + SEARCH, CELL do
       local x1, x2 = max(0, x, e.x - AROUND[1]), min(a.w, x + b.w, e.x + AROUND[1])
@@ -119,13 +124,14 @@ local function register(e)
       local n, all = 0, 0
       for py = floor(y1), y2 - 1, 2 do
         for px = floor(x1), x2 - 1, 2 do
-          all = all + 1
+          local counts = (detail(a, px, py) or detail(b, px - x, py - y)) and 1 or PLAIN
+          all = all + counts
           local ca, cb = a.px[py * a.w + px], b.px[(py - y) * b.w + px - x]
-          if ca > 0 and cb > 0 and differ(ca, cb) < SAME then n = n + 1 end
+          if ca > 0 and cb > 0 and differ(ca, cb) < SAME then n = n + counts end
         end
       end
       -- little in common says little
-      local share = all > 0 and n / max(all, AROUND[1] * AROUND[2] / 8) or 0
+      local share = all > 0 and n / max(all, AROUND[1] * AROUND[2] / 16) or 0
       if share > best[1] then best = { share, x, y } end
     end
   end
@@ -194,10 +200,10 @@ end
 
 -- The light of a joined exit: e.light = { x, y = its middle, b1, b2 = from where to where it goes }, and p.glow: cells
 -- that are not to be seen in the world. Behind the light there is a little ground, too, which looks as if it lay outside.
-local function light(e, is)
+local function light(e)
   local p, n, mx, my = e.from, 0, 0, 0
   near(p, e.x, e.y, function(u, v, i, c)
-    if is[p.px[i]] then
+    if p.shine[i] == 1 then
       n, mx, my, p.glow[c] = n + 1, mx + u, my + v, 1
     end
   end)
@@ -206,7 +212,7 @@ local function light(e, is)
   local l = { x = mx, y = my, b1 = 0, b2 = 0 }
   near(p, e.x, e.y, function(u, v, i, c)
     local a, b = slant(e, u - mx, v - my)
-    if is[p.px[i]] then
+    if p.shine[i] == 1 then
       l.b1, l.b2 = min(l.b1, b), max(l.b2, b)
     end
     if p.walk[c] >= HALF and a > 0 then p.glow[c] = 1 end
@@ -214,8 +220,10 @@ local function light(e, is)
   e.light = l
 end
 
--- The colours that are only at exits; p.lit: the cells with one of them, at all exits of a place
-local function glow(places, links)
+-- The colours that are only at exits. stripes: colours of the light that are elsewhere, too (plan.light); there only lines
+-- of STRIPE px at an exit count. p.shine: the px of the light, p.lit: the cells with some of it, at all exits of a place
+local STRIPE = 6
+local function glow(places, links, stripes)
   local all, there, is = {}, {}, {}
   for _, p in ipairs(places) do
     local spot = ffi.new("uint8_t[?]", p.w * p.h)
@@ -240,14 +248,33 @@ local function glow(places, links)
   end
   for _, p in ipairs(places) do
     p.glow, p.lit = ffi.new("uint8_t[?]", p.cw * p.ch), ffi.new("uint8_t[?]", p.cw * p.ch)
+    p.shine = ffi.new("uint8_t[?]", p.w * p.h)
+    for i = 0, p.w * p.h - 1 do
+      if is[p.px[i]] then p.shine[i] = 1 end
+    end
+    for k in pairs(p.info.exits) do
+      local t = p.info.triggers[k]
+      if #stripes > 0 and t and not t.button then
+        local x, y = middle(t)
+        near(p, x, y, function(u, _, i)
+          for _, c in ipairs(stripes) do
+            local n = 0
+            while u + n < p.w and p.px[i + n] == c + 0x1000000 do
+              n = n + 1
+            end
+            if n >= STRIPE then ffi.fill(p.shine + i, n, 1) end
+          end
+        end)
+      end
+    end
     for y = 0, p.ch * CELL - 1 do
       for x = 0, p.cw * CELL - 1 do
-        if is[p.px[y * p.w + x]] then p.lit[floor(y / CELL) * p.cw + floor(x / CELL)] = 1 end
+        if p.shine[y * p.w + x] == 1 then p.lit[floor(y / CELL) * p.cw + floor(x / CELL)] = 1 end
       end
     end
   end
   for _, e in ipairs(links) do
-    light(e, is)
+    light(e)
   end
 end
 
@@ -534,7 +561,18 @@ function W:may(c, p, at, own)
 end
 
 -- All places, each on its own ground, which stays as it is. Elsewhere the first one that has a picture
-function W:build(keep, runs)
+function W:build(keep, runs, whole)
+  for _, r in ipairs(whole) do
+    for nr, p in ipairs(self.places) do
+      for y = p.index == r.place and r.y or r.y + r.h, r.y + r.h - 1 do
+        for x = r.x, r.x + r.w - 1 do
+          local c = (p.cy + y) * self.w + p.cx + x
+          self.from[c], self.sx[c], self.sy[c], self.id[c] = nr, x, y, p.id[y * p.cw + x]
+          self.lock[c] = nr
+        end
+      end
+    end
+  end
   local near = ffi.new("uint8_t[?]", self.w * self.h) -- at a join the ground of both may be mixed
   local function mark(x, y)
     for v = max(0, y - MIX), min(self.h - 1, y + MIX) do
@@ -937,7 +975,17 @@ local function region(maps, plan)
   end
   local links = exits(maps, places, byNumber)
   arrange(places, byNumber, links, plan.at)
-  glow(places, links)
+  for i = #links, 1, -1 do -- a way round may come back somewhere else: that exit stays as it is
+    local e = links[i]
+    local x, y = e.from.x + e.x - e.to.x - e.ax, e.from.y + e.y - e.to.y - e.ay
+    local along, beside = slant(e, -x, -y)
+    local longer = along and along > 0 and along < SEARCH and abs(beside) < 2 * CELL -- plan.at may stretch a way
+    if max(abs(x), abs(y)) > SEARCH and not longer then
+      note("exit %d of %d to %d is not joined: %d, %d px apart", e.k, e.from.index, e.to.index, x, y)
+      table.remove(links, i)
+    end
+  end
+  glow(places, links, plan.light or {})
   local w = world(places)
   seed = tonumber(os.getenv("SEED")) or plan.seed or seed
   w:learn()
@@ -949,8 +997,8 @@ local function region(maps, plan)
       keep[#keep + 1] = { p = p, x = p.x + o.x, y = p.y + o.y }
     end
   end
-  w:build(keep, plan.runs or {})
-  w:mend(ROUNDS, tonumber(os.getenv("TURNS")) or TURNS)
+  w:build(keep, plan.runs or {}, plan.whole or {})
+  w:mend(ROUNDS, tonumber(os.getenv("TURNS")) or plan.turns or TURNS)
   local out = {}
   local function put(...) out[#out + 1] = string.format(...) end
   put("  {")
@@ -988,8 +1036,10 @@ local content = require("src.games").load(f:read("*a"))
 f:close()
 local out = {}
 for _, plan in ipairs(assert(require("data.mods.seamless.plan")[content.game.id], "nothing planned for this game")) do
-  note("%s", plan.id)
-  out[#out + 1] = region(content.maps, plan)
+  if not os.getenv("ONLY") or os.getenv("ONLY") == plan.id then
+    note("%s", plan.id)
+    out[#out + 1] = region(content.maps, plan)
+  end
 end
 print(([[
 -- Written by tools/seamless.lua out of the ROM of %s, see there; what is joined says plan.lua. Numbers only.

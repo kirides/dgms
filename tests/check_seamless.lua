@@ -3,6 +3,7 @@
 package.path = "./?.lua;" .. package.path
 local Walk = require("src.walk")
 local body = require("data.ui.field").body
+local NEAR = 12 -- px: some entrances lie half in a wall, the scripts lead out of there
 
 local function check(id, path)
   local f = assert(io.open(path, "rb"))
@@ -31,35 +32,67 @@ local function check(id, path)
       end
       return not open[math.floor(y / 8) * r.w + math.floor(x / 8)]
     end
-    -- from an entrance of the first place, in steps of 2 px
-    local first, start = places[1], nil
-    for k in pairs(first.info.triggers) do
-      local x, y = maps.arrival(first.p.place, k)
-      if x and not start and Walk.corners(blocked, x + first.p.x, y + first.p.y, body) == 0 then
-        start = { x + first.p.x, y + first.p.y }
-      end
-    end
-    assert(start, "no entrance of the first place is free")
-    local seen, queue, h, ways = { [start[2] * r.w + start[1]] = true }, { start }, 1, {}
-    while queue[h] do
-      local x, y = queue[h][1], queue[h][2]
-      h = h + 1
-      for i, p in ipairs(places) do
-        if not p.map.blocked(x - p.p.x, y - p.p.y) then ways[i] = (ways[i] or 0) + 1 end
-      end
-      for dy = -2, 2, 2 do
-        for dx = -2, 2, 2 do
-          local key = (y + dy) * r.w + x + dx
-          if not seen[key] then
-            seen[key] = true
-            if Walk.corners(blocked, x + dx, y + dy, body) == 0 then queue[#queue + 1] = { x + dx, y + dy } end
+    -- Everything that can be reached from (x, y) in steps of 2 px. Ladders are up to the scripts, so a place may have
+    -- several parts that are not joined on foot.
+    local function reach(x0, y0)
+      local seen, queue, h = { [y0 * r.w + x0] = true }, { { x0, y0 } }, 1
+      while queue[h] do
+        local x, y = queue[h][1], queue[h][2]
+        h = h + 1
+        for dy = -2, 2, 2 do
+          for dx = -2, 2, 2 do
+            local key = (y + dy) * r.w + x + dx
+            if not seen[key] and Walk.corners(blocked, x + dx, y + dy, body) == 0 then
+              seen[key] = true
+              queue[#queue + 1] = { x + dx, y + dy }
+            end
           end
         end
       end
+      return seen, h - 1
     end
-    for i, p in ipairs(places) do
-      assert((ways[i] or 0) > 500, ("%s: %d is out of reach"):format(r.id, p.p.place))
-      print(("%s: %d, %d spots in reach"):format(r.id, p.p.place, ways[i]))
+    local at = {}
+    for _, p in ipairs(places) do
+      at[p.p.place] = p
+    end
+    -- where one comes out of exit k of p, in the world: the next spot there that is free
+    local function arrival(p, k)
+      local e = p.info.exits[k]
+      local x, y = maps.arrival(e.map, e.trigger)
+      x, y = x + at[e.map].p.x, y + at[e.map].p.y
+      local best, bx, by = math.huge, x, y
+      for dy = -NEAR, NEAR do
+        for dx = -NEAR, NEAR do
+          if dx * dx + dy * dy < best and Walk.corners(blocked, x + dx, y + dy, body) == 0 then
+            best, bx, by = dx * dx + dy * dy, x + dx, y + dy
+          end
+        end
+      end
+      return bx, by
+    end
+    local done = {}
+    for _, p in ipairs(places) do
+      for k, to in pairs(p.p.joins) do
+        local back
+        for k2, from in pairs(at[to].p.joins) do
+          if from == p.p.place then back = back or k2 end
+        end
+        assert(back, ("%s: no way back from %d to %d"):format(r.id, to, p.p.place))
+        if p.p.place < to and not done[p.p.place .. "-" .. to] then
+          done[p.p.place .. "-" .. to] = true
+          local x, y = arrival(p, k)
+          local gx, gy = arrival(at[to], back)
+          local seen, n = reach(x, y)
+          local there = false
+          for dy = -2, 2 do
+            for dx = -2, 2 do
+              there = there or seen[(gy + dy) * r.w + gx + dx]
+            end
+          end
+          assert(there, ("%s: no way on foot between %d and %d"):format(r.id, p.p.place, to))
+          print(("%s: %d - %d, %d spots in reach"):format(r.id, p.p.place, to, n))
+        end
+      end
     end
   end
 end

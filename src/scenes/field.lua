@@ -380,6 +380,7 @@ function Field:gather()
   self.trail[#self.trail + 1] = { x, y, self.dir }
 end
 
+Field.AROUND = 4 -- steps before the last of the team that are still known, for its way in 3D (src/ui/landview.lua)
 function Field:follow()
   local trail, p = self.trail, self.p
   if not trail then return end
@@ -387,7 +388,7 @@ function Field:follow()
   local moved = not last or last[1] ~= p.x or last[2] ~= p.y
   if moved then
     trail[#trail + 1] = { p.x, p.y, self.dir }
-    if #trail > 3 * U.follow + 1 then table.remove(trail, 1) end
+    if #trail > 3 * U.follow + 1 + self.AROUND then table.remove(trail, 1) end
   end
   for i = 1, 3 do
     local o = self.slots[i]

@@ -386,9 +386,25 @@ local function apart(field, o)
   return math.max(0, math.min(1, (far - ROOM) / FADE))
 end
 
+-- Where a model is: a slanted way goes in steps of different directions, which would make it tremble. Those who follow
+-- the player walk in the middle of the steps before and after, and look along them
+local function smooth(field, o)
+  local trail = field.trail
+  local i = trail and o.behind and not o.away and #trail - o.behind or 0
+  if i < 1 or trail[i][3] ~= o.dir or trail[i][1] ~= o.x or trail[i][2] ~= o.y then return o.x, o.y end
+  local n, x, y = math.min(field.AROUND, i - 1, #trail - i), 0, 0
+  for k = i - n, i + n do
+    x, y = x + trail[k][1], y + trail[k][2]
+  end
+  local a, b = trail[i - n], trail[i + n]
+  local dx, dy = b[1] - a[1], 2 * (b[2] - a[2])
+  local way = dx * dx + dy * dy > 4 * n * n and math.deg(math.atan2(dx, dy)) or nil
+  return x / (2 * n + 1), y / (2 * n + 1), way
+end
+
 -- As a model of a resource pack, if there is one; false: as a sprite
 local see = { stand = STAND, more = { 0, 0, 0 } }
-local function figure(field, o, eye, x, y, over, dim, send)
+local function figure(field, o, eye, x, y, way, over, dim, send)
   local model = Figures.of(require("src.app").content, o.number, o.pose and o.pose.anim or o.dir)
   if not model then return false end
   local h = height(o == player and field.p or o, x, y)
@@ -400,7 +416,7 @@ local function figure(field, o, eye, x, y, over, dim, send)
   for i = 1, 3 do
     see.more[i] = (glow and glow[i] or 0) - dim
   end
-  see.x, see.y, see.h, see.over, see.t, see.send = x, y + h, h, over, field.t, send
+  see.x, see.y, see.h, see.way, see.over, see.t, see.send = x, y + h, h, way, over, field.t, send
   see.veil = o == player and eye.free and VEIL or nil
   see.alpha = o.ghost and field.events.alpha or 1
   if o.behind and not o.away then see.alpha = see.alpha * apart(field, o) end
@@ -448,7 +464,8 @@ local function everyone(field, eye, mx, my, fine, at, send)
   for _, e in ipairs(list) do
     local o = e.o
     local who = o == field.p and hero(field, walking) or o
-    if not figure(field, who, eye, o.x + at[1], o.y + at[2], e.over, dim, send) then
+    local x, y, way = smooth(field, o)
+    if not figure(field, who, eye, x + at[1], y + at[2], way, e.over, dim, send) then
       put(o, o.x, o.y, e.over, function()
         if o == field.p then
           if turn then hidden(field, walking) end

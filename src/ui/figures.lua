@@ -4,7 +4,7 @@
 --   F.ready(model, frame, atOnce)  its meshes, nil while there was no time to load them yet: it goes bit by bit
 --   F.draw(o, all, model, see)  o = who: { dir, walking, pose, ghost, glow, sprite }; see = { eye, page (as the shaders get
 --     them), x, y, h = the feet, over, more = { r, g, b } to add, alpha, veil =
---     colour behind walls, t = seconds }
+--     colour behind walls, t = seconds, way = where it goes, in degrees to the left of the south, nil: as its sprite }
 --   F.shade(all, k, see)   the shadow under it
 local Glb = require("src.glb")
 local Land = require("src.land")
@@ -16,7 +16,10 @@ local F = {}
 -- Directions of the sprites (Sprites.DIRS) as degrees to the left of the south, seen from above; 16 and up are poses
 local ROUND = { [0] = 180, [1] = 135, [2] = 90, [3] = 45, [4] = 225, [5] = 270, [6] = 315, [7] = 0 }
 local POSES = { [16] = { 0 }, [17] = { 0, "cheer" }, [18] = { 135 }, [19] = { 45 }, [20] = { 225 }, [21] = { 315 } }
-local TURNING = 14 -- how fast it turns to where it goes, each second
+-- How fast it turns to where it goes, each second, in two stages: between two of the eight directions somebody who walks
+-- goes in both by turns, and the model looks between them instead of trembling
+local TURNING = 14
+local HALT = 0.08 -- seconds without a step until it stands
 local CHANGE = 0.14 -- seconds from one animation to the next
 local STEPS = { high = 1, medium = 1, low = 2 } -- frames for which the bones stay as they are
 local WIDEST = 0.85 -- how far it may reach to a side, for its height as a sprite
@@ -72,27 +75,32 @@ local count = 0
 local function near(a) return (a + 180) % 360 - 180 end
 
 -- What it does now: the bones, and where it looks
-local function state(o, all, model, t)
+local function state(o, all, model, t, way)
   local pose = o.pose and POSES[o.pose.anim] or o.dir >= 16 and POSES[o.dir]
   local dir = o.pose and o.pose.anim < 16 and o.pose.anim or o.dir
-  local round = pose and pose[1] or ROUND[dir % 8]
+  local round = pose and pose[1] or not o.pose and way or ROUND[dir % 8]
   local names = model.animations
   local name = pose and pose[2] or (o.walking and not o.fixed or dir >= 8 and dir < 16) and "walk" or "stand"
   name = names[name] and name or "stand"
-  local s = states[o]
+  local key = o.behind and not o.away and o.behind or o -- the team is made anew in each place, and goes on as it was
+  local s = states[key]
   if not s or s.model ~= all.model then
     count = count + 1
-    s = { model = all.model, name = name, at = count * 0.37, round = round, t = t, share = 0, frames = 0 }
+    s = { model = all.model, name = name, at = count * 0.37, round = round, goal = round, t = t, halt = 0, share = 0, frames = 0 }
     s.bones = Glb.bones(all.model)
-    states[o] = s
+    states[key] = s
   end
   local dt = math.max(0, math.min(0.1, t - s.t))
   s.t = t
+  s.halt = name == "stand" and s.name == "walk" and s.halt + dt or 0
+  if s.halt > 0 and s.halt < HALT then name = "walk" end
   if s.name ~= name then
     s.from, s.fromAt, s.share, s.name, s.at = s.name, s.at, 1, name, 0
   end
   s.at, s.share = s.at + dt, math.max(0, s.share - dt / CHANGE)
-  s.round = s.round + near(round - s.round) * (1 - math.exp(-TURNING * dt))
+  local part = 1 - math.exp(-TURNING * dt)
+  s.goal = s.goal + near(round - s.goal) * part
+  s.round = s.round + near(s.goal - s.round) * part
   if s.frames <= 0 then
     s.frames = STEPS[Settings.lands] or 1
     local a, b = all.model.anims[names[name]], s.from and all.model.anims[names[s.from]]
@@ -160,7 +168,7 @@ local function shader(stand, bones)
 end
 
 function F.draw(o, all, model, see)
-  local lg, s = love.graphics, state(o, all, model, see.t)
+  local lg, s = love.graphics, state(o, all, model, see.t, see.way)
   local on, k = shader(see.stand, #all.model.joints), F.size(o, all)
   local a = math.rad(s.round)
   see.send(on)

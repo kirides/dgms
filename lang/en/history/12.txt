@@ -1,0 +1,37 @@
+## Battle
+- When all three Digimon in front are down, the relief Digimon take over, as in the original. Before, the battle was lost although some of them could still fight.
+- World DS, Dawn, Dusk: "Move" now has the button to change with a relief Digimon, as in the original. It takes the turn.
+- Modern battle screen: changing with relief Digimon has a page with portraits, the five places and a last question, in the style of each theme.
+- World DS, Dawn, Dusk: the speed of relief Digimon counts for the order of turns, as in the original.
+- The skill list of the modern battle screen shows which places each skill reaches, like the original.
+- The skill list shows the element of a skill as the sign of the game instead of a word.
+- The highlight of the chosen skill or item stays inside the frame of its list.
+- The boxes for the range of a skill were mirrored in the Digimon pages and are now the right way round. Blue now means, as in the original, that a skill always reaches the same places.
+
+## Speech bubbles and map
+- Speech bubbles: the letters keep their size, whether a text has two lines or three, and no single words are left on a line of their own.
+- German: about 1,100 texts in World DS, Dawn and Dusk have new line breaks or are shorter, so that they fit the speech bubbles.
+- World DS: the light ring around the portrait no longer cuts the dark outline of the speech bubble.
+- The bubbles over heads ("!", "..." and others) stand beside the head again instead of covering it, for everybody at the height the original gives them.
+- Lost Evolution: the bubbles over heads were missing in scenes and are there now.
+- The Digimon that follow on the map are the right ones at once after a change in battle or in the Digivice. Before, they only changed in the next place.
+
+## Mods
+- New mod "Time Stranger Evolutions", off at first: Digimon digivolve as in Digimon Story: Time Stranger, in all four games.
+- Mod "Boss Rematch": bosses rise one level with each rematch instead of three, digivolve after four instead of two, and never get ahead of the bosses of the story.
+- Mod "Natural Growth": Ultimates come from Gold Tamer on, one rank later than before. In all games a wild Digimon also gets no further than is common in the wild at its level, so no Ultimates turn up while the others are still Champions.
+
+## Speed, above all on the PS Vita
+- The title screen no longer stands still while it reads the last game. On a PS Vita that took 3.5 seconds at every start.
+- "Play" waits less: the texts of a game are read when they are needed, and fewer fonts are made.
+- The menu opens at once. The first time took 0.7 seconds on a PS Vita.
+- The farm view is made in the background and fades in when it is ready, instead of stopping the game for almost half a second.
+- Dialogues no longer stop for the portrait: the words come at once, the face a moment later.
+- World DS: the battles of the place you are in are prepared while you walk, as those of the places nearby already were.
+- Lost Evolution opens faster.
+- Switching between buttons and touch no longer makes all fonts anew.
+- PS Vita: the pictures of the digivolution film are prepared ahead, so it stutters less at the start.
+
+## Memory
+- PS Vita: the game no longer runs out of memory while the film of a digivolution plays or its last page stays open.
+- Memory no longer fills up over time with the sprites and 3D models of resource packs, with sounds, and with messages too long for the screen.

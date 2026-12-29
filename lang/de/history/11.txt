@@ -1,0 +1,16 @@
+- World DS: Die Mitte des Teleportfelds im Drain Tunnel heilt dein Team bei der Heimkehr jetzt wie der Rest des Feldes, ebenso eine Zeit lang in der Geschichte auf dem Training Peak. Im Original tut sie das nicht, siehe „Jedes Teleportfeld heilt“ unter „Korrekturen“.
+- World DS: Wer im Drain Tunnel gleich nach der Ankunft drückt, wird nicht mehr sofort zurückgeschickt.
+
+## Mods
+- Ressourcenpakete können andere Figuren für Karte und Kampf mitbringen und 3D-Modelle für Kämpfe. Die Einstellung „Kampffiguren“ wählt zwischen den originalen, denen aus Ressourcenpaketen und 3D-Modellen in drei Detailstufen. Die Attacke, für die ein Digimon bekannt ist, kann eine eigene Animation haben.
+- Mods bleiben als eine .zip gepackt und werden daraus gelesen, damit muss die Speicherkarte einer PS Vita nur eine Datei öffnen statt Hunderter.
+
+## Tempo, vor allem auf der PS Vita
+- Die nächsten Orte und ihre Kämpfe werden beim Gehen vorbereitet, damit du bei Ortswechseln und am Anfang eines Kampfes weniger wartest. Auch der erste Kampf nach dem Start ist vorbereitet.
+- Nicht mehr gebrauchter Speicher wird in kleinen Schritten aufgeräumt. Auf einer PS Vita konnte das Spiel dafür 0,9 Sekunden stehen bleiben.
+- Der Launcher liest ein Spiel für Spielstände und „Spielen“ nur noch einmal, auf der PS Vita in kleinen Stücken.
+- Die Buchstaben der Spiele entstehen viel schneller. Auf einer PS Vita hielt die Farmansicht das Spiel beim ersten Erscheinen bis zu 1,4 Sekunden an.
+
+## Updates
+- PS Vita: Die App kann ihr eigenes Programm jetzt ersetzen, wenn ein Update ein neues bringt. Wo das noch nicht geht, sagt der Launcher, dass das neueste VPK gebraucht wird.
+- Android: Jede Veröffentlichung hat eine APK zum Herunterladen.

@@ -116,6 +116,17 @@ jobs:
         run: |
           tag=$(jq -r '.versions[0].tag' "$INDEX")
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            # GitHub lists only pull requests, so commits that came without one are listed here
+            head=$(git rev-parse HEAD)
+            last=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName || true)
+            if [ -n "$last" ]; then
+              gh api --paginate "repos/$GITHUB_REPOSITORY/compare/$last...$head?per_page=100" \
+                --jq '.commits[] | select(.parents | length == 1) | .sha + " " + (.commit.message | split("\n")[0])' > commits.txt || true
+              while read -r sha title; do
+                pulls=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" --jq length) || pulls=0
+                if [ "$pulls" = 0 ]; then echo "* $title in $sha"; fi
+              done < commits.txt > alone.txt
+            fi
             {
               jq -r '.versions[0].notes' "$INDEX"
               echo
@@ -130,6 +141,11 @@ jobs:
               echo '| `digital-world-<version>.zip`, `digital-world-vita-....bin` | fetched by installed apps, not needed by hand |'
               echo
               echo 'Installed apps, also on Android, fetch this version by themselves. No ROM is included: import your own.'
+              if [ -s alone.txt ]; then
+                echo
+                echo '## Changes without a pull request'
+                cat alone.txt
+              fi
             } > notes.md
             # GitHub adds the merged pull requests since the last release, and a link to all changes
             gh release create "$tag" dist/* --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --title "$tag" --notes-file notes.md --generate-notes

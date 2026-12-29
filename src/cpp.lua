@@ -12,6 +12,10 @@ local FILES = {
   Linux = { x64 = "native/linux-x64/dgms.so" },
   Android = { arm64 = "native/android-arm64/dgms.so" },
 }
+-- Drawing with LÖVE's own classes, which only fits the LÖVE of the app: a file of its own
+local OWN = {
+  ["dgms.draw"] = { Android = { arm64 = "native/android-arm64/draw.so", arm = "native/android-arm/draw.so" } },
+}
 local FOLDER = "native"
 
 local wanted = true
@@ -20,22 +24,22 @@ for _, a in ipairs(arg or {}) do
 end
 
 -- The path of the library as a file, nil: there is none for this system
-local function unpacked()
+local function unpacked(files, start)
   local fs = love.filesystem
-  local file = jit and FILES[love._os] and FILES[love._os][jit.arch]
+  local file = jit and files[love._os] and files[love._os][jit.arch]
   local bytes = file and fs and fs.read(file)
   if not bytes then return nil end
   local sum = (love._version_major or 11) >= 12 and love.data.hash("string", "sha256", bytes)
     or love.data.hash("sha256", bytes)
   -- another version is another file: a game that still runs keeps its own
   local ending = file:match("%.%a+$")
-  local name = "dgms-" .. love.data.encode("string", "hex", sum):sub(1, 16) .. ending
+  local name = start .. "-" .. love.data.encode("string", "hex", sum):sub(1, 16) .. ending
   local path = FOLDER .. "/" .. name
   if fs.read(path) ~= bytes then
     fs.createDirectory(FOLDER)
     if not fs.write(path, bytes) then return nil end
     for _, old in ipairs(fs.getDirectoryItems(FOLDER)) do
-      if old ~= name and old:match("^dgms%-%x+%.%a+$") then fs.remove(FOLDER .. "/" .. old) end
+      if old ~= name and old:match("^" .. start .. "%-%x+%.%a+$") then fs.remove(FOLDER .. "/" .. old) end
     end
   end
   path = fs.getSaveDirectory() .. "/" .. path
@@ -55,15 +59,18 @@ local function openWide(file)
   return ffi.C.LoadLibraryW(wide) ~= nil and file:match("[^\\]+$") or file
 end
 
-local path -- of the library in the save folder; false: there is none
+local paths = {} -- of the libraries in the save folder; false: there is none
 local function brought(name)
+  local files = OWN[name] or FILES
+  local path = paths[files]
   if path == nil then
-    local ok, found = pcall(unpacked)
+    local ok, found = pcall(unpacked, files, OWN[name] and name:gsub("%.", "") or "dgms")
     path = ok and found or false
     if path and love._os == "Windows" and path:find("[\128-\255]") then
       ok, found = pcall(openWide, path)
       path = ok and found or path
     end
+    paths[files] = path
   end
   return path and assert(package.loadlib(path, "luaopen_" .. name:gsub("%.", "_")))()
 end

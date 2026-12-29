@@ -1,2 +1,3 @@
 - System page: vertical tabs General, Video, Input, Performance, and fixes and mods. "Back to the game list" is at the top, and left and right change a setting in both directions.
 - Version history: the notes of the last releases are listed by release, and what was missing in them is there now.
+- Setting "Minimap" (Video): off, on or swipe. With swipe there is no minimap; drag the place with a finger or the mouse to look around, as on the DS. Let go and the view returns to you.

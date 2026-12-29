@@ -184,6 +184,8 @@ function M.install(text)
         local x, y = dice(-5, W + 5), dice(-5, H + 5)
         note("click", x, y)
         love.mousepressed(x, y, dice(1, 8) == 1 and 2 or 1, false)
+        if dice(1, 3) == 1 then love.mousemoved(dice(0, W), dice(0, H), 0, 0, false) end
+        if dice(1, 8) > 1 then love.mousereleased(x, y, 1, false) end
       end,
     },
     {

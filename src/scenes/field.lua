@@ -117,7 +117,7 @@ function Field:load(index, x, y, trigger)
   self.groups = maps.script and {} or maps.groups(index, App.state.flags)
   self.p = { x = x, y = y }
   self.look, self.trail, self.beside, self.back = nil, nil, nil, map.back or map.info.back
-  self.glide, self.ahead = nil, Gaze.still()
+  self.glide, self.ahead, self.swipe = nil, Gaze.still(), nil
   self.raise, self.raised = 0, 0
   self.objects, self.slots = {}, {}
   -- A script places people itself; without one, take what the map lists.
@@ -431,7 +431,7 @@ function Field:enter()
 end
 
 function Field:resume()
-  Input.padVisible = true
+  Input.padVisible, self.swipe = true, nil
   Sound.music(self.tune)
   Farm.visit(App.state, App.content) -- the Digivice may show another farm now
   self:relieve()
@@ -564,6 +564,7 @@ end
 
 -- Direction of travel in map pixels per step: input first, then the point that was clicked or tapped.
 function Field:heading()
+  if self.swipe then return 0, 0 end
   local dx, dy = Input.move()
   if dx == 0 and dy == 0 and self.nudge then
     dx, dy = VEC[self.nudge][1], VEC[self.nudge][2]
@@ -594,6 +595,7 @@ function Field:step()
   self.events:tick()
   if not App.content then return true end -- the story is over: back at the list of games
   if not self.events.busy then self:gather() end
+  self:lookAround()
   self:follow()
   self.farm:step(self.events.busy)
   if self.events.busy then
@@ -715,9 +717,47 @@ local function snap(v, fine) return math.floor(v * fine + 0.5) / fine end
 -- Where the view looks, see src/gaze.lua
 Field.middle, Field.corner, Field.hurry = Gaze.middle, Gaze.corner, Gaze.hurry
 
+-- A finger or the mouse moves the view, see M.grab in src/gaze.lua
+function Field:grabs() return Settings.minimap == "swipe" and not self.events.busy end
+
+function Field:dragged(kind, x, y)
+  if kind == "start" then
+    if not self:grabs() then return false end
+    if self.swipe then return end -- not until the view is back
+    self.swipe, self.target, self.nudge = Gaze.grab(), nil, nil
+    self.swipe.from = { x, y }
+  elseif not (self.swipe and self.swipe.to) then
+    return self:grabs()
+  elseif kind == "move" then
+    local _, _, zoom = self:frame()
+    self.swipe.to = { (self.swipe.from[1] - x) / zoom, (self.swipe.from[2] - y) / zoom }
+  else
+    Gaze.release(self.swipe)
+  end
+end
+
+function Field:lookAround()
+  local s = self.swipe
+  if not s then return end
+  if s.to and not (Input.dragging() and self:grabs()) then Gaze.release(s) end
+  local w, h, zoom = self:frame()
+  local x, y = self:home()
+  if Gaze.swipe(s, x, y, { self.map.w - w / zoom, self.map.h - h / zoom }) then self.swipe = nil end
+end
+
 -- Top left corner of the view in map pixels, and px of the view for one of the map; small maps are centred. goal: where
 -- it will be once it has made room for a balloon
 function Field:camera(goal)
+  local x, y, zoom, fine = self:home(goal)
+  local s = not self.pane and self.swipe
+  if s then
+    x, y = x + s.x, y + s.y
+  end
+  return snap(x, fine), snap(y, fine), zoom
+end
+
+-- The same without what a finger does to it
+function Field:home(goal)
   local w, h, zoom, fine = self:frame()
   local vw, vh = w / zoom, h / zoom
   local cx, cy = self:middle()
@@ -727,7 +767,7 @@ function Field:camera(goal)
   end
   local y, raise = axis(cy, vh, self.map.h), goal and self.raise or self.raised
   if raise > 0 then y = math.max(math.min(y, 0), y - raise) end -- not beyond the upper edge of the map
-  return snap(x, fine), snap(y, fine), zoom
+  return x, y, zoom, fine
 end
 
 -- An arrow at the outer corner of every exit one can walk through, for maps without arrows of their own.
@@ -1018,10 +1058,13 @@ function Field:drawDisplay()
   if self.toast then Hud.toast(self.toast.text, math.min(1, self.toast.t)) end
   if Settings.partyCards then
     local farm = self.farm:shown() or self.farm.alpha > 0
-    Hud.party((farm and select(3, FarmView.rect()) or U.minimap * Settings.mapScale) + 20)
+    local small = Settings.minimap == "on" and U.minimap * Settings.mapScale or 0
+    Hud.party((farm and select(3, FarmView.rect()) or small) + 20)
   end
-  local map = self.map
-  Hud.minimap(map.info.name or "", map, self.back, self.p.x, self.p.y, U.minimap, 1 - self.farm.alpha)
+  if Settings.minimap == "on" then
+    local map = self.map
+    Hud.minimap(map.info.name or "", map, self.back, self.p.x, self.p.y, U.minimap, 1 - self.farm.alpha)
+  end
   self:drawPlaceName()
   self.farm:draw(Scenes.top() ~= self)
   Hud.menuButton()
@@ -1115,7 +1158,7 @@ end
 
 function Field:pressed(a, isRepeat)
   if self.events.busy then return self.events:pressed(a) end
-  if isRepeat then return end
+  if isRepeat or self.swipe then return end
   if a == "menu" then
     self:menu()
   elseif a == "farm" then
@@ -1137,10 +1180,10 @@ end
 
 function Field:pointer(x, y)
   if self.events.busy then return self.events:pointer(x, y) end
+  if self.swipe and self.swipe.to then return end
   if Hud.onMenu(x, y) then return self:menu() end
-  if self.farm:shown() and FarmView.onto(x, y) or not self.farm:shown() and Hud.onMap(x, y) then
-    return self:toggleFarm()
-  end
+  local onMap = Settings.minimap == "on" and Hud.onMap(x, y)
+  if self.farm:shown() and FarmView.onto(x, y) or not self.farm:shown() and onMap then return self:toggleFarm() end
   local cx, cy, zoom = self:camera()
   self.target = { x = x / zoom + cx, y = y / zoom + cy }
 end

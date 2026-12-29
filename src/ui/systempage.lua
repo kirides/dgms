@@ -64,7 +64,7 @@ local NAMES = { -- the name of each part, and what stands in it
 local HIGH = 26 -- px for the name of a part; for a finger it is larger
 local WIDE = 560 -- below this width what stands at the right goes under the list
 local UNDER = { general = 78, input = 60, performance = 78, fixes = 78 } -- px for it there at least, by part
-local STRIP, REST = 20, 6 -- px of its card above and below the text
+local STRIP, REST = 24, 6 -- px of its card above and below the text
 local KEEP = { finger = 4, keys = 5 } -- rows of the list that stay on show, however long a text is
 local WAIT, PACE = 2.5, 14 -- a text that is still too long scrolls: seconds it stands still at both ends, px per second
 

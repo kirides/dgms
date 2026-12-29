@@ -3,7 +3,7 @@
 return {
   balloon = { w = 168, h = 46 }, -- begins 8 pixels in and down; its look: data/ui/balloon.lua
   text = { font = "font00", x = 40, y = 16, w = 120, lines = 2 },
-  sharp = { right = 4 }, -- how much further right our own letters begin
+  sharp = { right = 4, w = 126 }, -- how much further right our own letters begin, and how wide their lines may be
   next = { x = 152, y = 48 }, -- the arrow when a page is full
   name = { font = "font_dg", x = 16, y = 0, w = 60 },
   portrait = { x = 8, y = 16 },

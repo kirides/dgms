@@ -34,6 +34,7 @@ assert(d:pressed("primary") == true, "and after the last page the talk goes on")
 local c = D.choice({ "Yes", "No" }, d)
 assert(c:part() == "five\nsix", "the question stays above a choice")
 
+assert(D.say("one\ntwo\nthree\nfour\nfive"):part() == "one\ntwo\nthree", "the last page has two lines, not one")
 d = D.say("one\ntwo\nthree\nfour")
 show(d)
 assert(d:pointer(1, 1) == true, "four lines are one page")
@@ -43,6 +44,30 @@ d = D.say("a\nb\nc\nd\ne")
 show(d)
 assert(d:pressed("primary") == true, "without letters it is one page")
 App.fonts = before
+
+-- what a line has too much goes to the next one, but not over the end of a sentence
+do
+  local f = {
+    getWrap = function(_, s, w)
+      local l, line = {}, nil
+      for word in s:gmatch("%S+") do
+        if line and #line + 1 + #word > w then
+          l[#l + 1], line = line, nil
+        end
+        line = line and line .. " " .. word or word
+      end
+      l[#l + 1] = line or ""
+      return 0, l
+    end,
+  }
+  local function flow(s) return table.concat(D.flow(f, s, 10), "|") end
+  assert(flow("ab cd\nef gh") == "ab cd|ef gh", "lines that fit stay")
+  assert(flow("one two three\nfour") == "one two|three four")
+  assert(flow("one two three.\nfour") == "one two|three.|four")
+  assert(flow("one two three\n\nfour") == "one two|three||four")
+  assert(flow("one two dark-\nblue") == "one two|dark-blue")
+  assert(flow("one two three") == "one two|three")
+end
 
 -- in a balloon the letters are as large with one line as with many
 do

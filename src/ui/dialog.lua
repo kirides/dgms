@@ -94,6 +94,32 @@ function D.letters(high)
   return font
 end
 
+-- A text in lines of at most w px. Where a line of it is too long, the rest begins the next one, unless a sentence ends
+-- there: no word stands alone in the middle of a text whose lines were made for other letters.
+function D.flow(font, text, w)
+  local out, rest = {}, nil
+  for line in (text .. "\n"):gmatch("(.-)\n") do
+    if rest and line:find("%S") then
+      line = rest .. (rest:find("%w%-$") and "" or " ") .. line:gsub("^%s+", "")
+    elseif rest then
+      out[#out + 1] = rest
+    end
+    rest = nil
+    local parts = select(2, font:getWrap(line, w))
+    for i = 1, #parts - 1 do
+      out[#out + 1] = parts[i]
+    end
+    local last = parts[#parts] or ""
+    if #parts > 1 and not last:find("[%.!%?:]%s*$") and not last:find("\226\128\166%s*$") then
+      rest = last:gsub("%s+$", "")
+    else
+      out[#out + 1] = last
+    end
+  end
+  out[#out + 1] = rest
+  return out
+end
+
 -- The text as pages that fit into the box: wrapped before it is cut, so that words do not jump to the next line while
 -- they appear.
 function D:pages()
@@ -103,7 +129,7 @@ function D:pages()
   if balloon then
     local t, b = App.content.game.talk, Balloon.look().body
     f = classic and "game" or D.letters((b.y + b.h - t.text.y - 4) * zoom())
-    w = t.text.w * zoom()
+    w = (classic and t.text.w or t.sharp.w) * zoom()
   end
   local strip = not balloon and Strip.has()
   if strip then
@@ -117,7 +143,7 @@ function D:pages()
   if f == "game" then
     lines, rows = Balloon.wrap(self.text), App.content.game.talk.text.lines
   else
-    lines = select(2, f:getWrap(said, w))
+    lines = balloon and D.flow(f, said, w) or select(2, f:getWrap(said, w))
     rows = (balloon or strip) and U.balloon.lines or math.max(1, math.floor((U.height - U.pad) / f:getHeight()))
   end
   local n = 0
@@ -131,6 +157,7 @@ function D:pages()
   repeat
     local last = math.min(i + rows - 1, #lines)
     if most and last == i + rows - 1 and f:getWidth(lines[last]) > most then last = last - 1 end
+    if rows > 2 and last == #lines - 1 and last > i then last = last - 1 end -- no page with a single line at the end
     out[#out + 1] = table.concat(lines, "\n", i, last)
     out.before[#out] = n
     n = n + Marked.letters(out[#out])

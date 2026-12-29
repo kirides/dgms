@@ -356,6 +356,7 @@ end
 -- Letters ---------------------------------------------------------------------
 P.BOLD, P.TECH = "assets/fonts/NotoSans-Bold.ttf", "assets/fonts/Oxanium-Bold.ttf"
 local letters, lettersOf, picked = {}, nil, {} -- picked: { [file] = the one in its place }
+local before -- { the same three of the size before this one }: one may go from buttons to a finger and back at any time
 -- The font of a file; in the setting for pixels the one called `classic` of App.fonts
 function P.font(file, size, classic)
   if not View.sharp then
@@ -364,7 +365,13 @@ function P.font(file, size, classic)
   local k = View.density()
   local state, Fonts = k .. " " .. Lang.turn, require("src.fonts")
   if lettersOf ~= state then
-    letters, lettersOf, picked = {}, state, {}
+    local last = { letters, lettersOf, picked }
+    if before and before[2] == state then
+      letters, lettersOf, picked = before[1], state, before[3]
+    else
+      letters, lettersOf, picked = {}, state, {}
+    end
+    before = last
   end
   local key = file .. size
   if not letters[key] then
@@ -378,6 +385,7 @@ function P.font(file, size, classic)
         lg.newFont(Fonts.file(Fonts.FILE), size, "normal", k),
         lg.newFont(Fonts.file(Fonts.BUTTONS), size, "none", k)
       )
+      Fonts.note(4)
     end
   end
   return letters[key]

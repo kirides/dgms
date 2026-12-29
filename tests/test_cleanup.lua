@@ -145,3 +145,21 @@ end
 assert(whole == 3, "but not again and again")
 assert(#ballast == 100000)
 print("cleanup ok")
+
+-- Fonts take textures that nobody counts: who makes them tells
+for _ = 1, 100000 do
+  Memory.update()
+end
+local lost = picture(0)
+getmetatable(lost).__gc = function() lost = "gone" end
+local before = whole
+lost = nil
+Memory.note(5 * 12 * MB)
+for _ = 1, 30 do
+  Memory.update()
+end
+assert(whole == before + 1 and lost == "gone", "so many at once: the rest is cleaned up at once")
+for _ = 1, 300 do
+  Memory.update()
+end
+assert(whole == before + 1, "and counts no more")

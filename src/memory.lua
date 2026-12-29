@@ -12,17 +12,24 @@ local TOO_MUCH = 4 * WORTH -- so much has come before it was done: the rest at o
 local HEAP, FULL = 24 * 2 ^ 20, 160 * 2 ^ 20 -- bytes of it since the last time; from here on it is getting tight
 local heap = 0 -- after the last time
 local after, frames = 0, 0
+local unseen = 0 -- bytes of textures since the last time that LÖVE does not count: see M.note
 local rounds = 0 -- of Lua's collector, to go until it is done
 local cleaned, refused = false, false -- in this picture; other work had to wait for it: see M.spare
 
-local function used() return love.graphics.getStats().texturememory - Places.held() end -- places look after themselves
+local function used() return love.graphics.getStats().texturememory - Places.held() + unseen end -- places look after themselves
 
 local function taken()
   if love._os ~= "Vita" then return 0 end
   return (require("vita.memory")()) -- see tools/vita/vita.cpp
 end
 
-local function done() after, heap = used(), taken() end
+local function done()
+  unseen = 0
+  after, heap = used(), taken()
+end
+
+-- So many bytes of textures were made that love.graphics.getStats() leaves out, such as those of fonts
+function M.note(bytes) unseen = unseen + bytes end
 
 function M.check()
   local now = used()

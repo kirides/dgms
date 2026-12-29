@@ -17,11 +17,13 @@ local TOUCH = { tiny = 9, small = 11, normal = 13 } -- on a phone
 -- these come from the game in "classic"; the number: size of letters it does not have
 local GAMES = { small = 10, normal = 10, talk = 12 }
 local MOST = 600 -- letters beyond the usual ones
-local made, now = {}, nil -- { { key, fonts }, ... }, the ones in use first
+local made, now = {}, nil -- { { key, fonts, larger }, ... }, the ones in use first
 -- The same for parts of the screen that are drawn larger or smaller, by their scale. A message that is too long for the
 -- screen has a scale of its own, and each set is nine sizes with four more files for signs: only the last ones stay.
+-- They stay with the usual ones they belong to: on a PS Vita a player goes from the buttons to the screen and back all
+-- the time, and new ones each time filled the memory.
 local LARGER = 6
-local larger = Cache.new(LARGER)
+local PICTURE = 128 * 128 * 2 -- bytes of a font's letters on the graphics chip, at first
 
 -- A font file for love.graphics.newFont. All sizes share it: by its name LÖVE would read and unpack it again for each,
 -- and keep a copy with each.
@@ -48,13 +50,13 @@ function F.refresh()
     .. " "
     .. Lang.turn
   if key == now then return end
-  now, larger = key, Cache.new(LARGER)
+  now = key
   -- The last ones stay as well: with a finger letters are larger, and one may change to buttons and back at any time.
   -- A window that is being resized does not pile them up.
   if made[2] and made[2][1] == key then
     made = { made[2], made[1] }
   elseif not made[1] or made[1][1] ~= key then
-    made = { { key, F.make(k, game) }, made[1] }
+    made = { { key, F.make(k, game), Cache.new(LARGER) }, made[1] }
   end
   for name, f in pairs(made[1][2]) do
     App.fonts[name] = f
@@ -102,8 +104,12 @@ function F.make(k, game)
   -- buttons alone, with what lies behind them (src/ui/battle/wheel.lua)
   local size = View.touch and TOUCH.small or SIZES.small
   set.buttons = love.graphics.newFont(F.file(F.BUTTONS), size, "none", k)
+  F.note(5 * 6 + 1)
   return set
 end
+
+-- So many fonts were made: LÖVE does not count their letters among the textures
+function F.note(count) require("src.memory").note(count * PICTURE) end
 
 -- What to write with instead of one of our fonts for headings: another file when it lacks the letters of the language
 function F.pick(file, bold)
@@ -117,6 +123,7 @@ end
 function F.scaled(scale, paint, ...)
   local lg, usual = love.graphics, App.fonts
   if scale ~= 1 and View.sharp then
+    local larger = made[1][3]
     App.fonts = larger:get(scale) or larger:put(scale, F.make(View.density() * scale))
   end
   lg.push()

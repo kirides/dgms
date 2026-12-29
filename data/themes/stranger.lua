@@ -65,7 +65,13 @@ return {
     hintDot = dark,
     hp = amber,
     mp = { 0.93, 0.95, 1 },
-    range = { on = amber, own = { 0.25, 0.9, 0.75 }, off = { 0.16, 0.17, 0.2 }, edge = { 0.5, 0.54, 0.6 } },
+    range = {
+      on = amber,
+      all = { 0.25, 0.9, 0.75 },
+      off = { 0.16, 0.17, 0.2 },
+      edge = { 0.5, 0.54, 0.6 },
+      empty = { 0.36, 0.42, 0.52 }, -- for `off` where the boxes are small and have no edge
+    },
     pages = { slab, slab, slab, slab, slab },
   },
   -- Calumon's report, see data/ui/report.lua

@@ -185,4 +185,29 @@ local boss, tamer, one = { enemy = true, pos = { 0, 288 } }, { tamer = true, pos
 local order = { tamer, one, boss }
 table.sort(order, M.behind)
 assert(order[1] == boss and order[2] == one and order[3] == tamer, "the boss is behind")
+-- the boxes of a skill stand like the places it reaches from its target on, the first one at the left
+do
+  local Combat, Skin, C = require("src.combat"), require("src.ui.skin"), require("data.ui.skin")
+  local real, colour = love.graphics, nil
+  local kept = { real.setColor, real.rectangle }
+  real.setColor = function(c) colour = c end
+  for _, targets in ipairs({ 4, 6, 12, 10, 14, 21, 31 }) do
+    for _, all in ipairs({ false, true }) do
+      local what, places = { targets = targets, all = all, effects = {} }, {}
+      real.rectangle = function(_, x)
+        if (x - 1) % 8 == 0 then
+          places[(x - 1) / 8 + 1] = colour ~= C.range.off or nil
+          assert(colour == C.range.off or colour == (all and C.range.all or C.range.on), "colour")
+        end
+      end
+      Skin.range(what, 0, 0)
+      local covers = Combat.covers(what, { place = 3 })
+      for i = 1, 5 do
+        assert((places[i] or false) == (covers[i] and true or false), "place " .. i .. " of " .. targets)
+      end
+    end
+  end
+  real.setColor, real.rectangle = kept[1], kept[2]
+end
+
 print("battle look tests passed")

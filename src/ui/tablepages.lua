@@ -171,7 +171,7 @@ M.pages[2] = function(m, x, y, w, h)
     G.text(name, cx + 24, Layout.middle(yy, line, f), nil, f)
     local ty, e = Layout.middle(yy, line, small), s.effects and s.effects[1]
     right(e and e.value and e.value ~= 0 and tostring(e.value) or "-", cx, ty, power)
-    Skin.range(s.targets == 0 and 4 or s.targets, cx + range, yy + math.floor((line - 9) / 2), s.own)
+    Skin.range(s, cx + range, yy + math.floor((line - 9) / 2))
     right(tostring(Combat.cost(m, s)), cx, ty, mp)
     if tall then
       for k, l in ipairs(wrap(flat(s.text), cw - 32, small)) do

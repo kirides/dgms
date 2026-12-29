@@ -1068,7 +1068,7 @@ local function region(maps, plan)
     local e = links[i]
     local x, y = e.from.x + e.x - e.to.x - e.ax, e.from.y + e.y - e.to.y - e.ay
     local along, beside = slant(e, -x, -y)
-    local longer = along and along > 0 and along < SEARCH and abs(beside) < 2 * CELL -- plan.at may stretch a way
+    local longer = along and along > 0 and along < 2 * SEARCH and abs(beside) < 2 * CELL -- plan.at may stretch a way
     if max(abs(x), abs(y)) > SEARCH and not longer then
       note("exit %d of %d to %d is not joined: %d, %d px apart", e.k, e.from.index, e.to.index, x, y)
       table.remove(links, i)

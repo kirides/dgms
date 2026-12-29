@@ -70,18 +70,31 @@ local function check(id, path)
       end
       return bx, by
     end
+    -- the exit of `to` that lies closest to where exit k of p comes out: there may be several ways between two places
+    local function back(p, k, to)
+      local e, best, nearest = p.info.exits[k], math.huge, nil
+      local x, y = maps.arrival(e.map, e.trigger)
+      for k2, from in pairs(to.p.joins) do
+        local t = to.info.triggers[k2]
+        if from == p.p.place then
+          local d = math.abs((t.x1 + t.x2 + 1) * 4 - x) + math.abs((t.y1 + t.y2 + 1) * 4 - y)
+          if d < best then
+            best, nearest = d, k2
+          end
+        end
+      end
+      return nearest
+    end
     local done = {}
     for _, p in ipairs(places) do
       for k, to in pairs(p.p.joins) do
-        local back
-        for k2, from in pairs(at[to].p.joins) do
-          if from == p.p.place then back = back or k2 end
-        end
-        assert(back, ("%s: no way back from %d to %d"):format(r.id, to, p.p.place))
-        if p.p.place < to and not done[p.p.place .. "-" .. to] then
-          done[p.p.place .. "-" .. to] = true
-          local x, y = arrival(p, k)
-          local gx, gy = arrival(at[to], back)
+        local home = back(p, k, at[to])
+        assert(home, ("%s: no way back from %d to %d"):format(r.id, to, p.p.place))
+        local x, y = arrival(p, k)
+        local way = ("%d-%d %d,%d"):format(p.p.place, to, x, y)
+        if p.p.place < to and not done[way] then
+          done[way] = true
+          local gx, gy = arrival(at[to], home)
           local seen, n = reach(x, y)
           local there = false
           for dy = -2, 2 do

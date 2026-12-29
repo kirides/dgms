@@ -1147,8 +1147,9 @@ function Field:draw()
   self:drawDisplay()
 end
 
-function Field:toggleFarm()
-  if not self.farm:toggle() then self.toast = { text = T("field.nofarm"), t = 3 } end
+-- how: "turn" for the button, "toggle" for a tap on the minimap or on the farm
+function Field:switchFarm(how)
+  if not self.farm[how](self.farm) then self.toast = { text = T("field.nofarm"), t = 3 } end
 end
 
 function Field:menu()
@@ -1162,7 +1163,7 @@ function Field:pressed(a, isRepeat)
   if a == "menu" then
     self:menu()
   elseif a == "farm" then
-    self:toggleFarm()
+    self:switchFarm("turn")
   elseif VEC[a] then
     self.nudge, self.nudgeT = a, 0.12 -- so a short tap (or a scripted press) still moves
   elseif a == "primary" then
@@ -1183,7 +1184,9 @@ function Field:pointer(x, y)
   if self.swipe and self.swipe.to then return end
   if Hud.onMenu(x, y) then return self:menu() end
   local onMap = Settings.minimap == "on" and Hud.onMap(x, y)
-  if self.farm:shown() and FarmView.onto(x, y) or not self.farm:shown() and onMap then return self:toggleFarm() end
+  if self.farm:shown() and FarmView.onto(x, y) or not self.farm:shown() and onMap then
+    return self:switchFarm("toggle")
+  end
   local cx, cy, zoom = self:camera()
   self.target = { x = x / zoom + cx, y = y / zoom + cy }
 end

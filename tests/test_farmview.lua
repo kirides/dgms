@@ -88,6 +88,30 @@ Settings.farmEvents = false
 v:notify({ m = m, lines = { "x" } })
 run(5)
 assert(v.alpha == 0, "events turned off")
+do -- the button goes through minimap, farm and neither
+  local function press(farm, minimap)
+    assert(v:turn())
+    assert(Settings.farm == farm and Settings.minimap == minimap, tostring(Settings.farm) .. " " .. Settings.minimap)
+  end
+  assert(Settings.minimap == "on" and not Settings.farm)
+  press(true, "on")
+  press(false, "swipe")
+  press(false, "on")
+  v.deed = { m = m }
+  press(false, "on") -- a farm that came by itself only goes
+  assert(not v.deed)
+  Settings.minimap = "off"
+  press(true, "off")
+  press(false, "off")
+  Settings.minimap = "on"
+  local farms = App.state.farms
+  App.state.farms = {}
+  press(false, "swipe") -- without a farm it is left out
+  press(false, "on")
+  Settings.minimap = "off"
+  assert(v:turn() == false)
+  App.state.farms, Settings.minimap = farms, "on"
+end
 do -- the box with the result comes in from the left within 8 steps, stays and leaves to the right
   local Farmview = require("src.ui.farmview")
   assert(Farmview.slide(0) == -256 and Farmview.slide(4) == -128 and Farmview.slide(8) == 0)

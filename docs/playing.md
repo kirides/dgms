@@ -30,7 +30,7 @@ Each game has any number of slots. A slot can be exported, copied, deleted and r
 | Back | Esc, X, Backspace | B |
 | Menu | Tab, C | Start, Y |
 | Previous / next tab | Q / E | LB / RB |
-| Show the farm | V | Back |
+| Minimap, farm, swipe | V | Back |
 | Fast forward on / off | F | right stick click |
 | Faster / slower | + / - | RT / LT |
 | Performance overlay | F3 | |

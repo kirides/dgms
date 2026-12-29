@@ -697,6 +697,8 @@ function Field:heading()
   end
   if dx ~= 0 or dy ~= 0 then
     self.target = nil
+    local mx, my = LandView.heading(self, dx, dy)
+    if mx then return mx * U.speed, my * U.speed end
     -- a stick pushed halfway walks slower
     return Walk.velocity(dx, dy, U.speed * math.min(1, math.sqrt(dx * dx + dy * dy)))
   end
@@ -805,6 +807,7 @@ end
 function Field:update(dt)
   Ahead.step()
   self.t = self.t + dt
+  LandView.steer(self, dt)
   if self.nudge then
     self.nudgeT = self.nudgeT - dt
     if self.nudgeT <= 0 then self.nudge = nil end
@@ -843,7 +846,11 @@ function Field:makeRoom(o, h, need)
   if not need or self.pane then return end
   local _, cy, zoom = self:camera(true)
   local _, high = self:frame()
-  local head = (o.y - cy - h) * zoom
+  local y, by
+  if self.land then
+    y, by = select(2, LandView.at(self, o))
+  end
+  local head = y and y - h * by or (o.y - cy - h) * zoom
   if head + h * zoom / 2 > high / 2 then self.raise = math.max(0, math.ceil((need - head) / zoom)) end
 end
 
@@ -854,9 +861,36 @@ local function snap(v, fine) return math.floor(v * fine + 0.5) / fine end
 Field.middle, Field.corner, Field.hurry = Gaze.middle, Gaze.corner, Gaze.hurry
 
 -- A finger or the mouse moves the view, see M.grab in src/gaze.lua
-function Field:grabs() return Settings.minimap == "swipe" and not self.events.busy end
+function Field:grabs()
+  return (Settings.minimap == "swipe" or LandView.free(self) and LandView.ready(self.land)) and not self.events.busy
+end
+
+-- In 3D they turn the free camera; two fingers bring it nearer
+local TURN = { 0.4, 0.25 } -- degrees for a px of the view
+function Field:turned(kind, x, y)
+  local at, wide = self.turning, Input.pinch()
+  if kind == "end" then
+    self.turning = nil
+  elseif kind == "start" or not at then
+    self.turning = { x, y, wide }
+  elseif wide or at[3] then
+    if wide and at[3] then LandView.swing(0, 0, wide / math.max(1, at[3])) end
+    self.turning = { x, y, wide }
+  else
+    LandView.swing((at[1] - x) * TURN[1], (y - at[2]) * TURN[2])
+    self.turning = { x, y }
+  end
+end
+
+function Field:wheel(y)
+  if LandView.free(self) then LandView.swing(0, 0, 1.12 ^ y) end
+end
 
 function Field:dragged(kind, x, y)
+  if LandView.free(self) then
+    if not self:grabs() then return false end
+    return self:turned(kind, x, y)
+  end
   if kind == "start" then
     if not self:grabs() then return false end
     if self.swipe then return end -- not until the view is back

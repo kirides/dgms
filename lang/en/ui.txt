@@ -1031,6 +1031,7 @@ setting.lands = Places in 3D
 setting.landView = View in 3D
 choice.land.straight = as in the original
 choice.land.deep = with perspective
+choice.land.free = free camera
 choice.figures.off = off (classic)
 choice.figures.sprites = Resource sprites
 choice.figures.low = 3D low

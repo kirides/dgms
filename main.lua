@@ -376,6 +376,7 @@ function love.mousereleased(x, y, b, istouch)
   if not istouch and b == 1 then Input.mousereleased(x, y) end
 end
 
+function love.wheelmoved(_, y) Scenes.call("wheel", y) end
 function love.touchpressed(id, x, y) Input.touch(id, x, y, "pressed") end
 function love.touchmoved(id, x, y) Input.touch(id, x, y, "moved") end
 function love.touchreleased(id, x, y) Input.touch(id, x, y, "released") end

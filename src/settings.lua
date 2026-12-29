@@ -15,7 +15,8 @@ local S = {
   reflections = true,
   models = "high", -- figures of resource packs in battle: "off", "sprites", or how fine the 3D models are (src/model.lua)
   lands = "high", -- places in 3D, where a resource pack has them: "off", or how fine (src/land.lua)
-  landView = "deep", -- they are seen in perspective, or "straight" as in the original
+  landView = "free", -- they are seen in perspective and the player can turn the camera, "deep": he can't, or "straight" as
+  -- in the original
   partyCards = false,
   farm = false,
   farmEvents = true,
@@ -121,7 +122,7 @@ S.list = {
   {
     key = "landView",
     label = "setting.landView",
-    choices = { { "straight", "choice.land.straight" }, { "deep", "choice.land.deep" } },
+    choices = { { "straight", "choice.land.straight" }, { "deep", "choice.land.deep" }, { "free", "choice.land.free" } },
   },
   { key = "farm", label = "setting.farm", choices = SWITCH },
   { key = "farmEvents", label = "setting.farmEvents", choices = SWITCH },

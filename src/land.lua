@@ -6,7 +6,9 @@
 --   L.find(content, place) -> area, or nil when there is none, the setting is off or it can't be drawn here
 --   L.region(content, area) -> its places as one world, for src/seamless.lua
 --   L.height(area, x, y)    -> how high the ground is that is seen there, px
---   L.look(x, y, h, deep)   -> eye: looks at the ground of height h that is seen at x, y; deep: in perspective
+--   L.stand(area, was, x, y) -> how high someone stands there, who was at was = { x, y, h } before; nil: nowhere
+--   L.look(x, y, h, deep, turn) -> eye: looks at the ground of height h that is seen at x, y; deep: in perspective;
+--                              turn: from another side, { yaw, tilt, zoom }, in degrees and times
 --   L.spot(eye, x, y, h)    -> x, y from the middle of the view, how many times as large, how far behind the middle
 --   L.under(area, eye, x, y) -> which px of the area is seen there, from the middle of the view
 --   L.depth(eye, into)      -> what the depth buffer says for that, 0 (near) to 1
@@ -17,8 +19,8 @@ local L = {}
 
 L.LEVELS = { "high", "medium", "low" }
 -- The pictures show the world from 30 degrees above, without perspective: a step to the north is half as long as one to
--- the side. In px that count the same in all directions, one of the picture is
-L.NORTH, L.UP = math.sqrt(3), 1 / math.sqrt(3) -- so far from the eye: north on the ground, and up
+-- the side
+local LIFT = 2 / math.sqrt(3) -- a px of height in the picture is so many in space
 local FAR = 600 -- px from the eye to the middle of the view, in perspective
 local NEAREST, FARTHEST = 0.15, 9 -- of that distance
 local ROOM = 4000 -- px before and behind the middle, without perspective
@@ -88,11 +90,31 @@ function L.height(area, x, y)
   return h.bytes:byte(j * h.columns + i + 1) - h.zero
 end
 
-function L.look(x, y, h, deep)
-  local eye = { x = x, y = y + h, h = h, far = deep and FAR or nil }
+-- In the picture one may walk a few px behind the edge of something that is higher, or before one that is lower. The way up
+-- and down is a slope there, also on a ladder: with a jump the ground of someone stays, unless it goes on like that.
+local JUMP, LASTS, AWAY = 10, 28, 16 -- px of height, of the way, and in one step
+function L.stand(area, was, x, y)
+  local h = L.height(area, x, y)
+  local way = was.x and math.abs(x - was.x) + math.abs(y - was.y) or AWAY + 1
+  if way > AWAY or math.abs(h - was.h) <= JUMP then
+    was.h, was.off = h, 0
+  else
+    was.off = was.off + way
+    if was.off > LASTS then
+      was.h, was.off = h, 0
+    end
+  end
+  was.x, was.y = x, y
+  return was.h
+end
+
+function L.look(x, y, h, deep, turn)
+  local yaw, tilt = math.rad(turn and turn.yaw or 0), math.rad(turn and turn.tilt or 30)
+  local eye = { x = x, y = y + h, h = h, far = deep and FAR / (turn and turn.zoom or 1) or nil, free = turn ~= nil }
+  eye.cos, eye.sin, eye.down, eye.flat = math.cos(yaw), math.sin(yaw), math.sin(tilt), math.cos(tilt)
   if deep then
     local a = FARTHEST / (FARTHEST - NEAREST)
-    eye.a, eye.b = a / FAR, a - NEAREST * a
+    eye.a, eye.b = a / eye.far, a - NEAREST * a
   else
     eye.a, eye.b = 1 / (2 * ROOM), 0.5
   end
@@ -100,9 +122,46 @@ function L.look(x, y, h, deep)
 end
 
 local function from(eye, x, y, h)
-  local north, up = y + h - eye.y, h - eye.h
-  return x - eye.x, north - up, -(L.NORTH * north + L.UP * up)
+  local dx, dy, up = x - eye.x, 2 * (y + h - eye.y), LIFT * (h - eye.h)
+  local rx, ry = dx * eye.cos + dy * eye.sin, dy * eye.cos - dx * eye.sin
+  return rx, ry * eye.down - up * eye.flat, -(ry * eye.flat + up * eye.down)
 end
+
+-- Is that spot behind the eye?
+function L.behind(eye, into) return eye.far ~= nil and 1 + into / eye.far <= NEAREST end
+
+-- From another side: along the line of sight until it meets the ground. The heights only know what the picture shows, so
+-- what lies behind a wall there is passed.
+local STEP, SKIN = 4, 9 -- px
+local function meet(area, eye, x, y)
+  for into = -0.8 * eye.far, 6 * eye.far, STEP do
+    local w = 1 + into / eye.far
+    local rx, down = x * w, y * w
+    local ry, up = down * eye.down - into * eye.flat, -down * eye.flat - into * eye.down
+    local h = eye.h + up / LIFT
+    local ax, ay = eye.x + rx * eye.cos - ry * eye.sin, eye.y + (rx * eye.sin + ry * eye.cos) / 2 - h
+    local under = L.height(area, ax, ay) - h
+    if under >= 0 and under < SKIN then return ax, ay end
+  end
+end
+
+-- A step to the right and down of the view, as one of the picture; as long as before
+function L.steer(turn, dx, dy)
+  local yaw = math.rad(turn.yaw)
+  local ry = dy / math.sin(math.rad(turn.tilt))
+  local x, y = dx * math.cos(yaw) - ry * math.sin(yaw), (dx * math.sin(yaw) + ry * math.cos(yaw)) / 2
+  local long, was = math.sqrt(x * x + y * y), math.sqrt(dx * dx + dy * dy)
+  if long == 0 then return 0, 0 end
+  return x / long * was, y / long * was
+end
+
+-- Who looks that way (Sprites.DIRS) is seen like this
+local ROUND = { 0, 1, 2, 3, 7, 6, 5, 4 } -- clockwise
+local AT = {}
+for i, dir in ipairs(ROUND) do
+  AT[dir] = i - 1
+end
+function L.facing(turn, dir) return AT[dir] and ROUND[(AT[dir] - floor(turn.yaw / 45 + 0.5)) % 8 + 1] or dir end
 
 function L.spot(eye, x, y, h)
   local across, down, into = from(eye, x, y, h)
@@ -111,6 +170,7 @@ function L.spot(eye, x, y, h)
 end
 
 function L.under(area, eye, x, y)
+  if eye.free then return meet(area, eye, x, y) end
   local ax, ay = eye.x + x, eye.y - eye.h + y
   if not eye.far then return ax, ay end
   for _ = 1, 8 do

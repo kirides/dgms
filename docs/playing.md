@@ -40,6 +40,9 @@ To go on with a game on another device, see [cross-save](crosssave.md).
 
 Click or tap a spot to walk there. Touch screens also get a stick and buttons; `>>` turns fast forward on and off, also in battle.
 With the setting "Minimap: swipe", drag the place with a finger or the mouse to look around, as on the DS; let go and the view returns.
+
+In [areas in 3D](modding.md#areas-in-3d) the camera is free: turn it with Q and E (LB and RB), the right stick, or by dragging with the mouse or a finger, and bring it nearer with the mouse wheel or two fingers.
+Q and E together bring back the usual view. "View in 3D" in the settings holds it still.
 With a controller, battles show the button for it at the top.
 
 Controls can be changed in the settings. They are kept in `bindings.lua` in the save folder; the defaults are in `data/input.lua`.

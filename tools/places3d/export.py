@@ -38,7 +38,6 @@ LEVELS = {
     "low": dict(side=512, ground=1.4, other=3, least=70, most=8000),
 }
 TO_EYE = Vector((0, -math.cos(math.radians(30)), math.sin(math.radians(30))))
-BEHIND = -.45  # what looks away from the eye by more than this is never seen, also not in perspective
 
 scene = bpy.context.scene
 name = AREA["area"]
@@ -75,10 +74,10 @@ everything = bmesh.new()
 for group in high:
     for o, _ in group: everything.from_mesh(o.data)
 SCENE = BVHTree.FromBMesh(everything); everything.free()
-# From where the game may show it: straight as in the original, and as far to the sides as a view in perspective goes
+# From where the game may show it: from all sides, see Land.TILT
 EYES = []
-for tilt in (17, 30, 43):
-    for side in (-24, 0, 24):
+for tilt in (20, 45, 75):
+    for side in range(0, 360, 30):
         t, a = math.radians(tilt), math.radians(side)
         EYES.append(Vector((math.sin(a) * math.cos(t), -math.cos(a) * math.cos(t), math.sin(t))))
 SPOTS = [(1 / 3, 1 / 3, 1 / 3), (.9, .05, .05), (.05, .9, .05), (.05, .05, .9), (.5, .45, .05), (.05, .5, .45), (.45, .05, .5), (.6, .2, .2), (.2, .6, .2), (.2, .2, .6)]
@@ -95,8 +94,8 @@ def sort_out(bm, ground):
     gone = []; turned = []; stays = set()
     for f in bm.faces:
         co = [v.co for v in f.verts]
-        if f.normal.dot(TO_EYE) >= BEHIND and (ground or seen(co, f.normal)): stays.add(f)
-        elif -f.normal.dot(TO_EYE) >= BEHIND and (ground or seen(co, -f.normal)): stays.add(f); turned.append(f)
+        if seen(co, f.normal) or ground and f.normal.z > 0: stays.add(f)
+        elif seen(co, -f.normal) or ground: stays.add(f); turned.append(f)
         else: gone.append(f)
     def narrow(f): return f.calc_area() < .05 * max(e.calc_length() for e in f.edges)
     # a narrow one between others that are seen would leave a crack

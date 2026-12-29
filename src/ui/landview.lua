@@ -5,11 +5,19 @@
 --   V.paint(field)       the picture for this frame; false when that is not possible
 --   V.show(field)        draws it over the whole view      V.leave()  frees everything
 --   V.under(field, x, y) which px of the place is seen at x, y of the view
+--   V.at(field, o)       the other way round for someone, and how large the px are; as it is once a balloon is there
+-- With the setting "free camera" the player can look from all sides:
+--   V.free(field)        is that so now?     V.turn  { yaw, tilt, zoom }, what is seen
+--   V.steer(field, dt)   buttons and the right stick; also what is left of the way to where the camera should be
+--   V.swing(yaw, tilt, zoom)   turns it by so much     V.usual()  back to the view of the game
+--   V.heading(field, x, y)     the way on the map for one on the screen
 local G = require("src.gfx")
 local Land = require("src.land")
 local Settings = require("src.settings")
 local Sprites = require("src.rom.fieldsprites")
 local View = require("src.core.view")
+local Input = require("src.core.input")
+local U = require("data.ui.field")
 local Reuse = require("src.reuse")
 local V = {}
 
@@ -30,20 +38,38 @@ local FORMAT = new
   or { { "VertexPosition", "float", 3 }, { "VertexTexCoord", "unorm16", 2 }, { "VertexNormal4", "byte", 4 } }
 local BYTES = 20 -- of a vertex: also its normal, for a light of our own one day
 
+-- Free camera: degrees and times. Lower than this there would have to be a sky.
+local TILT, ZOOM = { 20, 75 }, { 0.6, 2.5 }
+local SPEED = { yaw = 130, tilt = 60 } -- degrees a second
+local QUICK = 14 -- how soon the camera is where it should be, each second
+local VEIL = { 0.16, 0.2, 0.42, 0.55 } -- of the player behind a wall, and how much of it is seen
+
 local here -- what is loaded: { area, detail, parts = { { mesh, image, box }, ... } }
 local shown -- { canvas, depth, w, h, msaa }
 local cast = Reuse.list()
+local stood = setmetatable({}, { __mode = "k" }) -- where everyone was and how high, see Land.stand
+local function height(o, x, y)
+  local was = stood[o]
+  if not was then
+    was = {}
+    stood[o] = was
+  end
+  return Land.stand(here.area, was, x, y)
+end
 
 -- x, y: px of the area on the ground without height, z: the height, see Land.look
 local STAND = [[
   uniform vec4 eye;  // what it looks at: x, y, height; one through the distance, 0: no perspective
   uniform vec4 page; // px of the canvas: the middle, and for one of the area
   uniform vec2 deep;
+  uniform vec4 side; // cos and sin of the turn around it, sin and cos of how far from above
   vec4 position(mat4 all, vec4 v) {
     vec3 p = v.xyz - eye.xyz;
-    float into = -(1.7320508 * p.y + 0.5773503 * p.z);
+    float up = 1.1547005 * p.z;
+    vec2 r = vec2(p.x * side.x + 2.0 * p.y * side.y, 2.0 * p.y * side.x - p.x * side.y);
+    float into = -(r.y * side.w + up * side.z);
     float w = 1.0 + into * eye.w;
-    vec4 s = all * vec4(page.x * w + p.x * page.z, page.y * w + (p.y - p.z) * page.z, 0.0, w);
+    vec4 s = all * vec4(page.x * w + r.x * page.z, page.y * w + (r.y * side.z - up * side.w) * page.z, 0.0, w);
     s.z = deep.x * into + deep.y;
     REST
     return s;
@@ -100,9 +126,11 @@ local function shaders()
     #endif
     #ifdef PIXEL
     uniform vec3 more; // brighter, or darker
+    uniform vec4 veil; // only its outline in this colour
     vec4 effect(vec4 c, Image t, vec2 uv, vec2 p) {
       vec4 k = Texel(t, uv) * c;
-      return vec4(clamp(k.rgb + more, vec3(0.0), vec3(1.0)), k.a);
+      k.rgb = clamp(k.rgb + more, vec3(0.0), vec3(1.0));
+      return veil.a > 0.0 ? vec4(veil.rgb, k.a * veil.a) : k;
     }
     #endif]])
 end
@@ -190,19 +218,68 @@ local function canvas(w, h, msaa)
   return shown
 end
 
+-- Free camera ------------------------------------------------------------------------------------------------------------
+
+V.turn = { yaw = 0, tilt = 30, zoom = 1 }
+local goal = { yaw = 0, tilt = 30, zoom = 1 }
+local function clamp(v, range) return math.max(range[1], math.min(range[2], v)) end
+
+function V.free(field) return field.land ~= nil and not field.pane and Settings.landView == "free" end
+
+function V.swing(yaw, tilt, zoom)
+  goal.yaw, goal.tilt, goal.zoom = goal.yaw + yaw, clamp(goal.tilt + tilt, TILT), clamp(goal.zoom * (zoom or 1), ZOOM)
+end
+
+function V.usual()
+  -- the short way round
+  goal.yaw, goal.tilt, goal.zoom = math.floor(goal.yaw / 360 + 0.5) * 360, 30, 1
+end
+
+function V.steer(field, dt)
+  local t = V.turn
+  if not V.free(field) then
+    goal.yaw, goal.tilt, goal.zoom = 0, 30, 1
+    t.yaw, t.tilt, t.zoom = 0, 30, 1
+    return
+  end
+  local left, right = Input.isDown("tab_prev"), Input.isDown("tab_next")
+  local x, y = Input.second()
+  if left and right then
+    V.usual()
+  else
+    V.swing(((right and 1 or 0) - (left and 1 or 0) + x) * SPEED.yaw * dt, y * SPEED.tilt * dt)
+  end
+  local by = 1 - math.exp(-QUICK * dt)
+  for k, v in pairs(goal) do
+    t[k] = math.abs(v - t[k]) < 0.001 and v or t[k] + (v - t[k]) * by
+  end
+end
+
+function V.heading(field, x, y)
+  if not V.free(field) or math.abs(math.sin(math.rad(V.turn.yaw / 2))) < 0.02 then return nil end
+  return Land.steer(V.turn, x, y)
+end
+
 -- Where the field looks: the eye, the middle of the canvas, and px of it for one of the area
-local function look(field)
+local function look(field, coming)
   local W, H, zoom, fine = field:frame()
-  local cx, cy = field:camera()
+  local cx, cy = field:camera(coming)
   local at = here.area.places[field.index]
   local x, y = field.p.x + at[1], field.p.y + at[2]
-  local goal = Land.height(here.area, x, y)
-  local h = here.h or goal
-  if here.t ~= field.t then h = h + (goal - h) * SMOOTH end
-  if math.abs(goal - h) < 0.1 then h = goal end
+  local floor_ = height(field.p, x, y)
+  local h = here.h or floor_
+  if here.t ~= field.t then h = h + (floor_ - h) * SMOOTH end
+  if math.abs(floor_ - h) < 0.1 then h = floor_ end
   here.h, here.t = h, field.t
   local w2, h2 = W / zoom / 2, H / zoom / 2
-  local deep = Settings.landView == "deep"
+  if V.free(field) then -- around the player, also at the edge of the picture
+    local mx, my = field:middle()
+    local down = (coming and field.raise or field.raised) * fine
+    local across = w2 * fine
+    if field.beside then across = math.max(across, (field.beside + U.upper.clear) * View.density()) end
+    return Land.look(mx + at[1], my + at[2], h, true, V.turn), across, h2 * fine + down, fine * V.turn.zoom, at
+  end
+  local deep = Settings.landView ~= "straight"
   return Land.look(cx + at[1] + w2, cy + at[2] + h2, deep and h or 0, deep), w2 * fine, h2 * fine, fine, at
 end
 
@@ -221,7 +298,16 @@ local function water(area, eye, dark, t)
   seaMesh = seaMesh
     or lg.newMesh(new and { { location = 0, format = "floatvec3" } } or { { "VertexPosition", "float", 3 } }, 4, "fan", "stream")
   local x, y, h = eye.x, eye.y, s.height
-  seaMesh:setVertices({ { x - 6000, y - 5000, h }, { x + 6000, y - 5000, h }, { x + 6000, y + 1200, h }, { x - 6000, y + 1200, h } })
+  local side, north, south = 6000, 5000, 1200
+  if eye.free then
+    side, north, south = 12000, 6000, 6000
+  end
+  seaMesh:setVertices({
+    { x - side, y - north, h },
+    { x + side, y - north, h },
+    { x + side, y + south, h },
+    { x - side, y + south, h },
+  })
   lg.setShader(sea)
   sea:send("by", dark)
   sea:send("time", t % 1000)
@@ -242,6 +328,7 @@ end
 local function upright(eye, mx, my, fine, x, y, h, over, draw)
   local lg = love.graphics
   local sx, sy, s, into = Land.spot(eye, x, y, h)
+  if Land.behind(eye, into) then return end
   local px, py = math.floor(mx + sx * fine + 0.5), math.floor(my + sy * fine + 0.5)
   if over then
     people:send("stand", { 0, 0, 1, 0 })
@@ -255,11 +342,29 @@ local function upright(eye, mx, my, fine, x, y, h, over, draw)
   draw()
 end
 
+-- Whoever walks about has a picture for each direction, and is seen from another side. Things have other pictures there.
+local function turned(turn, o, sprite, draw)
+  local dir = o.dir
+  if turn and type(sprite) == "table" and sprite.anims and sprite.anims[15] then o.dir = Land.facing(turn, dir) end
+  draw()
+  o.dir = dir
+end
+
+-- The player behind a wall is seen through it
+local function hidden(field, walking)
+  people:send("veil", VEIL)
+  love.graphics.setDepthMode("greater", false)
+  turned(V.turn, field, field:heroSprite(), function() field:drawPlayer(0, 0, walking) end)
+  love.graphics.setDepthMode("lequal", false)
+  people:send("veil", { 0, 0, 0, 0 })
+end
+
 local function everyone(field, eye, mx, my, fine, at)
   local lg, area, events = love.graphics, here.area, field.events
   local dim = events.shades and events:shaded("people") or 0
   local function put(o, x, y, over, draw)
-    upright(eye, mx, my, fine, x + at[1], y + at[2], Land.height(area, x + at[1], y + at[2]), over, draw)
+    local px, py = x + at[1], y + at[2]
+    upright(eye, mx, my, fine, px, py, o and height(o, px, py) or Land.height(area, px, py), over, draw)
   end
   local list = Reuse.clear(cast)
   local function add(o, nr)
@@ -267,7 +372,7 @@ local function everyone(field, eye, mx, my, fine, at)
     local e = Reuse.add(list)
     e.o, e.nr, e.over = o, nr, o ~= field.p and field:level(o) == "over"
     e.depth = (e.over and 1000 or 0) + (o.depth or 0)
-    e.into = select(4, Land.spot(eye, x, y, Land.height(area, x, y)))
+    e.into = select(4, Land.spot(eye, x, y, height(o, x, y)))
   end
   add(field.p, 1)
   for i, o in ipairs(field.objects) do
@@ -285,14 +390,15 @@ local function everyone(field, eye, mx, my, fine, at)
       lg.ellipse("line", 0, 0, 6, 3)
     end)
   end
-  local walking = field.walking or field.p.walking
+  local walking, turn = field.walking or field.p.walking, eye.free and V.turn or nil
   for _, e in ipairs(list) do
     local o = e.o
     put(o, o.x, o.y, e.over, function()
       if o == field.p then
-        field:drawPlayer(0, 0, walking)
+        if turn then hidden(field, walking) end
+        turned(turn, field, field:heroSprite(), function() field:drawPlayer(0, 0, walking) end)
       else
-        field:drawObject(o, o.x, o.y)
+        turned(turn, o, o.sprite, function() field:drawObject(o, o.x, o.y) end)
       end
     end)
   end
@@ -337,14 +443,17 @@ local function paint(field)
     s:send("eye", { eye.x, eye.y, eye.h, eye.far and 1 / eye.far or 0 })
     s:send("page", { mx, my, fine, 0 })
     s:send("deep", { eye.a, eye.b })
+    s:send("side", { eye.cos, eye.sin, eye.down, eye.flat })
   end
   lg.setShader(ground)
   ground:send("by", dark)
   lg.setDepthMode("less", true)
   lg.setBlendMode("replace", "premultiplied")
+  if eye.free then lg.setMeshCullMode("back") end -- a wall right before the eye is not in the way
   for _, p in ipairs(here.parts) do
     if near(p.box, eye, mx, my, fine) then lg.draw(p.mesh) end
   end
+  lg.setMeshCullMode("none")
   lg.setBlendMode("alpha")
   water(area, eye, dark, field.t)
   everyone(field, eye, mx, my, fine, at)
@@ -382,6 +491,15 @@ function V.under(field, x, y)
   local k = View.density()
   local ax, ay = Land.under(here.area, eye, (x * k - mx) / fine, (y * k - my) / fine)
   return ax - at[1], ay - at[2]
+end
+
+function V.at(field, o)
+  if not here or here.area ~= field.land then return nil end
+  local eye, mx, my, fine, at = look(field, true)
+  local px, py = o.x + at[1], o.y + at[2]
+  local sx, sy, s = Land.spot(eye, px, py, height(o, px, py))
+  local k = View.density()
+  return (mx + sx * fine) / k, (my + sy * fine) / k, fine * s / k
 end
 
 return V

@@ -294,7 +294,7 @@ A `model` takes the place of the `picture` in battles. The `picture` is needed a
 
 An area is a landscape that is shown instead of the pictures of several neighbouring places. In the area one walks from place to place without loading.
 For the game all stays the same: walls, exits, scripts and saves still belong to the places, and people and Digimon stay sprites.
-Players choose "Places in 3D" (off, low, medium, high) and "View in 3D" (with perspective, or as in the original) in the settings. When something is wrong with an area, its pictures are shown.
+Players choose "Places in 3D" (off, low, medium, high) and "View in 3D" (free camera, with perspective, or as in the original) in the settings. When something is wrong with an area, its pictures are shown.
 
 [`tools/places3d/export.py`](../tools/places3d/export.py) makes the files out of a Blender file. Sun, shadows and light from the sky are painted onto the textures there, the game has no light of its own:
 

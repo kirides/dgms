@@ -41,11 +41,30 @@ if love ~= nil and love._os == "Vita" then -- it is always the whole screen ther
   end
 end
 
--- The two parts of the page; left and right change between them
-local TABS = { "system.tab.game", "system.tab.speed" }
-local STRIP = 22 -- px for their names
+-- The parts of the page, below each other at the left, and which settings (keys of Settings.list) stand in each, in
+-- groups with a title. One that is named nowhere goes to the end of "performance".
+local GENERAL = { { "system.settings", "language", "names", "textSpeed", "music", "effects" } }
+local VIDEO = {
+  { "system.display", "theme", "font", "transparent", "fullscreen", "uiScale" },
+  { "system.inbattle", "battle", "pictures", "smallEnemies", "bossArt", "models" },
+  { "system.onmap", "partyCards", "mapScale", "farm", "farmScale", "farmEvents", "reflections" },
+}
+local PERFORMANCE = {
+  { "system.pace", "fps", "saving", "sleep", "perf" },
+  { "system.memory", "places", "diskCache", "compress", "direct" },
+}
+local NAMES = { -- the name of each part, and what stands in it
+  general = { "system.tab.general", "system.hint.general" },
+  video = { "system.tab.video", "system.hint.video" },
+  input = { "system.tab.input", "system.hint.input" },
+  performance = { "system.tab.performance", "system.hint.performance" },
+  fixes = { "system.tab.fixes", "system.hint.fixes" },
+}
+local HIGH = 26 -- px for the name of a part; for a finger it is larger
+local WIDE = 560 -- below this width what stands at the right goes under the list
+local UNDER, LONG = 78, 138 -- px for it there; LONG where fixes and mods are explained
 
-function P.new() return setmetatable({ list = List.new(nil, true), tab = 1, tabRects = {} }, P) end
+function P.new() return setmetatable({ list = List.new(nil, true), tab = 1, inside = false, tabRects = {} }, P) end
 
 local function labels(action)
   local out = {}
@@ -57,6 +76,7 @@ end
 
 -- The settings of the game that is loaded have changed.
 local function adjust()
+  if App.content.demo then return end -- its content is not that of a game
   Games.adjust(App.content)
   for _, list in ipairs({ App.state.party, App.state.reserve, App.state.farm }) do
     for _, m in ipairs(list) do
@@ -72,6 +92,7 @@ local function fixRow(game, f)
     label = Fixes.title(f),
     right = T(on and "choice.on" or "choice.off"),
     fix = f,
+    turns = true,
     act = function()
       Settings.fix(game, f.id, not on)
       adjust()
@@ -89,20 +110,126 @@ local function reportRows(self)
   return rows
 end
 
--- The switches for speed: they count after a restart
-local function speedRows(self)
-  local rows = { { title = T("system.speed") } }
-  for _, item in ipairs(Settings.list) do
-    if item.restart then
-      local text = T(item.label .. ".text")
-      if Settings.waits(item) then text = text .. "\n\n" .. T("system.waits", Settings.label(item)) end
-      rows[#rows + 1] = {
-        label = T(item.label),
-        right = Settings.label(item) .. (Settings.waits(item) and " *" or ""),
-        about = { T(item.label), text },
-        act = function() Settings.cycle(item) end,
-      }
+-- The row of a setting. `turns`: left and right change it, act(by) goes to the choice before or after.
+local function settingRow(item)
+  local about
+  if item.restart then
+    local text = T(item.label .. ".text")
+    if Settings.waits(item) then text = text .. "\n\n" .. T("system.waits", Settings.label(item)) end
+    about = { T(item.label), text }
+  end
+  return {
+    label = T(item.label),
+    right = Settings.label(item) .. (Settings.waits(item) and " *" or ""),
+    about = about,
+    turns = true,
+    act = function(by) Settings.cycle(item, by) end,
+  }
+end
+
+local function addGroups(rows, groups)
+  for _, group in ipairs(groups) do
+    rows[#rows + 1] = { title = T(group[1]) }
+    for i = 2, #group do
+      local item = Settings.item(group[i]) -- some are not there on every device
+      if item then rows[#rows + 1] = settingRow(item) end
     end
+  end
+end
+
+-- The settings that no part names
+local function others()
+  local named, out = {}, {}
+  for _, groups in ipairs({ GENERAL, VIDEO, PERFORMANCE }) do
+    for _, group in ipairs(groups) do
+      for i = 2, #group do
+        named[group[i]] = true
+      end
+    end
+  end
+  for _, item in ipairs(Settings.list) do
+    if not named[item.key] and not item.restart then out[#out + 1] = item end
+  end
+  return out
+end
+
+local ROWS = {}
+
+function ROWS.general(self)
+  local rows = {
+    {
+      label = T("system.save"),
+      act = function() self.note = Saves.write(App.state, App.content) and T("saved") or T("notsaved") end,
+    },
+  }
+  if not App.content.demo then
+    rows[2] = {
+      label = T("system.newslot"),
+      act = function()
+        local before = App.content.slot
+        App.content.slot = Saves.free(App.content.game.id)
+        if St.save(App.state, App.content) then
+          self.note = T("system.inslot", App.content.slot)
+        else
+          App.content.slot, self.note = before, T("notsaved")
+        end
+      end,
+    }
+  end
+  rows[#rows + 1] = {
+    label = T("system.list"),
+    act = function()
+      if not self.leave then
+        self.leave, self.note = true, T("system.lost")
+        return
+      end
+      require("src.core.scenes").switch(require("src.scenes.title").new())
+    end,
+  }
+  addGroups(rows, GENERAL)
+  for _, r in ipairs(reportRows(self)) do
+    rows[#rows + 1] = r
+  end
+  return rows
+end
+
+function ROWS.video()
+  local rows = {}
+  addGroups(rows, VIDEO)
+  return rows
+end
+
+function ROWS.input(self)
+  local rows = { { title = T("system.controls") } }
+  for _, a in ipairs(ACTIONS) do
+    local first = Input.binding(a[1]) or Input.bindings[a[1]][1]
+    rows[#rows + 1] = {
+      label = T(a[2]),
+      right = first and Input.label(first) or "-",
+      action = a[1],
+      act = function() self:rebind(a[1], T(a[2])) end,
+    }
+  end
+  rows[#rows + 1] = {
+    label = T("system.reset"),
+    act = function()
+      Input.reset()
+      Input.save()
+      self.note = T("system.isreset")
+    end,
+  }
+  return rows
+end
+
+function ROWS.performance(self)
+  local rows = {}
+  addGroups(rows, PERFORMANCE)
+  for _, item in ipairs(others()) do
+    rows[#rows + 1] = settingRow(item)
+  end
+  rows[#rows + 1] = { title = T("system.speed") } -- they count after a restart
+  for _, item in ipairs(Settings.list) do
+    if item.restart then rows[#rows + 1] = settingRow(item) end
   end
   rows[#rows + 1] = {
     label = T("system.restart"),
@@ -116,44 +243,10 @@ local function speedRows(self)
   return rows
 end
 
-function P:show(tab)
-  self.tab, self.note, self.leave = tab, nil, nil
-  self.list = List.new(nil, true)
-  self:refresh()
-end
-
-function P:refresh()
-  self.had = nil
-  if self.tab == 2 then return self.list:set(speedRows(self)) end
-  local rows = {
-    {
-      label = T("system.save"),
-      act = function() self.note = Saves.write(App.state, App.content) and T("saved") or T("notsaved") end,
-    },
-    { title = T("system.settings") },
-  }
-  if not App.content.demo then
-    table.insert(rows, 2, {
-      label = T("system.newslot"),
-      act = function()
-        local before = App.content.slot
-        App.content.slot = Saves.free(App.content.game.id)
-        if St.save(App.state, App.content) then
-          self.note = T("system.inslot", App.content.slot)
-        else
-          App.content.slot, self.note = before, T("notsaved")
-        end
-      end,
-    })
-  end
-  for _, item in ipairs(Settings.list) do
-    if not item.restart then
-      rows[#rows + 1] =
-        { label = T(item.label), right = Settings.label(item), act = function() Settings.cycle(item) end }
-    end
-  end
-  local game = App.content.game
-  if #(game.fixes or {}) > 0 then rows[#rows + 1] = { title = T("system.fixes", game.title) } end
+-- What belongs to the game that is loaded: its fixes, and the options of its mods
+function ROWS.fixes()
+  local rows, game = {}, App.content.game
+  if #(game.fixes or {}) > 0 then rows[1] = { title = T("system.fixes", game.title) } end
   for _, f in ipairs(game.fixes or {}) do
     rows[#rows + 1] = fixRow(game, f)
   end
@@ -174,38 +267,26 @@ function P:refresh()
       end
     end
   end
-  rows[#rows + 1] = { title = T("system.controls") }
-  for _, a in ipairs(ACTIONS) do
-    local first = Input.binding(a[1]) or Input.bindings[a[1]][1]
-    rows[#rows + 1] = {
-      label = T(a[2]),
-      right = first and Input.label(first) or "-",
-      action = a[1],
-      act = function() self:rebind(a[1], T(a[2])) end,
-    }
-  end
-  rows[#rows + 1] = {
-    label = T("system.list"),
-    act = function()
-      if not self.leave then
-        self.leave, self.note = true, T("system.lost")
-        return
-      end
-      require("src.core.scenes").switch(require("src.scenes.title").new())
-    end,
-  }
-  rows[#rows + 1] = {
-    label = T("system.reset"),
-    act = function()
-      Input.reset()
-      Input.save()
-      self.note = T("system.isreset")
-    end,
-  }
-  for _, r in ipairs(reportRows(self)) do
-    rows[#rows + 1] = r
-  end
-  self.list:set(rows)
+  return rows
+end
+
+-- The parts there are: that of the game only where it has something in it
+local function parts()
+  local out = { "general", "video", "input", "performance" }
+  if #ROWS.fixes() > 0 then out[5] = "fixes" end
+  return out
+end
+
+function P:show(tab)
+  self.tab, self.note, self.leave = tab, nil, nil
+  self.list = List.new(nil, true)
+  self:refresh()
+end
+
+function P:refresh()
+  self.had, self.parts = nil, parts()
+  self.tab = math.min(self.tab, #self.parts)
+  self.list:set(ROWS[self.parts[self.tab]](self))
 end
 
 -- The next key, button or stick direction replaces those of its kind for this action. If another action used it, that
@@ -249,36 +330,78 @@ function P:rebind(action, label)
   end)
 end
 
-function P:pressed(a)
-  if a == "left" or a == "right" then
-    self:show(self.tab % #TABS + 1)
-    return true
-  end
-  if a == "up" or a == "down" then
-    self.list:move(a == "up" and -1 or 1)
-    self.note, self.leave = nil, nil
-    return true
-  end
-  if a == "primary" then
-    local row = self.list:current()
-    if row then
-      self.note = nil
-      row.act()
-      if App.content then self:refresh() end -- not on the way to the launcher
+-- Does what the chosen row is for; by: -1 for the choice before.
+function P:act(by)
+  local row = self.list:current()
+  if not row then return end
+  self.note = nil
+  row.act(by)
+  if App.content then self:refresh() end -- not on the way to the launcher
+end
+
+-- The cursor is either on the names of the parts, or `inside`: in the list of one.
+function P:pressed(a, isRepeat)
+  local by = (a == "up" or a == "left") and -1 or 1
+  if not self.inside then
+    if a == "up" or a == "down" then
+      self:show((self.tab - 1 + by) % #self.parts + 1)
+    elseif a == "right" or a == "primary" then
+      self.inside = true
+    else
+      return a == "left"
     end
     return true
   end
-  return false
+  if a == "up" or a == "down" then
+    self.note, self.leave = nil, nil
+    -- past the end it goes on at the other one, but not while the button is held
+    if not self.list:move(by) and not isRepeat then
+      self.list.sel = by < 0 and #self.list.rows or 1
+      if not self.list:current() then self.list:move(-by) end
+    end
+  elseif a == "left" or a == "right" then
+    local row = self.list:current()
+    if row and row.turns then
+      self:act(by)
+    elseif a == "left" then
+      self:leaveList()
+    end
+  elseif a == "primary" then
+    self:act(1)
+  elseif a == "secondary" and not Input.touchMode then -- a finger has the names of the parts at hand all the time
+    self:leaveList()
+  else
+    return false
+  end
+  return true
+end
+
+function P:leaveList()
+  self.inside, self.note, self.leave = false, nil, nil
 end
 
 function P:pointer(x, y)
   for i, r in ipairs(self.tabRects) do
-    if Layout.holds(r, x, y) then return i ~= self.tab and self:show(i) end
+    if self.parts[i] and Layout.holds(r, x, y) then
+      self.inside = false
+      return i ~= self.tab and self:show(i)
+    end
   end
-  if self.list:click(x, y) ~= nil then self:pressed("primary") end
+  local before = self.list.sel
+  if self.list:click(x, y) == nil then return end
+  if self.list.sel ~= before then self.leave = nil end -- another row does not confirm the last one
+  self.inside = true
+  self:act(1)
 end
 
-function P:hint() return T("menu.hint.system") .. "\n" .. Skin.keys("primary", "change", "right", "part") end
+function P:hint()
+  local row = self.list:current()
+  local text = T(self.inside and NAMES[self.parts[self.tab]][2] or "menu.hint.system") .. "\n"
+  if Input.touchMode then return text .. Skin.keys("primary", "change", "secondary", "back") end
+  if not self.inside then return text .. Skin.keys("primary", "choose", "secondary", "back") end
+  if row and row.turns then return text .. Skin.keys("primary", "change", "secondary", "parts") end
+  return text .. Skin.keys("primary", "choose", "secondary", "parts")
+end
 
 -- The name of the player
 local function nameplate(x, y, w)
@@ -294,40 +417,80 @@ local function nameplate(x, y, w)
   G.text(name, x + math.floor(w * 0.4), Layout.middle(y, 22, normal), nil, normal)
 end
 
--- The names of the parts, over the whole width of the list
+-- The names of the parts, below each other
 function P:drawTabs(x, y, w)
-  local lg, font, wide = love.graphics, App.fonts.small, math.floor(w / #TABS)
-  for i, id in ipairs(TABS) do
-    local tx = x + (i - 1) * wide
+  local lg, font = love.graphics, App.fonts.small
+  local high = Input.touchMode and 40 or HIGH
+  for i, id in ipairs(self.parts) do
+    local ty = y + (i - 1) * high
     if i == self.tab then
-      Skin.chosen(tx, y, wide - 3, STRIP - 5)
+      Skin.chosen(x, ty, w, high - 4, self.inside)
     else
       lg.setColor(Skin.colours.row or { 0, 0, 0, 0.3 })
-      lg.rectangle("fill", tx, y, wide - 3, STRIP - 5, 3, 3)
+      lg.rectangle("fill", x, ty, w, high - 4, 3, 3)
     end
-    local text = T(id) .. (i == 2 and Settings.waits() and " *" or "")
-    G.text(
-      text,
-      tx + math.floor((wide - 3 - font:getWidth(text)) / 2),
-      Layout.middle(y, STRIP - 5, font),
-      i ~= self.tab and Skin.colours.dim or nil,
-      font
-    )
-    self.tabRects[i] = { tx, y - 4, wide, STRIP }
+    local text = T(NAMES[id][1]) .. (id == "performance" and Settings.waits() and " *" or "")
+    local name, f = Layout.fit(text, w - 14, font, App.fonts.tiny)
+    G.text(name, x + 8, Layout.middle(ty, high - 4, f), nil, f)
+    self.tabRects[i] = { x, ty, w, high }
   end
 end
 
--- The list at the left; at the right what a fix does, or the tamer card and the keys of the chosen action
+function P:drawList(x, y, w, h)
+  local row = self.inside and not Input.touchMode and self.list:current()
+  local value = row and row.right
+  if row and row.turns then row.right = "< " .. value .. " >" end
+  self.list:draw(x, y, w, h, self.inside)
+  if row then row.right = value end
+end
+
+-- Under the list, where there is no room beside it: the same in short
+function P:drawUnder(x, y, w, h)
+  local row, small, st = self.list:current(), App.fonts.small, App.state
+  local title, text
+  if row and row.fix then
+    title, text = Fixes.title(row.fix), Fixes.describe(App.content, row.fix)
+  elseif row and row.about then
+    title, text = row.about[1], row.about[2]
+  elseif row and row.action then
+    title, text = T("system.used"), labels(row.action)
+  end
+  local t = math.floor(st.time or 0)
+  local top = Skin.card("green", x, y, w, h, title or T("system.info"))
+  if not text then
+    text = (st.name or App.content.game.playerName or T("tamer"))
+      .. "\n"
+      .. T("system.time")
+      .. (": %d:%02d"):format(math.floor(t / 3600), math.floor(t / 60) % 60)
+  end
+  love.graphics.setFont(small)
+  love.graphics.setColor(1, 1, 1)
+  local View = require("src.core.view")
+  View.scissor(x, top, w, y + h - top - 3)
+  love.graphics.printf(text, x + 7, top + 2, w - 14)
+  View.scissor()
+end
+
+-- The parts, the list of the chosen one, and at the right what a fix does, or the tamer card and the keys of the
+-- chosen action
 function P:draw(x, y, w, h)
   local st, content, small = App.state, App.content, App.fonts.small
-  local lw = math.min(290, math.floor(w * 0.5))
   if self.device ~= Input.device or self.pad ~= Input.pad then -- the rows name keys or buttons
     self.device, self.pad = Input.device, Input.pad
     self:refresh()
   end
-  self:drawTabs(x, y, lw)
-  self.list:draw(x, y + STRIP, lw, h - STRIP)
-  local row, dx = self.list:current(), x + lw + 16
+  local narrow = w < WIDE
+  local tw = narrow and 92 or 108
+  self:drawTabs(x, y, tw)
+  x, w = x + tw + 8, w - tw - 8
+  if narrow then
+    local under = self.parts[self.tab] == "fixes" and LONG or UNDER
+    self:drawList(x, y, w, h - under - 6)
+    return self:drawUnder(x, y + h - under, w, under)
+  end
+  local lw = math.min(300, math.floor(w * 0.56))
+  self:drawList(x, y, lw, h)
+  local row, dx = self.list:current(), x + lw + 12
   local dw, yy = x + w - dx, y + 2
   if row and (row.fix or row.about) then
     local title, text =

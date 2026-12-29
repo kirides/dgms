@@ -78,6 +78,24 @@ do
   assert(drawn[1] == "numbers" and drawn[2] == "part" and drawn[3] == 3 and drawn[6] == 2 and sent.strip == "strip")
   Layers.draw({ image = "image" }, 3, 4)
   assert(drawn[1] == "image" and drawn[2] == 3)
+
+  -- Android gives the level of the strip, if its graphics chip can: an Adreno 306 reads the wrong picture otherwise
+  local function source(os, glsl3)
+    local code
+    love._os = os
+    love.graphics.newShader = function(c)
+      code = c
+      return shader
+    end
+    love.graphics.getSupported = function() return { glsl3 = glsl3 } end
+    package.loaded["src.ui.layers"] = nil
+    require("src.ui.layers").draw({ numbers = "numbers", strip = "strip" }, 0, 0)
+    return code
+  end
+  assert(source("Android", true):find("^#pragma language glsl3\n.-textureLod%(strip, at, 0%.0%)"))
+  for _, code in ipairs({ source("Android", false), source("Windows", true), source("Vita", true) }) do
+    assert(not code:find("glsl3") and not code:find("textureLod"))
+  end
 end
 
 print("ok maplayers")

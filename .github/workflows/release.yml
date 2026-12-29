@@ -135,7 +135,7 @@ jobs:
               echo '| Download | For |'
               echo '|---|---|'
               echo '| `digital-world-windows-x64.zip` | Windows: unpack it and start `Digital World.exe` |'
-              echo '| `digital-world.apk` | Android (arm64): open it on the device and allow the installation |'
+              echo '| `digital-world.apk` | Android (64-bit and 32-bit ARM): open it on the device and allow the installation |'
               echo '| `digital-world.vpk` | PS Vita: install it with VitaShell, see [what it needs](https://github.com/kirides/dgms/blob/main/docs/vita.md) |'
               echo '| `digital-world.love` | Linux and macOS, with [LÖVE 12](https://github.com/love2d/love) |'
               echo '| `digital-world-<version>.zip`, `digital-world-vita-....bin` | fetched by installed apps, not needed by hand |'

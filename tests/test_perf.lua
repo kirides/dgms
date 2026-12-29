@@ -61,14 +61,40 @@ love.filesystem = {
     file, appends = (file or "") .. text, appends + 1
   end,
 }
-love.graphics = { getStats = function() return { texturememory = 2 ^ 21, drawcalls = 7 } end }
-package.loaded["src.app"] = { state = { map = 12 } }
+local letter = {}
+for name, value in pairs({ getWidth = 10, getHeight = 8, getBaseline = 6 }) do
+  letter[name] = function() return value end
+end
+local printed = 0
+love.graphics = {
+  getStats = function() return { texturememory = 2 ^ 21, drawcalls = 7 } end,
+  getDPIScale = function() return 1 end,
+  print = function() printed = printed + 1 end,
+  newCanvas = function(w, h)
+    return { getWidth = function() return w end, getHeight = function() return h end, setFilter = function() end }
+  end,
+}
+package.loaded["src.app"] = { state = { map = 12 }, fonts = { tiny = letter, small = letter } }
 package.loaded["src.core.scenes"] = { top = function() end }
 package.loaded["src.report"] = { about = function() return "test" end }
 package.loaded["src.lang"] = { text = function(id) return id end }
 package.loaded["src.core.view"] = { ox = 0, oy = 0, scale = 1, h = 300 }
-package.loaded["src.fonts"] = { scaled = function() end }
-for _, name in ipairs({ "push", "origin", "translate", "scale", "pop" }) do
+package.loaded["src.fonts"] = { scaled = function(_, paint) paint() end }
+for _, name in ipairs({
+  "push",
+  "origin",
+  "translate",
+  "scale",
+  "pop",
+  "reset",
+  "setCanvas",
+  "clear",
+  "rectangle",
+  "setColor",
+  "setBlendMode",
+  "setFont",
+  "draw",
+}) do
   love.graphics[name] = function() end
 end
 Settings.perf = "fps"
@@ -84,6 +110,7 @@ for _ = 1, 2500 do
   now = now + 0.005
 end
 assert(appends >= 2 and appends <= 3, "not for each row")
+assert(printed >= 2 * 49 and printed <= 2 * 51, "painted twice a second, not with each picture")
 Settings.perf = "off"
 P.begin()
 local count = 0

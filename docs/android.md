@@ -37,12 +37,14 @@ Only the step that signs gets them. Before it signs, it compares the certificate
 key, the release stops before anything is published. A fork needs its own key and its own `SIGNER`; `wrapper.py --signer x` prints the right value.
 The APK that a pull request offers for trying has a key made on the spot, so it can't be installed over the real app.
 
-### Other processors and the universal APK
+### Other processors
+
+The APK is for 64-bit and 32-bit ARM. It can be made for others, too:
 
     tools/android/engine.sh -Pabis=all
     python tools/android/wrapper.py --apks FOLDER
 
-The first compiles LÖVE once each for `arm64-v8a`, `armeabi-v7a` (32-bit ARM) and `x86_64`; single ones can be named with commas between them, 32-bit `x86` too.
+The first compiles LÖVE once each for `arm64-v8a`, `armeabi-v7a` (32-bit ARM) and `x86_64`, without the option only for the first two; single ones can be named with commas between them, 32-bit `x86` too.
 The second makes an APK for each and `digital-world-universal.apk`, which holds all of them. It only packs, so the universal APK takes seconds.
 What is already compiled in `build/android/love-android` is not compiled again.
 
@@ -50,7 +52,7 @@ What is already compiled in `build/android/love-android` is not compiled again.
 |---|---|
 | `--server URL` | another [update channel](updates.md) to begin with |
 | `--repo FOLDER --url URL` | adds the APK to an F-Droid repository, a folder of plain files, instead of writing it with `--apk` |
-| `--abi all` | which processors the APK of `--apk` or `--repo` is for, by default `arm64-v8a` |
+| `--abi all` | which processors the APK of `--apk` or `--repo` is for, by default `arm64-v8a,armeabi-v7a` |
 | `--engine FILE` | another engine package; named several times, it joins packages built apart, for example on several machines |
 | `--game` | puts the game of this checkout into the APK, as in a release, so that the first start needs no connection |
 | `--signer SHA256` | stops when the certificate of the key is not this one |
@@ -65,7 +67,10 @@ What is already compiled in `build/android/love-android` is not compiled again.
 ## Notes for developers
 
 - Pictures and sound are made in C++, with the same source as on the [PS Vita](vita.md) (`tools/vita/`, built by `tools/android/native/`).
-  The zip of the game brings its own for arm64 (`tools/native/library.sh`), which goes first, so new C++ needs no new APK.
+  The zip of the game brings its own for both kinds of ARM (`tools/native/library.sh`), which goes first, so new C++ needs no new APK.
+- Text, the sprites of the field, and boxes and panels are drawn in C++, too, with the same source as on the PS Vita (`tools/vita/draw.cpp`). It uses
+  LÖVE's own classes, so it is a library of its own (`draw.so` in the zip) that only fits the LÖVE it was made for. `LOVE` in `src/cpp.lua` counts the
+  versions of that, and `tests/test_cpp.lua` checks that the app and the library name the same one. Anywhere else, Lua draws.
 - When the game needs something new from the app, raise `WRAPPER` in `tools/android/loader/loader/versions.lua` and `NEEDS` in `tools/release.py`.
   Older apps then keep their last version and say that they are too old.
 - The app uses the loader's `conf.lua`, not that of the game.

@@ -1,4 +1,4 @@
--- LuaJIT on the Vita, on in the launcher and by the setting in a game:  luajit tests/test_compiler.lua
+-- LuaJIT on the Vita and on Android, on in the launcher and by the setting in a game:  luajit tests/test_compiler.lua
 package.path = "./?.lua;" .. package.path
 local on, flushed, said = true, 0, {}
 local real = jit
@@ -32,5 +32,9 @@ assert(not on and flushed == 2)
 C.play(false)
 assert(on, "back in the launcher")
 assert(table.concat(said, " ") == "off on off on")
+for _, os in ipairs({ "Android", "Vita", "Windows", "Linux" }) do
+  love._os = os
+  assert((dofile("src/compiler.lua").available() == true) == (os == "Android" or os == "Vita"), os)
+end
 jit = real
 print("ok")

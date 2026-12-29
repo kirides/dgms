@@ -12,7 +12,7 @@ and later only when LÖVE, the loader or the icon change.
 
     python tools/android/wrapper.py --game --apk digital-world.apk    with this checkout's game in it, as in a release
 
-An APK is for 64-bit ARM; --abi x86_64 or --abi all makes it for others that the engine package has. Nothing is compiled for that. With --engine,
+An APK is for ARM, 64 and 32 bit; --abi arm64-v8a or --abi all makes it for others that the engine package has. Nothing is compiled for that. With --engine,
 named once for each, it takes the processors from several packages that were built apart.
 
 The app looks for the game in the releases on GitHub (src/channel.lua). --server https://my.server/game gives this APK another update channel,
@@ -288,7 +288,7 @@ def main():
     p.add_argument("--url", help="address at which F-Droid finds that folder")
     p.add_argument("--apk", type=pathlib.Path, help="write only the APK, to this file")
     p.add_argument("--apks", type=pathlib.Path, help="write an APK for each processor and a universal one to this folder")
-    p.add_argument("--abi", default="arm64-v8a", help="processors of the APK, with commas between them, or all (default: arm64-v8a)")
+    p.add_argument("--abi", default="arm64-v8a,armeabi-v7a", help="processors of the APK, with commas between them, or all (default: %(default)s)")
     p.add_argument("--engine", type=pathlib.Path, action="append", help="engine package, instead of build/android/engine.zip")
     p.add_argument("--key", type=pathlib.Path, default=pathlib.Path.home() / ".digital-world-android", help="folder of the key")
     p.add_argument("--new-key", action="store_true")

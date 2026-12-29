@@ -57,6 +57,25 @@ end
 -- its colours; 0 or nil ends it.
 function M.dim(by) G.darker(by and by > 0 and by or nil) end
 
+-- The number needs a variable of its own: with one Texel inside another, browsers on Windows (Direct3D) read both from
+-- the same picture. The Adreno 306 (Moto G3) does so even then, and every ground was black there; it does not when the
+-- level of the strip is given, and it has only one.
+local function source()
+  local known = love.graphics.getSupported and love.graphics.getSupported()
+  local sized = love._os == "Android" and known and known.glsl3
+  local head = sized and "#pragma language glsl3\n#define COLOUR(at) textureLod(strip, at, 0.0)\n"
+    or "#define COLOUR(at) Texel(strip, at)\n"
+  return head
+    .. [[
+      extern Image strip;
+      extern float by; // as in G.darker
+      vec4 effect(vec4 c, Image t, vec2 uv, vec2 p) {
+        float n = Texel(t, uv).r;
+        vec4 k = COLOUR(vec2((n * 255.0 + 0.5) / 256.0, 0.5)) * c;
+        return vec4(max(k.rgb - by, vec3(0.0)), k.a);
+      }]]
+end
+
 -- s, alpha: larger or fainter; part: a quad, only that part of it
 function M.draw(l, x, y, s, alpha, part)
   local lg = love.graphics
@@ -68,17 +87,7 @@ function M.draw(l, x, y, s, alpha, part)
     lg.setColor(1, 1, 1, alpha)
   end
   if l.numbers then
-    -- The number needs a variable of its own: with one Texel inside another, browsers on Windows (Direct3D) read both
-    -- from the same picture.
-    shader = shader
-      or lg.newShader([[
-      extern Image strip;
-      extern float by; // as in G.darker
-      vec4 effect(vec4 c, Image t, vec2 uv, vec2 p) {
-        float n = Texel(t, uv).r;
-        vec4 k = Texel(strip, vec2((n * 255.0 + 0.5) / 256.0, 0.5)) * c;
-        return vec4(max(k.rgb - by, vec3(0.0)), k.a);
-      }]])
+    shader = shader or lg.newShader(source())
     shader:send("strip", l.strip)
     shader:send("by", G.dark)
     local before = lg.getShader()

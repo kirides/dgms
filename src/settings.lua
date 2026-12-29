@@ -29,9 +29,9 @@ local S = {
   diskCache = not require("src.web").on, -- see src/diskcache.lua
   direct = false, -- large boxes of the menus are drawn anew in each frame, see P.box in src/ui/paint.lua
   compress = false, -- menu backgrounds as BC1, see P.ground in src/ui/paint.lua
-  compiler = false, -- LuaJIT while a game is played, only asked on the Vita, see src/compiler.lua
+  compiler = false, -- LuaJIT while a game is played, only asked on the Vita and Android, see src/compiler.lua
   sleep = true, -- the Vita may go dark and fall asleep while nobody plays, see src/power.lua
-  saving = false, -- the Vita: 30 pictures per second and lower clocks, see src/power.lua
+  saving = false, -- the Vita: 30 pictures per second and lower clocks, see src/power.lua; phones: src/cores.lua
   grouped = false, -- fewer draw calls for more work in Lua, see src/core/batch.lua
   transparent = true, -- false: panels of the UI are opaque, and what is under them is not drawn
   perf = "off", -- numbers about speed and memory over the picture, see src/perf.lua
@@ -138,6 +138,8 @@ end
 if love ~= nil and love._os == "Vita" then
   S.list[#S.list + 1] = { key = "saving", label = "setting.saving", choices = SWITCH }
   S.list[#S.list + 1] = { key = "sleep", label = "setting.sleep", choices = SWITCH }
+elseif require("src.cores").mixed() then
+  S.list[#S.list + 1] = { key = "saving", label = "setting.saving.cores", choices = SWITCH }
 end
 -- Switches for speed: `restart`, the page "Speed" of the menu has them and they count from the next start on, so that
 -- whatever they choose stays the same while the game runs. S.started has the values that count now.
@@ -149,7 +151,7 @@ if require("src.core.cdraw").there then
   speed("cppSprites")
   speed("cppBoxes")
 end
-if love ~= nil and love._os == "Vita" then speed("compiler") end
+if love ~= nil and (love._os == "Vita" or love._os == "Android") then speed("compiler") end
 speed("grouped")
 S.list[#S.list + 1] = {
   key = "perf",
@@ -189,6 +191,7 @@ local function apply()
   end
   require("src.places").trim()
   require("src.compiler").apply()
+  require("src.core.stills").clear() -- what they show may look different now
   if love.window.getFullscreen() ~= S.fullscreen then love.window.setFullscreen(S.fullscreen) end
 end
 

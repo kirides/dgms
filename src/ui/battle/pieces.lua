@@ -147,6 +147,12 @@ function M.place(m, r, on)
   value(T("stat.sp"), m.sp or 0, Gauge.share(m, "sp"), tx, y + 67, tw, D.sp)
 end
 
+-- How far the turn order of n reaches from the right edge and from the top, with its light and room for the word
+function M.railRoom(n)
+  local R = L.turnRail
+  return R.size - R.offset[1] + 40, View.h * R.anchor[2] + R.offset[2] + 60 + n * (R.size + 3)
+end
+
 -- The turn order: order[1] is next or has its turn
 local TURN = { 10, 9, 8, 7, classic = { "tiny" } }
 function M.rail(order)

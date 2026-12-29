@@ -1,10 +1,11 @@
 #!/bin/sh
-# Builds the C++ of the game for LÖVE, 64 bit: pictures (tools/vita/pictures.cpp) and sound (tools/vita/mixer.cpp) in one library for each of
+# Builds the C++ of the game for LÖVE, 64 bit, for Android also 32 bit: pictures (tools/vita/pictures.cpp) and sound (tools/vita/mixer.cpp) in one library for each of
 # Windows, Linux and Android. release.py puts them into the zip of the game, so an update brings them; without them the Lua code does the same work.
 # Runs on Linux in a few seconds. On Debian and Ubuntu it needs g++, g++-mingw-w64-x86-64-win32 and libluajit-5.1-dev (only the headers),
 # for Android also NDK 27 in ANDROID_NDK or in ANDROID_HOME/ndk.
 #
 #   tools/native/library.sh [windows] [linux] [android]      -> build/native/dgms.dll, dgms.so, dgms-android.so and build.txt
+#   for Android also dgms-draw-android.so, and both once more for 32-bit ARM: dgms-android-arm.so, dgms-draw-android-arm.so
 #
 # To use it in a checkout, copy it beside main.lua and start LÖVE in that folder.
 set -eu
@@ -33,7 +34,7 @@ NDK=
 case " $* " in *" android "*)
   NDK=${ANDROID_NDK:-$(ls -d "${ANDROID_HOME:?or ANDROID_NDK is needed for Android}"/ndk/27.* | sort -V | tail -1)}
 esac
-ARCH=${ARCH:-aarch64}                                      # of Android; x86_64 for the emulator
+ARCHS=${ARCH:-aarch64 armv7a}                              # of Android; ARCH=x86_64 for the emulator
 
 mkdir "$WORK/lua"
 cp "$LUA"/*.h "$LUA"/*.hpp "$WORK/lua/"                      # apart from the other headers of this system, which are not those of Windows
@@ -77,7 +78,15 @@ linux() {
 
 android() {
   BIN=$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin
-  T=$ARCH-linux-android24
+  # The headers of LÖVE itself, for draw.cpp
+  curl -sSfL --retry 3 "https://github.com/love2d/love/archive/$LOVE.tar.gz" | tar xz -C "$WORK" --strip-components=1 --wildcards '*/src/*.h' '*/src/*.hpp'
+  for a in $ARCHS; do
+    case $a in armv7a) android_for armv7a-linux-androideabi24 android-arm ;; *) android_for "$a-linux-android24" android ;; esac
+  done
+}
+
+android_for() {                                            # target of the compiler, end of the file names
+  T=$1
   # The app has Lua as libluajit.so. This one only has the names the headers know, for the linker
   grep -ohE '\((lua|luaL)_[a-zA-Z]+\)' "$WORK"/lua/lua.h "$WORK"/lua/lauxlib.h | tr -d '()' | sort -u | sed 's/.*/void &(void) {}/' > "$WORK/luajit.c"
   "$BIN/$T-clang" -shared -fPIC -w -fno-builtin -nostdlib -Wl,-soname,libluajit.so -o "$WORK/libluajit.so" "$WORK/luajit.c"
@@ -85,7 +94,14 @@ android() {
   build "$BIN/$T-clang" "$BIN/$T-clang++" "-fPIC"
   # 16384: the size of a page on newer phones. libc++_shared.so is in the app as well
   "$BIN/$T-clang++" -shared -s -Wl,-z,nodelete -Wl,-z,now -Wl,-z,max-page-size=16384 -Wl,--no-undefined -Wl,--build-id=none \
-    -Wl,--version-script="$WORK/dgms.map" -o "$OUT/dgms-android.so" "$WORK"/o/*.o "$WORK/libluajit.so" -lc++_shared
+    -Wl,--version-script="$WORK/dgms.map" -o "$OUT/dgms-$2.so" "$WORK"/o/*.o "$WORK/libluajit.so" -lc++_shared
+  # Text, sprites and boxes (tools/vita/draw.cpp) with the classes of LÖVE 12 itself, which the app has as libliblove.so: a library of its own, so
+  # that the rest works with any LÖVE. What it takes from there is only looked up when it is loaded; without it all is drawn by Lua
+  "$BIN/$T-clang" -shared -fPIC -nostdlib -Wl,-soname,libliblove.so -o "$WORK/libliblove.so" -xc /dev/null
+  "$BIN/$T-clang++" -O2 -fPIC -std=c++17 -DDGMS_LOVE12 -I"$WORK/lua" -I"$WORK/src" -I"$WORK/src/modules" -I"$WORK/src/libraries" \
+    -ffile-prefix-map="$WORK"=lib -ffile-prefix-map="$VITA"=vita -c -o "$WORK/draw.o" "$VITA/draw.cpp"
+  "$BIN/$T-clang++" -shared -s -Wl,-z,nodelete -Wl,-z,now -Wl,-z,max-page-size=16384 -Wl,--build-id=none -Wl,--no-as-needed \
+    -Wl,--unresolved-symbols=ignore-all -o "$OUT/dgms-draw-$2.so" "$WORK/draw.o" "$WORK/libliblove.so" "$WORK/libluajit.so" -lc++_shared
 }
 
 for os in ${*:-windows linux}; do $os; done

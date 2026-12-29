@@ -42,21 +42,72 @@ end
 local EVERY = 32 -- lines or texts, then a rest (src/slice.lua): those of a game are 2 MB, three seconds on a PS Vita
 local function plain(c) return c == "n" and "\n" or c end
 
+local function read1(line, into)
+  local id, words = line:match("^%s*([^%s#=][^%s=]*)%s*=%s?(.*)$")
+  if not id then return end
+  if words:find("%s", -1) then words = words:match("^(.-)%s*$") end -- slow, and most have nothing at their end
+  if words:find("\\", 1, true) then words = words:gsub("\\(.)", plain) end
+  if words ~= "" then into[id] = words end
+end
+
 -- Lines "id = text"; "#" starts a comment line. In the text: \n a new line, \\ a backslash.
-function L.parse(text, into)
+-- later: a table that gets the lines of what is said, msg/<file>/<number>, as they are: { ["msg/3/"] = { piece, ... } }
+-- They are 19 of 20 lines of a game, and few of them are ever needed: L.later finds one of them.
+function L.parse(text, into, later)
   into = into or {}
-  local n = 0
-  for line in text:gsub("^\239\187\191", ""):gmatch("[^\n]+") do
+  text = text:gsub("^\239\187\191", "")
+  local n, at, last = 0, 1, #text
+  local open, from -- the piece that goes on: how its lines begin, and where it does
+  local function close(to)
+    if not open then return end
+    later[open] = later[open] or {}
+    table.insert(later[open], 1, "\n" .. text:sub(from, to)) -- of two with the same id the last one counts
+    open = nil
+  end
+  while at <= last do
+    local to = text:find("\n", at, true) or last + 1
     n = n + 1
     if n % EVERY == 0 then Slice.rest() end
-    local id, words = line:match("^%s*([^%s#=][^%s=]*)%s*=%s?(.*)$")
-    if id then
-      if words:find("%s", -1) then words = words:match("^(.-)%s*$") end -- slow, and most have nothing at their end
-      if words:find("\\", 1, true) then words = words:gsub("\\(.)", plain) end
-      if words ~= "" then into[id] = words end
+    if not (open and text:sub(at, at + #open - 1) == open) then
+      close(at - 1)
+      open, from = later and text:byte(at) == 109 and text:match("^msg/[^%s/=]+/", at) or nil, at
+      if not open then read1(text:sub(at, to - 1), into) end
+    end
+    at = to + 1
+  end
+  close(last)
+  return into
+end
+
+local function later(lists, id)
+  local pieces = lists[id:match("^msg/[^%s/=]+/")]
+  for _, piece in ipairs(pieces or {}) do
+    local from, to = piece:find("\n" .. id, 1, true)
+    while from do
+      if piece:find("^%s*=", to + 1) then
+        local out = {}
+        read1(piece:sub(from + 1, (piece:find("\n", to, true) or 0) - 1), out)
+        if out[id] then return out[id] end
+      end
+      from, to = piece:find("\n" .. id, to, true)
     end
   end
-  return into
+end
+
+-- texts[id] also finds those in the pieces of L.parse, and else what `rest` has
+local pieces = setmetatable({}, { __mode = "k" }) -- by the list of texts
+local function whole(texts, lists, rest)
+  pieces[texts] = lists
+  return setmetatable(texts, {
+    __index = function(_, id)
+      local s = type(id) == "string" and id:byte() == 109 and later(lists, id)
+      if s then
+        texts[id] = s
+        return s
+      end
+      return rest and rest[id]
+    end,
+  })
 end
 
 -- game: nil reads the files with our own words, else those named after it (dwds.txt, dwds-quests.txt). Files can be
@@ -75,7 +126,7 @@ end
 
 -- only: the id of the one text that is wanted
 local function load(code, game, only)
-  local out, all = {}, names("lang/" .. code)
+  local out, all, lists = {}, names("lang/" .. code), game and not only and {} or nil
   for _, ending in ipairs({ "%.txt%.gz$", "%.txt$" }) do
     for _, name in ipairs(all) do
       local stem = name:match("^(%w[%w_%-]*)" .. ending)
@@ -90,11 +141,11 @@ local function load(code, game, only)
           local at = ("\n" .. text):find("\n%s*" .. only:gsub("%p", "%%%0") .. "%s*=")
           text = at and text:sub(at):match("^[^\n]*")
         end
-        if text then L.parse(text, out) end
+        if text then L.parse(text, out, lists) end
       end
     end
   end
-  return out
+  return lists and whole(out, lists) or out
 end
 
 -- The words of a game. What the language lacks is there in English, if the engine has it: not every ROM is English.
@@ -102,11 +153,11 @@ end
 local function ofGame(code, game)
   local out = load(code, game)
   if code == "en" then return out end
-  local rest = {}
-  for id, text in pairs(load("en", game)) do
-    if out[id] == nil then rest[id] = text end
+  local rest, all = {}, load("en", game)
+  for id, text in pairs(all) do
+    if rawget(out, id) == nil then rest[id] = text end
   end
-  return setmetatable(out, { __index = rest })
+  return whole(out, pieces[out], whole(rest, pieces[all]))
 end
 
 -- The bytes of a packed file with something else than words, lang/<code>/<name>: that of the language or the English
@@ -274,12 +325,24 @@ local seen = setmetatable({}, { __mode = "k" }) -- the sets, by their lists
 local function rare(list)
   if seen[list] then return seen[list] end
   local out, n = {}, 0
+  local function look(text)
+    for c in text:gmatch("[\196-\225\227-\237][\128-\191]+") do
+      out[c] = true
+    end
+  end
   for _, text in pairs(list) do
     n = n + 1
     if n % EVERY == 0 then Slice.rest() end
-    if text:find("[\196-\225\227-\237]") then
-      for c in text:gmatch("[\196-\237][\128-\191]+") do
-        if c:byte() ~= 226 then out[c] = true end
+    look(text)
+  end
+  for _, all in pairs(pieces[list] or {}) do
+    for _, piece in ipairs(all) do
+      local at = 1
+      while at <= #piece do
+        Slice.rest()
+        local to = piece:find("\n", at + 4096, true) or #piece
+        look(piece:sub(at, to))
+        at = to + 1
       end
     end
   end

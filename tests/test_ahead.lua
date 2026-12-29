@@ -66,6 +66,7 @@ package.loaded["src.scenes.menu"] = {
     Native.pause()
     menus = menus + 1
   end,
+  prepareRest = function() end,
 }
 local Places, Ahead = require("src.places"), require("src.ahead")
 local read, filled, made = {}, {}, {}

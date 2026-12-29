@@ -8,6 +8,7 @@ local Scenes = require("src.core.scenes")
 local G = require("src.gfx")
 local Skin = require("src.ui.skin")
 local Parts = require("src.ui.parts")
+local Ahead = require("src.ahead")
 local Native = require("src.native")
 local Layout = require("src.ui.layout")
 local Theme = require("src.ui.theme")
@@ -59,6 +60,19 @@ function Menu.prepare()
   end
 end
 
+-- And those of all other pages, of the shops and reports
+function Menu.prepareRest()
+  local names = {}
+  for name in pairs(App.content.game.menu or {}) do
+    names[#names + 1] = name
+  end
+  table.sort(names)
+  for _, name in ipairs(names) do
+    Parts.get(name)
+    Native.pause()
+  end
+end
+
 -- place: the name of where one is, field: its scene. tab: the page shown, 0 is the main page; at: the chosen sign
 -- there; sub: the page about a Digimon
 function Menu.new(place, field)
@@ -96,7 +110,11 @@ function Menu:fillDex()
   self.known, self.counts = known, T("digidex.met", met, #rows) .. "\n" .. T("digidex.had", had, #rows)
 end
 
-function Menu:update(dt) self.t = self.t + dt end
+local STEP = 0.006 -- seconds of a frame for what is prepared; there is less to do than in a place
+function Menu:update(dt)
+  self.t = self.t + dt
+  Ahead.step(STEP)
+end
 function Menu:enter()
   Input.padVisible = false
   Sound.scene("page")
@@ -650,6 +668,12 @@ function Menu:hint()
 end
 
 function Menu:draw()
+  G.patient = true
+  self:drawPage()
+  G.patient = false
+end
+
+function Menu:drawPage()
   if self.tab == 0 then return self:drawMain() end
   local name = TABS[self.tab]
   local hint, note = self:hint()

@@ -248,6 +248,38 @@ do -- how lines may look, and a long text in pieces (src/slice.lua): all as it w
   love = was
 end
 
+do -- what is said stays as it is in the file until it is needed: the same comes out of it
+  local text = "a = 1\nmsg/3/1 = one\\n!\nmsg/3/17 = {0} two  \nmsg/3/2 =\r\nmsg/4/1=x\r\n"
+    .. "menu/1 = m\nmsg/3/1 = later\nmsg/3/5 = ż"
+  local lists = {}
+  local t = Lang.parse(text, {}, lists)
+  assert(t.a == "1" and t["menu/1"] == "m" and next(lists) and not t["msg/3/1"])
+  local files = { ["lang/xx/dwds-texts.txt"] = text, ["lang/xx/dwds-words.txt"] = "msg/3/17 = own" }
+  files["lang/en/dwds-texts.txt"] = "msg/3/2 = English\nb = c\nmsg/9/1 = e"
+  local was, code = love, Lang.code
+  love = {
+    filesystem = {
+      getDirectoryItems = function(dir)
+        local out = {}
+        for name in pairs(files) do
+          out[#out + 1] = name:match("^" .. dir .. "/(.*)")
+        end
+        return out
+      end,
+      read = function(name) return files[name] end,
+    },
+  }
+  Lang.use("xx")
+  Lang.begin({ id = "dwds" })
+  local function say(id) return Lang.say(id, "ROM") end
+  assert(say("msg/3/1") == "later" and say("msg/3/17") == "own" and say("msg/4/1") == "x", say("msg/3/1"))
+  assert(say("msg/3/2") == "English" and say("msg/9/1") == "e" and say("b") == "c")
+  assert(say("msg/3/7") == "ROM" and say("msg/5/1") == "ROM" and say("msg/3/") == "ROM")
+  assert(Lang.letters()[1] == "ż" and #Lang.letters() == 1)
+  love = was
+  Lang.use(code)
+end
+
 -- The texts of the games: every line can be read, no id twice, only values the games know
 local named = { player = true, digimon = true, item = true, n = true, b = true } -- the last three: Lost Evolution
 local texts = io.popen("ls lang/*/*-texts.txt")

@@ -233,8 +233,34 @@ function G.partOf(content, id, fit, dx)
   return (best + 0.5 - w / 2) * s, (h - (c[1] + c[2] + 1) / 2) * s
 end
 
+-- While G.patient is true, as in a menu, a Digimon whose pictures nobody has read yet is not drawn, instead of holding
+-- up the frame (0.1 s each on a PS Vita): src/ahead.lua reads them, one Digimon after the other.
+local waiting, owner = {}, nil -- tasks by the key of G.image; whose they are
+local function there(content, id)
+  local key = keyOf(content, id)
+  if G.cache:get(key) ~= nil then return true end
+  if owner ~= content then
+    for _, t in pairs(waiting) do
+      t:close()
+    end
+    waiting, owner = {}, content
+  end
+  local t = waiting[key]
+  if not t then
+    t = Native.task(function() content.sprite(id) end)
+    t.gentle, waiting[key] = true, t
+  end
+  if t.over then
+    waiting[key] = nil
+    return true
+  end
+  require("src.ahead").first(t)
+  return false
+end
+
 -- Draw species id with its feet at (x, y), fitted into box size `fit` (px), optional flip; pose: see G.pose.
 function G.digimon(content, id, x, y, fit, flip, alpha, pose)
+  if G.patient and Native.there and content.sprite and not there(content, id) then return end
   local img = G.image(content, id)
   love.graphics.setColor(1, 1, 1, alpha or 1)
   if not img then

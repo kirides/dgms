@@ -554,6 +554,25 @@ function M.screen(cg, pl, sc, w, h, more)
   return M.compose(rh:u32(4) == 3, D, M.palette(pl), ns, ns:u16(0) / 8, 12, w, h, more)
 end
 
+-- For many pictures that share their colours and their screen of 32 tiles in a row: a function of the NCGR of one that
+-- returns the rgba of the rows from `first` on, `h` of them. What they share is read only once.
+function M.frames(pl, sc, first, h)
+  local ns = M.sections(sc).NRCS
+  if not Native.there or ns:u16(0) ~= 256 then
+    return function(cg) return M.screen(cg, pl, sc, 32, h, { y = first }).rgba end
+  end
+  local cells, strip = ns:slice(12 + 64 * first, 12 + 64 * (first + h)), bytes(M.palette(pl))
+  for i = 1, 256 do
+    strip[i] = i > 1 and strip[i] or CLEAR
+  end
+  strip = table.concat(strip, "", 1, 256)
+  return function(cg)
+    local rh = M.sections(cg).RAHC
+    local size, from = rh:u32(16), rh:u32(20)
+    return (Native.call("cells", cells, 32, h, rh:slice(from, math.min(rh.n, from + size)), 0, rh:u32(4) == 3, strip))
+  end
+end
+
 -- The same out of the bare parts without heads, a screen of just w x h tiles
 function M.bare(tiles, colours, screen, w, h)
   local p, pal = Bytes.new(colours), {}

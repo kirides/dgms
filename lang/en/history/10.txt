@@ -5,3 +5,4 @@
 - World DS: pressing the button right after arriving on a pad no longer sends you straight back in Drain Tunnel.
 - PS Vita: the game no longer runs out of memory while the film of a digivolution plays or its last page stays open.
 - Memory no longer fills up over time with the sprites and 3D models of resource packs, with sounds, and with messages too long for the screen.
+- PS Vita: the pictures of the digivolution film are prepared ahead, so it stutters less at the start.

@@ -35,6 +35,7 @@ function M.new(cfg, file)
       while file(n .. "_" .. count .. "c", true) do
         count = count + 1
       end
+      local paint -- made with the first picture
       films[n] = pal
           and screen
           and count > 0
@@ -45,8 +46,8 @@ function M.new(cfg, file)
             w = 256,
             h = cfg.h,
             picture = function(k)
-              local s = nitro.screen(file(n .. "_" .. k .. "c"), pal, screen, 32, (cfg.y + cfg.h) / 8)
-              return s.rgba:sub(4 * 256 * cfg.y + 1)
+              paint = paint or nitro.frames(pal, screen, cfg.y / 8, cfg.h / 8)
+              return paint(file(n .. "_" .. k .. "c"))
             end,
           }
         or false

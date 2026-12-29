@@ -5,3 +5,4 @@
 - World DS: Wer im Drain Tunnel gleich nach der Ankunft drückt, wird nicht mehr sofort zurückgeschickt.
 - PS Vita: Dem Spiel geht nicht mehr der Speicher aus, während der Film einer Digitation läuft oder ihre letzte Seite offen bleibt.
 - Der Speicher füllt sich nicht mehr mit der Zeit durch Sprites und 3D-Modelle aus Ressourcenpaketen, durch Geräusche und durch Meldungen, die zu lang für den Bildschirm sind.
+- PS Vita: Die Bilder des Digitationsfilms werden im Voraus vorbereitet, damit er am Anfang weniger ruckelt.

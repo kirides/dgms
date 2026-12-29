@@ -3,3 +3,4 @@
 - Android: Die neue Einstellung „Akku schonen“ lässt das Spiel auf den sparsamen Prozessorkernen laufen, auf dem getesteten Tablet weiter mit 60 Bildern pro Sekunde.
 - Android: Texte, Kästen und Figuren werden wie auf der PS Vita in C++ gezeichnet, das macht Menüs schneller. Die Einstellungen unter „Tempo“ können es abschalten.
 - Die Leistungsanzeige selbst braucht viel weniger Zeit.
+- Android: Karten sind auf Handys mit einem älteren Grafikchip wie dem Adreno 306 nicht mehr schwarz.

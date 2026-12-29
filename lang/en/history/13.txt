@@ -3,3 +3,4 @@
 - Android: the new setting "Battery saver" keeps the game on the power-saving processor cores, still with 60 frames per second on the tablet we tested.
 - Android: text, boxes and characters are drawn in C++ like on the PS Vita, which makes menus faster. The settings under "Speed" can turn it off.
 - The performance overlay itself takes far less time.
+- Android: maps are no longer black on phones with an older graphics chip such as the Adreno 306.

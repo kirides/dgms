@@ -56,7 +56,9 @@ return {
     },
     -- on the page for moving, in games that change there (game.swapOnMove)
     swap = { { id = "swap", label = "battle.swap", key = "menu" } },
-    small = { w = 62, h = 20, gap = 4, up = 98, left = 27 }, -- left: clear of the one who stands there
+    -- w: the least width, a plate grows with its key and word; room: for one plate, for two together, clear of the one who
+    -- stands there; edge: from the edge of the view; pad: beside the words, between key and word
+    small = { w = 62, h = 20, gap = 4, up = 98, left = 27, room = { 95, 150 }, edge = 4, pad = { 6, 4 } },
   },
   -- skill list; touch: height of a row for a finger; the offset is its lower left corner;
   -- range: what is kept free at the right for the places a skill reaches and its MP

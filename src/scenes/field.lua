@@ -175,15 +175,44 @@ function Field:put(slot, o)
   if slot then self.slots[slot] = e end
 end
 
+-- Who was put into slot i follows the player, and is in nobody's way
+function Field:behind(i, walker)
+  local o = self.slots[i]
+  if o then
+    o.behind, o.block, o.walker = i * U.follow, nil, walker
+  end
+  return o
+end
+
 -- The fighting Digimon walk behind the player, in slots 1 to 3 (script opcode 0x2B).
 function Field:followers()
   self.trail = {}
   for i = 1, 3 do
     local m = App.state.party[i]
     self:put(i, m and { sprite = App.content.species[m.id].walker, x = self.p.x, y = self.p.y - 1, dir = self.dir })
-    if self.slots[i] then
-      self.slots[i].behind, self.slots[i].block = i * U.follow, nil
+    if m then self:behind(i, App.content.species[m.id].walker) end
+  end
+end
+
+-- The team may be another one after a battle or in the Digivice: whoever is new there walks on in the place of the one
+-- before, and at the end of the line if there was none. When a scene has sent the team away or uses their slots for
+-- others, it stays like that.
+function Field:relieve()
+  if not self.trail then return end -- nobody follows there
+  local last -- of those who follow
+  for i = 1, 3 do
+    local m, o = App.state.party[i], self.slots[i]
+    local walker = m and App.content.species[m.id].walker
+    if o and not o.behind then return end
+    local at = o or last
+    if at and (not o or not m or o.walker ~= walker) then
+      self:put(i, m and { sprite = walker, x = at.x, y = at.y, dir = at.dir })
+      o = self:behind(i, walker)
+      if o then
+        o.away, o.hidden = at.away, at.hidden
+      end
     end
+    last = o
   end
 end
 
@@ -405,6 +434,7 @@ function Field:resume()
   Input.padVisible = true
   Sound.music(self.tune)
   Farm.visit(App.state, App.content) -- the Digivice may show another farm now
+  self:relieve()
   if Evolve.undecided(App.state) then Scenes.push(require("src.scenes.learn").new()) end
 end
 

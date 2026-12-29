@@ -1,0 +1,1 @@
+- Version history: the notes of the last releases are listed by release, and what was missing in them is there now.

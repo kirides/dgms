@@ -1,0 +1,37 @@
+## Kampf
+- Sind alle drei Digimon vorne besiegt, übernehmen wie im Original die Digimon aus der Reserve. Bisher war der Kampf verloren, obwohl welche von ihnen noch kämpfen konnten.
+- World DS, Dawn, Dusk: „Platz“ hat jetzt wie im Original den Knopf zum Wechseln mit einem Digimon aus der Reserve. Das kostet den Zug.
+- Moderner Kampfbildschirm: Der Wechsel mit der Reserve hat eine Seite mit Porträts, den fünf Plätzen und einer letzten Nachfrage, im Stil des jeweiligen Designs.
+- World DS, Dawn, Dusk: Das Tempo der Digimon in der Reserve zählt wie im Original für die Reihenfolge der Züge.
+- Die Technikliste im modernen Kampfbildschirm zeigt jetzt wie das Original, welche Plätze eine Technik erreicht.
+- Die Technikliste zeigt das Element einer Technik als Symbol des Spiels statt als Wort.
+- Die Markierung der gewählten Technik oder des gewählten Items bleibt im Rahmen ihrer Liste.
+- Die Kästchen für die Reichweite einer Technik waren auf den Digimon-Seiten spiegelverkehrt und stimmen jetzt. Blau heißt jetzt wie im Original, dass eine Technik immer dieselben Plätze trifft.
+
+## Sprechblasen und Karte
+- Sprechblasen: Die Schrift bleibt gleich groß, egal ob ein Text zwei oder drei Zeilen hat, und einzelne Wörter stehen nicht mehr allein in einer Zeile.
+- Deutsch: Rund 1.100 Texte in World DS, Dawn und Dusk sind neu umbrochen oder kürzer, damit sie in die Sprechblasen passen.
+- World DS: Der helle Ring um das Porträt schneidet den dunklen Rand der Sprechblase nicht mehr ab.
+- Die Blasen über den Köpfen („!“, „...“ und andere) stehen jetzt neben dem Kopf, statt ihn zu verdecken, bei jeder Figur in der Höhe wie im Original.
+- Lost Evolution: Die Blasen über den Köpfen fehlten in Szenen und sind jetzt da.
+- Nach einem Wechsel im Kampf oder im Digivice folgen auf der Karte sofort die richtigen Digimon. Bisher änderten sie sich erst am nächsten Ort.
+
+## Mods
+- Neuer Mod „Time-Stranger-Digitationen“, anfangs aus: Digimon digitieren wie in Digimon Story: Time Stranger, in allen vier Spielen.
+- Mod „Boss-Revanche“: Bosse steigen mit jeder Revanche um ein Level statt um drei, digitieren nach vier statt nach zwei und sind den Bossen der Geschichte nie voraus.
+- Mod „Natürliches Wachstum“: Ultras kommen ab Gold, einen Rang später als bisher. In allen Spielen kommt ein wildes Digimon außerdem nie weiter, als es in der Wildnis auf seinem Level üblich ist. So tauchen keine Ultras auf, solange die anderen noch Champions sind.
+
+## Tempo, vor allem auf der PS Vita
+- Der Titelbildschirm bleibt nicht mehr stehen, während er das letzte Spiel liest. Auf einer PS Vita dauerte das bei jedem Start 3,5 Sekunden.
+- „Spielen“ wartet weniger: Die Texte eines Spiels werden gelesen, wenn sie gebraucht werden, und es entstehen weniger Schriften.
+- Das Menü öffnet sich sofort. Das erste Mal dauerte auf einer PS Vita 0,7 Sekunden.
+- Die Farmansicht entsteht im Hintergrund und blendet ein, wenn sie fertig ist, statt das Spiel fast eine halbe Sekunde anzuhalten.
+- Dialoge warten nicht mehr auf das Porträt: Die Worte kommen sofort, das Gesicht einen Moment später.
+- World DS: Die Kämpfe des Ortes, an dem du bist, werden beim Gehen vorbereitet, wie bisher schon die der Orte in der Nähe.
+- Lost Evolution öffnet sich schneller.
+- Der Wechsel zwischen Tasten und Touch erstellt nicht mehr alle Schriften neu.
+- PS Vita: Die Bilder des Digitationsfilms werden im Voraus vorbereitet, damit er am Anfang weniger ruckelt.
+
+## Speicher
+- PS Vita: Dem Spiel geht nicht mehr der Speicher aus, während der Film einer Digitation läuft oder ihre letzte Seite offen bleibt.
+- Der Speicher füllt sich nicht mehr mit der Zeit durch Sprites und 3D-Modelle aus Ressourcenpaketen, durch Geräusche und durch Meldungen, die zu lang für den Bildschirm sind.

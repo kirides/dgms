@@ -23,7 +23,8 @@ NATIVE = ROOT / "build" / "native"                          # the C++ of the gam
 SHARED = {"loader/channel.lua": "src/channel.lua", "loader/textedit.lua": "src/textedit.lua"}   # what the loader has of the game
 GAME = ["main.lua", "conf.lua", "src", "data", "lang", "assets"]
 # The C++ in the zip of the game, where src/cpp.lua looks for it -> what tools/native/library.sh makes. The PS Vita has it in its program.
-LIBRARIES = {"native/windows-x64/dgms.dll": "dgms.dll", "native/linux-x64/dgms.so": "dgms.so", "native/android-arm64/dgms.so": "dgms-android.so"}
+LIBRARIES = {"native/windows-x64/dgms.dll": "dgms.dll", "native/linux-x64/dgms.so": "dgms.so", "native/android-arm64/dgms.so": "dgms-android.so",
+             "native/android-arm64/draw.so": "dgms-draw-android.so"}
 VITA = ROOT / "build" / "vita"                              # the program of the PS Vita app, by tools/vita/engine.sh
 NEEDS = 1                                                   # the lowest WRAPPER (tools/android/loader/loader/versions.lua) this game runs on
 NEEDS_VITA = 1                                              # the same for the app of the PS Vita, which has the same loader

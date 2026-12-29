@@ -12,10 +12,18 @@ local FILES = {
   Linux = { x64 = "native/linux-x64/dgms.so" },
   Android = { arm64 = "native/android-arm64/dgms.so" },
 }
--- Drawing with LÖVE's own classes, which only fits the LÖVE of the app: a file of its own
+-- Drawing with LÖVE's own classes, a file of its own: it only fits the LÖVE it was made for, that of our app.
+-- M.LOVE counts the versions of it. Whoever takes another one for the app (COMMIT in tools/android/engine.sh) takes the
+-- same for tools/native/library.sh and raises it here and in tools/android/loader/loader/versions.lua; apps from before
+-- it was counted have number 1. Any other LÖVE draws with Lua.
+M.LOVE = 1
 local OWN = {
   ["dgms.draw"] = { Android = { arm64 = "native/android-arm64/draw.so", arm = "native/android-arm/draw.so" } },
 }
+local function fits()
+  local app = package.loaded["loader.versions"]
+  return type(app) == "table" and (app.LOVE or 1) == M.LOVE
+end
 local FOLDER = "native"
 
 local wanted = true
@@ -64,7 +72,10 @@ local function brought(name)
   local files = OWN[name] or FILES
   local path = paths[files]
   if path == nil then
-    local ok, found = pcall(unpacked, files, OWN[name] and name:gsub("%.", "") or "dgms")
+    local ok, found = true, nil
+    if files == FILES or fits() then
+      ok, found = pcall(unpacked, files, OWN[name] and name:gsub("%.", "") or "dgms")
+    end
     path = ok and found or false
     if path and love._os == "Windows" and path:find("[\128-\255]") then
       ok, found = pcall(openWide, path)

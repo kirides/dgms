@@ -1,5 +1,6 @@
--- Which drawing is done in C++ (tools/vita/draw.cpp), chosen once at the start by switches of the settings. Only the
--- engine of the Vita has it; nil everywhere else, and then the Lua code beside each use draws the same.
+-- Which drawing is done in C++ (tools/vita/draw.cpp), chosen once at the start by switches of the settings. The Vita has
+-- it in its engine, the app for Android gets it with the game (src/cpp.lua); nil everywhere else, and then the Lua code
+-- beside each use draws the same.
 --   C.text     text, with and without an outline: src/core/batch.lua
 --   C.sprites  the sprites of the field: src/gfx.lua
 --   C.boxes    boxes, panels, bars and lines of the menus and battles: src/ui/paint.lua, src/ui/parts.lua

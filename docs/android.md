@@ -66,6 +66,9 @@ What is already compiled in `build/android/love-android` is not compiled again.
 
 - Pictures and sound are made in C++, with the same source as on the [PS Vita](vita.md) (`tools/vita/`, built by `tools/android/native/`).
   The zip of the game brings its own for arm64 (`tools/native/library.sh`), which goes first, so new C++ needs no new APK.
+- Text, the sprites of the field, and boxes and panels are drawn in C++, too, with the same source as on the PS Vita (`tools/vita/draw.cpp`). It uses
+  LÖVE's own classes, so it is a library of its own (`draw.so` in the zip) that only fits the LÖVE it was made for. `LOVE` in `src/cpp.lua` counts the
+  versions of that, and `tests/test_cpp.lua` checks that the app and the library name the same one. Anywhere else, Lua draws.
 - When the game needs something new from the app, raise `WRAPPER` in `tools/android/loader/loader/versions.lua` and `NEEDS` in `tools/release.py`.
   Older apps then keep their last version and say that they are too old.
 - The app uses the loader's `conf.lua`, not that of the game.

@@ -24,6 +24,7 @@ local Speed = require("src.speed")
 local Power = require("src.power")
 local Pace = require("src.pace")
 local Perf = require("src.perf")
+local Cores = require("src.cores")
 local Slow = require("src.slow")
 local Disk = require("src.diskcache")
 local Writer = require("src.writer")
@@ -157,7 +158,7 @@ function love.load(args)
   local os = love.system.getOS()
   if os == "Android" or os == "iOS" then Input.onPhone() end
   Settings.load()
-  View.sharp = Settings.font == "modern"
+  View.sharp, View.touch = Settings.font == "modern", Input.touchMode -- so that the right fonts are made at once
   Cdraw.choose(Settings.started)
   if Cdraw.there then Log.info("drawing", "in C++: %s", Cdraw.names()) end
   Batch.grouped = Settings.started.grouped
@@ -215,7 +216,9 @@ local function step()
 end
 
 function love.update(dt)
-  if not auto then Pace.wait(Power.limit(Settings.fps)) end
+  local limit = Power.limit(Settings.fps)
+  if not auto then Pace.wait(limit) end
+  Cores.update(limit)
   Perf.begin()
   Slow.begin()
   Cache.tick()

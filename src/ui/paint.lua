@@ -380,12 +380,15 @@ function P.font(file, size, classic)
     local ok, f = pcall(function() return lg.newFont(Fonts.file(picked[file]), size, "normal", k) end)
     letters[key] = ok and f or App.fonts.normal
     if ok then
-      f:setFallbacks(
-        lg.newFont(Fonts.file(own and own.name or Fonts.FILE), size, "normal", k),
-        lg.newFont(Fonts.file(Fonts.FILE), size, "normal", k),
-        lg.newFont(Fonts.file(Fonts.BUTTONS), size, "none", k)
-      )
-      Fonts.note(4)
+      local usual = lg.newFont(Fonts.file(Fonts.FILE), size, "normal", k)
+      local buttons = lg.newFont(Fonts.file(Fonts.BUTTONS), size, "none", k)
+      local other = own and own.name ~= Fonts.FILE
+      if other then
+        f:setFallbacks(lg.newFont(Fonts.file(own.name), size, "normal", k), usual, buttons)
+      else
+        f:setFallbacks(usual, buttons)
+      end
+      Fonts.note(other and 4 or 3)
     end
   end
   return letters[key]

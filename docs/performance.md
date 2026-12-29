@@ -59,6 +59,23 @@ The pause log (`src/slow.lua`) only times what makes something, never what is ca
 
 When writing a scene, draw canvases that change every frame in `prepare` (`src/core/scenes.lua`), not in `draw`.
 
+## Phones and tablets
+
+Phones have slow and fast processor cores. The game works in one thread and rests between two pictures, so Android takes it for a small task and often
+puts it on a slow core. While a game is played, `src/cores.lua` keeps that thread on the faster ones, except with a limit of 30 frames per second or less.
+LuaJIT does not compile during play there (`src/compiler.lua`), as on the Vita. Measured on a tablet with a Snapdragon 662 at 2000 x 1200 px with
+Digimon World DS: battles went from 52 to 57 frames per second to 60, the
+longest frame when the first one begins from 177 to 48 ms, and the pause at a new place from 26 to 19 ms.
+What this means for the battery was not measured.
+
+A set of fonts for a part of the screen that is drawn larger makes each size when something is written in it (`src/fonts.lua`). All at once stopped that
+tablet for 0.15 s in the first battle.
+
+Kept pictures of the touch buttons and of the cards in a battle were tried as well: 0.3 of 4.4 ms, not worth what can go wrong with them.
+
+When measuring, take the processor time of the thread (`CLOCK_THREAD_CPUTIME_ID`), not the clock: a phone that has little to do slows its cores down, so the
+same work seems to take longer.
+
 ## C++ and SIMD
 
 Pictures and sound are made in C++ where the engine has it (`tools/vita/convert.cpp`, `synth.cpp`). Loops that gain from it work on several px or samples

@@ -19,7 +19,8 @@ local GAMES = { small = 10, normal = 10, talk = 12 }
 local MOST = 600 -- letters beyond the usual ones
 local made, now = {}, nil -- { { key, fonts, larger }, ... }, the ones in use first
 -- The same for parts of the screen that are drawn larger or smaller, by their scale. A message that is too long for the
--- screen has a scale of its own, and each set is nine sizes with four more files for signs: only the last ones stay.
+-- screen has a scale of its own, so only the last ones stay. Each size is made when something is written in it: all of
+-- them with their signs stopped a tablet for 0.15 s, and most parts use one or two.
 -- They stay with the usual ones they belong to: on a PS Vita a player goes from the buttons to the screen and back all
 -- the time, and new ones each time filled the memory.
 local LARGER = 6
@@ -63,29 +64,38 @@ function F.refresh()
   end
 end
 
--- k: px of the screen for one of the letters' own; game: the font of the game or nil
-function F.make(k, game)
+-- k: px of the screen for one of the letters' own; game: the font of the game or nil; late: each size is only made when
+-- it is asked for
+function F.make(k, game, late)
   local set, own = {}, LangFont.get()
   local lang = not View.sharp and own.pixel or own.main
   -- Too many letters for one row of them (src/ui/gamefont.lua), or the language has its own pixels
   if own.pixel or #own.letters > MOST then game = nil end
   k = math.max(k, 0.25) -- a window may be a few px large; there are no letters of 0 px
-  for name, size in pairs(SIZES) do
-    size = View.touch and TOUCH[name] or size
-    local how = View.sharp and "normal" or "mono"
+  local sizes, sharp = View.touch and TOUCH or SIZES, View.sharp
+  local function font(name)
+    local size = sizes[name] or SIZES[name]
+    if name == "buttons" then -- alone, with what lies behind them (src/ui/battle/wheel.lua)
+      F.note(1)
+      return love.graphics.newFont(F.file(F.BUTTONS), sizes.small, "none", k)
+    end
+    if not size then return nil end
+    local how = sharp and "normal" or "mono"
     local first, second = F.FILE, lang and lang.name
     if lang and lang.whole then
       first, second = second, first
     end
     local f = love.graphics.newFont(F.file(first), size, how, k)
     -- for signs it does not have
-    f:setFallbacks(
-      love.graphics.newFont(F.file(second or F.SIGNS), size, how, k),
+    local others = {
       love.graphics.newFont(F.file(F.SIGNS), size, how, k),
       love.graphics.newFont(F.file(F.BUTTONS), size, "none", k), -- too fine for pixels without shades
-      love.graphics.newFont(size, how, k)
-    )
-    if View.sharp then
+      love.graphics.newFont(size, how, k),
+    }
+    if second then table.insert(others, 1, love.graphics.newFont(F.file(second), size, how, k)) end
+    f:setFallbacks(unpack(others))
+    F.note(1 + #others)
+    if sharp then
       f:setFilter("linear", "linear")
     else
       f:setFilter("nearest", "nearest")
@@ -99,12 +109,20 @@ function F.make(k, game)
         Log.warn("fonts", "letters of the game: %s", tostring(pixels))
       end
     end
-    set[name] = f
+    return f
   end
-  -- buttons alone, with what lies behind them (src/ui/battle/wheel.lua)
-  local size = View.touch and TOUCH.small or SIZES.small
-  set.buttons = love.graphics.newFont(F.file(F.BUTTONS), size, "none", k)
-  F.note(5 * 6 + 1)
+  setmetatable(set, {
+    __index = function(_, name)
+      local f = font(name)
+      set[name] = f
+      return f
+    end,
+  })
+  if late then return set end
+  for name in pairs(SIZES) do
+    set[name] = font(name)
+  end
+  set.buttons = font("buttons")
   return set
 end
 
@@ -124,7 +142,7 @@ function F.scaled(scale, paint, ...)
   local lg, usual = love.graphics, App.fonts
   if scale ~= 1 and View.sharp then
     local larger = made[1][3]
-    App.fonts = larger:get(scale) or larger:put(scale, F.make(View.density() * scale))
+    App.fonts = larger:get(scale) or larger:put(scale, F.make(View.density() * scale, nil, true))
   end
   lg.push()
   lg.scale(scale)

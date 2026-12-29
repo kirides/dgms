@@ -28,7 +28,7 @@ local S = {
   diskCache = not require("src.web").on, -- see src/diskcache.lua
   direct = false, -- large boxes of the menus are drawn anew in each frame, see P.box in src/ui/paint.lua
   compress = false, -- menu backgrounds as BC1, see P.ground in src/ui/paint.lua
-  compiler = false, -- LuaJIT while a game is played, only asked on the Vita, see src/compiler.lua
+  compiler = false, -- LuaJIT while a game is played, only asked on the Vita and Android, see src/compiler.lua
   sleep = true, -- the Vita may go dark and fall asleep while nobody plays, see src/power.lua
   saving = false, -- the Vita: 30 pictures per second and lower clocks, see src/power.lua
   grouped = false, -- fewer draw calls for more work in Lua, see src/core/batch.lua
@@ -143,7 +143,7 @@ if require("src.core.cdraw").there then
   speed("cppSprites")
   speed("cppBoxes")
 end
-if love ~= nil and love._os == "Vita" then speed("compiler") end
+if love ~= nil and (love._os == "Vita" or love._os == "Android") then speed("compiler") end
 speed("grouped")
 S.list[#S.list + 1] = {
   key = "perf",

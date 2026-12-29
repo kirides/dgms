@@ -1,11 +1,19 @@
-- System page: vertical tabs General, Video, Input, Performance, and fixes and mods. "Back to the game list" is at the top, and left and right change a setting in both directions.
-- Version history: the notes of the last releases are listed by release, and what was missing in them is there now.
-- Android: battles and walking run more smoothly, with shorter pauses at new places and when the first battle begins.
-- Android: the new setting "Battery saver" keeps the game on the power-saving processor cores, still with 60 frames per second on the tablet we tested.
-- Android: text, boxes and characters are drawn in C++ like on the PS Vita, which makes menus faster. The switches on the page "Performance" can turn it off.
-- The performance overlay itself takes far less time.
-- Android: maps are no longer black on phones with an older graphics chip such as the Adreno 306.
-- Setting "Minimap" (Video): off, on or swipe. With swipe there is no minimap; drag the place with a finger or the mouse to look around, as on the DS. Let go and the view returns to you.
+## Cross-save
+- The new button "Cross-save" in the launcher takes your saves to your other devices: Windows, Linux, Android and PS Vita. They travel through a folder that Syncthing keeps the same on all of them.
+- One press on "Sync now" fetches newer saves and hands out yours. Nothing is exchanged without it.
+- If you played on two devices, you choose which save goes on, and the other one is kept.
+- PS Vita: the game talks to Syncthing on your computer by itself, in the same network.
+
+## Android
+- Battles and walking run more smoothly, with shorter pauses at new places and when the first battle begins.
+- Menus are drawn faster. The switches on the page "Performance" can turn that off.
+- The new setting "Battery saver" keeps the game on the power-saving processor cores, still with 60 frames per second on the tablet we tested.
+- The app also runs on older phones and tablets with a 32-bit processor. There is still only one APK.
+- Maps are no longer black on phones with an older graphics chip such as the Adreno 306.
+
+## Settings and map
+- The system page has tabs: General, Video, Input, Performance, and fixes and mods. "Back to the game list" is at the top, and left and right change a setting in both directions.
+- New choice for "Minimap": swipe. Drag the place with a finger or the mouse to look around, as on the DS. Let go and the view returns to you.
 - The button for the farm (V, Back) now goes through minimap, farm and swipe. If you turned the minimap off, it only switches the farm.
-- Cross-save: the new button in the launcher exchanges your saves with your other devices through a folder that Syncthing keeps the same on all of them. Only when you press "Sync now", in both directions. If you played on two devices, you choose which save goes on, and the other one is kept.
-- Android: the app also runs on older phones and tablets with a 32-bit processor (armeabi-v7a). There is still only one APK.
+- The performance overlay takes far less time itself, except on the PS Vita, where it is as before.
+- Version history: the notes of the last releases are listed by release, and what was missing in them is there now.

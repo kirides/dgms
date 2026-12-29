@@ -210,4 +210,18 @@ do
   real.setColor, real.rectangle = kept[1], kept[2]
 end
 
+-- the sign of an element: nothing in the demo, which has no pictures, and for elements without one
+do
+  local Badges, kept, frame, drawn = require("src.ui.badges"), App.content, G.frame, 0
+  G.frame = function() drawn = drawn + 1 end
+  App.content = { game = { classic = { elements = { 166 } } } }
+  Badges.element(1, 0, 0)
+  App.content.menuSprite = function(n) return n == 166 and { h = 17 } or error("no picture " .. n) end
+  Badges.element(0, 0, 0)
+  assert(drawn == 0, "no sign")
+  Badges.element(1, 0, 0)
+  assert(drawn == 1, "a sign")
+  App.content, G.frame = kept, frame
+end
+
 print("battle look tests passed")

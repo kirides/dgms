@@ -24,6 +24,7 @@ local Sprites = require("src.rom.fieldsprites")
 local St = require("src.state")
 local Settings = require("src.settings")
 local Layout = require("src.ui.layout")
+local Skin = require("src.ui.skin")
 local M = {}
 local NONE = {} -- the parts of all that have none
 local lg = love.graphics
@@ -629,15 +630,17 @@ function M.drawBag(self)
 end
 
 function M.drawSkills(self)
-  local x, y, w, row, h = M.skillBox(self)
+  local S, x, y, w, row, h = L.skills, M.skillBox(self)
   piece("frame")(x, y, w, h)
   local names = App.content.game.elements or {}
   for i, s in ipairs(self:skillList()) do
     local yy = y + 4 + (i - 1) * row
     if i == self.cursor then piece("chosen")(x + 3, yy, w - 6, row) end
     local c = self:usable(s) and { 1, 1, 1 } or { 0.55, 0.6, 0.65 }
-    local up = (row - L.skills.row) / 2
-    G.text(s.name, x + 8, yy + 1 + up, c, App.fonts.small)
+    local up = (row - S.row) / 2
+    local name, font = Layout.fit(s.name, w - 16 - S.range, App.fonts.small, App.fonts.tiny)
+    G.text(name, x + 8, Layout.middle(yy, row, font), c, font)
+    Skin.range(s, x + w - 8 - S.range + 6, yy + math.floor((row - 9) / 2))
     lg.setFont(App.fonts.tiny)
     lg.setColor(c)
     lg.printf(T("battle.cost", (names[s.element] or ""), Combat.cost(self.actor, s)), x, yy + 3 + up, w - 8, "right")
@@ -702,7 +705,7 @@ end
 
 -- What the first battle would have to make, see src/ui/battle/early.lua
 function M.prepare()
-  require("src.ui.skin").dress()
+  Skin.dress()
   local wheel = piece("wheel")
   if wheel and wheel.prepare then wheel.prepare(around()) end
 end
@@ -723,7 +726,7 @@ local function rehearse(self)
 end
 
 function M.draw(self)
-  require("src.ui.skin").dress() -- the colours of the game that runs
+  Skin.dress() -- the colours of the game that runs
   M.layoutUnits(self)
   M.drawBackdrop(self)
   if self.phase == "cast" then

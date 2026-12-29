@@ -120,7 +120,7 @@ pages[2] = function(m, x, y, w, h)
       local name, f = Layout.fit(s.name, cw - 92, small, tiny)
       G.text(name, cx, yy, nil, f)
       right(tostring(Combat.cost(m, s)), cx, yy, cw - 70)
-      Skin.range(s.targets == 0 and 4 or s.targets, cx + cw - 66, yy + 2, s.own)
+      Skin.range(s, cx + cw - 66, yy + 2)
       local e = s.effects and s.effects[1]
       right(e and e.value and e.value ~= 0 and tostring(e.value) or "-", cx, yy, cw)
     end
@@ -139,7 +139,7 @@ pages[2] = function(m, x, y, w, h)
       G.text(el, x + small:getWidth(s.name) + 8, yy + 2, { 0.7, 1, 0.85 }, tiny)
     end
     right(tostring(Combat.cost(m, s)), x, yy, cols[1] + 14)
-    Skin.range(s.targets == 0 and 4 or s.targets, x + cols[2], yy + 2, s.own)
+    Skin.range(s, x + cols[2], yy + 2)
     local e = s.effects and s.effects[1]
     right(e and e.value and e.value ~= 0 and tostring(e.value) or "-", x, yy, w)
   end

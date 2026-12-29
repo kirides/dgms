@@ -133,7 +133,7 @@ function T.card(it, x, y, w, h)
   end
   if it.category == "use" and (it.targets or 0) > 0 then
     G.text(W("item.range"), x + 7, yy, Skin.colours.note, small)
-    Skin.range(it.targets, x + 15 + small:getWidth(W("item.range")), yy + 2, true)
+    Skin.range(it, x + 15 + small:getWidth(W("item.range")), yy + 2)
     yy = yy + 17
   end
   for _, l in ipairs(T.lines(it)) do

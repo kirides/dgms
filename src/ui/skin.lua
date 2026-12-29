@@ -340,17 +340,17 @@ function S.button(text, x, y, w, on)
   S.fancy(text, x, Layout.middle(y, 22, font), on and C.signGold or C.back, font, "center", w)
 end
 
--- The five places something reaches; mask: bits 0 to 4. own: it is for one's own side
-function S.range(mask, x, y, own)
-  local r = C.range
+-- The five places a skill or an item reaches, from the left to the right as in Combat.reach: bit 4 is the first one.
+-- Another colour where these places are always the same, as in the original. 39 px wide, 9 px high.
+function S.range(what, x, y)
+  local r, mask = C.range, what.targets == 0 and 4 or what.targets or 4
   for i = 0, 4 do
-    local lit = math.floor((mask or 0) / 2 ^ i) % 2 == 1
+    local lit = math.floor(mask / 2 ^ (4 - i)) % 2 == 1
     lg.setColor(r.edge)
     lg.rectangle("fill", x + i * 8, y, 7, 9)
-    lg.setColor(lit and (own and r.own or r.on) or r.off)
+    lg.setColor(lit and (what.all and r.all or r.on) or r.off)
     lg.rectangle("fill", x + i * 8 + 1, y + 1, 5, 7)
   end
-  return 40
 end
 
 local gaugeStyle = {}

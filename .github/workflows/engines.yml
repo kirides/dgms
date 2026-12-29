@@ -142,7 +142,7 @@ jobs:
           path: |
             build/vita/eboot.bin
             build/vita/build.txt
-          key: vita-${{ env.VITASDK_CHANNEL }}-${{ hashFiles('tools/vita/engine.sh', 'tools/vita/CMakeLists.txt', 'tools/vita/*.patch', 'tools/vita/*.cpp', 'tools/vita/*.h', 'tools/vita/*.bin') }}
+          key: vita-${{ env.VITASDK_CHANNEL }}-${{ hashFiles('tools/vita/engine.sh', 'tools/vita/CMakeLists.txt', 'tools/vita/*.patch', 'tools/vita/*.cpp', 'tools/vita/*.h', 'tools/vita/*.bin', 'tools/syncthing/client.*', 'tools/syncthing/wire.*') }}
 
       # What the compiler made last time, for when the engine has changed: then only the changed files are compiled
       - name: Look for compiled files
@@ -150,7 +150,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cache/ccache
-          key: vita-ccache-${{ env.VITASDK_CHANNEL }}-${{ hashFiles('tools/vita/engine.sh', 'tools/vita/CMakeLists.txt', 'tools/vita/*.patch', 'tools/vita/*.cpp', 'tools/vita/*.h', 'tools/vita/*.bin') }}
+          key: vita-ccache-${{ env.VITASDK_CHANNEL }}-${{ hashFiles('tools/vita/engine.sh', 'tools/vita/CMakeLists.txt', 'tools/vita/*.patch', 'tools/vita/*.cpp', 'tools/vita/*.h', 'tools/vita/*.bin', 'tools/syncthing/client.*', 'tools/syncthing/wire.*') }}
           restore-keys: vita-ccache-${{ env.VITASDK_CHANNEL }}-
 
       - name: Install VitaSDK

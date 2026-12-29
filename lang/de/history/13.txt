@@ -7,4 +7,5 @@
 - Android: Karten sind auf Handys mit einem älteren Grafikchip wie dem Adreno 306 nicht mehr schwarz.
 - Einstellung „Minikarte“ (Grafik): aus, an oder wischen. Beim Wischen gibt es keine Minikarte; zieh den Ort mit dem Finger oder der Maus, um dich umzusehen, wie auf dem DS. Lässt du los, kehrt die Ansicht zu dir zurück.
 - Die Taste für die Farm (V, Back) wechselt jetzt zwischen Minikarte, Farm und Wischen. Ist die Minikarte ausgeschaltet, schaltet sie nur die Farm um.
+- Cross-Save: Der neue Knopf im Launcher gleicht deine Spielstände mit deinen anderen Geräten ab, über einen Ordner, den Syncthing auf allen gleich hält. Nur wenn du „Jetzt abgleichen“ drückst, in beide Richtungen. Hast du auf zwei Geräten weitergespielt, wählst du, welcher Spielstand weitergeht, und der andere bleibt erhalten.
 - Android: Die App läuft auch auf älteren Handys und Tablets mit 32-Bit-Prozessor (armeabi-v7a). Es bleibt bei einer APK.

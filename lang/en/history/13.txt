@@ -7,4 +7,5 @@
 - Android: maps are no longer black on phones with an older graphics chip such as the Adreno 306.
 - Setting "Minimap" (Video): off, on or swipe. With swipe there is no minimap; drag the place with a finger or the mouse to look around, as on the DS. Let go and the view returns to you.
 - The button for the farm (V, Back) now goes through minimap, farm and swipe. If you turned the minimap off, it only switches the farm.
+- Cross-save: the new button in the launcher exchanges your saves with your other devices through a folder that Syncthing keeps the same on all of them. Only when you press "Sync now", in both directions. If you played on two devices, you choose which save goes on, and the other one is kept.
 - Android: the app also runs on older phones and tablets with a 32-bit processor (armeabi-v7a). There is still only one APK.

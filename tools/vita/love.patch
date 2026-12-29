@@ -82,7 +82,7 @@ index 593759c..91cd5b0 100644
  
  	printf("PSVita Mode. Using custom command line args");
  
-@@ -166,6 +167,17 @@ static void set_app_arguments(int argc, char **argv, int &new_argc, char **&new_
+@@ -166,6 +167,19 @@ static void set_app_arguments(int argc, char **argv, int &new_argc, char **&new_
  
  #endif // __vita__
  
@@ -90,17 +90,19 @@ index 593759c..91cd5b0 100644
 +extern "C" int luaopen_vita_memory(lua_State *L); // tools/vita/vita.cpp
 +extern "C" int luaopen_vita_app(lua_State *L); // tools/vita/vita.cpp
 +extern "C" int luaopen_vita_power(lua_State *L); // tools/vita/vita.cpp
++extern "C" int luaopen_vita_keyboard(lua_State *L); // tools/vita/keyboard.cpp
 +extern "C" int luaopen_vita_times(lua_State *L); // tools/vita/times.cpp
 +extern "C" int luaopen_vita_watch(lua_State *L); // tools/vita/watch.cpp
 +extern "C" int luaopen_vita_synth(lua_State *L); // of mixer.cpp, measured by times.cpp
 +extern "C" int luaopen_vita_draw(lua_State *L); // of draw.cpp, measured by times.cpp
++extern "C" int luaopen_dgms_sync(lua_State *L); // tools/vita/sync.cpp
 +extern "C" int luaopen_vita_pictures(lua_State *L); // of pictures.cpp, measured by times.cpp
 +#endif
 +
  static int love_preload(lua_State *L, lua_CFunction f, const char *name)
  {
  	lua_getglobal(L, "package");
-@@ -204,6 +216,17 @@ static DoneAction runlove(int argc, char **argv, int &retval)
+@@ -204,6 +218,19 @@ static DoneAction runlove(int argc, char **argv, int &retval)
  	// get_app_arguments because that loads external library code. This is also
  	// loaded inside love's Lua threads. Note that it doesn't use the love table.
  	love_preload(L, luaopen_love_jitsetup, "love.jitsetup");
@@ -108,17 +110,19 @@ index 593759c..91cd5b0 100644
 +	love_preload(L, luaopen_vita_memory, "vita.memory");
 +	love_preload(L, luaopen_vita_app, "vita.app");
 +	love_preload(L, luaopen_vita_power, "vita.power");
++	love_preload(L, luaopen_vita_keyboard, "vita.keyboard");
 +	love_preload(L, luaopen_vita_times, "vita.times");
 +	love_preload(L, luaopen_vita_watch, "vita.watch");
 +	love_preload(L, luaopen_vita_synth, "dgms.synth");
 +	love_preload(L, luaopen_vita_synth, "vita.synth"); // as older versions of the game call it
 +	love_preload(L, luaopen_vita_pictures, "dgms.pictures");
 +	love_preload(L, luaopen_vita_draw, "dgms.draw");
++	love_preload(L, luaopen_dgms_sync, "dgms.sync");
 +#endif
  	lua_getglobal(L, "require");
  	lua_pushstring(L, "love.jitsetup");
  	lua_call(L, 1, 0);
-@@ -306,8 +329,20 @@ static DoneAction runlove(int argc, char **argv, int &retval)
+@@ -306,8 +331,20 @@ static DoneAction runlove(int argc, char **argv, int &retval)
  	return done;
  }
  

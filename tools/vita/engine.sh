@@ -71,7 +71,7 @@ if [ -z "${CCACHE_DISABLE:-}" ] && command -v ccache >/dev/null; then CACHE="-DC
   if [ -n "$VCG" ]; then echo "Code-Grub/VitaGX $VITAGX (vcg)"; fi
   find "$VITASDK" -path '*/local/*/desc' | sed 's|/desc$||; s|.*/||' | LC_ALL=C sort; } > "$OUT/build.txt"     # the packages of VitaSDK
 # Which engine this is: made of all it is built from. The app fetches the one that the index of the update channel names (src/engine.lua)
-ID=$({ cat "$OUT/build.txt"; cd "$HERE" && for f in $(ls engine.sh CMakeLists.txt *.patch *.cpp *.h *.bin $VGX | LC_ALL=C sort); do echo "$f"; tr -d '\r' < "$f"; done; } | sha256sum | cut -c1-16)
+ID=$({ cat "$OUT/build.txt"; cd "$HERE" && for f in $(ls engine.sh CMakeLists.txt *.patch *.cpp *.h *.bin ../syncthing/client.* ../syncthing/wire.* $VGX | LC_ALL=C sort); do echo "$f"; tr -d '\r' < "$f"; done; } | sha256sum | cut -c1-16)
 echo "engine $ID" >> "$OUT/build.txt"
 cmake -G Ninja -S "$HERE" -B "$BUILD" -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake" -DLOVE_DIR="$SRC" -DVITAGL_DIR="$GL" -DVCG_DIR="$VCG" -DVGX_DIR="$GX" -DVITAGX_COMMIT="$VITAGX" -DENGINE_ID="$ID" -DCMAKE_BUILD_TYPE=Release $CACHE
 cmake --build "$BUILD"

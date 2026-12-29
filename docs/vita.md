@@ -95,6 +95,8 @@ It replaces its own program, too, with a way back; [how](updates.md#the-c-of-the
   `src/native.lua`), for "Prepare pictures" on all three cores. The Lua code beside each call does the same on the other platforms.
   Whoever changes one has to change the other; `tests/test_native.lua` compares them. An engine without this part still works, only slower.
   `simd.h` has the loops that use NEON, see [performance.md](performance.md#c-and-simd).
+- The console's keyboard is opened by `keyboard.cpp` (`src/ui/vitakeys.lua`), not by SDL: SDL never tells the system the language for its dialogs, and then it
+  refuses.
 - The app has its own TLS 1.3 (OpenSSL, `https.cpp`) and root certificates (`roots.bin`, made by `package.py`), so an old system needs no plugin.
 - `src/code.lua` keeps compiled Lua in `code.bin` in the save folder, so later starts are faster. The line `start:` in `log.txt` shows the times.
 - `watch.cpp` writes `freeze.txt` in the save folder when no picture comes for 5 s, and for the first 24 pauses of a run after 0.4, 0.8 and 1.2 s: the last functions of LÖVE and OpenGL, the state of the

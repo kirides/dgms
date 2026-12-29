@@ -28,8 +28,11 @@ local Saves = require("src.saves")
 local Slots = require("src.ui.slots")
 local History = require("src.ui.history")
 local Version = require("src.version")
+local Web = require("src.web")
 local List = require("src.ui.list")
 local Pick = require("src.ui.filepick")
+local Keys = require("src.ui.vitakeys")
+local SyncBox = require("src.ui.syncbox")
 local lg = love.graphics
 
 local Title = {}
@@ -51,6 +54,9 @@ function Title.new(opts)
     { label = "launch.demo", act = function() self:demo() end },
     { label = "system.report", act = function() self:askReport() end },
   }
+  if not Web.on then -- a page cannot open a folder of the player
+    table.insert(self.buttons, 3, { label = "sync.title", act = function() SyncBox.open(self) end })
+  end
   local version = Version.now()
   self.heads = { -- the buttons at the top right; narrow, wide: their width in such a view
     {
@@ -674,6 +680,16 @@ function Title:openHistory()
   self.box, self.slots = nil, History.new(self)
 end
 
+-- A line of text to type in the place of the games. what: see src/ui/channelpage.lua; back(): what comes afterwards
+function Title:write(what, back)
+  if self.slots then self.slots:close() end
+  self.box, self.slots =
+    nil, require("src.ui.channelpage").new(self, function()
+      self.slots = nil
+      if back then back() end
+    end, what)
+end
+
 -- Input -----------------------------------------------------------------------
 
 local function megabytes(game) return ("%.1f"):format(Disk.size(game.id) / 2 ^ 20) end
@@ -743,6 +759,7 @@ function Title:filedropped(file)
 end
 
 function Title:pressed(a)
+  if Keys.busy() then return end
   if self.job and self.job.over and a == "secondary" then self.job.stop = true end
   if self:busy() then return end
   local b = self.box
@@ -783,6 +800,7 @@ function Title:pressed(a)
 end
 
 function Title:pointer(x, y)
+  if Keys.busy() then return end
   if self.job and self.job.over then self.job.stop = true end
   if self:busy() then return end
   if self.box then
@@ -821,6 +839,7 @@ end
 
 function Title:update(dt)
   self.t = self.t + dt
+  Keys.update()
   if LOADER and not self.job then -- the loader of the apps asks for a new version while this is shown already
     local text, bad = LOADER.poll()
     if LOADER.result then -- apps from before 2026-12-28 have none

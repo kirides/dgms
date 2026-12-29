@@ -21,6 +21,8 @@ Each game has any number of slots. A slot can be exported, copied, deleted and r
 
 `.sav` and `.dsv` files of the original games can be imported.
 
+To go on with a game on another device, see [cross-save](crosssave.md).
+
 ## Controls
 
 | Action | Keyboard | Controller |

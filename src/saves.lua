@@ -6,6 +6,7 @@ local Log = require("src.log")
 local T = require("src.lang").text
 local St = require("src.state")
 local Seed = require("src.seed")
+local Play = require("src.playthrough")
 local Archive = require("src.archive")
 local Kept = require("src.modding.kept")
 local Numbers = require("src.modding.numbers")
@@ -130,10 +131,18 @@ function S.write(state, content)
   return St.save(state, content)
 end
 
+-- A state that was read as a playthrough of its own, in a free slot. Returns the slot, or nil.
+function S.add(id, data)
+  local slot = S.free(id)
+  data.play = { id = Play.unique(), by = {}, format = Play.saved(data).format }
+  data.play.by[Play.device()] = 1
+  return fs().write(St.file(id, slot), St.text(data)) and slot or nil
+end
+
 -- A copy (or another save) as a save of its own. Returns its slot.
 function S.duplicate(save)
-  local slot = S.free(save.id)
-  return fs().write(St.file(save.id, slot), fs().read(save.file)) and slot or nil
+  local ok, data = pcall(function() return fs().load(save.file)() end)
+  return ok and type(data) == "table" and S.add(save.id, data) or nil
 end
 
 -- Empties a slot; a copy stays.
@@ -144,7 +153,8 @@ local function named(save, ending)
   return ("%s-%s-%s.%s"):format(save.id, (save.name:gsub("[^%w]", "")), os.date("%Y%m%d"), ending)
 end
 
-function S.export(save) return HEAD .. save.id .. "\n" .. fs().read(save.file), named(save, S.ENDING) end
+function S.pack(id, text) return HEAD .. id .. "\n" .. text end
+function S.export(save) return S.pack(save.id, fs().read(save.file)), named(save, S.ENDING) end
 function S.isExport(bytes) return bytes:sub(1, #HEAD) == HEAD end
 
 -- The same as a save of the original game, for flash cards and emulators such as melonDS, without anything a mod brought:
@@ -198,8 +208,17 @@ end
 -- Reads such a file. It may come from anybody, so it is never run as a program: only tables, strings, numbers, true and
 -- false are understood. Returns the game and the state, or nil and why not.
 function S.parse(bytes)
-  local id, at = bytes:match("^" .. escape(HEAD) .. "([%w_]+)\r?\n%s*return%s*()")
+  local id, at = bytes:match("^" .. escape(HEAD) .. "([%w_]+)\r?\n()")
   if not id then return nil, T("saves.foreign") end
+  local data = S.read(bytes, at)
+  if not data or type(data.party) ~= "table" then return nil, T("saves.damaged") end
+  return id, data
+end
+
+-- The table in "return { ... }", from `at` on, in the same way; or nil
+function S.read(bytes, at)
+  at = bytes:match("^%s*return%s*()", at)
+  if not at then return nil end
   local value
   local ESC =
     { n = "\n", r = "\r", t = "\t", a = "\a", b = "\b", f = "\f", v = "\v", ["\\"] = "\\", ['"'] = '"', ["\n"] = "\n" }
@@ -263,20 +282,16 @@ function S.parse(bytes)
     return n
   end
   local ok, data = pcall(value, 0)
-  if not ok or type(data) ~= "table" or not bytes:match("^%s*$", at) or type(data.party) ~= "table" then
-    return nil, T("saves.damaged")
-  end
-  return id, data
+  return ok and type(data) == "table" and bytes:match("^%s*$", at) and data or nil
 end
 
 -- Puts a state that was read into a free slot. content: the game's, to see whether it can be played. Returns the slot,
 -- or nil and why not.
 function S.import(data, content)
-  local text = St.text(data)
+  local own = S.read(St.text(data), 1) -- as it is in the file
   local ok, why = pcall(function() assert(#St.restore(data, content).party > 0, "it has no team") end)
   if not ok then return nil, T("saves.unfit", tostring(why)) end
-  local slot = S.free(content.game.id)
-  return fs().write(St.file(content.game.id, slot), text) and slot or nil, T("launch.notwritten")
+  return S.add(content.game.id, own), T("launch.notwritten")
 end
 
 return S

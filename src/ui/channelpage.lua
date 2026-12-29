@@ -1,5 +1,6 @@
--- The update channel in the launcher: a line of text to edit, with keyboard, mouse, finger or controller. It takes the
--- place of the games, like the version history (src/ui/history.lua), which leads here and which it goes back to.
+-- A line of text to edit in the launcher, with keyboard, mouse, finger or controller: the update channel, or a folder
+-- (src/ui/syncbox.lua). It takes the place of the games, like the version history (src/ui/history.lua), which leads to
+-- the update channel.
 local T = require("src.lang").text
 local View = require("src.core.view")
 local Input = require("src.core.input")
@@ -8,6 +9,7 @@ local Channel = require("src.channel")
 local Edit = require("src.textedit")
 local Update = require("src.update")
 local Layout = require("src.ui.layout")
+local Keys = require("src.ui.vitakeys")
 local D = require("src.ui.launch")
 local C, color = D.C, D.color
 local lg = love.graphics
@@ -17,16 +19,41 @@ P.__index = P
 local BACK, PAD = 64, 8
 local BUTTONS = { "save", "paste", "copy", "all", "default" }
 
--- title: the launcher (src/scenes/title.lua); back(): shows the page before this one
-function P.new(title, back)
-  local self = setmetatable({ title = title, back = back, edit = Edit.new(Update.get()), spots = {} }, P)
+-- What is edited: title, text, default; save(text): true, or nil and the id of the sentence why not; saved(title): after
+-- the page is gone; asks(text): what follows from the text, or nil when it is wrong; about: below all
+local function channel()
+  local about = T("channel.about", Channel.DEFAULT)
+  if not Update.running() then about = about .. "\n\n" .. T("channel.checkout") end
+  return {
+    title = "channel.title",
+    text = Update.get(),
+    default = Channel.DEFAULT,
+    save = Update.set,
+    saved = function(title)
+      if not Update.running() then return title:say(T("channel.saved")) end
+      title:ask(T("channel.title"), T("channel.restart"), {
+        { label = T("channel.now"), act = function() love.event.quit("restart") end },
+      })
+    end,
+    asks = function(text)
+      local index = Channel.index(text)
+      return index and T("channel.asks", index:gsub("//[^/@]+@", "//"))
+    end,
+    about = about,
+  }
+end
+
+-- title: the launcher (src/scenes/title.lua); back(): shows the page before this one; what: see above
+function P.new(title, back, what)
+  what = what or channel()
+  local self = setmetatable({ title = title, back = back, what = what, edit = Edit.new(what.text), spots = {} }, P)
   self.edit:selectAll()
   self.keyboard = love.keyboard.hasTextInput()
   self.repeats = love.keyboard.hasKeyRepeat()
   love.keyboard.setKeyRepeat(true)
   Input.typing = true
   title.dragged = function(_, kind, x) self:dragged(kind, x) end
-  self:focus(Input.device == "pad" and 1 or 0)
+  self:focus(Input.device == "pad" and not Keys.here() and 1 or 0)
   return self
 end
 
@@ -45,11 +72,20 @@ function P:leave()
 end
 
 -- at: 0 for the text, -1 for "back", or the number of a button. Letters always go to the text; the keys that move the
--- cursor only while it is the text's turn. A phone shows its keyboard then.
+-- cursor only while it is the text's turn. A phone shows its keyboard then, the Vita only when the text is pressed.
 function P:focus(at)
   self.at = at
   Input.editor = at == 0 and function(key) return self.edit:key(key, Edit.held()) end or nil
-  if at == 0 and not love.keyboard.hasTextInput() then love.keyboard.setTextInput(true) end
+  if at == 0 and not Keys.here() and not love.keyboard.hasTextInput() then love.keyboard.setTextInput(true) end
+end
+
+function P:ask()
+  self.title:say(nil)
+  local ok, why = Keys.ask(T(self.what.title), self.edit.text, function(text)
+    if self.edit then self.edit:set(text) end
+    self.wrong = nil
+  end)
+  if not ok then self.title:say(T("channel.nokeys", why), true) end
 end
 
 function P:typed(text)
@@ -64,19 +100,16 @@ function ACT:copy()
   if self.edit:copy(true) then self.title:say(T("channel.copied")) end
 end
 function ACT:all() self.edit:selectAll() end
-function ACT:default() self.edit:set(Channel.DEFAULT) end
+function ACT:default() self.edit:set(self.what.default) end
 function ACT:save()
   local title = self.title
-  local ok, why = Update.set(self.edit.text)
+  local ok, why = self.what.save(self.edit.text)
   if not ok then
     self.wrong = why
     return
   end
   self:leave()
-  if not Update.running() then return title:say(T("channel.saved")) end
-  title:ask(T("channel.title"), T("channel.restart"), {
-    { label = T("channel.now"), act = function() love.event.quit("restart") end },
-  })
+  self.what.saved(title)
 end
 
 function P:act(name)
@@ -87,6 +120,7 @@ end
 
 function P:pressed(a)
   if a == "secondary" then return self:leave() end
+  if a == "primary" and self.at == 0 and Keys.here() then return self:ask() end
   if a == "finish" or a == "primary" then
     if self.at == -1 then return self:leave() end
     return self:act(BUTTONS[self.at] or "save")
@@ -110,6 +144,7 @@ function P:pointer(x, y)
       if s.at == -1 then return self:leave() end
       if s.at > 0 then return self:act(BUTTONS[s.at]) end
       self:focus(0)
+      if Keys.here() then return self:ask() end
       local _, shift = Edit.held()
       self.edit:press(x - self.from, self.wide, love.timer.getTime(), shift)
       self.held = love.mouse.isDown(1) and Input.device ~= "touch"
@@ -170,7 +205,7 @@ function P:draw(top, bottom)
   D.button(T("report.back"), x, top + 6, BACK, 20, self.at == -1)
   lg.setFont(App.fonts.normal)
   color(C.text)
-  lg.print(T("channel.title"), x + BACK + 12, top + 8)
+  lg.print(T(self.what.title), x + BACK + 12, top + 8)
   self:drawField(x, y, w, tall)
   y = y + tall + 8
   local n = #BUTTONS
@@ -182,21 +217,17 @@ function P:draw(top, bottom)
   end
   y = y + tall + 8
   lg.setFont(small)
-  local index = Channel.index(self.edit.text)
+  local asks = self.what.asks(self.edit.text)
   local said = self.title:message()
-  local text = self.wrong and T(self.wrong)
-    or said
-    or index and T("channel.asks", index:gsub("//[^/@]+@", "//"))
-    or T("channel.wrong")
-  color((self.wrong or not index) and C.red or said and C.green or C.cyan)
+  local text = self.wrong and T(self.wrong) or said or asks or T("channel.wrong")
+  color((self.wrong or not asks) and C.red or said and C.green or C.cyan)
   lg.printf(text, x, y, w)
   local _, lines = small:getWrap(text, w)
   y = y + #lines * small:getHeight() + 8
   color(C.mute)
-  local about = T("channel.about", Channel.DEFAULT)
-  if not Update.running() then about = about .. "\n\n" .. T("channel.checkout") end
   View.scissor(x, y, w, math.max(0, bottom + 38 - y))
-  lg.printf(about, x, y, w)
+  local keys = Keys.here() and T("channel.keys", Input.tell("primary")) .. "\n\n" or ""
+  lg.printf(keys .. self.what.about, x, y, w)
   View.scissor()
 end
 

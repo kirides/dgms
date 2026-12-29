@@ -18,6 +18,7 @@ on:
       - tools/android/overlay/**
       - tools/native/**
       - tools/vita/**
+      - tools/syncthing/**
       - tools/windows/engine.sh
       - tools/web/icons/icon-192.png
   pull_request:
@@ -28,6 +29,7 @@ on:
       - tools/android/**
       - tools/native/**
       - tools/vita/**
+      - tools/syncthing/**
       - tools/windows/**
       - tools/web/icons/icon-192.png
 

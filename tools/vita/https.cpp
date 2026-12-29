@@ -179,6 +179,8 @@ static int connected(lua_State *L)
 	return 1;
 }
 
+void vita_network() { network(); } // for sync.cpp
+
 extern "C" int luaopen_https(lua_State *L)
 {
 	lua_newtable(L);

@@ -21,6 +21,7 @@ What differs between the games, and what can be modded, is in `data/`.
 | `src/reuse.lua` | Lists that are filled anew in each picture without making garbage |
 | `src/mods.lua`, `data/mods/` | [Built-in mods](../data/mods/README.md), order and checks of all mods |
 | `src/modding/`, `src/ails.lua`, `src/plans.lua` | [Mods of others](modding.md): interface, packages, saves; effects and skills over several turns |
+| `src/sync.lua`, `src/syncfolder.lua`, `src/syncvita.lua`, `src/playthrough.lua` | [Cross-save](crosssave.md): rules, folder, the Vita's own way, which save is the later one |
 | `src/heal.lua` | Repairs damaged or edited saves when they are loaded |
 | `src/log.lua`, `src/report.lua`, `src/crash.lua` | Log, bug report, error screen |
 | `src/writer.lua` | Appends to the log and the picture cache on a thread |
@@ -135,6 +136,7 @@ A library that lies there is also used by tests and scripts that only want the L
     sh tests/native.sh /tmp/dgms.so
     luajit tests/test_native.lua /tmp/dgms.so     pictures: the same bytes
     luajit tests/test_fill.lua /tmp/dgms.so       "Prepare pictures"
+    python tests/syncthing.py SYNCTHING          the Syncthing client against the real one, see [syncthing.md](syncthing.md)
     luajit tests/test_mixer.lua /tmp/dgms.so      sound: the same up to rounding
 
 **Checks with real ROMs**, all in `tests/`: `check_maps.lua`, `check_store.lua`, `check_offline.lua` (what is available without wireless) and `check_mods.lua` take

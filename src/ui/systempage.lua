@@ -170,12 +170,12 @@ function ROWS.general(self)
     rows[2] = {
       label = T("system.newslot"),
       act = function()
-        local before = App.content.slot
-        App.content.slot = Saves.free(App.content.game.id)
+        local before, play = App.content.slot, App.state.play
+        App.content.slot, App.state.play = Saves.free(App.content.game.id), nil -- a playthrough of its own from here on
         if St.save(App.state, App.content) then
           self.note = T("system.inslot", App.content.slot)
         else
-          App.content.slot, self.note = before, T("notsaved")
+          App.content.slot, App.state.play, self.note = before, play, T("notsaved")
         end
       end,
     }

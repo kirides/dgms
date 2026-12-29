@@ -597,7 +597,7 @@ Different on purpose, or assumed:
   there is halved except for critical hits (0x02249138, 0x02249CC8). Moving is just as free in Digimon World DS (seen in melonDS as well).
 - **Damage in Dawn.** Compared with melonDS in a fight against one Megadramon (started with the commands of a script), with 16 skills of all
   eight elements and changed stats of the enemy: 48 hits, all as our formula says, with the bonuses for the own element (115 %, 5 % more
-  critical hits), resistances, flat damage and critical hits. Skills that hit twice take both hits off at the same moment.
+  critical hits), resistances, flat damage and critical hits. Skills that hit twice settle both hits at the same moment and show them one after the other, each with its own target (World DS 0x0223B64C, Dawn 0x02241C44).
 - **Damage in Digimon World DS.** Compared with melonDS on a copy of a save: 27 hits of three Digimon on two wild ones, some of them
   with their stats changed in memory. The formula of `data/rules.lua` fits once weapons, traits and the help of neighbours are counted;
   critical hits were too rare to compare. *New from it:* a Digimon helps those directly beside it (species byte 0x28, Dawn and Dusk 0x2C).

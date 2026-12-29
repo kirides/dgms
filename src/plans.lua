@@ -5,10 +5,17 @@
 local P = {}
 local DAMAGE = 1
 
-function P.begin(m, skill, target)
+function P.begin(m, skill, target, picked)
   local r = skill.rounds
-  m.plan =
-    { skill = skill, target = target, charge = r.charge or 0, times = r.times or 1, rest = r.rest or 0, done = 0 }
+  m.plan = {
+    skill = skill,
+    target = target,
+    picked = picked, -- a target for each hit
+    charge = r.charge or 0,
+    times = r.times or 1,
+    rest = r.rest or 0,
+    done = 0,
+  }
 end
 
 -- The skill as it is the next time it strikes

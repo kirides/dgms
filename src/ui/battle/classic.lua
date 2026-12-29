@@ -137,11 +137,15 @@ local ON = {
   relief = { undo = true },
   target = { own = true, ok = true, back = true },
 }
+-- Another target for the next hit: the button goes back after 12 steps, and one can choose 12 steps later (World DS
+-- 0x0223B64C)
+local AGAIN = { over = 12, ready = 24, all = 24, own = true, ok = true, back = true }
 local function passes(self, act, to)
-  local pace = C.pace and C.pace[self.phase .. ">" .. to]
+  local next = self.phase == "target" and to == "target"
+  local pace = C.pace and (next and AGAIN or C.pace[self.phase .. ">" .. to])
   if self.trans and not self.trans.ready and not self.released then return true end
   if not pace or self.released then return false end
-  local hit = to == "act" and "ok"
+  local hit = (to == "act" or next) and "ok"
     or to == "relief" and "swap"
     or self.phase == "relief" and "undo"
     or (self.phase == "move" or self.phase == "target") and "back"
@@ -166,7 +170,11 @@ local function passing(self, dt)
     if tr.to == "command" then self.choice = was end -- the menu is where it was
     self.released, tr.phase = nil, self.phase
     if tr.to ~= "act" and self.phase ~= tr.to then self.trans = nil end -- it was refused
-    self.dark = tr.pace.dark and self.t + (tr.pace.dark - tr.t) / Slide.step
+    if tr.pace == AGAIN then
+      tr.hit = nil
+    else
+      self.dark = tr.pace.dark and self.t + (tr.pace.dark - tr.t) / Slide.step
+    end
   end
   if tr.t >= tr.pace.all then self.trans = nil end
 end
@@ -2209,6 +2217,7 @@ function M.draw(self)
     if onParty then placeCards(self, at, false) end
     if up[2] > 0 then placeCards(self, at, true) end
   end
+  if self:left() > 0 and not (tr and tr.phase == "target" and tr.hit) then message(self, at, { self.message }) end
   floating(self, at)
   if phase == "leave" and self.results then
     local lines = { self.message }

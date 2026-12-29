@@ -11,6 +11,7 @@ local Num = require("src.num")
 local Ails = require("src.ails")
 local Fixes = require("src.fixes")
 local L = setmetatable({}, { __index = Combat })
+function L.hits() return 1 end -- no skill of this game hits several times
 
 local STATUS = {
   [0x0A] = "ko",

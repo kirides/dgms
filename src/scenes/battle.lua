@@ -448,10 +448,12 @@ function Battle:goOn(a)
     local side = (a.enemy or false) == (skill.own or false) and self.enemies or self.party
     local gone = not target or target.hp and Combat.body(target).hp <= 0
     if not gone and not target.hp then gone = Combat.reach(side, skill, target)[1] == target end
-    if gone and not Combat.effect(skill, 0x12) then target = alive(side)[1] end
+    if gone and not Combat.effect(skill, 0x12) then
+      target, plan.picked = alive(side)[1], nil
+    end
     if not target then return self:wait(0.3) end
     plan.target = target
-    return self:use(a, skill, target)
+    return self:use(a, skill, target, plan.picked)
   end
   if what == "charge" and not plan.paid then
     if a.sp and a.sp >= 0 then a.sp = math.max(0, a.sp - self.law.cost(a, skill)) end
@@ -551,27 +553,115 @@ function Battle:show(results)
   return down, crit
 end
 
--- Shows the skill first, then what it does.
-function Battle:use(a, skill, target)
+-- Shows the skill first, then what it does. picked: a target for each hit, else all go to `target`
+function Battle:use(a, skill, target, picked)
   if skill.rounds then
-    Plans.begin(a, skill, target)
+    Plans.begin(a, skill, target, picked)
     return self:goOn(a)
   end
-  self.last = { who = a, skill = skill, target = target, place = target and target.place } -- see Combat.again
-  if not a.enemy and target and target.enemy then self.focus = target.over or target end
+  -- see Combat.again
+  self.last = { who = a, skill = skill, target = target, place = target and target.place, picked = picked }
+  local aimed = picked and picked[#picked] or target
+  if not a.enemy and aimed and aimed.enemy then self.focus = aimed.over or aimed end
   local onParty = (a.enemy or false) ~= (skill.own or false)
-  self.cast = Cast.new(skill, onParty)
-  if not self.cast then return self:hit(a, skill, target) end
+  if self.law.hits(skill) > 1 then return self:volley(a, skill, target, picked, onParty) end
   local reach = Combat.reach(onParty and self.party or self.enemies, skill, target)
+  self:casts(a, skill, reach, target, function() self:hit(a, skill, target) end)
+end
+
+-- The pictures of a skill over those it reaches, then `done`. silent: its name was shown already
+function Battle:casts(a, skill, reach, target, done, silent)
+  self.cast = Cast.new(skill, (a.enemy or false) ~= (skill.own or false))
+  if not self.cast then return done() end
   self.castOn = #reach > 0 and Combat.whole(reach) or { target }
   -- one place of a large boss is hit: the picture plays there, not in the middle of the whole
   self.castPlace = reach.one and reach[1] and (reach[1].main or next(reach[1].parts or {})) and reach[1] or nil
-  self.castDone = function() self:hit(a, skill, target) end
+  self.castDone = done
   self:strikes(a, skill)
   self.phase = "cast"
   local classic = App.content.game.classic
   local named = a.enemy or classic and classic.ownNames -- Lost Evolution names the skills of the team as well
-  self:say(a.name .. ": " .. skill.name, named and skill.name or "")
+  self:say(a.name .. ": " .. skill.name, named and not silent and skill.name or "")
+end
+
+local function put(states)
+  for _, s in ipairs(states) do
+    s.who.hp, s.who.sp, s.who.status = s.hp, s.sp, s.status
+  end
+end
+
+-- All that at least one of the hits reached
+local function reached(hits)
+  local on, seen = {}, {}
+  for _, s in ipairs(hits) do
+    for _, m in ipairs(s.on) do
+      if not seen[m] then
+        on[#on + 1], seen[m] = m, true
+      end
+    end
+  end
+  return on
+end
+
+-- An attack with several hits: each has its own pictures and numbers, one after the other (seen in World DS and Dawn).
+-- All of it is settled at the beginning, as in the original; until their hit is shown everybody stays as before.
+function Battle:volley(a, skill, target, picked, onParty)
+  local side = onParty and self.party or self.enemies
+  local reach, first, last = Combat.reach(side, skill, target), {}, {}
+  if picked then
+    reach.picks = {}
+    for n = 1, self.law.hits(skill) do
+      reach.picks[n] = Combat.reach(side, skill, picked[n] or picked[#picked])
+    end
+  end
+  local function note(states)
+    for _, l in ipairs({ self.party, self.enemies }) do
+      for _, m in ipairs(l) do
+        states[#states + 1] = { who = m, hp = m.hp, sp = m.sp, status = m.status }
+      end
+    end
+  end
+  note(first)
+  for _, s in ipairs(first) do -- it is paid at once
+    if s.who == a and a.sp and a.sp >= 0 then s.sp = math.max(0, a.sp - self.law.cost(a, skill)) end
+  end
+  local results = self.law.use(a, skill, reach, rng, side, Fixes.fight(App.content.game), { self.party, self.enemies })
+  note(last)
+  put(first)
+  local function show(n)
+    local strike = results.strikes[n]
+    local shown, final = {}, n >= #results.strikes
+    for i = strike and strike.from or 1, strike and strike.to or 0 do
+      shown[#shown + 1] = results[i]
+    end
+    put(final and last or strike.after)
+    if final then
+      local before = #results
+      self:lands(a, skill, reached(results.strikes), results)
+      for i = before + 1, #results do
+        shown[#shown + 1] = results[i]
+      end
+    end
+    self:shows(a, skill, shown, not final and function() self:volleyOn(a, skill, target, results, n + 1, show) end)
+  end
+  self:volleyOn(a, skill, target, results, 1, show)
+end
+
+function Battle:volleyOn(a, skill, target, results, n, show)
+  local strike = results.strikes[n]
+  if not strike then return show(n) end -- nobody was left
+  self:casts(a, skill, strike.on, target, function() show(n) end, n > 1)
+end
+
+-- What mods add once a skill has done its work
+function Battle:lands(a, skill, reach, results)
+  if App.content.statuses then
+    for _, m in ipairs(Combat.effect(skill, 0x14) and reach or {}) do
+      if Ails.cure(m) then results[#results + 1] = { who = Combat.body(m), cured = true } end
+    end
+    Ails.land(App.content, a, skill, reach, results, rng, skill.kind == 0)
+  end
+  Mods.tell(App.content, "used", App.state, App.content, a, skill, results)
 end
 
 function Battle:hit(a, skill, target)
@@ -580,17 +670,16 @@ function Battle:hit(a, skill, target)
   side.reserve = self.law.throws and #self:waiting() > 0 or nil
   local reach = Combat.reach(side, skill, target)
   local results = self.law.use(a, skill, reach, rng, side, fixes, { self.party, self.enemies })
-  if App.content.statuses then
-    for _, m in ipairs(Combat.effect(skill, 0x14) and reach or {}) do
-      if Ails.cure(m) then results[#results + 1] = { who = Combat.body(m), cured = true } end
-    end
-    Ails.land(App.content, a, skill, reach, results, rng, skill.kind == 0)
-  end
-  Mods.tell(App.content, "used", App.state, App.content, a, skill, results)
+  self:lands(a, skill, reach, results)
   side.reserve = nil
   for _, r in ipairs(results) do
     if r.thrown then self.thrown = r.who end
   end
+  self:shows(a, skill, results)
+end
+
+-- The numbers of a skill, then the end of the turn, or `on` when another hit follows
+function Battle:shows(a, skill, results, on)
   local down, crit = self:show(results)
   if not self.cast then self:strikes(a, skill) end
   self.cast = nil
@@ -598,7 +687,9 @@ function Battle:hit(a, skill, target)
   if down then self:say(T(down.enemy and "battle.defeated" or "battle.knocked", down.name), "") end
   local s = self.strike
   local rest = s and s.pose == "special" and s.life - s.t or 0 -- it is seen to its end
-  self:wait(math.max((self:look().pause or 0.75) + self.late, rest))
+  local pause = math.max((self:look().pause or 0.75) + self.late, rest)
+  if not on then return self:wait(pause) end
+  self.phase, self.waitT, self.follows = "wait", pause, on
 end
 
 function Battle:enemyTurn(a)
@@ -629,8 +720,8 @@ function Battle:repeated(a)
   elseif last.fled then
     return self:flee(last.who)
   end
-  local who, skill, target = self.law.again(last, self.units)
-  if who then return self:use(who, skill, target) end
+  local who, skill, target, picked = self.law.again(last, self.units)
+  if who then return self:use(who, skill, target, picked) end
   self.message = last.words or a.name .. " ..."
   self:wait(0.7)
 end
@@ -679,7 +770,7 @@ function Battle:firstSkill()
 end
 
 function Battle:aim(skill)
-  self.skill, self.item = skill, nil
+  self.skill, self.item, self.chosen = skill, nil, {}
   local at
   self.targets, at = Combat.places(alive(skill.own and self.party or self.enemies), skill)
   if Combat.effect(skill, 0x12) then
@@ -698,6 +789,27 @@ function Battle:aim(skill)
     return
   end
   self.phase, self.cursor, self.message = "target", self:again(self.targets, at, skill), skill.name
+  self:asks()
+end
+
+-- How many targets the player still chooses: one for each hit (World DS 0x0223B64C, Dawn 0x02241C44), but no more than
+-- the originals have room for. 0: only one in all
+local MOST_PICKS = 5
+function Battle:left()
+  if self.phase ~= "target" or self.item or self.protecting or not self.skill then return 0 end
+  local hits = math.min(MOST_PICKS, self.law.hits(self.skill))
+  return hits > 1 and hits - #self.chosen or 0
+end
+
+function Battle:asks()
+  local n = self:left()
+  if n > 0 then self.message = n == 1 and T("battle.selectlast") or T("battle.select", n) end
+end
+
+-- One target of several is chosen. The next choice begins at the same place.
+function Battle:pick()
+  self.chosen[#self.chosen + 1] = self.targets[self.cursor]
+  self:asks()
 end
 
 -- "Change" (Lost Evolution): one from the reserve takes the place of anybody in front, fallen or not, as often as one
@@ -1392,7 +1504,15 @@ function Battle:update(dt)
     if self.actT > (look.ready or 0.45) + (look.held and look.held(self) or 0) then self:enemyTurn(self.acting) end
   elseif self.phase == "wait" then
     self.waitT = self.waitT - dt
-    if self.waitT <= 0 then self:advance() end
+    if self.waitT <= 0 then
+      local on = self.follows
+      self.follows = nil
+      if on then
+        on()
+      else
+        self:advance()
+      end
+    end
   elseif self.phase == "results" then
     local ran = self.pages:runs() and self.pages.left > 0
     if self.pages:update(dt) then Sound.word("levelUp") end
@@ -1478,10 +1598,19 @@ function Battle:pressed(a, isRepeat)
         elseif self.item then
           self:useItem(self.targets[self.cursor])
         else
-          self:use(self.actor, self.skill, self.targets[self.cursor])
+          local target, picked = self.targets[self.cursor], nil
+          if self:left() > 0 then
+            self:pick()
+            target, picked = self.chosen[1], self.chosen
+          end
+          self:use(self.actor, self.skill, target, picked)
         end
       end
-      if not self:parts(act, "act") then act() end
+      if self:left() > 1 then
+        if not self:parts(function() self:pick() end, "target") then self:pick() end
+      elseif not self:parts(act, "act") then
+        act()
+      end
     elseif a == "secondary" then
       self:unaim()
     end

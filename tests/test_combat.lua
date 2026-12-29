@@ -771,6 +771,34 @@ do
   C.use(x, hits, C.reach(side, hits, side[1]), yes, side)
   assert(side[1].hp + side[2].hp + side[3].hp == 0)
 
+  -- each hit at the place chosen for it. The second of three goes on to the choice for the third, the first of the side
+  -- only comes after that
+  hits.effects[1].value = 3
+  for i = 1, 3 do
+    side[i].hp = 60
+  end
+  local function at(...)
+    local reach = C.reach(side, hits, side[(...)])
+    reach.picks = {}
+    for i, n in ipairs({ ... }) do
+      reach.picks[i] = C.reach(side, hits, side[n])
+    end
+    return C.use(x, hits, reach, yes, side)
+  end
+  side[2].hp = 1
+  local r = at(2, 2, 3)
+  assert(C.hits(hits) == 3 and #r.strikes == 3 and side[1].hp == 60 and side[3].hp < 60 and side[2].hp == 0)
+  assert(r.strikes[2].on[1] == side[3] and r.strikes[3].on[1] == side[3])
+  assert(r.strikes[2].after[2].hp > side[3].hp and r.strikes[3].after[2].hp == side[3].hp, "one after the other")
+  -- World DS loses the hits on one that has fallen
+  x = pair(false)
+  for i = 1, 3 do
+    side[i].hp, side[i].statusStays = 60, nil
+  end
+  side[2].hp = 1
+  r = at(2, 2, 1)
+  assert(#r.strikes == 2 and side[1].hp < 60 and side[3].hp == 60 and r.strikes[2].on[1] == side[1])
+
   -- an attack in the place of the healing skill is never used
   local w, friend = mon("w", 50, true, 1), mon("v", 50, true, 2)
   friend.hp, w.healSkill = 1, sk({ id = 9, effects = { { type = 1, value = 3 } } })

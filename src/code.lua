@@ -2,6 +2,7 @@
 -- compile the 140 files a start needs, and a fraction of that to read them ready made. Only there: elsewhere it is fast
 -- enough, and a changed file has to count at once. All lie in one file, since opening one takes 10 to 20 ms on the memory card.
 --   Code.install()   before the first require   Code.update()   once for each frame
+local Writer = require("src.writer")
 local C = { FILE = "code.bin", REST = 3 } -- seconds without a new one until those that came are written
 local had, all, new, last, head = {}, nil, {}, 0, nil -- had[name] = { first byte, last } in all
 
@@ -56,8 +57,9 @@ function C.update()
     out[i] = ("%s %d\n%s"):format(m[1], #m[2], m[2])
   end
   new = {}
+  Writer.wait() -- for what this has written before: the first one brings the head
   local whole = love.filesystem.getInfo(C.FILE) and "" or head
-  love.filesystem.append(C.FILE, whole .. table.concat(out))
+  Writer.append({ C.FILE, whole .. table.concat(out) })
 end
 
 return C

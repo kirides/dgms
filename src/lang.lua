@@ -7,6 +7,7 @@
 -- What a language does not have is shown in English, for words of the game as the ROM has them.
 local Log = require("src.log")
 local Names = require("src.names")
+local Slice = require("src.slice")
 -- official: Digimon have their official names; turn: another number whenever the words have changed
 local L = { code = "en", game = nil, official = false, turn = 0 }
 local own, base = {}, {} -- our words in the language and in English
@@ -38,12 +39,22 @@ local function read(path)
   return s
 end
 
+local EVERY = 32 -- lines or texts, then a rest (src/slice.lua): those of a game are 2 MB, three seconds on a PS Vita
+local function plain(c) return c == "n" and "\n" or c end
+
 -- Lines "id = text"; "#" starts a comment line. In the text: \n a new line, \\ a backslash.
 function L.parse(text, into)
   into = into or {}
-  for line in (text:gsub("^\239\187\191", "") .. "\n"):gmatch("(.-)\r?\n") do
-    local id, words = line:match("^%s*([^%s#=][^%s=]*)%s*=%s?(.-)%s*$")
-    if id and words ~= "" then into[id] = (words:gsub("\\(.)", function(c) return c == "n" and "\n" or c end)) end
+  local n = 0
+  for line in text:gsub("^\239\187\191", ""):gmatch("[^\n]+") do
+    n = n + 1
+    if n % EVERY == 0 then Slice.rest() end
+    local id, words = line:match("^%s*([^%s#=][^%s=]*)%s*=%s?(.*)$")
+    if id then
+      if words:find("%s", -1) then words = words:match("^(.-)%s*$") end -- slow, and most have nothing at their end
+      if words:find("\\", 1, true) then words = words:gsub("\\(.)", plain) end
+      if words ~= "" then into[id] = words end
+    end
   end
   return into
 end
@@ -258,13 +269,38 @@ local TABLES = {
   { "farm", "farm", "gate" },
 }
 
+-- All that is seen in `list` (texts by id) of the letters that not every font has, as a set
+local seen = setmetatable({}, { __mode = "k" }) -- the sets, by their lists
+local function rare(list)
+  if seen[list] then return seen[list] end
+  local out, n = {}, 0
+  for _, text in pairs(list) do
+    n = n + 1
+    if n % EVERY == 0 then Slice.rest() end
+    if text:find("[\196-\225\227-\237]") then
+      for c in text:gmatch("[\196-\237][\128-\191]+") do
+        if c:byte() ~= 226 then out[c] = true end
+      end
+    end
+  end
+  seen[list] = out
+  return out
+end
+
 -- A game is being read: from now on Lang.bind and Lang.say mean this one. Call it before its reader starts.
 function L.begin(game)
+  -- First what takes long. In between other frames may be shown, with all as it was, and the language may change.
+  local new, code
+  repeat
+    code = L.code
+    new = ofGame(code, game.id)
+    rare(new)
+  until code == L.code
   for _, b in ipairs(bound) do
     b[1][b[2]] = b[4]
   end -- lists of data/games are shared by the games, so they get their originals back
   bound, L.game, now, L.turn = {}, game.id, game.id, L.turn + 1
-  index, words = setmetatable({}, { __mode = "k" }), { [now] = ofGame(L.code, now) }
+  index, words = setmetatable({}, { __mode = "k" }), { [now] = new }
   L.bind(game, "playerName", "player")
   if game.heroNames then L.bind(game.heroNames, "girl", "player/girl") end
   for _, e in ipairs(TABLES) do
@@ -300,15 +336,11 @@ end
 -- All letters of the language's words, ours and of the game, that not every font has: { "ą", "ж", ... }. Neither signs nor
 -- those of Western Europe.
 function L.letters()
-  local seen, out = {}, {}
+  local all, out = {}, {}
   for _, list in ipairs({ own, words[now] or {} }) do
-    for _, text in pairs(list) do
-      if text:find("[\196-\225\227-\237]") then
-        for c in text:gmatch("[\196-\237][\128-\191]+") do
-          if not seen[c] and c:byte() ~= 226 then
-            seen[c], out[#out + 1] = true, c
-          end
-        end
+    for c in pairs(rare(list)) do
+      if not all[c] then
+        all[c], out[#out + 1] = true, c
       end
     end
   end

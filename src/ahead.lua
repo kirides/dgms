@@ -1,5 +1,5 @@
 -- What the player may need next, made while they walk about and before they get there: what the first battle needs
--- (src/ui/battle/early.lua), the pictures of the battles here, then the places the exits lead to, the nearest first,
+-- (src/ui/battle/early.lua), the pictures of the battles here, the parts and Digimon of the menu, then the places the exits lead to, the nearest first,
 -- with their people and battles. The conversions run on other cores (Native.task); what only the main thread can do is
 -- spread over many frames. Only where the C++ of the game is there: else a place would cost one long frame all the same.
 --   Ahead.place(field)   the player has come to a place   Ahead.step()   once for each frame there   Ahead.stop()
@@ -17,6 +17,7 @@ local REST = 20 -- frames after an arrival in which there is enough to do
 local KINDS = 24 -- so many species at most: content.sprite keeps 40
 local list, at, task, rest = {}, 0, nil, 0
 local early -- the content that is ready for its first battle
+local menu -- and the one that is ready for its menu
 
 function A.stop()
   if task then task:close() end
@@ -119,6 +120,19 @@ function A.place(field)
   local groups = field.groups
   if not next(groups or {}) and maps.groups then groups = maps.groups(field.index, flags) end
   battles(content, add, field.map.info, groups, seen)
+  if menu ~= content then
+    local Menu = require("src.scenes.menu") -- at once, while the place is loading anyway
+    add(function()
+      Menu.prepare()
+      menu = content
+    end)
+  end
+  for _, m in ipairs(content.sprite and App.state.reserve or {}) do -- the menu shows those who wait as well
+    if not seen[m.id] then
+      seen[m.id] = true
+      add(content.sprite, m.id)
+    end
+  end
   local near = exits(content, field)
   for _, e in ipairs(near) do
     add(function()

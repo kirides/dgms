@@ -226,6 +226,28 @@ for code in dirs:lines() do
   end
 end
 
+do -- how lines may look, and a long text in pieces (src/slice.lua): all as it was until the whole of it is there
+  local t = Lang.parse("\239\187\191a=1 \r\n  b/c =  two  words\t\r\n\n# d = 4\n = 5\ne =\nf = x\\ny\\\\n = 6\ng =   ")
+  assert(t.a == "1" and t["b/c"] == " two  words" and t.f == "x\ny\\n = 6" and t.g == nil and t.e == nil and not t["#"])
+  local n = 0
+  for _ in pairs(t) do
+    n = n + 1
+  end
+  assert(n == 3)
+  local Slice, was, now, steps = require("src.slice"), love, 0, 0
+  love = { timer = { getTime = function()
+    now = now + 1
+    return now
+  end } }
+  local turn, co = Lang.turn, coroutine.create(function() Lang.parse(("a = b\n"):rep(500)) end)
+  repeat
+    assert(Slice.run(co, 0))
+    steps = steps + 1
+  until coroutine.status(co) == "dead"
+  assert(steps > 5 and Lang.turn == turn)
+  love = was
+end
+
 -- The texts of the games: every line can be read, no id twice, only values the games know
 local named = { player = true, digimon = true, item = true, n = true, b = true } -- the last three: Lost Evolution
 local texts = io.popen("ls lang/*/*-texts.txt")

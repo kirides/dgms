@@ -8,6 +8,7 @@ local Scenes = require("src.core.scenes")
 local G = require("src.gfx")
 local Skin = require("src.ui.skin")
 local Parts = require("src.ui.parts")
+local Native = require("src.native")
 local Layout = require("src.ui.layout")
 local Theme = require("src.ui.theme")
 local Digimon = require("src.ui.digimonpage")
@@ -44,6 +45,19 @@ local SIGNS = {
   "menu.system",
   "menu.save",
 } -- ids of lang/
+
+-- Makes the parts of the main page that come from the pictures of the game, for src/ahead.lua
+function Menu.prepare()
+  local names = { "ground", "back", "place", "member", "card.blue", "sign", "sign.on", "hint" }
+  for _, s in ipairs(SIGNS) do
+    local own = "sign." .. s:match("%w+$")
+    names[#names + 1], names[#names + 2] = own, own .. ".on"
+  end
+  for _, name in ipairs(names) do
+    Parts.get(name)
+    Native.pause()
+  end
+end
 
 -- place: the name of where one is, field: its scene. tab: the page shown, 0 is the main page; at: the chosen sign
 -- there; sub: the page about a Digimon

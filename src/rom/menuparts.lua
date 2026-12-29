@@ -3,6 +3,7 @@
 -- nil. l, t, r, b: how much stays as it is at each side when the part takes another size (compose), what is between
 -- them is repeated.
 local Sprites = require("src.rom.fieldsprites")
+local Native = require("src.native")
 local M = {}
 
 local CLEAR = string.char(0, 0, 0, 0)
@@ -19,6 +20,7 @@ end
 local function crop(p, box)
   local rows = {}
   for y = 0, box[4] - 1 do
+    if y % 4 == 3 then Native.pause() end
     local row = {}
     for x = 0, box[3] - 1 do
       local px, py = box[1] + x, box[2] + y
@@ -114,6 +116,7 @@ function M.new(parts, panel, sprite, colours, keep)
   local function make(def)
     local p = source(def)
     if not p then return nil end
+    Native.pause()
     local rows = crop(p, def.box or { 0, 0, p.w, p.h })
     for _, s in ipairs(def.steps or {}) do
       STEPS[s[1]](rows, s[2], s[3], s[4], s[5], s[6])
@@ -122,7 +125,8 @@ function M.new(parts, panel, sprite, colours, keep)
     for from, key in pairs(def.fills or {}) do
       new[hex(from)] = colours[key] and bytes(colours[key]) or nil
     end
-    for _, row in ipairs(rows) do
+    for y, row in ipairs(rows) do
+      if y % 8 == 0 then Native.pause() end
       for x = 1, #row do
         local n = new[row[x]:sub(1, 3)]
         if n and row[x]:byte(4) > 0 then row[x] = n .. row[x]:sub(4) end
@@ -132,6 +136,7 @@ function M.new(parts, panel, sprite, colours, keep)
       local b = get(def.without)
       if not b then return nil end
       for y, row in ipairs(rows) do
+        if y % 8 == 0 then Native.pause() end
         for x = 1, #row do
           local at = ((y - 1 + (def.dy or 0)) * b.w + x - 1 + (def.dx or 0)) * 4
           if row[x] == b.rgba:sub(at + 1, at + 4) then row[x] = CLEAR end

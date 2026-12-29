@@ -1,4 +1,6 @@
 -- Digimon Story: Lost Evolution (Japan). The English translation "Operation Decoded" is the same game with other texts.
+local Sprites = require("data.games.lostevo.sprites")
+
 return {
   id = "lostevo",
   title = "Digimon Story: Lost Evolution",
@@ -101,6 +103,8 @@ return {
     hero = { girlFlag = 0x10000, boyFlag = 151, boy = 197, girl = 198, characters = { 376, 379, 382 } },
     lead = 742, -- this character is the first Digimon of the team
     body = { w = 16, h = 10 }, -- what stops the player
+    emotes = Sprites.emotes,
+    emoteTicks = 30, -- they go when their animation ends, all have 30 (0x020A7F2C)
   },
   countsWins = true, -- those defeated count when the battle is won
   ownStages = true, -- the stage is part of each species: 1 In-Training, 2 Rookie, 3 Champion, 4 Ultimate, 5 Mega, 6 Ultra

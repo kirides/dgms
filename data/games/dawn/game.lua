@@ -146,7 +146,6 @@ return {
     story = { map = 47, trigger = 3, money = 100, flags = { [0xBD6] = true, [0xCA3] = true } },
     gates = { screen = require("data.games.dawn.gate") }, -- the map with the areas
     emotes = Sprites.emotes,
-    bubbleSide = 2, -- the bubbles stand a whole body beside somebody, not half (0x0202B6E8)
     keeps = 156, -- Coronamon stays when the others turn back into rookies (0x0202E7DC)
   },
   -- The choice of the first team: its table in the overlay, the texts in dat/MSG.PAK (one file: names, what they are

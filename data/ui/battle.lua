@@ -56,8 +56,20 @@ return {
     },
     small = { w = 62, h = 20, gap = 4, up = 98, left = 27 }, -- left: clear of the one who stands there
   },
-  -- skill list; touch: height of a row for a finger; the offset is its lower left corner
-  skills = { anchor = { 0, 1 }, offset = { 183, -52 }, width = 210, row = 17, touch = 28 },
+  -- skill list; touch: height of a row for a finger; the offset is its lower left corner;
+  -- range: what is kept free at the right for the places a skill reaches and its MP
+  -- larger: how much more the list and that part of it get for the larger letters on a touch screen
+  -- pad: from the frame to the chosen row, sideways and up or down; less, and it covers the cut corners of the frame
+  skills = {
+    anchor = { 0, 1 },
+    offset = { 183, -52 },
+    width = 187,
+    row = 17,
+    touch = 28,
+    range = 68,
+    larger = { 11, 2 },
+    pad = { 5, 7 },
+  },
   -- the button A for a finger, px: what counts as it; its size; its place in the looks of the original
   thumb = { r = 42, shown = 27, right = 46, bottom = 74 },
   -- fast forward there, its middle from the lower right corner

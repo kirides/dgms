@@ -24,6 +24,8 @@ local Sprites = require("src.rom.fieldsprites")
 local St = require("src.state")
 local Settings = require("src.settings")
 local Layout = require("src.ui.layout")
+local Skin = require("src.ui.skin")
+local Badges = require("src.ui.badges")
 local M = {}
 local NONE = {} -- the parts of all that have none
 local lg = love.graphics
@@ -92,8 +94,9 @@ function M.pointer(self, x, y)
     end
   elseif self.phase == "skills" then
     local px, py, w, row = M.skillBox(self)
-    local i = math.floor((y - py - 4) / row) + 1
-    if x >= px and x < px + w and self:skillList()[i] and y >= py + 4 then
+    local top = py + L.skills.pad[2]
+    local i = math.floor((y - top) / row) + 1
+    if x >= px and x < px + w and self:skillList()[i] and y >= top then
       self.cursor = i
       return self:pressed("primary")
     end
@@ -597,50 +600,57 @@ function M.drawWheel(self)
   end
 end
 
--- Where the cards are stacked at the right (M.drawParty), lists stay to the left of them.
+-- The lower left corner of a list and its width. Where the cards are stacked at the right (M.drawParty), it stays to the
+-- left of them.
 local function listAt(self)
   local S, x, y = L.skills, anchor(L.skills)
+  local wide = S.width + (Input.touchMode and S.larger[1] or 0)
   local cards, stacked = piece("cards")(#self.party)
   if stacked then
     for _, r in ipairs(cards) do
-      x = math.min(x, r[1] - 6 - S.width)
+      x = math.min(x, r[1] - 6 - wide)
     end
   end
   local wheel, up = anchor(L.wheel)
   -- for a finger it stands over the cross where there is no room beside it
   if Input.device == "touch" and x < wheel + L.touch.cross.shown then y = up - L.touch.cross.shown - 6 end
-  return x, y
+  return x, y, wide
 end
 
 function M.skillBox(self)
   local S = L.skills
-  local x, y = listAt(self)
-  local n = #self:skillList()
-  local row = Input.touchMode and Layout.clamp(math.floor((y - 14) / math.max(1, n)), S.row, S.touch) or S.row
-  return x, y - n * row - 8, S.width, row, n * row + 8
+  local x, y, wide = listAt(self)
+  local n, more = #self:skillList(), 2 * S.pad[2]
+  local row = Input.touchMode and Layout.clamp(math.floor((y - 6 - more) / math.max(1, n)), S.row, S.touch) or S.row
+  return x, y - n * row - more, wide, row, n * row + more
 end
 
 function M.drawBag(self)
   local S = L.skills
-  local x, y = listAt(self)
-  local h = math.min(#self.bag.rows, 8, math.floor((y - 14) / List.row())) * List.row() + 8
-  piece("frame")(x, y - h, S.width, h)
-  self.bag:draw(x + 4, y - h + 5, S.width - 12, h - 8, true)
+  local x, y, wide = listAt(self)
+  local px, py = S.pad[1], S.pad[2]
+  local h = math.min(#self.bag.rows, 8, math.floor((y - 6 - 2 * py) / List.row())) * List.row() + 2 * py
+  piece("frame")(x, y - h, wide, h)
+  self.bag:draw(x + px, y - h + py, wide - 2 * px - 5, h - 2 * py, true) -- 5: for the bar at the right
 end
 
 function M.drawSkills(self)
-  local x, y, w, row, h = M.skillBox(self)
+  local S, x, y, w, row, h = L.skills, M.skillBox(self)
   piece("frame")(x, y, w, h)
-  local names = App.content.game.elements or {}
+  local side = S.range + (Input.touchMode and S.larger[2] or 0)
   for i, s in ipairs(self:skillList()) do
-    local yy = y + 4 + (i - 1) * row
-    if i == self.cursor then piece("chosen")(x + 3, yy, w - 6, row) end
-    local c = self:usable(s) and { 1, 1, 1 } or { 0.55, 0.6, 0.65 }
-    local up = (row - L.skills.row) / 2
-    G.text(s.name, x + 8, yy + 1 + up, c, App.fonts.small)
+    local yy = y + S.pad[2] + (i - 1) * row
+    if i == self.cursor then piece("chosen")(x + S.pad[1], yy, w - 2 * S.pad[1], row) end
+    local able = self:usable(s)
+    local c = able and { 1, 1, 1 } or { 0.55, 0.6, 0.65 }
+    local up = (row - S.row) / 2
+    Badges.element(s.element, x + 10, yy + math.floor((row - 14) / 2), able and 1 or 0.5)
+    local name, font = Layout.fit(s.name, w - 37 - side, App.fonts.small, App.fonts.tiny)
+    G.text(name, x + 29, Layout.middle(yy, row, font), c, font)
+    Skin.range(s, x + w - 2 - side, yy + math.floor((row - 6) / 2), true)
     lg.setFont(App.fonts.tiny)
     lg.setColor(c)
-    lg.printf(T("battle.cost", (names[s.element] or ""), Combat.cost(self.actor, s)), x, yy + 3 + up, w - 8, "right")
+    lg.printf(T("battle.cost", Combat.cost(self.actor, s)), x, yy + 3 + up, w - 8, "right")
   end
 end
 
@@ -702,7 +712,7 @@ end
 
 -- What the first battle would have to make, see src/ui/battle/early.lua
 function M.prepare()
-  require("src.ui.skin").dress()
+  Skin.dress()
   local wheel = piece("wheel")
   if wheel and wheel.prepare then wheel.prepare(around()) end
 end
@@ -723,7 +733,7 @@ local function rehearse(self)
 end
 
 function M.draw(self)
-  require("src.ui.skin").dress() -- the colours of the game that runs
+  Skin.dress() -- the colours of the game that runs
   M.layoutUnits(self)
   M.drawBackdrop(self)
   if self.phase == "cast" then

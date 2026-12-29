@@ -302,8 +302,8 @@ Players choose "Places in 3D" (off, low, medium, high) and "View in 3D" (with pe
 
 - In Blender the area is seen as in the pictures of the game: from the south, 30 degrees from above, without perspective, 16 px for one unit. There is a collection "<Area> 1", "<Area> 2", ... for each part, and "Water".
   `area.json` says where the picture of each place lies in the picture of the whole area; the top of the script describes it.
-- It writes `area.lua`, `heights.bin` and for each level and part a mesh and a texture. Of `high`, `medium` and `low` one is enough; a missing one is replaced by another. As they come out of the script, a part has up to about 30000, 12000 or
-  5000 triangles and a texture of 2048, 1024 or 512 px.
+- It writes `area.lua`, `heights.bin` and for each level and part a mesh and a texture. Of `high`, `medium` and `low` one is enough; a missing one is replaced by another. As they come out of the script, a part has up to about 36000, 16000 or
+  8000 triangles and a texture of 2048, 1024 or 512 px.
 - `--parts 1,2` makes only these parts, so several runs can share the work. `--samples 16` is quick for a first look.
 
 In `resources.lua`, besides `file`:

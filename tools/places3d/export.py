@@ -35,7 +35,7 @@ CELL, ZERO = 4, 64  # px of a cell of the heights, and what is added to them
 LEVELS = {
     "high": dict(side=2048, ground=3, other=16, least=360, most=36000),
     "medium": dict(side=1024, ground=1.6, other=7, least=160, most=16000),
-    "low": dict(side=512, ground=.8, other=3, least=70, most=6000),
+    "low": dict(side=512, ground=1.4, other=3, least=70, most=8000),
 }
 TO_EYE = Vector((0, -math.cos(math.radians(30)), math.sin(math.radians(30))))
 BEHIND = -.45  # what looks away from the eye by more than this is never seen, also not in perspective
@@ -68,6 +68,7 @@ for c in parts:  # the copies take their place: twice the same surface would lie
 for group in high:
     for o, _ in group: scene.collection.objects.link(o)
 BUILT = ("crate", "stool", "ladder", "block", "portal", "signal", "totem")  # small parts close to each other
+BOXES = ("crate", "block")  # with few triangles only their hull is left, their texture shows the rest
 PROPS = ("berg", "cone", "heap", "ball", "flat", "drift", "crate", "stool", "ladder", "block", "portal", "signal", "totem", "foam")
 
 everything = bmesh.new()
@@ -151,7 +152,13 @@ def copied(o, kind, l):
     n = len(bm.faces); bm.to_mesh(me); bm.free()
     if n == 0: return None
     small = bpy.data.objects.new("low " + o.name, me); scene.collection.objects.link(small)
-    want = area * l["ground"] if kind == "ground" else max(l["least"], area * l["other"] * (3 if "foam" in kind else 1))
+    if l["least"] < 100 and any(b in kind for b in BOXES):
+        bm = bmesh.new(); bm.from_mesh(me); hull = bmesh.ops.convex_hull(bm, input=bm.verts)
+        bmesh.ops.delete(bm, geom=[g for g in bm.faces if g not in set(hull["geom"])], context="FACES")
+        bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(5), verts=bm.verts, edges=bm.edges)
+        bmesh.ops.triangulate(bm, faces=bm.faces); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        n = len(bm.faces); bm.to_mesh(me); bm.free(); return small, kind, n, n
+    want = area * l["ground"] if kind == "ground" else max(l["least"], 260 if any(b in kind for b in BUILT) else 0, area * l["other"] * (3 if "foam" in kind else 1))
     return small, kind, n, min(n, want)
 
 # The grounds of two parts may end a px before each other: each gets a narrow rim

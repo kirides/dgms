@@ -3,8 +3,8 @@
 -- Read from the game's code (0x020C7520 and the routines it calls).
 --   c  u32 frames, u32 bytes per frame, then 4bpp 8x8 tiles, row by row
 --   p  16 BGR555 colours, the first one is transparent
---   a  5 x u16: the size code (4 * DS sprite shape + size), the number of its shadow (0xFFFF: none), ...; then records
---      of 7 x s16:
+--   a  5 x u16: the size code (4 * DS sprite shape + size), the number of its shadow (0xFFFF: none), half the width and
+--      the height of the figure (a bubble stands at that corner, see M.corner), ...; then records of 7 x s16:
 --      anchor x, y (the feet), body w, h, mirrored, frame, duration in 1/60 s. -1 ends an animation, -2 the file.
 --   h  only for objects that block with their own outline: u32 w, u32 h, then 1 bit per pixel
 -- Animations 0..7 stand and 8..15 walk, one per direction (see DIRS).
@@ -42,6 +42,8 @@ function M.decode(a, c, p)
   local size = SIZES[A:u16(0)]
   if not size then return nil end
   local sp = { w = size[1], h = size[2], count = C:u32(0), anims = {}, shadow = A:u16(2) ~= 0xFFFF and A:u16(2) or nil }
+  local high = A:s16(6)
+  sp.corner = { A:s16(4), high < 1 and -64 or -high }
   local list, n = {}, 0
   for i = 10, A.n - 14, 14 do
     local v = A:s16(i)
@@ -187,6 +189,15 @@ function M.height(sp, f)
     sp.tops[f.frame] = top
   end
   return (f.ay - top) / (sp.scale or 1)
+end
+
+-- Where a bubble stands over somebody, from the feet on: at the upper right corner of the figure as its file tells it
+-- (World DS 0x020B17B4, Dawn 0x0202B6E8), in Lost Evolution at a place of its own. Pictures of mods have no such
+-- numbers, there it is the visible part. f: the picture shown
+function M.corner(sp, f)
+  if sp and sp.corner then return sp.corner[1], sp.corner[2] end
+  if not f then return 9, -24 end
+  return floor(f.bw / 2), -floor((sp.rgba or sp.pieces) and M.height(sp, f) or f.bh)
 end
 
 -- file(name) returns the unpacked dat/MCHR file or nil, numbers(id) the file numbers of tiles, animation, palette and

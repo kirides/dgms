@@ -423,7 +423,10 @@ local function bubble(self, s, x, y)
   local bubbles, n = App.content.emotes, BUBBLE[self.deed.outcome or 3]
   local list = bubbles and bubbles.anims[n]
   if list then
-    G.fieldSprite(bubbles, n, math.min(self.done, list.length - 1), x + 9, y - 24)
+    local id = App.content.species[s.m.id].walker
+    local sp = id and App.content.fieldSprite and App.content.fieldSprite(id) or nil
+    local across, up = Sprites.corner(sp, sp and Sprites.at(sp, (s.dir or 7) % 8, 0))
+    G.fieldSprite(bubbles, n, math.min(self.done, list.length - 1), x + across, y + up)
   else
     line(({ "!", "...", "~" })[n + 1], x - 3, y - 44, GOLD)
   end

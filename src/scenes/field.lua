@@ -806,16 +806,15 @@ function Field:drawObject(o, cx, cy)
   if o.glow then G.lifted() end
 end
 
--- The bubbles over heads
-function Field:drawBubbles(cx, cy)
-  local bubbles, hero = App.content.emotes, St.hero(App.state, App.content)
+-- The bubbles over the heads of those at such a level, see Field:level
+function Field:drawBubbles(cx, cy, level)
+  local bubbles = App.content.emotes
   for o, e in pairs(bubbles and self.events.emotes or {}) do
     local list = bubbles.anims[e.n]
-    local f = o == self.p and hero and Sprites.at(fieldSprite(hero), self.dir, 0)
-    local half = o.w or f and math.floor(f.bw / 2) or 9
-    local w, h = math.floor(half * (App.content.game.maps.bubbleSide or 1)), o.h or f and f.bh or 24
-    if list and not o.hidden then
-      G.fieldSprite(bubbles, e.n, math.min(e.ticks, list.length - 1), o.x + w - cx, o.y - h - cy)
+    if list and not o.hidden and self:level(o) == level then
+      local sp = o == self.p and self:heroSprite() or o ~= self.p and o.sprite or nil
+      local x, y = Sprites.corner(sp, sp and Sprites.at(sp, (o == self.p and self.dir or o.dir) % 8, 0))
+      G.fieldSprite(bubbles, e.n, math.min(e.ticks, list.length - 1), o.x + x - cx, o.y + y - cy)
     end
   end
 end
@@ -939,7 +938,10 @@ function Field:drawMap()
   local drawn, dim = false, self.events.shades and self.events:shaded("back") or 0
   if dim > 0 then Layers.dim(dim) end
   for i, l in ipairs(self.map.layers) do
-    if i == 2 then self:drawLevel("between", cx, cy) end
+    if i == 2 then
+      self:drawLevel("between", cx, cy)
+      self:drawBubbles(cx, cy, "between")
+    end
     if not drawn and not Layers.below(self.map, l) then
       characters(self, cx, cy, zoom, dim)
       drawn = true
@@ -954,6 +956,7 @@ function Field:drawMap()
   end
   if dim > 0 then Layers.dim() end
   self:drawLevel("over", cx, cy) -- signs and the like, in front of every layer
+  self:drawBubbles(cx, cy, "over")
   lg.pop()
 end
 

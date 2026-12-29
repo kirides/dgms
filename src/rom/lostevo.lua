@@ -540,7 +540,9 @@ local function addSprites(rom, content)
     local sp = content.menuSprite(n)
     if not sp then return nil end
     local out = M.walker(sp, rom.game.maps.body)
-    local size = nitro.marks(pak("SPR_NCER").read(n))[2] or 0
+    local marks = nitro.marks(pak("SPR_NCER").read(n))
+    local size = marks[2] or 0
+    out.corner = { marks[3] or 0, marks[4] or 0 } -- the bubble over the head (0x020A7E7C)
     if size > 0 then out.below = M.shadow(content.menuSprite(rom.game.shadow), size) end
     return out
   end, 80)

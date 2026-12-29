@@ -276,6 +276,42 @@ do -- what is said stays as it is in the file until it is needed: the same comes
   assert(say("msg/3/2") == "English" and say("msg/9/1") == "e" and say("b") == "c")
   assert(say("msg/3/7") == "ROM" and say("msg/5/1") == "ROM" and say("msg/3/") == "ROM")
   assert(Lang.letters()[1] == "ż" and #Lang.letters() == 1)
+  -- the letters may be written in the first line of the files, if it is there in all of them
+  for name, s in pairs(files) do
+    files[name] = "#letters ł ć\n" .. s
+  end
+  Lang.use("xx")
+  Lang.begin({ id = "dwds" })
+  assert(#Lang.letters() == 2 and say("msg/3/1") == "later" and say("b") == "c")
+  files["lang/xx/dwds-words.txt"] = "msg/3/17 = own ż"
+  Lang.use("xx")
+  Lang.begin({ id = "dwds" })
+  assert(#Lang.letters() == 3)
+
+  -- packed in parts (tools/release.py): one is unpacked when its first text is needed, and a plain file counts more
+  local unpacked = {}
+  love.data = {
+    decompress = function(_, how, s)
+      assert(how == "zlib")
+      unpacked[#unpacked + 1] = s
+      return (assert(s:match("^Z:(.*)$"), "broken"))
+    end,
+  }
+  local list = { "Z:# the rest\na = 1\n", "Z:msg/3/1 = one\nmsg/3/17 = two\nmsg/3/1 = later", "Z:msg/4/1 = x", "msg/5/1" }
+  files["lang/xx/dwds-texts.txt"] = nil
+  files["lang/xx/dwds-texts.txt.parts"] = ("#letters ł\n- %d\nmsg/3/ %d\nmsg/4/ %d\nmsg/5/ %d\n\n"):format(
+    #list[1],
+    #list[2],
+    #list[3],
+    #list[4]
+  ) .. table.concat(list)
+  Lang.use("xx")
+  Lang.begin({ id = "dwds" })
+  assert(say("a") == "1" and #Lang.letters() == 2)
+  unpacked = {}
+  assert(say("msg/3/17") == "own ż" and #unpacked == 0)
+  assert(say("msg/3/1") == "later" and say("msg/3/2") == "English" and #unpacked == 1)
+  assert(say("msg/4/1") == "x" and say("msg/5/1") == "ROM" and say("msg/5/1") == "ROM" and #unpacked == 3)
   love = was
   Lang.use(code)
 end

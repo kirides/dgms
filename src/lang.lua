@@ -81,16 +81,20 @@ end
 
 local function later(lists, id)
   local pieces = lists[id:match("^msg/[^%s/=]+/")]
-  for _, piece in ipairs(pieces or {}) do
+  for i, piece in ipairs(pieces or {}) do
+    if type(piece) == "table" then -- of a packed file: { its bytes, from, to }
+      local ok, text = pcall(love.data.decompress, "string", "zlib", piece[1]:sub(piece[2], piece[3]))
+      if not ok then Log.warn("lang", "%s is damaged: %s", id, tostring(text)) end
+      piece = "\n" .. (ok and text or "")
+      pieces[i] = piece
+    end
     local from, to = piece:find("\n" .. id, 1, true)
-    while from do
-      if piece:find("^%s*=", to + 1) then
-        local out = {}
-        read1(piece:sub(from + 1, (piece:find("\n", to, true) or 0) - 1), out)
-        if out[id] then return out[id] end
-      end
+    local out = {}
+    while from do -- of two with the same id the last one counts
+      if piece:find("^%s*=", to + 1) then read1(piece:sub(from + 1, (piece:find("\n", to, true) or 0) - 1), out) end
       from, to = piece:find("\n" .. id, to, true)
     end
+    if out[id] then return out[id] end
   end
 end
 
@@ -111,8 +115,8 @@ local function whole(texts, lists, rest)
 end
 
 -- game: nil reads the files with our own words, else those named after it (dwds.txt, dwds-quests.txt). Files can be
--- packed with gzip (dwds.txt.gz). The packed ones are read first, so that what stands in a plain one counts. A name
--- can begin with several games (dawn-dusk-texts.txt).
+-- packed with gzip (dwds.txt.gz), or in parts (dwds.txt.parts, see tools/release.py). The packed ones are read first, so
+-- that what stands in a plain one counts. A name can begin with several games (dawn-dusk-texts.txt).
 local GAMES = { dwds = true, dawn = true, dusk = true, lostevo = true }
 local function belongs(name, game)
   local any = false
@@ -124,19 +128,66 @@ local function belongs(name, game)
   return not game and not any
 end
 
+-- The letters in a text that not every font has, into a set. tools/release.py writes them into the first line of each
+-- file, "#letters ż ó"; only where that is missing they are looked for.
+local seen = setmetatable({}, { __mode = "k" }) -- the sets, by the lists of texts
+local function look(text, set)
+  local line = text:match("^#letters([^\r\n]*)")
+  if line then
+    for c in line:gmatch("%S+") do
+      set[c] = true
+    end
+    return
+  end
+  local at = 1
+  while at <= #text do
+    Slice.rest()
+    local to = text:find("\n", at + 4096, true) or #text
+    for c in text:sub(at, to):gmatch("[\196-\225\227-\237][\128-\191]+") do
+      set[c] = true
+    end
+    at = to + 1
+  end
+end
+
+-- A file of tools/release.py's parts(): the lines that are not said, and into `lists` where the others are
+local function unpackParts(s, lists)
+  local at = s:find("\n\n", 1, true) + 2
+  local texts
+  for name, size in s:sub(1, at - 1):gmatch("\n(%S+) (%d+)") do
+    local to = at + size - 1
+    if name == "-" then
+      texts = love.data.decompress("string", "zlib", s:sub(at, to))
+    elseif lists then
+      lists[name] = lists[name] or {}
+      table.insert(lists[name], 1, { s, at, to })
+    end
+    at = to + 1
+  end
+  return texts
+end
+
 -- only: the id of the one text that is wanted
 local function load(code, game, only)
   local out, all, lists = {}, names("lang/" .. code), game and not only and {} or nil
-  for _, ending in ipairs({ "%.txt%.gz$", "%.txt$" }) do
+  local set = {}
+  for _, ending in ipairs({ "%.txt%.parts$", "%.txt%.gz$", "%.txt$" }) do
     for _, name in ipairs(all) do
       local stem = name:match("^(%w[%w_%-]*)" .. ending)
       if stem and belongs(stem, game) then
-        local text = read("lang/" .. code .. "/" .. name)
+        local text, first = read("lang/" .. code .. "/" .. name), nil
+        if text and ending:find("parts", 1, true) then
+          first = text:match("^[^\n]*")
+          local ok, plain = pcall(unpackParts, text, lists)
+          if not ok then Log.warn("lang", "lang/%s/%s is damaged: %s", code, name, tostring(plain)) end
+          text = ok and plain or nil
+        end
         if text and ending:find("gz", 1, true) then
           local ok, plain = pcall(love.data.decompress, "string", "gzip", text)
           if not ok then Log.warn("lang", "lang/%s/%s is damaged: %s", code, name, tostring(plain)) end
           text = ok and plain or nil
         end
+        if text and not only then look(first or text, set) end
         if text and only then
           local at = ("\n" .. text):find("\n%s*" .. only:gsub("%p", "%%%0") .. "%s*=")
           text = at and text:sub(at):match("^[^\n]*")
@@ -145,6 +196,7 @@ local function load(code, game, only)
       end
     end
   end
+  seen[out] = set
   return lists and whole(out, lists) or out
 end
 
@@ -320,34 +372,14 @@ local TABLES = {
   { "farm", "farm", "gate" },
 }
 
--- All that is seen in `list` (texts by id) of the letters that not every font has, as a set
-local seen = setmetatable({}, { __mode = "k" }) -- the sets, by their lists
 local function rare(list)
-  if seen[list] then return seen[list] end
-  local out, n = {}, 0
-  local function look(text)
-    for c in text:gmatch("[\196-\225\227-\237][\128-\191]+") do
-      out[c] = true
+  if not seen[list] then -- given as a table (L.set)
+    seen[list] = {}
+    for _, text in pairs(list) do
+      look(text, seen[list])
     end
   end
-  for _, text in pairs(list) do
-    n = n + 1
-    if n % EVERY == 0 then Slice.rest() end
-    look(text)
-  end
-  for _, all in pairs(pieces[list] or {}) do
-    for _, piece in ipairs(all) do
-      local at = 1
-      while at <= #piece do
-        Slice.rest()
-        local to = piece:find("\n", at + 4096, true) or #piece
-        look(piece:sub(at, to))
-        at = to + 1
-      end
-    end
-  end
-  seen[list] = out
-  return out
+  return seen[list]
 end
 
 -- A game is being read: from now on Lang.bind and Lang.say mean this one. Call it before its reader starts.
@@ -357,7 +389,6 @@ function L.begin(game)
   repeat
     code = L.code
     new = ofGame(code, game.id)
-    rare(new)
   until code == L.code
   for _, b in ipairs(bound) do
     b[1][b[2]] = b[4]

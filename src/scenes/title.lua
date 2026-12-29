@@ -802,7 +802,7 @@ end
 
 -- The game that is played most likely, where opening one takes long: the one that was saved last
 function Title:ahead()
-  if not Opening.sliced or self.slots or self.t < 1 then return end
+  if not Opening.sliced or self.slots or self.t < 0.3 then return end
   if not Opening.busy() then
     local last, when
     for _, g in ipairs(self.games) do

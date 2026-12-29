@@ -25,6 +25,7 @@ local St = require("src.state")
 local Settings = require("src.settings")
 local Layout = require("src.ui.layout")
 local Skin = require("src.ui.skin")
+local Badges = require("src.ui.badges")
 local M = {}
 local NONE = {} -- the parts of all that have none
 local lg = love.graphics
@@ -636,19 +637,20 @@ end
 function M.drawSkills(self)
   local S, x, y, w, row, h = L.skills, M.skillBox(self)
   piece("frame")(x, y, w, h)
-  local names = App.content.game.elements or {}
   local side = S.range + (Input.touchMode and S.larger[2] or 0)
   for i, s in ipairs(self:skillList()) do
     local yy = y + S.pad[2] + (i - 1) * row
     if i == self.cursor then piece("chosen")(x + S.pad[1], yy, w - 2 * S.pad[1], row) end
-    local c = self:usable(s) and { 1, 1, 1 } or { 0.55, 0.6, 0.65 }
+    local able = self:usable(s)
+    local c = able and { 1, 1, 1 } or { 0.55, 0.6, 0.65 }
     local up = (row - S.row) / 2
-    local name, font = Layout.fit(s.name, w - 18 - side, App.fonts.small, App.fonts.tiny)
-    G.text(name, x + 10, Layout.middle(yy, row, font), c, font)
+    Badges.element(s.element, x + 10, yy + math.floor((row - 14) / 2), able and 1 or 0.5)
+    local name, font = Layout.fit(s.name, w - 37 - side, App.fonts.small, App.fonts.tiny)
+    G.text(name, x + 29, Layout.middle(yy, row, font), c, font)
     Skin.range(s, x + w - 2 - side, yy + math.floor((row - 6) / 2), true)
     lg.setFont(App.fonts.tiny)
     lg.setColor(c)
-    lg.printf(T("battle.cost", (names[s.element] or ""), Combat.cost(self.actor, s)), x, yy + 3 + up, w - 8, "right")
+    lg.printf(T("battle.cost", Combat.cost(self.actor, s)), x, yy + 3 + up, w - 8, "right")
   end
 end
 

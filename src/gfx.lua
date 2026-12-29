@@ -526,16 +526,16 @@ function G.fieldSprite(sp, anim, ticks, x, y, alpha, image, bare)
   show(sp, im, image, f, x, y, alpha)
 end
 
--- Picture n of a sprite, its upper left corner at x, y
+-- Picture n of a sprite, its upper left corner at x, y; k: how many times as large, a: how strong
 local cut = setmetatable({}, { __mode = "k" })
-function G.frame(sp, n, x, y, k)
+function G.frame(sp, n, x, y, k, a)
   if not sp or n >= sp.count then return end
   cut[sp] = cut[sp] or {}
   local f = cut[sp][n] or { w = sp.w, h = sp.h, rgba = Sprites().box(sp, n) }
   cut[sp][n] = f
   local image = G.picture(f)
   image:setFilter("nearest", "nearest")
-  love.graphics.setColor(1, 1, 1)
+  love.graphics.setColor(1, 1, 1, a or 1)
   love.graphics.draw(image, x, y, 0, k or 1)
 end
 

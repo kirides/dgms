@@ -1,7 +1,8 @@
 -- What the player may need next, made while they walk about and before they get there: what the first battle needs
--- (src/ui/battle/early.lua), the pictures of the battles here, the parts and Digimon of the menu, then the places the exits lead to, the nearest first,
--- with their people and battles. The conversions run on other cores (Native.task); what only the main thread can do is
--- spread over many frames. Only where the C++ of the game is there: else a place would cost one long frame all the same.
+-- (src/ui/battle/early.lua), the pictures of the battles here, the parts and Digimon of the menu, then the places the
+-- exits lead to, the nearest first, with their people and battles. The conversions run on other cores (Native.task);
+-- what only the main thread can do is spread over many frames. Only where the C++ of the game is there: else a place
+-- would cost one long frame all the same.
 --   Ahead.place(field)   the player has come to a place   Ahead.step()   once for each frame there   Ahead.stop()
 --   Ahead.first(task)   what somebody waits for now, such as the farm view
 -- Nobody has to wait for it: who needs a thing that is not there yet makes it as before.

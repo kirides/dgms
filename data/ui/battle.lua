@@ -54,6 +54,8 @@ return {
       { id = "change", label = "battle.swap", key = "tab_prev" },
       { id = "auto", label = "battle.auto", key = "tab_next" },
     },
+    -- on the page for moving, in games that change there (game.swapOnMove)
+    swap = { { id = "swap", label = "battle.swap", key = "menu" } },
     small = { w = 62, h = 20, gap = 4, up = 98, left = 27 }, -- left: clear of the one who stands there
   },
   -- skill list; touch: height of a row for a finger; the offset is its lower left corner;
@@ -92,6 +94,7 @@ return {
   -- of the wheel: each from the colour above to that below
   pieces = {
     card = { { 0.05, 0.19, 0.46, 0.92 }, { 0.01, 0.06, 0.22, 0.95 } },
+    empty = { { 0.02, 0.08, 0.2, 0.8 }, { 0.01, 0.03, 0.1, 0.8 } },
     active = { { 0.5, 0.26, 0.03, 0.95 }, { 0.2, 0.08, 0.02, 0.95 } },
     list = { { 0.03, 0.12, 0.32, 0.95 }, { 0.01, 0.05, 0.17, 0.97 } },
     row = { { 0.72, 0.36, 0.02, 0.95 }, { 0.72, 0.36, 0.02, 0.15 } },
@@ -106,6 +109,24 @@ return {
     low = 0.25,
     sp = { 0.35, 0.68, 1 },
     enemy = { 1, 0.32, 0.5 }, -- low: "danger" from this share of the HP on
+  },
+  -- the page "Relief Digimon": the largest width of a plate and its height, between them, inside the frame, from the edges of
+  -- the view, between the rows (what each gives to its neighbours), a button; what the turn order and the button A need at the
+  -- right; seconds two cards need to trade places; how faint the light on the chosen one gets
+  change = {
+    width = 84,
+    height = 74,
+    gap = 4,
+    pad = 8,
+    edge = 8,
+    support = 15,
+    button = 22,
+    rail = 46,
+    touch = 100,
+    time = 0.25,
+    pulse = 0.55,
+    title = { 1, 1, 1 },
+    lends = { 1, 0.8, 0.4 },
   },
   turnRail = { anchor = { 1, 0 }, offset = { -34, 8 }, size = 26, count = 7 },
   enemyBar = { anchor = { 0, 0 }, offset = { 0, 8 }, width = 240 }, -- above the only enemy

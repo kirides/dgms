@@ -15,6 +15,7 @@ local Lang = require("src.lang")
 local Scan = require("src.ui.battle.scan")
 local Wheel = require("src.ui.battle.wheel")
 local Pieces = require("src.ui.battle.pieces")
+local Change = require("src.ui.battle.change")
 local Gauge = require("src.ui.battle.gauge")
 local Theme = require("src.ui.theme")
 local L = require("data.ui.battle")
@@ -49,15 +50,19 @@ local function around()
   return out
 end
 
--- Lost Evolution: two more commands on small plates over the wheel, each with a key of its own
-local function more(x, y)
+-- More commands on small plates over the wheel, each with a key of its own: two in Lost Evolution, and in the other games
+-- one to those who wait while somebody moves. Answers all of them, or the one at x, y.
+local function more(self, x, y)
   local cx, cy = anchor(L.wheel)
-  for i, b in ipairs(App.content.game.autoAndChange and L.wheel.more or {}) do
+  local all = self.phase == "command" and App.content.game.autoAndChange and L.wheel.more
+    or self.phase == "move" and self:canSwap() and L.wheel.swap
+    or NONE
+  for i, b in ipairs(all) do
     local m = L.wheel.small
-    b.x, b.y, b.w, b.h = cx - m.left + (i - 1.5) * (m.w + m.gap) - m.w / 2, cy - m.up, m.w, m.h
+    b.x, b.y, b.w, b.h = cx - m.left + (i - (#all + 1) / 2) * (m.w + m.gap) - m.w / 2, cy - m.up, m.w, m.h
     if x and Layout.holds({ b.x, b.y, b.w, b.h }, x, y) then return b end
   end
-  return not x and App.content.game.autoAndChange and L.wheel.more or nil
+  return not x and all or nil
 end
 
 -- The directions pick a command on the wheel, the same one again uses it, the opposite one goes back to the middle.
@@ -74,7 +79,7 @@ function M.pressed(self, a)
   elseif a == "secondary" then
     self.choice = nil
   else
-    for _, b in ipairs(more() or {}) do
+    for _, b in ipairs(more(self)) do
       if b.key == a then return self:command(b.id) end
     end
   end
@@ -85,7 +90,7 @@ function M.pointer(self, x, y)
     self:pressed("primary")
   elseif self.phase == "command" then
     local cx, cy = anchor(L.wheel)
-    local small = more(x, y)
+    local small = more(self, x, y)
     if small then return self:command(small.id) end
     local b = piece("wheel").at(around(), x - cx, y - cy)
     if b then
@@ -133,11 +138,14 @@ function M.pointer(self, x, y)
     end
     self:unaim()
   elseif self.phase == "move" then
+    if more(self, x, y) then return self:pressed("menu") end
     for i = 1, 5 do
       local px, py = M.place(self, i)
       if math.abs(x - px) < 22 and y > py - 50 and y < py + 14 then return self:move(i) end
     end
     self:menu()
+  elseif self.phase == "relief" then
+    Change.pointer(self, x, y)
   else
     self:pressed("primary")
   end
@@ -218,11 +226,15 @@ local function messageAt(self)
   return x, #self.enemies == 1 and y + 34 or y -- the bar of the only enemy is up there
 end
 
+-- The cards of the page "Relief Digimon" trade their places, see src/ui/battle/change.lua
+function M.fly(self, cards, act) return self.phase == "relief" and Change.fly(self, cards, act) end
+
 -- What the player is asked to choose
-local CHOOSING = { command = true, skills = true, bag = true, target = true, move = true }
+local CHOOSING = { command = true, skills = true, bag = true, target = true, move = true, relief = true }
 
 -- Whose turn it is steps forward, and back when it is over.
 function M.update(self, dt)
+  Change.update(self, dt)
   for _, m in ipairs(self.party) do
     local goal, was = self.actor == m and m.hp > 0 and self.phase ~= "move" and 1 or 0, m.forward or 0
     local by = dt / L.step.time
@@ -574,25 +586,27 @@ function M.fastSign(w) return math.max(math.floor((View.w - w) / 2), L.message.o
 
 -- The cross of directions and the button B; among the commands the wheel is the cross
 function M.pads(self)
-  if self.phase == "command" then return end
+  if self.phase == "command" or self.phase == "relief" then return end -- there one touches the plates
   local x, y = anchor(L.wheel)
   local c, b = L.touch.cross, L.touch.b
   return { x = x, y = y, r = c.r, shown = c.shown }, { x = View.w - b.x, y = View.h - b.y, r = b.r, shown = b.shown }
 end
 
 function M.drawWheel(self)
-  if Input.device == "touch" and CHOOSING[self.phase] and self.phase ~= "command" then return end -- the cross is there
-  local cx, cy = anchor(L.wheel)
-  piece("wheel").draw(cx, cy, around(), self.choice, self.phase == "command", self.t)
-  for _, b in ipairs(self.phase == "command" and more() or {}) do
+  -- for a finger the cross is there on the other pages
+  if Input.device ~= "touch" or not CHOOSING[self.phase] or self.phase == "command" then
+    local cx, cy = anchor(L.wheel)
+    piece("wheel").draw(cx, cy, around(), self.choice, self.phase == "command", self.t)
+  end
+  for _, b in ipairs(more(self)) do
     local c, key = self:cannot(b.id) and 0.5 or 1, Input.hint(b.key)
     piece("frame")(b.x, b.y, b.w, b.h)
     lg.setFont(App.fonts.small)
     lg.setColor(1, 1, 1, c)
-    local room = key and Input.device ~= "touch" and 12 or 0
+    local room, f = 0, key and Pads.isSign(key) and App.fonts.small or App.fonts.tiny
+    if key and Input.device ~= "touch" then room = math.max(12, f:getWidth(key) + 5) end
     lg.printf(T(b.label), b.x + 2 + room, b.y + (b.h - App.fonts.small:getHeight()) / 2, b.w - 4 - room, "center")
     if room > 0 then
-      local f = Pads.isSign(key) and App.fonts.small or App.fonts.tiny
       lg.setFont(f)
       lg.setColor(1, 0.86, 0.36, c)
       lg.print(key, b.x + 5, b.y + (b.h - f:getHeight()) / 2)
@@ -812,7 +826,8 @@ function M.draw(self)
     lg.print(f.text, m.pos[1] - 10, yy)
   end
   -- message banner
-  if self.message then
+  local said = self.phase == "relief" and Change.words(self) or self.message
+  if said then
     local x, y = messageAt(self)
     if self.results and #self.results > 0 then
       local w = 0
@@ -824,7 +839,7 @@ function M.draw(self)
       end
       piece("frame")(x + 10, y + 25, w + 2, #self.results * 14 + 7)
     end
-    piece("banner")(self.message, x, y, L.message.width)
+    piece("banner")(said, x, y, L.message.width)
     if self.results then
       for i, l in ipairs(self.results) do
         local icon = self.results.items and Icons.item(self.results.items[i])
@@ -833,8 +848,12 @@ function M.draw(self)
       end
     end
   end
-  M.drawWheel(self)
-  M.drawParty(self)
+  if self.phase == "relief" then
+    Change.draw(self, piece)
+  else
+    M.drawWheel(self)
+    M.drawParty(self)
+  end
   if self.phase == "target" then M.drawTarget(self) end
   if self.phase == "skills" then
     M.drawSkills(self)

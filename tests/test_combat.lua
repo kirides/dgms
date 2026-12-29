@@ -798,4 +798,35 @@ do
   x, y = pair(true)
   assert(C.next({ x, y }) == x and x.clock == 8000 and y.clock == 4001)
 end
+-- those who wait: their clocks run and their speed counts, but their turns pass; who comes in keeps its clock
+do
+  local x, y, foe = mon("x", 100, nil, 2), mon("y", 100, nil, 3), mon("f", 100, true)
+  local w, slow = mon("w", 50), mon("slow", 10)
+  local all = { x, y, foe }
+  all.reserve = { w, slow, { egg = 1 } }
+  local plan2 = C.preview(all, 4)
+  for i = 1, 4 do
+    local m = C.next(all)
+    assert(m ~= w and m ~= slow and (i == 1 or #plan2 == 0 or m == plan2[i]), "a turn for one that waits")
+  end
+  assert(x.step == 4081 and slow.step == 20000, "the slowest counts though it waits: five times as fast at most")
+  local clock = w.clock
+  assert(clock > w.step, "its clock ran on")
+  x.hp, x.protects = 0, 3
+  C.guards(all)
+  assert(y.guarding)
+  all.reserve[1] = x
+  w.place, x.place = 2, nil
+  C.replace(nil, all, x, w)
+  assert(all[1] == w and w.clock == clock and not y.guarding)
+  local seen
+  for _, m in ipairs(C.preview(all, 6)) do
+    seen = seen or m == w
+    assert(m ~= x and m ~= slow)
+  end
+  assert(seen, "it is in the order at once")
+  w.clock, y.clock, foe.clock = 1, 5, 5
+  assert(C.next(all) == w, "it acts when its own clock says so")
+end
+
 print("combat tests passed")

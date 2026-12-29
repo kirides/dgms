@@ -94,7 +94,7 @@ and leaves nothing for Lua to clean up. `src/cpp.lua` finds the C++, `src/native
 |---|---|
 | Windows (x86-64) | in the zip of the game, which installed apps fetch. Without it `dgms.dll` beside the program |
 | Linux (x86-64) | in the zip of the game. Needs glibc 2.34 or later |
-| Android (arm64) | in the zip of the game. Without it, and on other processors, that of the APK |
+| Android (64-bit and 32-bit ARM) | in the zip of the game. Without it, and on other processors, that of the APK |
 | PS Vita | in the engine, which the app [replaces by itself](updates.md#the-c-of-the-game) |
 | Browser, macOS, other processors | none, only Lua |
 

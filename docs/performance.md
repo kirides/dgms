@@ -89,7 +89,7 @@ Measured with Digimon World DS on a tablet with a Snapdragon 662 (four fast and 
 
 Drawing in C++ (`tools/vita/draw.cpp`) takes a further 5 % off a battle there and about 20 % off the menus with the most text, each on a slow core.
 
-A Moto G3 from 2015 (four equal cores, 32 bit, with a test build of the engine) shows World DS with 60 frames per second as well. Its battles ran at about
+A Moto G3 from 2015 (four equal cores, 32 bit) shows World DS with 60 frames per second as well. Its battles ran at about
 1360 MHz before and at 1000 MHz now. The Lua compiler makes no difference there.
 
 Its graphics chip, an Adreno 306, needs care: when a shader looks up a colour with a number that it has just read from another picture, a plain `Texel`

@@ -20,9 +20,10 @@ assert(app:match("LOVE = (%d+)") == tostring(M.LOVE), "the app says another numb
 
 -- What is opened in the save folder, for an app with this number of LÖVE; none: not in our app
 local arch = jit.arch
-local function opened(app, name)
+local function opened(app, name, on)
   local files, saved, out = {}, {}, {}
-  files["native/android-arm64/dgms.so"], files["native/android-arm64/draw.so"] = "all", "drawing"
+  on = on or "arm64" -- the processor, as LuaJIT calls it
+  files["native/android-" .. on .. "/dgms.so"], files["native/android-" .. on .. "/draw.so"] = "all", "drawing"
   love = {
     _os = "Android",
     _version_major = 12,
@@ -41,7 +42,7 @@ local function opened(app, name)
       getSaveDirectory = function() return "/save" end,
     },
   }
-  jit.arch = "arm64"
+  jit.arch = on
   package.loaded["loader.versions"] = app
   local loadlib = package.loadlib
   package.loadlib = function(path, f)
@@ -57,4 +58,10 @@ assert(opened({}, "dgms.draw") == "dgmsdraw luaopen_dgms_draw", "an app from bef
 assert(not opened({ LOVE = 2 }, "dgms.draw"), "another LÖVE")
 assert(not opened(nil, "dgms.draw"), "not our app")
 assert(opened(nil, "dgms.pictures") == "dgms luaopen_dgms_pictures", "this goes with any LÖVE")
+assert(opened({ LOVE = 1 }, "dgms.draw", "arm") == "dgmsdraw luaopen_dgms_draw", "32 bit")
+assert(opened(nil, "dgms.pictures", "arm") == "dgms luaopen_dgms_pictures", "32 bit")
+local packed = read("tools/release.py")
+for file in read("src/cpp.lua"):gmatch('"(native/[%w%-/]+%.%a+)"') do
+  assert(packed:find('"' .. file .. '": "', 1, true), file .. " is not packed by tools/release.py")
+end
 print("ok")

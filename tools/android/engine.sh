@@ -4,8 +4,9 @@
 # loader in. Needs Linux, git, a JDK (17 or later) and the Android SDK in ANDROID_HOME with the NDK and platform that LÖVE's app/build.gradle names.
 #
 #   ANDROID_HOME=/path/to/sdk tools/android/engine.sh      -> build/android/engine.zip
-#   tools/android/engine.sh -Pabis=all    for arm64-v8a, armeabi-v7a and x86_64, or name them with commas: each is compiled once, and wrapper.py
-#                                        makes the APK for each of them, and one for all, from the same package
+#                                        for arm64-v8a and armeabi-v7a, which wrapper.py puts into one APK
+#   tools/android/engine.sh -Pabis=all    also for x86_64, or name them with commas: each is compiled once, and wrapper.py makes the APK for
+#                                        each of them, and one for all, from the same package
 set -eu
 COMMIT=1c89bb0b2e35ac497e6b8f3f159c73df32cd5cb4            # of https://github.com/love2d/love-android, main (LÖVE 12)
 HERE=$(cd "$(dirname "$0")" && pwd)

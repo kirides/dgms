@@ -59,22 +59,34 @@ The pause log (`src/slow.lua`) only times what makes something, never what is ca
 
 When writing a scene, draw canvases that change every frame in `prepare` (`src/core/scenes.lua`), not in `draw`.
 
+## Finished pictures
+
+Parts of the screen that seldom change are painted once into a canvas of their own and are one rectangle from then on (`src/core/stills.lua`): the touch
+buttons, the cards, the turn order and the small bars of a battle, and on the map the menu button, the cards of the party and the panel of the small map.
+Each has a key with everything its look depends on. While the key or the place changes, the part is drawn piece by piece as before. The colours differ by
+up to 2 of 255 from drawing it anew, and a single px of a rounded corner may come out differently. The Vita does without, nobody has measured it there.
+
 ## Phones and tablets
 
 Phones have slow and fast processor cores. The game works in one thread and rests between two pictures, so Android takes it for a small task and often
 puts it on a slow core. While a game is played, `src/cores.lua` keeps that thread on the faster ones, except with a limit of 30 frames per second or less.
-LuaJIT does not compile during play there (`src/compiler.lua`), as on the Vita. Measured on a tablet with a Snapdragon 662 at 2000 x 1200 px with
-Digimon World DS: battles went from 52 to 57 frames per second to 60, the
-longest frame when the first one begins from 177 to 48 ms, and the pause at a new place from 26 to 19 ms.
-What this means for the battery was not measured.
+With the setting "Battery saver" it stays on the slowest ones instead; the fast ones only help when frames keep coming late, and during fast forward. An app
+cannot choose the clock speed: the system lowers it by itself when there is less to do. How much battery this saves was not measured.
 
-A set of fonts for a part of the screen that is drawn larger makes each size when something is written in it (`src/fonts.lua`). All at once stopped that
-tablet for 0.15 s in the first battle.
+LuaJIT does not compile during play there (`src/compiler.lua`), as on the Vita. A set of fonts for a part of the screen that is drawn larger makes each size
+when something is written in it (`src/fonts.lua`); all at once stopped a tablet for 0.15 s in the first battle.
 
-Kept pictures of the touch buttons and of the cards in a battle were tried as well: 0.3 of 4.4 ms, not worth what can go wrong with them.
+Measured with Digimon World DS on a tablet with a Snapdragon 662 (four fast and four slow cores) at 2000 x 1200 px:
 
-When measuring, take the processor time of the thread (`CLOCK_THREAD_CPUTIME_ID`), not the clock: a phone that has little to do slows its cores down, so the
-same work seems to take longer.
+| | Before | Now | Battery saver |
+|---|---|---|---|
+| Frames per second in a battle | 52 to 57 | 60 | 60 |
+| Longest frame when the first battle begins | 177 ms | 44 ms | 71 ms |
+| Longest frame at a new place, median of 16 | 26 ms | 19 ms | 29 ms |
+| Work for a frame of a battle, on a slow core at its full clock | 13.9 ms | 7.8 ms | 7.8 ms |
+
+When measuring, take the processor time of the thread (`CLOCK_THREAD_CPUTIME_ID`), not the clock, and note which cores it ran on and how fast: a phone that
+has little to do slows its cores down, so the same work seems to take longer.
 
 ## C++ and SIMD
 

@@ -4,6 +4,7 @@
 local View = require("src.core.view")
 local App = require("src.app")
 local Batch = require("src.core.batch")
+local Stills = require("src.core.stills")
 local Cache = require("src.cache")
 local Lang = require("src.lang")
 local Layout = require("src.ui.layout")
@@ -26,6 +27,7 @@ local painting -- the picture that is being made: { w, h, box }
 local jobs = {} -- grounds that are being made smaller, by name
 local function forget()
   kept:clear()
+  Stills.clear()
   jobs = {}
 end
 P.forget = forget -- for new colours

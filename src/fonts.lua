@@ -51,6 +51,7 @@ function F.refresh()
     .. " "
     .. (game and Lang.turn or LangFont.turns()) -- of the letters of a game each one counts
   if key == now then return end
+  require("src.core.stills").clear()
   now = key
   -- The last ones stay as well: with a finger letters are larger, and one may change to buttons and back at any time.
   -- A window that is being resized does not pile them up.

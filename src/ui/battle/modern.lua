@@ -7,6 +7,7 @@ local T = require("src.lang").text
 local View = require("src.core.view")
 local Input = require("src.core.input")
 local Pads = require("src.core.pads")
+local Stills = require("src.core.stills")
 local G = require("src.gfx")
 local App = require("src.app")
 local Rules = require("data.rules")
@@ -568,13 +569,16 @@ function M.drawMon(self, m)
   end
 end
 
+local function smallKey(_, _, _, part) return tostring(piece("small")) .. part end
+
 function M.drawEnemyHp(self)
   local w = L.enemyHpWidth
   local alone = #self.enemies == 1
   for _, e in ipairs(self.enemies) do
     if Gauge.shown(e, "hp") > 0 and not alone then
       local x, y = e.pos[1] - w / 2, math.max(8, e.pos[2] - M.height(e) - 10)
-      piece("small")(x, y, w, Gauge.share(e, "hp"))
+      local bar = piece("small")
+      Stills.draw(e, smallKey, x - 14, y - 8, w + 28, 22, bar, x, y, w, Gauge.share(e, "hp"))
     end
   end
   if alone then
@@ -683,11 +687,42 @@ function M.drawSkills(self)
   end
 end
 
+-- All that the look of a card depends on
+local function cardKey(m, r, active)
+  if G.waits(App.content, m.id) then return nil end
+  return ("%s %s %s %s %s %s %s %s %s %s"):format(
+    tostring(piece("card")),
+    m.name,
+    m.id,
+    T("lv", m.level),
+    m.hp,
+    tostring(m.sp),
+    Gauge.share(m, "hp"),
+    Gauge.share(m, "sp"),
+    tostring(active),
+    r[3]
+  )
+end
+local CARDS, LIGHT = {}, 14 -- the slot of each; px around a card for its light
+for i = 1, 5 do
+  CARDS[i] = "card" .. i
+end
 function M.drawParty(self)
   local cards, card = piece("cards")(#self.party), piece("card")
   for i, m in ipairs(self.party) do
-    card(m, cards[i], self.actor == m and (self.phase == "command" or self.phase == "target"), self.t)
+    local r, active = cards[i], self.actor == m and (self.phase == "command" or self.phase == "target")
+    local x, y, w, h = r[1] - LIGHT, r[2] - LIGHT, r[3] + 2 * LIGHT, r[4] + 2 * LIGHT
+    Stills.draw(CARDS[i] or "card" .. i, cardKey, x, y, w, h, card, m, r, active)
   end
+end
+
+local names = {}
+local function railKey(order)
+  for i, m in ipairs(order) do
+    if G.waits(App.content, m.id) then return nil end
+    names[i] = m.id .. (m.enemy and "-" or "+")
+  end
+  return ("%s %s %s"):format(tostring(piece("rail")), T("battle.turn"), table.concat(names, " ", 1, #order))
 end
 
 function M.drawRail(self)
@@ -704,7 +739,9 @@ function M.drawRail(self)
     table.insert(order, 1, self.actor)
     order[count + 1] = nil
   end
-  piece("rail")(order, self.t)
+  local rail, room = piece("rail"), piece("railRoom")
+  local w, h = room(#order)
+  Stills.draw("rail", railKey, View.w - w, 0, w, h, rail, order)
 end
 
 -- The sign at who is aimed at

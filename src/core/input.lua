@@ -21,6 +21,7 @@ local Config = require("data.input")
 
 local Pads = require("src.core.pads")
 local Speed = require("src.speed")
+local Stills = require("src.core.stills")
 local I = {
   device = love ~= nil and love._os == "Vita" and "pad" or "key",
   touchMode = false,
@@ -462,12 +463,15 @@ local function disc(x, y, r, tint, fill)
   lg.setLineWidth(1)
 end
 
+local AROUND = 5 -- px around a disc for its rim
+
 -- The one for fast forward is filled while that is on
-function I.drawButton(b)
+local function fast(b) return b.action == "fast" and Speed.now > 1 end
+local function button(b)
   local lg, font = love.graphics, require("src.app").fonts.big
   disc(b.x, b.y, b.r, b.tint, down[b.action] and 0.95 or 0.62)
   lg.setFont(font)
-  if b.action == "fast" and Speed.now > 1 then
+  if fast(b) then
     lg.setColor(b.tint)
     lg.circle("fill", b.x, b.y, b.r - 2)
     lg.setColor(P.dark)
@@ -476,9 +480,18 @@ function I.drawButton(b)
   end
   lg.printf(b.label, b.x - b.r, b.y - font:getHeight() / 2, b.r * 2, "center")
 end
+local function buttonKey(b)
+  local t = b.tint
+  return ("%s %s %s %g %g %g %g"):format(b.label, tostring(down[b.action]), tostring(fast(b)), b.r, t[1], t[2], t[3])
+end
+local function still(slot, keyOf, x, y, r, paint, ...)
+  r = r + AROUND
+  Stills.draw(slot, keyOf, x - r, y - r, 2 * r, 2 * r, paint, ...)
+end
+function I.drawButton(b) still("button." .. b.action, buttonKey, b.x, b.y, b.r, button, b) end
 
 -- The four directions in one disc; the one that is held is brighter
-function I.drawCross(b)
+local function cross(b)
   local lg, r = love.graphics, b.r
   disc(b.x, b.y, r, P.rim, 0.62)
   for i, action in ipairs({ "right", "down", "left", "up" }) do
@@ -497,16 +510,34 @@ function I.drawCross(b)
   end
   lg.setColor(1, 1, 1)
 end
+local function crossKey(b)
+  return ("%g %s %s %s %s"):format(
+    b.r,
+    tostring(down.right),
+    tostring(down.down),
+    tostring(down.left),
+    tostring(down.up)
+  )
+end
+function I.drawCross(b) still("cross", crossKey, b.x, b.y, b.r, cross, b) end
+
+local function stick(x, y, r) disc(x, y, r, P.rim, 0.4) end
+local function knob(x, y, r)
+  local lg = love.graphics
+  lg.setColor(0, 0, 0, 0.45)
+  lg.circle("fill", x, y, r + 1.5)
+  lg.setColor(P.rim)
+  lg.circle("fill", x, y, r)
+end
+local function sizeKey(_, _, r) return tostring(r) end
 
 function I.drawPad()
   if not (I.device == "touch" and I.padVisible) then return end
   I.padShown = true
   local lg, L, k = love.graphics, I.padLayout(), I.knob or { 0, 0 }
-  disc(L.cx, L.cy, L.r, P.rim, 0.4)
-  lg.setColor(0, 0, 0, 0.45)
-  lg.circle("fill", L.cx + k[1] * L.r * 0.65, L.cy + k[2] * L.r * 0.65, P.stick.knob + 1.5)
-  lg.setColor(P.rim)
-  lg.circle("fill", L.cx + k[1] * L.r * 0.65, L.cy + k[2] * L.r * 0.65, P.stick.knob)
+  still("stick", sizeKey, L.cx, L.cy, L.r, stick, L.cx, L.cy, L.r)
+  local x, y, r = L.cx + k[1] * L.r * 0.65, L.cy + k[2] * L.r * 0.65, P.stick.knob
+  still("knob", sizeKey, x, y, r, knob, x, y, r)
   for _, b in ipairs(L.buttons) do
     I.drawButton(b)
   end

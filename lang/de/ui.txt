@@ -982,6 +982,7 @@ setting.compress = Menühintergründe komprimieren
 setting.direct = Menüfelder direkt zeichnen
 setting.grouped = Zeichenaufrufe zusammenfassen
 setting.saving = Strom sparen (30 FPS, niedrigerer Takt)
+setting.saving.cores = Akku schonen (sparsame Prozessorkerne)
 setting.sleep = Bildschirm aus, wenn niemand spielt
 setting.cppText = Text in C++ zeichnen
 setting.cppSprites = Figuren auf der Karte in C++ zeichnen

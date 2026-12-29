@@ -702,6 +702,11 @@ local function bend(yy, far)
 end
 local stops, arc = Reuse.list(), {} -- { x, y, radius } of the circles; the points of the line
 
+function B.railRoom(n)
+  local R = U.rail
+  return R.large + R.bend + 50, 30 + n * (R.small + math.max(0, R.gap)) + R.large
+end
+
 -- Circles on an arc down the right side; the one whose turn it is stands at its end, the largest
 function B.rail(order)
   local R, n = U.rail, #order

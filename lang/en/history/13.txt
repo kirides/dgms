@@ -1,2 +1,3 @@
 - Version history: the notes of the last releases are listed by release, and what was missing in them is there now.
 - Android: battles and walking run more smoothly, with shorter pauses at new places and when the first battle begins.
+- Android: the new setting "Battery saver" keeps the game on the power-saving processor cores, still with 60 frames per second on the tablet we tested.

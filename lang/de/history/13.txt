@@ -1,2 +1,3 @@
 - Versionsverlauf: Die Notizen der letzten Veröffentlichungen stehen jetzt je Version, und was darin fehlte, ist ergänzt.
 - Android: Kämpfe und Laufen sind flüssiger, mit kürzeren Pausen an neuen Orten und beim ersten Kampf.
+- Android: Die neue Einstellung „Akku schonen“ lässt das Spiel auf den sparsamen Prozessorkernen laufen, auf dem getesteten Tablet weiter mit 60 Bildern pro Sekunde.

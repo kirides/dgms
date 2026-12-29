@@ -33,6 +33,7 @@ local Log = require("src.log")
 local Cache = require("src.cache")
 local Memory = require("src.memory")
 local Labels = require("src.core.labels")
+local Stills = require("src.core.stills")
 local Report = require("src.report")
 local List = require("src.ui.list")
 local Skin = require("src.ui.skin")
@@ -218,7 +219,7 @@ end
 function love.update(dt)
   local limit = Power.limit(Settings.fps)
   if not auto then Pace.wait(limit) end
-  Cores.update(limit)
+  Cores.update(limit, dt)
   Perf.begin()
   Slow.begin()
   Cache.tick()
@@ -300,6 +301,7 @@ function prepare()
   Skin.close = nil
   Scenes.prepare()
   Labels.prepare()
+  Stills.prepare()
   if not View.direct then picture() end
 end
 

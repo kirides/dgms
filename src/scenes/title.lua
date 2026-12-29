@@ -17,6 +17,7 @@ local Disk = require("src.diskcache")
 local Engine = require("src.engine")
 local Library = require("src.library")
 local Opening = require("src.opening")
+local Code = require("src.code")
 local Compiler = require("src.compiler")
 local Step = require("src.step")
 local Mods = require("src.mods")
@@ -33,7 +34,8 @@ local lg = love.graphics
 
 local Title = {}
 Title.__index = Title
-local OPENING, AHEAD = 0.008, 0.004 -- seconds of a frame for reading a game: for the page that is shown, and before there is one
+-- Seconds of a frame for reading a game: for the page that is shown, and before there is one
+local OPENING, AHEAD = 0.008, 0.007
 
 local D = require("src.ui.launch")
 local C, color, mix, vivid, hexagon, dashed, button = D.C, D.color, D.mix, D.vivid, D.hexagon, D.dashed, D.button
@@ -801,7 +803,7 @@ end
 
 -- The game that is played most likely, where opening one takes long: the one that was saved last
 function Title:ahead()
-  if not Opening.sliced or self.slots or self.t < 1 then return end
+  if not Opening.sliced or self.slots or self.t < 0.3 then return end
   if not Opening.busy() then
     local last, when
     for _, g in ipairs(self.games) do
@@ -814,6 +816,7 @@ function Title:ahead()
     Opening.begin(last.game)
   end
   Opening.step(AHEAD)
+  if Opening.idle() then Code.warm() end
 end
 
 function Title:update(dt)

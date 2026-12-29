@@ -60,6 +60,9 @@ local function atlas(font, style)
   return byStyle[style]
 end
 
+-- Makes the letters in these colours now
+T.ready = atlas
+
 -- align: "right" or "center" of the width w. Returns the x behind the text.
 function T.print(font, text, x, y, style, align, w)
   if align == "right" or align == "center" then

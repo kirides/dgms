@@ -45,7 +45,7 @@ function M.palette(pl)
   while i + 1 < t.n do
     local c = t:u16(i)
     pal[#pal + 1] = colour(c)
-    if #pal % 256 == 0 then Native.pause() end
+    if #pal % 64 == 0 then Native.pause() end
     i = i + 2
   end
   return pal
@@ -63,7 +63,7 @@ end
 local function bytes(pal)
   local out = {}
   for i, c in ipairs(pal) do
-    if i % 256 == 0 then Native.pause() end
+    if i % 64 == 0 then Native.pause() end
     out[i] = string.char(floor(c[1] * 255 + 0.5), floor(c[2] * 255 + 0.5), floor(c[3] * 255 + 0.5), 255)
   end
   return out

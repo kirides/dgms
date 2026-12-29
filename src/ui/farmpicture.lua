@@ -40,6 +40,20 @@ function P.spots(i, places)
   return out
 end
 
+-- Reads the pictures of a spot now
+function P.ready(s)
+  local content = App.content
+  if s.m then
+    local id = content.species[s.m.id].walker
+    local sp = id and content.fieldSprite and content.fieldSprite(id)
+    if not sp and content.sprite then content.sprite(s.m.id) end
+    return
+  end
+  for _, id in pairs(content.farm.goods[s.good.kind].levels[s.good.level].sprites) do
+    if content.fieldSprite then content.fieldSprite(id) end
+  end
+end
+
 local function one(s, x, y, ticks)
   local content, any = App.content, false
   if s.m then

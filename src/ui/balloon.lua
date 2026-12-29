@@ -317,7 +317,7 @@ function B.frame(X, Y, tail, up, face, plate, k)
     lg.setBlendMode("alpha")
   end
   pieces(tail and tail - X, up, k, put)
-  face = face and c.menuSprite(face)
+  face = face and G.face(c, face)
   if face then
     G.fieldSprite(face, 0, 0, X + t.portrait.x, Y + t.portrait.y)
     if k > 1 then -- its lower edge has steps; hair may stand out above

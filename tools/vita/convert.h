@@ -16,10 +16,12 @@ struct Bytes
 	size_t size = 0;
 };
 
-// src/rom/lz.lua: types 0x10 and 0x30, type 0x11; src/rom/okumura.lua: M.expand
+// src/rom/lz.lua: types 0x10 and 0x30, type 0x11; src/rom/okumura.lua: M.expand, M.backwards
 bool unpack(Bytes in, std::string &out);
 bool unpackLonger(Bytes in, std::string &out);
 bool expand(Bytes in, size_t size, std::string &out);
+// from: the packed bytes end there, stop: they begin there; want: how many bytes at the end are wanted, there may be fewer
+bool backwards(Bytes in, size_t from, size_t stop, size_t want, std::string &out);
 
 // A picture of w x h cells of 8 x 8 px. entries: as the console has them (10 bits number, 2 bits mirrored, 4 bits row of the palette), from
 // bit 16 on more of the number. colours: 256 of 4 bytes, or null: one byte for each px, the number of its colour. seen: which numbers occur.

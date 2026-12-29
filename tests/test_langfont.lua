@@ -32,6 +32,15 @@ end
 local turn = Lang.turn
 Lang.set({ a = "Zażółć – für ж", b = "ж♪" })
 assert(table.concat(Lang.letters(), " ") == "ż ł ć ж" or #Lang.letters() == 4, "neither signs nor umlauts")
+love = { filesystem = { getInfo = function() end } }
+local fonts = M.turns()
+Lang.set({ a = "α β" })
+Lang.turn = Lang.turn + 1
+assert(M.turns() == fonts, "a few letters need no new fonts")
+Lang.set({ a = "абвгдежзиклмн" })
+Lang.turn = Lang.turn + 1
+assert(M.turns() > fonts)
+love = nil
 Lang.use("en")
 assert(Lang.turn > turn)
 print("ok")

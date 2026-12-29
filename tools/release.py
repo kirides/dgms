@@ -13,7 +13,7 @@ The folder is plain files; any web server can show it, and on the same PC the ap
 which leaves the files to upload in FOLDER, the zip and digital-world.love (the app for a PC), and names their addresses at the release in
 index.json. Needs only Python. The app starts a new version only when its checksum fits, and goes back to the last one when it does not run.
 """
-import argparse, datetime, gzip, hashlib, io, json, os, pathlib, re, subprocess, time, urllib.parse, zipfile
+import argparse, datetime, gzip, hashlib, io, json, os, pathlib, re, subprocess, time, urllib.parse, zipfile, zlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 KEPT = ROOT / "build" / "release.json"
@@ -44,9 +44,37 @@ def write_zip(target, files):
             z.writestr(info, data, zipfile.ZIP_DEFLATED)
 
 
+def letters(data):
+    """The first line for a file with words: the letters in it that not every font has. src/lang.lua would have to look
+    for them in all of it, which takes a PS Vita a second."""
+    lines = (l for l in data.split(b"\n") if not l.lstrip().startswith(b"#"))
+    found = set(re.findall(rb"[\xc4-\xe1\xe3-\xed][\x80-\xbf]+", b"\n".join(lines)))
+    return b"#letters " + b" ".join(sorted(found)) + b"\n"
+
+
+def parts(data):
+    """The texts of a game with what is said, msg/<file>/<number>, packed file by file, so that the game unpacks only what
+    it needs: the letters, lines "msg/3/ 1234" with the packed size of each part in their order ("-": all other lines), an
+    empty line, the parts. None where nothing is said."""
+    lines = {b"-": [b"# the rest"]}
+    for line in data.split(b"\n"):
+        said = re.match(rb"msg/[^\s/=]+/", line)
+        lines.setdefault(said[0] if said else b"-", []).append(line)
+    if len(lines) == 1:
+        return None
+    packs = {name: zlib.compress(b"\n".join(part), 9) for name, part in lines.items()}
+    index = [b"%s %d\n" % (name, len(pack)) for name, pack in packs.items()]
+    return b"".join([letters(data), *index, b"\n", *packs.values()])
+
+
 def packed(name, data):
-    """Name and bytes of a file as it is handed out: the words of lang/ are packed with gzip, which src/lang.lua reads as well."""
+    """Name and bytes of a file as it is handed out: src/lang.lua reads the words of lang/ packed as well."""
     if name.startswith("lang/") and name.endswith(".txt"):
+        data = data.removeprefix(b"\xef\xbb\xbf")
+        split = parts(data)
+        if split:
+            return name + ".parts", split
+        data = letters(data) + data
         return name + ".gz", gzip.compress(data, 9, mtime=0)
     return name, data
 

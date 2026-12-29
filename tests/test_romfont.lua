@@ -43,4 +43,16 @@ assert(
   f.code["\195\166"] == nil and f.code["\195\137"] == nil and f.code.A == 0,
   "what cannot be made is not in the font"
 )
+
+-- In a task beside the game it pauses, and gives the same
+local Native, twice, pauses = require("src.native"), nil, 0
+local task = Native.task(function()
+  local g = Font.load(s, { [0] = "A", [1] = "B", [3] = "\195\132", [4] = "\195\159" })
+  twice = g.rgba({ [1] = { 1, 1, 1 } })
+end)
+task.gentle = true
+while not task:go() do
+  pauses = pauses + 1
+end
+assert(not task.why and pauses > 5 and twice == px, task.why)
 print("letters made: all tests passed")

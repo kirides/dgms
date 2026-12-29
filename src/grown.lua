@@ -1,4 +1,5 @@
 -- Enemies that have digivolved: which forms lie ahead of a species, and an enemy in one of them. Used by mods.
+local Numbers = require("src.modding.numbers")
 local Quests = require("src.quests")
 local Rules = require("data.rules")
 local Scale = require("data.scale")
@@ -11,11 +12,13 @@ local function listed(sp)
   return sp.base ~= nil and sp.base.listed ~= false
 end
 
--- Bosses often have a record of their own. The species it is one of: { [walker] = species } of those in the DigiDex
+-- Bosses often have a record of their own. The species it is one of: { [walker] = species } of those in the DigiDex; a
+-- mod that brings that species says so itself (species[id].kind)
 local kinds = setmetatable({}, { __mode = "k" })
 function M.kind(content, id)
   local sp = content.species[id]
   if sp.of then return sp.of end
+  if sp.kind and content.species[sp.kind] then return sp.kind end
   if listed(sp) and not sp.boss then return id end
   if not kinds[content] then
     local own = {}
@@ -43,8 +46,8 @@ local function fights(content, id, giants)
   return figure and #(skills or {}) > 0 or false
 end
 
--- What a species can still become, over any number of steps: { { id, stage, steps }, ... } by id. most: no stage above
--- it. Lines that a mod added count as well.
+-- What a species can still become, over any number of steps: { { id, stage, steps }, ... }, in the same order in
+-- every run of the game. most: no stage above it. Lines that a mod added count as well.
 function M.later(content, id, most)
   local giants = {}
   for _, sp in pairs(content.species) do
@@ -70,7 +73,7 @@ function M.later(content, id, most)
     end
     at = ahead
   end
-  table.sort(out, function(a, b) return a.id < b.id end)
+  table.sort(out, function(a, b) return Numbers.before(a.id, b.id) end)
   return out
 end
 

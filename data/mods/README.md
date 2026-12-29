@@ -32,6 +32,8 @@ is up to the mod.
 - Two mods that bring the same Digimon bring two: each has its own.
 - Pictures, effects and texts stay in the guest, the game a mod takes from. `add.guest()` returns its content and its bank;
   a number of there plus the bank is the number here (`from`, `walker`, `sprite`).
+- The same goes for what a mod keeps in `add.data` or gives to `src/seed.lua`: `Numbers.key(n)` is what to write there, `Numbers.number(kind, key)`
+  the way back (`src/modding/numbers.lua`).
 - Don't rely on another mod being on. One that comes later in `init.lua` finds what the earlier ones brought.
 
 ## Taking part in the game
@@ -110,7 +112,12 @@ a time, each in another area whose gate is open; the travel gate shows a banner 
 - After four victories the boss goes one step further in its digivolutions, if it has any, and again after four more. The
   seed decides which way. It waits until the story is that far: some beaten bosses must be on the stage of the new form
   or above, and as many on the level it needs: two for an Ultimate, five for a Mega (`common`). Then it has at least that level.
-- The save keeps it in the data of the mod; without the mod it stays there untouched.
+- The save keeps it in the data of the mod; without the mod it stays there untouched. A form that another mod brought waits
+  while that one is off; the boss is as at first until then.
+- With `dawndusk` giants such as SkullGreymon and Kimeramon can digivolve, too: that mod says which of its species they
+  are (`bosses`).
+
+`tests/check_together.lua` checks it and `growth` with a real ROM, with and without `dawndusk` and `timestranger`.
 
 `tests/test_rematch.lua` checks it without a ROM.
 

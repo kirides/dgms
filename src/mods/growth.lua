@@ -1,6 +1,7 @@
 -- Mod "growth": in random encounters one of the enemies can have digivolved. Numbers: data/mods/growth/mod.lua. The
 -- seed of the playthrough says into which form, so a species grows the same way each time up to the same stage.
 local Grown = require("src.grown")
+local Numbers = require("src.modding.numbers")
 local Seed = require("src.seed")
 local clamp = require("src.num").clamp
 
@@ -20,7 +21,7 @@ return function(add)
       end
       if f.stage == highest then list[#list + 1] = f.id end
     end
-    return Seed.pick(state, list, "growth", Grown.kind(content, m.id), most)
+    return Seed.pick(state, list, "growth", Numbers.key(Grown.kind(content, m.id)), most)
   end
 
   -- Its level: not more than mod.below under the mean of the team, but the team lifts it only up to `top`. One that is

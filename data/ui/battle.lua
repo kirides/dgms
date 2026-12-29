@@ -61,17 +61,20 @@ return {
     small = { w = 62, h = 20, gap = 4, up = 98, left = 27, room = { 95, 150 }, edge = 4, pad = { 6, 4 } },
   },
   -- skill list; touch: height of a row for a finger; the offset is its lower left corner;
-  -- range: what is kept free at the right for the places a skill reaches and its MP
+  -- range: what is kept free at the right for the places a skill reaches, its effect and its MP; mp: how much of it
+  -- the MP take; head: the line above the skills that names those two
   -- larger: how much more the list and that part of it get for the larger letters on a touch screen
   -- pad: from the frame to the chosen row, sideways and up or down; less, and it covers the cut corners of the frame
   skills = {
     anchor = { 0, 1 },
     offset = { 183, -52 },
-    width = 187,
+    width = 214,
     row = 17,
     touch = 28,
-    range = 68,
-    larger = { 11, 2 },
+    range = 95,
+    mp = 26,
+    head = 9,
+    larger = { 16, 7 },
     pad = { 5, 7 },
   },
   -- the button A for a finger, px: what counts as it; its size; its place in the looks of the original

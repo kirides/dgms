@@ -292,6 +292,10 @@ return function(add)
     end
   end
 
+  for here, id in pairs(mod.bosses) do
+    add.set(content.species[here], "kind", species(id))
+  end
+
   -- With "lines" the Digimon that both games have lose their digivolutions first, but for those into forms that have no
   -- line there: they would be out of reach.
   if add.option("lines") then

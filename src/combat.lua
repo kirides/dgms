@@ -350,6 +350,12 @@ function C.reach(side, skill, target)
   return out
 end
 
+-- The number behind "Effect" where a skill is chosen, as in the original: only what does damage has one, else nil
+function C.power(skill)
+  local e = skill.kind == 0 and skill.effects and skill.effects[1]
+  return e and e.value or nil
+end
+
 -- Whom one can aim at on a side: everybody still there, each part of a large boss for itself, from the left to the
 -- right. Answers the list and the number in it of the first of the side that is there (of a boss the part with the HP).
 function C.aims(side)
@@ -620,17 +626,54 @@ local function help(a, t, skill, rng, r, fixes)
   if skill.kind ~= 2 then sideEffects(a, t, skill, rng, r, fixes) end
 end
 
+-- An attack that hits several times strikes one place after the other, each chosen for itself.
+local function strikes(skill)
+  return C.effect(skill, 1) or skill.kind == 0 and (C.effect(skill, 2) or C.effect(skill, 3)) or nil
+end
+function C.hits(skill) return strikes(skill) and math.max(1, skill.hits or 1) or 1 end
+
+-- Whom hit n goes to in Dawn and Dusk when the one at its only place has fallen (0x02249800): to one chosen for a later
+-- hit, else to the first of the side that stands. The original begins to look at hit 2n - 1, so only the second of three
+-- or more finds a later one.
+local function goesOn(targets, side, n)
+  local picks = targets.picks or {}
+  for i = 2 * n - 1, #picks do
+    local m = picks[i][1]
+    if m and (body(m).hp or 0) > 0 then return picks[i] end
+  end
+  for _, m in ipairs(side or {}) do
+    if m.hp > 0 then return { m, one = true } end
+  end
+  return targets
+end
+
+-- How the attacker a and those in the results from number `from` on are after one hit, see C.use
+local function after(a, r, from, back)
+  local out, seen = {}, {}
+  local function add(m, hp)
+    if not seen[m] then
+      out[#out + 1], seen[m] = { who = m, hp = hp, sp = m.sp, status = m.status }, true
+    end
+  end
+  add(body(a), back == 0 and body(a).hp or math.max(1, math.min(body(a).stats.hp, body(a).hp + back)))
+  for i = from, #r do
+    add(r[i].who, r[i].who.hp)
+  end
+  return out
+end
+
 -- Use a skill on the Digimon it reaches. Changes them and returns what happened, in order:
 --   { who, damage, crit } | { who, miss } | { who, heal } | { who, sp } | { who, status } | { who, mod, up } |
 --   { who, cured } | { who, revived }; down = true when that knocked it out.
--- side: all those it could be aimed at. In Dawn and Dusk the further hits of a skill for one place go on to the first
--- of them that is still there when the target has fallen (0x02249800). fixes: { ko = false, resist = false } does what
--- the original does, see src/fixes.lua.
+-- side: all those it could be aimed at. targets.picks = { [n] = those that hit n reaches }, without it all hits go to
+-- `targets`. The results have `strikes`, one for each hit that found somebody: { on = those it reached, from, to = the
+-- numbers of its results, after = { { who, hp, sp, status } } as they are then }.
+-- fixes: { ko = false, resist = false } does what the original does, see src/fixes.lua.
 function C.use(a, skill, targets, rng, side, fixes)
   local r = {}
   if a.sp and a.sp >= 0 then a.sp = math.max(0, a.sp - C.cost(a, skill)) end -- below 0: never runs out
   -- some of Dawn and Dusk only drain (0x02249D58)
-  local hit = C.effect(skill, 1) or skill.kind == 0 and (C.effect(skill, 2) or C.effect(skill, 3))
+  local hit = strikes(skill)
   if not hit then
     for _, t in ipairs(targets) do -- each part of a boss for itself, all for its HP and status
       help(a, t, skill, rng, r, fixes)
@@ -645,24 +688,19 @@ function C.use(a, skill, targets, rng, side, fixes)
   -- looked at, whoever attacks.
   local landed, left, late, big = 0, body(a).hp, a.affinity ~= nil, targets[1] and body(targets[1])
   if big and big.parts then left = big.hp end
-  for _ = 1, math.max(1, skill.hits) do
+  r.strikes = {}
+  for n = 1, C.hits(skill) do
+    local on, from = targets.picks and targets.picks[n] or targets, #r + 1
     local got, struck, written = 0, 0, 0
     local function write()
       left, written = left - struck, written + 1
     end
-    if late and targets.one and body(targets[1]).hp <= 0 then
-      for _, m in ipairs(side or {}) do
-        if m.hp > 0 then
-          targets = { m, one = true }
-          break
-        end
-      end
-    end
-    for _, m in ipairs(targets) do
+    if late and on.one and (body(on[1]).hp or 0) <= 0 then on = goesOn(targets, side, n) end
+    for _, m in ipairs(on) do
       local who = body(m)
       if late and who.status and who.status.id == C.FAINT then -- no longer a target
         who.status.turns = 0
-      elseif who.hp > 0 then
+      elseif (who.hp or 0) > 0 then -- nobody may stand there any more
         local dmg, crit = Rules.damage(a, m, skill, hit.value, rng, landed)
         if not dmg then
           r[#r + 1] = { who = who, miss = true }
@@ -726,6 +764,9 @@ function C.use(a, skill, targets, rng, side, fixes)
           write()
         end
       end
+    end
+    if #r >= from then
+      r.strikes[#r.strikes + 1] = { on = on, from = from, to = #r, after = after(a, r, from, back) }
     end
   end
   if back ~= 0 then hurt(a, -back) end
@@ -1000,9 +1041,15 @@ function C.again(last, units)
   for _, m in ipairs(units) do
     if (not m.enemy) == ((not last.who.enemy) == (last.skill.own or false)) then side[#side + 1] = m end
   end
-  local target = last.place and { place = last.place } or last.target
-  for _, m in ipairs(C.reach(side, last.skill, target)) do
-    if (m.hp or 0) > 0 then return last.who, last.skill, target end
+  local target, picked = last.place and { place = last.place } or last.target, nil
+  for i, t in ipairs(last.picked or {}) do
+    picked = picked or {}
+    picked[i] = { place = t.place }
+  end
+  for _, t in ipairs(picked or { target }) do
+    for _, m in ipairs(C.reach(side, last.skill, t)) do
+      if (m.hp or 0) > 0 then return last.who, last.skill, target, picked end
+    end
   end
 end
 

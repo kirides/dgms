@@ -1009,7 +1009,7 @@ function B:digimon(number, def, where)
   sp.wild = d.wild ~= false and wild(self, number, old, like, d.wild, base, where) or nil
   base.changed = nil
   sp.id, sp.base, sp.race, sp.evolutions = number, base, base.race, {}
-  sp.degeneratesTo, sp.degenerateNeeds, sp.of, sp.boss, sp.partOf, sp.from = nil, nil, nil, nil, nil, nil
+  sp.degeneratesTo, sp.degenerateNeeds, sp.of, sp.boss, sp.partOf, sp.from, sp.kind = nil, nil, nil, nil, nil, nil, nil
   sp.before, sp.asks, sp.listed = nil, nil, nil
   sp.guards = d.guards and self:guards(d.guards, where .. ".guards")
   sp.name, sp.dex, sp.short = nil, nil, nil

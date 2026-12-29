@@ -233,4 +233,13 @@ do
   App.content, G.frame = kept, frame
 end
 
+-- the number behind "Effect": only what does damage has one
+do
+  local power = require("src.combat").power
+  assert(power({ kind = 0, effects = { { type = 1, value = 15 } } }) == 15)
+  assert(
+    power({ kind = 2, effects = { { type = 16, value = 700 } } }) == nil and power({ kind = 0, effects = {} }) == nil
+  )
+end
+
 print("battle look tests passed")

@@ -913,7 +913,6 @@ battle.money = +{1} bit
 battle.victory = Victory! +{1} EXP
 battle.lost = Your party was knocked out...
 battle.nomp = Not enough MP.
-battle.cost = {1} MP
 battle.namelevel = {1}  Lv {2}
 battle.turn = TURN
 battle.target = TARGET

@@ -350,6 +350,12 @@ function C.reach(side, skill, target)
   return out
 end
 
+-- The number behind "Effect" where a skill is chosen, as in the original: only what does damage has one, else nil
+function C.power(skill)
+  local e = skill.kind == 0 and skill.effects and skill.effects[1]
+  return e and e.value or nil
+end
+
 -- Whom one can aim at on a side: everybody still there, each part of a large boss for itself, from the left to the
 -- right. Answers the list and the number in it of the first of the side that is there (of a boss the part with the HP).
 function C.aims(side)

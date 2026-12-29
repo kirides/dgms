@@ -1,0 +1,3 @@
+## Mods
+- Digimon World DS: Boss Rematch and Natural Growth work together with "Digimon of Dawn and Dusk" and "Time Stranger Evolutions". A boss that has become a Digimon of Dawn or Dusk stays that one after the game is started again.
+- With the Digimon of Dawn and Dusk, the bosses SkullGreymon, Kimeramon and Lucemon can digivolve in rematches, too, and ShogunGekomon with Time Stranger Evolutions as well.

@@ -6,6 +6,7 @@
 -- now = { boss, ... } }, a boss is "<species>@<place>".
 local Ghost = require("src.ghost")
 local Grown = require("src.grown")
+local Numbers = require("src.modding.numbers")
 local Seed = require("src.seed")
 local St = require("src.state")
 local Union = require("src.union")
@@ -152,14 +153,20 @@ return function(add)
     if other then table.insert(r.now, i, other.key) end
   end
 
-  -- What it has become: { id, step = digivolutions so far, at = victories by then, level = the one it had then }
+  -- What it has become: { id, step = digivolutions so far, at = victories by then, level = the one it had then }. The save
+  -- has the name of a form that a mod brought (Numbers.key). While that mod is off the boss is as it was at first, and
+  -- `waits` says that its form comes back.
   local function form(state, b)
     local g = data(state).grown[b.key]
-    local id = type(g) == "table" and g.id
-    if id and content.species[id] and type(g.step) == "number" and type(g.at) == "number" then
-      if type(g.level) == "number" and g.at <= wins(state, b) then return g end
+    local id, waits = type(g) == "table" and g.id, nil
+    if id and type(g.step) == "number" and type(g.at) == "number" and type(g.level) == "number" then
+      local number = Numbers.number("species", id)
+      -- a bare number of a mod, from an older version, may mean another Digimon by now
+      local good = g.at <= wins(state, b) and not Numbers.isOurs(id)
+      if good and content.species[number] then return { id = number, step = g.step, at = g.at, level = g.level } end
+      waits = good and Numbers.isName(id)
     end
-    return { id = b.species, step = 0, at = 0, level = content.species[b.species].wild.level }
+    return { id = b.species, step = 0, at = 0, level = content.species[b.species].wild.level, waits = waits }
   end
   -- The level it has in its next rematch
   local function level(state, b)
@@ -185,7 +192,7 @@ return function(add)
   -- seed decides which way, also when that one has to wait.
   local function grow(state, b)
     local f, n = form(state, b), wins(state, b)
-    if n - f.at < mod.grows then return end
+    if f.waits or n - f.at < mod.grows then return end
     local ahead, least = {}, math.huge
     for _, l in ipairs(Grown.later(content, f.id)) do
       if l.steps < least then
@@ -197,7 +204,7 @@ return function(add)
     if not to or not common(state, to) then return end
     -- its next rematch is at least on the level at which one can get this form
     local had = math.max(f.level + mod.levels * (n - f.at), (Grown.needs(content, to) or 0) - mod.levels)
-    data(state).grown[b.key] = { id = to, step = f.step + 1, at = n, level = had }
+    data(state).grown[b.key] = { id = Numbers.key(to), step = f.step + 1, at = n, level = had }
   end
 
   add.hook("day", function(state)

@@ -149,6 +149,27 @@ for _ = 1, 200 do
   Mods.tell(content, "enemies", { seed = 1, rank = 5 }, content, {}, enemies, math.random)
   assert(enemies[1].id == 2)
 end
+
+-- Forms and species of other mods: the same choice whichever numbers they have in this run
+local Numbers = require("src.modding.numbers")
+local function chosen(first, second, third) -- which one 20 playthroughs choose
+  local out, by = {}, { [first] = "a", [second] = "b" }
+  content.species[first], content.species[second] = species(first, 2, {}), species(second, 2, {})
+  content.species[third] = species(third, 1, { first, second })
+  for seed = 1, 20 do
+    out[seed] = by[only(select(2, battles(200, { seed = seed, rank = 1, party = high }, { third })))]
+  end
+  content.species[first], content.species[second], content.species[third] = nil, nil, nil
+  return table.concat(out)
+end
+local name = Numbers.key
+local x, y, z = Numbers.of("species", "x:1"), Numbers.of("species", "x:2"), Numbers.of("species", "x:3")
+local here = chosen(x, y, z)
+local again = { [x] = "x:3", [y] = "x:2", [z] = "x:1" } -- in the next run
+function Numbers.key(n) return again[n] or name(n) end
+assert(here:find("a") and here:find("b") and chosen(z, y, x) == here, "the seed says which one, not the number")
+Numbers.key = name
+
 apply(false)
 assert(not content.hooks, "nothing of it stays")
 print("ok")

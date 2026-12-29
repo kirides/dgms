@@ -113,6 +113,8 @@ jobs:
 
       - name: Upload it
         if: github.event.action != 'deleted'
+        env:
+          NOTES: ${{ inputs.notes }}
         run: |
           tag=$(jq -r '.versions[0].tag' "$INDEX")
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
@@ -128,8 +130,7 @@ jobs:
               done < commits.txt > alone.txt
             fi
             {
-              jq -r '.versions[0].notes' "$INDEX"
-              echo
+              if [ -n "$NOTES" ]; then echo "$NOTES"; echo; fi
               echo '## Quick install'
               echo
               echo '| Download | For |'
@@ -141,6 +142,12 @@ jobs:
               echo '| `digital-world-<version>.zip`, `digital-world-vita-....bin` | fetched by installed apps, not needed by hand |'
               echo
               echo 'Installed apps, also on Android, fetch this version by themselves. No ROM is included: import your own.'
+              # What the launcher says of this version: the first entry of its history, while that has no version yet
+              id=$(grep -m 1 '^  { id = ' data/versions.lua | sed -n 's/^  { id = "\([0-9]*\)" },$/\1/p')
+              if [ -n "$id" ] && [ -s "lang/en/history/$id.txt" ]; then
+                echo
+                cat "lang/en/history/$id.txt"
+              fi
               if [ -s alone.txt ]; then
                 echo
                 echo '## Changes without a pull request'

@@ -10,3 +10,5 @@
 - The boxes for the range of a skill were mirrored in the Digimon pages and are now the right way round. Blue now means, as in the original, that a skill always reaches the same places.
 - Battle: the highlight of the chosen skill or item stays inside the frame of its list.
 - Battle: the skill list shows the element of a skill as the sign of the game instead of a word.
+- Speech bubbles: the letters keep their size, whether a text has two lines or three.
+- World DS: the light ring around the portrait no longer cuts the dark outline of the speech bubble.

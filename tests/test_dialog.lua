@@ -44,6 +44,16 @@ show(d)
 assert(d:pressed("primary") == true, "without letters it is one page")
 App.fonts = before
 
+-- in a balloon the letters are as large with one line as with many
+do
+  local function tall(h)
+    return { getHeight = function() return h end }
+  end
+  App.fonts = { big = tall(21), talk = tall(16) }
+  assert(D.letters(63) == App.fonts.big and D.letters(62) == App.fonts.talk and D.letters(10) == App.fonts.talk)
+  App.fonts = before
+end
+
 -- the balloon of the game: beside the speaker, on the screen whatever its size
 local B = require("src.ui.balloon")
 for _, s in ipairs({ { 256, 192 }, { 320, 180 }, { 240, 240 }, { 432, 180 } }) do

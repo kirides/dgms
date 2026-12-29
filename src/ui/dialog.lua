@@ -83,6 +83,17 @@ function D.room() return App.fonts and Balloon.has() and View.w >= 200 * zoom() 
 
 local function width() return math.min(U.width, View.w - 2 * U.margin) end
 
+-- The font of our own letters in a balloon or on a strip that has room for `high` px of them. It does not depend on the
+-- text, so that the letters keep their size from one page to the next.
+function D.letters(high)
+  local font
+  for _, name in ipairs(U.balloon.fonts) do
+    font = App.fonts[name]
+    if U.balloon.lines * font:getHeight() <= high then break end
+  end
+  return font
+end
+
 -- The text as pages that fit into the box: wrapped before it is cut, so that words do not jump to the next line while
 -- they appear.
 function D:pages()
@@ -90,38 +101,41 @@ function D:pages()
   if not f then return { self.text } end -- no window (tests)
   local balloon, classic = self:balloon() ~= nil, not View.sharp
   if balloon then
-    f, w = classic and "game" or App.fonts.big, App.content.game.talk.text.w * zoom()
+    local t, b = App.content.game.talk, Balloon.look().body
+    f = classic and "game" or D.letters((b.y + b.h - t.text.y - 4) * zoom())
+    w = t.text.w * zoom()
   end
   local strip = not balloon and Strip.has()
   if strip then
     local _, _, _, _, text = Strip.box(self.who and self.who.strip)
-    w = text[3] * Strip.zoom()
+    f, w = D.letters((text[4] + 3) * Strip.zoom()), text[3] * Strip.zoom()
   end
   local said = f == "game" and self.text or fitting(self.text)
   if self.laid and self.laid.key == f and self.laid.w == w then return self.laid end
-  local _, lines, rows
-  local out = { key = f, w = w }
+  local lines, rows
+  local out = { key = f, w = w, font = f }
   if f == "game" then
     lines, rows = Balloon.wrap(self.text), App.content.game.talk.text.lines
   else
-    for _, o in ipairs((balloon or strip) and U.balloon.fonts or {}) do
-      if not lines or #lines > rows then
-        out.font, rows = App.fonts[o[1]], o[2]
-        _, lines = out.font:getWrap(said, w)
-      end
-    end
-    if not lines then
-      _, lines = f:getWrap(said, w)
-      rows = math.max(1, math.floor((U.height - U.pad) / f:getHeight()))
-    end
+    lines = select(2, f:getWrap(said, w))
+    rows = (balloon or strip) and U.balloon.lines or math.max(1, math.floor((U.height - U.pad) / f:getHeight()))
   end
   local n = 0
   out.before = {} -- letters before each page, for the colours of words
-  for i = 1, math.max(1, #lines), rows do
-    out[#out + 1] = table.concat(lines, "\n", i, math.min(i + rows - 1, #lines))
+  local most -- so wide the last line of a full page may be, to end before the arrow; else it goes to the next page
+  if balloon and f ~= "game" then
+    local t = App.content.game.talk
+    most = (t.next.x - t.text.x) * zoom() - t.sharp.right - 2
+  end
+  local i = 1
+  repeat
+    local last = math.min(i + rows - 1, #lines)
+    if most and last == i + rows - 1 and f:getWidth(lines[last]) > most then last = last - 1 end
+    out[#out + 1] = table.concat(lines, "\n", i, last)
     out.before[#out] = n
     n = n + Marked.letters(out[#out])
-  end
+    i = last + 1
+  until i > #lines
   self.laid = out
   return out
 end

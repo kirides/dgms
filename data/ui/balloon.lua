@@ -44,12 +44,14 @@ return {
     },
   },
   -- behind the portrait: a disc with a lighter lower part that begins `level` below the middle, and a ring. The ring
-  -- lies over the portrait from the angle `front` down, behind it above. level and front in radians.
+  -- lies over the portrait from the angle `front` down, behind it above. level and front in radians. Where the ring
+  -- reaches over the edge of the balloon, the dark outline goes around it, `edge` px wide, as in the original.
   ring = {
     x = 24,
     y = 32,
     r = 15.4,
     w = 1.7,
+    edge = 1.1,
     colour = { 0.58, 0.87, 1 },
     above = { 0.06, 0.45, 0.61 },
     below = { 0, 0.52, 0.68 },

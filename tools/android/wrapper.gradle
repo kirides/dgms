@@ -1,4 +1,4 @@
-// Added to the end of LÖVE's app/build.gradle by engine.sh: only 64-bit ARM (or others with -Pabis, see there), and a small APK.
+// Added to the end of LÖVE's app/build.gradle by engine.sh: only ARM, 64 and 32 bit (or others with -Pabis, see there), and a small APK.
 android {
     defaultConfig {
         externalNativeBuild {
@@ -14,7 +14,7 @@ android {
         targetSdk 36
         ndk {
             abiFilters.clear()
-            def abis = project.findProperty("abis") ?: "arm64-v8a"
+            def abis = project.findProperty("abis") ?: "arm64-v8a,armeabi-v7a"
             abiFilters(*(abis == "all" ? "arm64-v8a,armeabi-v7a,x86_64" : abis).split(","))
             debugSymbolLevel "none"
         }

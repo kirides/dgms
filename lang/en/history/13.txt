@@ -7,3 +7,4 @@
 - Android: maps are no longer black on phones with an older graphics chip such as the Adreno 306.
 - Setting "Minimap" (Video): off, on or swipe. With swipe there is no minimap; drag the place with a finger or the mouse to look around, as on the DS. Let go and the view returns to you.
 - The button for the farm (V, Back) now goes through minimap, farm and swipe. If you turned the minimap off, it only switches the farm.
+- Android: the app also runs on older phones and tablets with a 32-bit processor (armeabi-v7a). There is still only one APK.

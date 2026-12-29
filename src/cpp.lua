@@ -10,7 +10,7 @@ local M = {}
 local FILES = {
   Windows = { x64 = "native/windows-x64/dgms.dll" },
   Linux = { x64 = "native/linux-x64/dgms.so" },
-  Android = { arm64 = "native/android-arm64/dgms.so" },
+  Android = { arm64 = "native/android-arm64/dgms.so", arm = "native/android-arm/dgms.so" },
 }
 -- Drawing with LÖVE's own classes, a file of its own: it only fits the LÖVE it was made for, that of our app.
 -- M.LOVE counts the versions of it. Whoever takes another one for the app (COMMIT in tools/android/engine.sh) takes the

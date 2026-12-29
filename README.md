@@ -26,7 +26,7 @@ This is a prototype. [What works](docs/status.md), [open questions](OPEN_QUESTIO
 | Platform | How | Needs |
 |---|---|---|
 | Windows (64 bit) | Download [digital-world-windows-x64.zip](https://github.com/kirides/dgms/releases/latest/download/digital-world-windows-x64.zip), unpack it and start `Digital World.exe` | |
-| Android (arm64) | Download [digital-world.apk](https://github.com/kirides/dgms/releases/latest/download/digital-world.apk) and open it on the device ([details](docs/android.md)) | |
+| Android (64-bit and 32-bit ARM) | Download [digital-world.apk](https://github.com/kirides/dgms/releases/latest/download/digital-world.apk) and open it on the device ([details](docs/android.md)) | |
 | PS Vita | Download [digital-world.vpk](https://github.com/kirides/dgms/releases/latest/download/digital-world.vpk) and install it with VitaShell ([details](docs/vita.md)) | homebrew |
 | Linux, macOS | Download [digital-world.love](https://github.com/kirides/dgms/releases/latest/download/digital-world.love) and open it with LÖVE; not tested regularly | LÖVE 12 |
 | Browser | `python tools/web/build.py --serve`, then open http://localhost:8000 ([hosting it](docs/web.md)) | Python |

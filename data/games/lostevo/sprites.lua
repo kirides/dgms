@@ -13,6 +13,7 @@ return {
     stand = 47,
   },
   tamers = { 1816, 1817 },
+  emotes = 0x9D4, -- the bubbles over people's heads: "!", "...", a drop, anger, joy, a heart, "?" (0x020A7E7C)
   talk = { more = 14, last = 16 },
   -- titles: of the pages of the report, words in them only in English
   farm = { sign = 2996, growth = 2985, events = 2986, search = 2987, work = 2989 },

@@ -109,7 +109,7 @@ old("cache")
 files["save-dwds.lua"] = "save"
 local Disk = fresh()
 Disk.keeper("dwds")("a")
-assert(count("cache-old1/") == 51 and files["cache/version"] == "4" and count("cache/dwds/walk") == 0 and slept == 0)
+assert(count("cache-old1/") == 51 and files["cache/version"] == "5" and count("cache/dwds/walk") == 0 and slept == 0)
 -- Stopped before the end, the rest is for the next start, also when there is a second folder
 halted = true
 assert(loadstring(code))(unpack(given))
@@ -120,7 +120,7 @@ Disk.keeper("dwds")("a")
 assert(#given[3] == 2)
 assert(loadstring(code))(unpack(given))
 assert(count("cache-old") == 0 and not has("cache-old1") and not has("cache-old2"))
-assert(files["save-dwds.lua"] == "save" and files["cache/version"] == "4" and slept > 100)
+assert(files["save-dwds.lua"] == "save" and files["cache/version"] == "5" and slept > 100)
 -- Nothing old: no thread. Where moving does not work, all is deleted as before
 Disk = fresh()
 Disk.keeper("dwds")("a")
@@ -130,7 +130,7 @@ files["cache/version"], able = "1", false
 files["cache/dwds/walk-1"] = "x"
 Disk = fresh()
 Disk.keeper("dwds")("a")
-assert(count("cache/dwds/walk") == 0 and files["cache/version"] == "4" and not code)
+assert(count("cache/dwds/walk") == 0 and files["cache/version"] == "5" and not code)
 -- A folder that was emptied but is still there, as on the Vita: what is not known is not looked for, and the store goes to a new folder
 able, love._os = true, "Vita"
 files["cache/dwds/pictures.bin"], files["cache/dwds/pictures.idx"], dirs["cache/dwds"] = "abc", "a 0 3\n", true

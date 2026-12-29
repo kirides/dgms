@@ -210,6 +210,24 @@ do
   assert(vm.locals[4] == 3 and not vars.password)
 end
 
+-- a bubble over somebody: 82 waits until it is gone
+do
+  local lescript = require("src.rom.lescript")
+  local code, told = u32(0, 0) .. u32(81, 7, 5, 0) .. u32(82, 7, 0) .. u32(0), nil
+  local vm = lescript.new({
+    code = Bytes.new(code),
+    start = 8,
+    flags = {},
+    vars = {},
+    items = {},
+    points = {},
+    zones = {},
+    host = { emote = function(_, slot, n) told = slot .. "/" .. n end },
+  })
+  local r = vm:resume()
+  assert(told == "7/5" and r.type == "arrive" and r.bubble == 7, "bubble")
+end
+
 -- walls: words of 32 pixels, the highest bit is the leftmost
 do
   local blocked, w, h = require("src.rom.lemaps").mask(u32(32, 2, 32, 8, 0x80000001, 0x40000000))

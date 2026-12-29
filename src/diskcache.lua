@@ -13,7 +13,7 @@ local Step = require("src.step")
 local function settings() return require("src.settings") end -- not needed by tests without a game
 local Disk = {}
 local DIR = "cache"
-local VERSION = 4 -- raise it when a reader makes something else of the same bytes
+local VERSION = 5 -- raise it when a reader makes something else of the same bytes
 -- books: by folder { at = { [name] = { from, n } or bytes }, size, file, loose, new = { names },
 -- queued = { [name of new] = true }, waiting = bytes, busy }; busy: the thread writes its files
 local ready, books, broken = false, {}, false

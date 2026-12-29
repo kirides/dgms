@@ -60,6 +60,21 @@ A new one is called after its number there: `dawndusk:177`.
 `tests/check_mods.lua` checks it with real ROMs (`DWDS_ROM`, `DAWN_ROM`; `MODS_LIST=1` lists all lines),
 `tests/test_mods.lua` the mod layer without one.
 
+## timestranger
+
+"Time Stranger Evolutions" for all games: Digimon digivolve as in Digimon Story: Time Stranger. `lines.lua` says what becomes what there,
+by names of our own, `species.lua` which numbers these are in each game; changes of mode are left out. It comes after `dawndusk`
+and changes the guests of that mod, too.
+
+- This one replaces lines, as that is what it is for. Only lines between two Digimon that are in both tables are touched, and a
+  line of the game stays where all that Time Stranger has instead is missing here. So nothing gets out of reach.
+- A new line asks for what the game asks for the same form elsewhere, with level and conditions. What only two together become
+  there (`joined` in `mod.lua`) asks to have the other one, too; in Dawn and Dusk that stays a matter of the DigiLab, whose
+  recipes are not changed. In Lost Evolution a new line needs no DigiPlates on the way, and the trees of the DigiLab show the old ones.
+
+`tests/check_timestranger.lua` checks it with a real ROM (`DWDS_ROM`, for World DS with guests `DAWN_ROM`; `MODS_LIST=1` lists all
+lines), `tests/test_timestranger.lua` without one.
+
 ## restoration
 
 "Disk Restoration" for Lost Evolution: Bug Plates are repaired with ten times the time, or with one press, and with an

@@ -6,11 +6,14 @@
 -- How it works, all of it in cells of 8 x 8 px, the tiles of the pictures:
 --   1. Neighbours were drawn as one landscape: past an exit, a picture goes on with the edge of the next one. The shift at
 --      which most px around the exit are the same is where the neighbour lies (M.register).
---   2. The ground one can walk on always shows its own place. Between two of them the cut goes where both pictures differ
---      least: a minimum cut, as in "Graphcut Textures" (Kwatra et al. 2003).
---   3. Exits have a strip of light in a colour that is nowhere else. It is cut out.
---   4. Such holes, and the corners where no picture reaches, become bridges: pieces of the same pictures that fit best to
---      what is around them, cut in as in 2.
+--   2. The ground one can walk on always shows its own place, only near a join it may be mixed. Exits have a strip of light
+--      in a colour that is nowhere else, which goes.
+--   3. The pictures are made of few tiles. Two that stand side by side somewhere in the originals fit, any others show a
+--      seam (W:learn). So a tree or a cliff that is cut through is seen as a fault.
+--   4. The rest is put together so that no faults are left: pieces of the pictures are laid over holes and faults, and a
+--      minimum cut decides which of their cells are taken (W:try, W:mend). What does not get right is thrown away and
+--      made anew. This takes some minutes; TURNS=100 gives a quick look, SEED=... another landscape, FAULTS=1 lists
+--      what is left.
 package.path = "./?.lua;" .. package.path
 local ffi = require("ffi")
 local bit = require("bit")
@@ -25,11 +28,17 @@ local HALF = CELL * CELL / 2 -- a cell with so many px to walk on is ground
 local HALFWAY = CELL / 2
 local GLOW = { near = { 72, 56 }, share = 0.9, least = 40 } -- px around an exit; share of a colour that lies there
 local SIGHT = { 328, 192 } -- px that can be seen from where the player stands
--- Cells of a bridge piece: the first size of which one fits. Large ones have fewer edges.
-local PIECES = { { 40, 26 }, { 30, 20 }, { 22, 14 }, { 14, 10 }, { 10, 7 }, { 7, 5 }, { 5, 4 }, { 3, 3 }, { 1, 1 } }
-local RING = 3 -- cells around a hole that it is compared with
-local TRIES = 150 -- so many of the best pieces are cut in for a trial
-local INTO = 6 -- cells: so far a bridge may reach into the pictures beside it
+-- Cells of the windows that are put right at once, how often that is done, and how many pieces are tried each time
+local WINDOWS = { { 10, 8 }, { 16, 12 }, { 24, 18 }, { 40, 28 }, { 64, 48 } }
+local ROUNDS, TRIES = 1200, 30
+local TURNS = 1000 -- how often a part is made anew
+-- What a pair of tiles costs that is nowhere in the originals, from one hardly seen to a hard edge (so many of the three
+-- channels together), and a cell that is not as in the original
+local SOFT, BAD, HARD, MOVED = 15, 100, 150, 0.2
+local RULER = 40 -- two plain tiles with colours further apart make a straight edge
+local STRIP = 2 -- px at the side of a tile that say what fits beside it
+local FIXED = 255 -- in W.lock: put there by plan.runs
+local MIX = 5 -- cells around the light of an exit where the ground may be another one
 
 local function note(...) io.stderr:write(string.format(...), "\n") end
 
@@ -243,7 +252,9 @@ local function glow(places, links)
 end
 
 -- The world ------------------------------------------------------------------------------------------------------------
--- Each of its cells: from[c] = place (0: nothing yet), sx[c], sy[c] = cell of its picture, lock[c] = 1: stays as it is
+-- Each of its cells: from[c] = place (0: nothing yet), sx[c], sy[c] = cell of its picture, id[c] = the tile;
+-- lock[c] = the place that has to be seen there, lane[c] = 1: ground that W:way opened, dear[c] = 1: something
+-- stands there, so better as in the original
 
 local W = {}
 W.__index = W
@@ -266,27 +277,57 @@ local function world(places)
     sx = ffi.new("int16_t[?]", w * h),
     sy = ffi.new("int16_t[?]", w * h),
     lock = ffi.new("uint8_t[?]", w * h),
+    lane = ffi.new("uint8_t[?]", w * h),
+    dear = ffi.new("uint8_t[?]", w * h),
+    id = ffi.new("int32_t[?]", w * h),
   }, W)
 end
 
--- px (x, y) of cell sx, sy of a place
-local function dot(p, sx, sy, x, y) return p.px[(sy * CELL + y) * p.w + sx * CELL + x] end
-
--- What is seen where: how different two pictures are on the px of a cell along one of its sides (2 px deep)
-local SIDES = {
-  right = { CELL - 2, CELL - 1, 0, CELL - 1 },
-  left = { 0, 1, 0, CELL - 1 },
-  down = { 0, CELL - 1, CELL - 2, CELL - 1 },
-  up = { 0, CELL - 1, 0, 1 },
-}
-local function edge(p, sx, sy, q, tx, ty, side)
-  local s, sum = SIDES[side], 0
-  for y = s[3], s[4] do
-    for x = s[1], s[2] do
-      sum = sum + differ(dot(p, sx, sy, x, y), dot(q, tx, ty, x, y))
+-- Which tiles may stand beside each other: those that do so somewhere in the pictures. The pictures are made of few tiles
+-- that come again and again, so a tree that is cut through always has two tiles side by side that never are.
+--   p.id[cell] = number of its tile, from 1 on
+--   w.right[a * N + b], w.down[a * N + b] = what it costs to have b right of a, below a; 0: it fits
+--   w.where[tile] = { place, sx, sy, ... }
+function W:learn()
+  local ids, n, where = {}, 0, {}
+  local tile = ffi.new("uint32_t[?]", CELL * CELL)
+  for nr, p in ipairs(self.places) do
+    p.nr, p.id = nr, ffi.new("int32_t[?]", p.cw * p.ch)
+    for sy = 0, p.ch - 1 do
+      for sx = 0, p.cw - 1 do
+        for y = 0, CELL - 1 do
+          ffi.copy(tile + y * CELL, p.px + (sy * CELL + y) * p.w + sx * CELL, CELL * 4)
+        end
+        local key = ffi.string(tile, CELL * CELL * 4)
+        if not ids[key] then
+          n = n + 1
+          ids[key], where[n] = n, {}
+        end
+        local id = ids[key]
+        p.id[sy * p.cw + sx] = id
+        local list = where[id]
+        list[#list + 1], list[#list + 2], list[#list + 3] = p, sx, sy
+      end
     end
   end
-  return sum
+  local N = n + 1
+  self.N, self.where = N, where
+  self.right, self.down = ffi.new("uint8_t[?]", N * N), ffi.new("uint8_t[?]", N * N)
+  for _, p in ipairs(self.places) do
+    for sy = 0, p.ch - 1 do
+      for sx = 0, p.cw - 1 do
+        local a = p.id[sy * p.cw + sx]
+        if sx < p.cw - 1 then self.right[a * N + p.id[sy * p.cw + sx + 1]] = 1 end
+        if sy < p.ch - 1 then self.down[a * N + p.id[(sy + 1) * p.cw + sx]] = 1 end
+      end
+    end
+  end
+  self:alike(self.right, { CELL - STRIP, CELL - 1, 0, CELL - 1 }, { 0, STRIP - 1, 0, CELL - 1 })
+  self:alike(self.down, { 0, CELL - 1, CELL - STRIP, CELL - 1 }, { 0, CELL - 1, 0, STRIP - 1 })
+  for i = 0, n do -- nothing there: no matter
+    self.right[i], self.right[i * N], self.down[i], self.down[i * N] = 0, 0, 0, 0
+  end
+  note("%d different tiles", n)
 end
 
 -- Minimum cut between nodes that have to stay with the old picture (-1) and those that take the new one (1).
@@ -361,113 +402,6 @@ local function cut(n, side, first, to, cap, nxt)
   return new
 end
 
--- Lays cells of the picture of p over the world: its cell (sx, sy) comes to (x, y), w x h of them. must(c, sx, sy): 1 when
--- the new one has to be seen there, -1 when it must not, 0 when the cut decides. Returns a function that does it, and how
--- much the cut shows.
-function W:lay(p, sx, sy, x, y, w, h, must)
-  local n = w * h
-  local side = ffi.new("int8_t[?]", n)
-  local first, count = ffi.new("int32_t[?]", n + 2, -1), 0
-  for i = 0, n + 1 do
-    first[i] = -1
-  end
-  local to, nxt, cap = ffi.new("int32_t[?]", 6 * n + 8), ffi.new("int32_t[?]", 6 * n + 8), ffi.new("double[?]", 6 * n + 8)
-  local function join(a, b, ab, ba)
-    to[count], cap[count], nxt[count], first[a] = b, ab, first[a], count
-    to[count + 1], cap[count + 1], nxt[count + 1], first[b] = a, ba, first[b], count + 1
-    count = count + 2
-  end
-  local function whole(i, k)
-    local cx, cy = x + i, y + k
-    if cx < 0 or cy < 0 or cx >= self.w or cy >= self.h then return -1 end
-    local a, b = sx + i, sy + k
-    if a < 0 or b < 0 or a >= p.cw or b >= p.ch then return -1 end
-    return must(cy * self.w + cx, a, b)
-  end
-  for k = 0, h - 1 do
-    for i = 0, w - 1 do
-      side[k * w + i] = whole(i, k)
-    end
-  end
-  local function known(cx, cy)
-    if cx < 0 or cy < 0 or cx >= self.w or cy >= self.h then return nil end
-    local c = cy * self.w + cx
-    return self.from[c] > 0 and c or nil
-  end
-  -- how much a cut between cell c (old picture) and its neighbour shows
-  local function cost(i, k, di, dk, one, other)
-    local sum, sides = 0, 0
-    for step = 0, 1 do
-      local ci, ck = i + step * di, k + step * dk
-      local c = known(x + ci, y + ck)
-      local a, b = sx + ci, sy + ck
-      if c and a >= 0 and b >= 0 and a < p.cw and b < p.ch then
-        sum = sum + edge(self.places[self.from[c]], self.sx[c], self.sy[c], p, a, b, step == 0 and one or other)
-        sides = sides + 1
-      end
-    end
-    return sides == 1 and 2 * sum + 1 or sum + 1 -- at the edge of what is there only one side can be compared
-  end
-  local edges = {}
-  for k = 0, h - 1 do
-    for i = 0, w - 1 do
-      local a = k * w + i
-      if side[a] == 1 then join(n, a, 1e15, 0) end
-      if side[a] == -1 then join(a, n + 1, 1e15, 0) end
-      if i < w - 1 then
-        local v = cost(i, k, 1, 0, "right", "left")
-        edges[#edges + 1] = { a, a + 1, v }
-        join(a, a + 1, v, v)
-      end
-      if k < h - 1 then
-        local v = cost(i, k, 0, 1, "down", "up")
-        edges[#edges + 1] = { a, a + w, v }
-        join(a, a + w, v, v)
-      end
-    end
-  end
-  local new = cut(n, side, first, to, cap, nxt)
-  local shows = 0
-  for _, e in ipairs(edges) do
-    if (new[e[1]] or false) ~= (new[e[2]] or false) then shows = shows + e[3] end
-  end
-  return function()
-    for i in pairs(new) do
-      local a, b = i % w, floor(i / w)
-      local c = (y + b) * self.w + x + a
-      self.from[c], self.sx[c], self.sy[c] = p.nr, sx + a, sy + b
-    end
-  end,
-    shows
-end
-
--- All places, each on its own ground
-function W:build()
-  for nr, p in ipairs(self.places) do
-    p.nr = nr
-  end
-  local own = ffi.new("uint8_t[?]", self.w * self.h)
-  for nr, p in ipairs(self.places) do
-    for cy = 0, p.ch - 1 do
-      for cx = 0, p.cw - 1 do
-        if p.walk[cy * p.cw + cx] > 0 and p.glow[cy * p.cw + cx] == 0 then
-          local c = (p.cy + cy) * self.w + p.cx + cx
-          if own[c] == 0 then own[c] = nr end
-        end
-      end
-    end
-  end
-  for nr, p in ipairs(self.places) do
-    self:lay(p, 0, 0, p.cx, p.cy, p.cw, p.ch, function(c)
-      if own[c] == nr or self.from[c] == 0 then return 1 end
-      return self.lock[c] == 1 and -1 or 0
-    end)()
-    for c = 0, self.w * self.h - 1 do
-      if own[c] == nr then self.lock[c] = 1 end
-    end
-  end
-end
-
 -- self.walk: on how many px of a cell one may stand, self.seen: which cells can be seen from there
 function W:sight()
   local w, h = self.w, self.h
@@ -513,7 +447,7 @@ function W:way(links)
           local c = cy * self.w + cx
           if cx < self.w and a > -2 and a < all + 2 and b0 >= e.light.b1 and b0 <= e.light.b2 then
             from = from or cx
-            self.walk[c], self.lock[c] = CELL * CELL, 1
+            self.walk[c], self.lane[c] = CELL * CELL, 1
           elseif from then
             for _, v in ipairs({ from, cy, cx - from, 1 }) do
               self.open[#self.open + 1] = v
@@ -526,146 +460,423 @@ function W:way(links)
   end
 end
 
--- The light of the exits goes, and ground one can walk on that looks as if it lay outside: holes
-function W:darken()
-  for c = 0, self.w * self.h - 1 do
-    local p = self.places[self.from[c]]
-    local at = p and self.sy[c] * p.cw + self.sx[c]
-    if p and (p.glow[at] == 1 or p.walk[at] < HALF and self.walk[c] == CELL * CELL) then
-      self.from[c], self.lock[c] = 0, 0
+-- Only the px at the side that two tiles share count: what fits beside a tile also fits beside those that look the same
+-- there. one, other: x1, x2, y1, y2 of these px in the first and in the second tile.
+function W:alike(fits, one, other)
+  local N = self.N
+  local function classes(strip)
+    local of, n, seen = {}, 0, {}
+    for id = 1, N - 1 do
+      local p, sx, sy = unpack(self.where[id], 1, 3)
+      local key = {}
+      for y = strip[3], strip[4] do
+        for x = strip[1], strip[2] do
+          key[#key + 1] = p.px[(sy * CELL + y) * p.w + sx * CELL + x]
+        end
+      end
+      key = table.concat(key, " ")
+      if not seen[key] then
+        n = n + 1
+        seen[key] = n
+      end
+      of[id] = seen[key]
+    end
+    return of
+  end
+  local a, b, known = classes(one), classes(other), {}
+  for i = 1, N - 1 do
+    for j = 1, N - 1 do
+      if fits[i * N + j] == 1 then known[a[i] * N + b[j]] = true end
+    end
+  end
+  local function px(id, strip, x, y)
+    local p, sx, sy = unpack(self.where[id], 1, 3)
+    return p.px[(sy * CELL + strip[3] + y) * p.w + sx * CELL + strip[1] + x]
+  end
+  local lying = one[2] - one[1] == CELL - 1
+  local function plain(id, strip, at) -- the colour of its px beside the other tile, when they all have the same
+    local first = lying and px(id, strip, 0, at) or px(id, strip, at, 0)
+    for k = 1, CELL - 1 do
+      if (lying and px(id, strip, k, at) or px(id, strip, at, k)) ~= first then return nil end
+    end
+    return first
+  end
+  local pa, pb = {}, {}
+  for i = 1, N - 1 do
+    pa[i], pb[i] = plain(i, one, STRIP - 1), plain(i, other, 0)
+  end
+  for i = 1, N - 1 do
+    for j = 1, N - 1 do
+      if known[a[i] * N + b[j]] then
+        -- a few clearings end as if cut with a ruler in the original, too: no more of these than need be
+        fits[i * N + j] = pa[i] and pb[j] and differ(pa[i], pb[j]) > RULER and SOFT * 2 or 0
+      else -- the more, the harder the edge
+        local sum = 0
+        for k = 0, CELL - 1 do
+          local off = lying and differ(px(i, one, k, STRIP - 1), px(j, other, k, 0))
+            or differ(px(i, one, STRIP - 1, k), px(j, other, 0, k))
+          sum = sum + min(HARD, off)
+        end
+        fits[i * N + j] = SOFT + floor((BAD - SOFT) * sum / CELL / HARD)
+      end
     end
   end
 end
 
--- The best pieces for a window of w x h cells at x, y: { p = place, sx, sy = cell of its picture, off }
-function W:find(x, y, w, h)
-  local n, old = 0, ffi.new("uint32_t[?]", w * h * 16)
-  local need = {} -- cells without a picture
-  local ox, oy = ffi.new("int16_t[?]", w * h * 16), ffi.new("int16_t[?]", w * h * 16)
-  for k = 0, h - 1 do
-    for i = 0, w - 1 do
-      local cx, cy = x + i, y + k
-      if cx >= 0 and cy >= 0 and cx < self.w and cy < self.h then
-        local c = cy * self.w + cx
-        if self.from[c] == 0 then
-          need[#need + 1] = { i, k, self.walk[c] >= HALF and 1 or self.walk[c] == 0 and 0 or 2 }
-        else
-          local near = false
-          for v = max(0, cy - RING), min(self.h - 1, cy + RING) do
-            for u = max(0, cx - RING), min(self.w - 1, cx + RING) do
-              near = near or self.from[v * self.w + u] == 0
-            end
-          end
-          if near then
-            local p = self.places[self.from[c]]
-            for b = 1, CELL - 1, 2 do
-              for a = b % 4 == 1 and 0 or 1, CELL - 1, 2 do
-                old[n], ox[n], oy[n] = dot(p, self.sx[c], self.sy[c], a, b), i * CELL + a, k * CELL + b
-                n = n + 1
-              end
-            end
-          end
-        end
-      end
-    end
-  end
-  local list, limit = {}, math.huge
-  for _, p in ipairs(self.places) do
-    for sy = 0, p.ch - h do
-      for sx = 0, p.cw - w do
-        local ok = true
-        for _, c in ipairs(need) do
-          local at = (sy + c[2]) * p.cw + sx + c[1]
-          -- ground looks like ground, and what one can't walk on does not
-          if p.lit[at] == 1 or c[3] == 1 and p.walk[at] < HALF or c[3] == 0 and p.walk[at] > 0 then
-            ok = false
-            break
-          end
-        end
-        if ok then
-          local sum, base = 0, sy * CELL * p.w + sx * CELL
-          for i = 0, n - 1 do
-            sum = sum + min(150, differ(old[i], p.px[base + oy[i] * p.w + ox[i]]))
-            if sum >= limit then break end
-          end
-          if sum < limit then
-            list[#list + 1] = { p = p, sx = sx, sy = sy, off = sum }
-            table.sort(list, function(a, b) return a.off < b.off end)
-            list[TRIES + 1] = nil
-            if list[TRIES] then limit = list[TRIES].off end
-          end
-        end
-      end
-    end
-  end
-  return list
+-- May the picture of p show its cell `at` in cell c of the world? own: it is at the place's own spot
+function W:may(c, p, at, own)
+  if self.lock[c] > 0 then return own and self.lock[c] == p.nr end
+  if p.glow[at] == 1 or p.lit[at] == 1 and not own then return false end
+  -- ground looks like ground, and what one can't walk on does not
+  local walk = self.walk[c]
+  if walk >= HALF then return p.walk[at] >= HALF end
+  return walk > 0 or p.walk[at] == 0
 end
 
--- near[c]: is there a gap between the pictures within INTO cells? Beside ground nothing gives way.
-function W:shore()
-  local near = ffi.new("uint8_t[?]", self.w * self.h)
+-- All places, each on its own ground, which stays as it is. Elsewhere the first one that has a picture
+function W:build(keep, runs)
+  local near = ffi.new("uint8_t[?]", self.w * self.h) -- at a join the ground of both may be mixed
+  local function mark(x, y)
+    for v = max(0, y - MIX), min(self.h - 1, y + MIX) do
+      local a = max(0, x - MIX)
+      ffi.fill(near + v * self.w + a, min(self.w - 1, x + MIX) - a + 1, 1)
+    end
+  end
   for y = 0, self.h - 1 do
     for x = 0, self.w - 1 do
-      if self.from[y * self.w + x] == 0 and self.walk[y * self.w + x] == 0 then
-        for v = max(0, y - INTO), min(self.h - 1, y + INTO) do
-          local a = max(0, x - INTO)
-          ffi.fill(near + v * self.w + a, min(self.w - 1, x + INTO) - a + 1, 1)
+      if self.lane[y * self.w + x] == 1 then mark(x, y) end
+    end
+  end
+  for _, p in ipairs(self.places) do
+    for sy = 0, p.ch - 1 do
+      for sx = 0, p.cw - 1 do
+        if p.glow[sy * p.cw + sx] == 1 then mark(p.cx + sx, p.cy + sy) end
+      end
+    end
+  end
+  for nr, p in ipairs(self.places) do
+    for sy = 0, p.ch - 1 do
+      for sx = 0, p.cw - 1 do
+        local c, at = (p.cy + sy) * self.w + p.cx + sx, sy * p.cw + sx
+        local ground = p.walk[at] >= HALF or p.walk[at] > 0 and self.lane[c] == 0
+        if ground and near[c] == 0 and self.lock[c] == 0 and p.glow[at] == 0 then
+          self.lock[c] = nr
         end
       end
     end
   end
-  return near
+  for _, o in ipairs(keep) do -- what stands there needs its ground
+    for cy = max(0, floor(o.y / CELL) - 2), min(self.h - 1, floor(o.y / CELL)) do
+      for cx = max(0, floor(o.x / CELL) - 1), min(self.w - 1, floor(o.x / CELL) + 1) do
+        local c, p = cy * self.w + cx, o.p
+        local sx, sy = cx - p.cx, cy - p.cy
+        if self.lock[c] == 0 and self.walk[c] == 0 and sx >= 0 and sy >= 0 and sx < p.cw and sy < p.ch then
+          self.dear[c] = 1
+        end
+      end
+    end
+  end
+  for _, run in ipairs(runs) do
+    local p
+    for _, o in ipairs(self.places) do
+      p = o.index == run.place and o or p
+    end
+    for turn = 1, run.times do
+      for i = 0, run.w - 1 do
+        for k = 0, run.h - 1 do
+          local sx, sy = run.x + i, run.y + floor(i / 2) + k
+          local x, y = p.cx + sx + turn * run.w * run.to, p.cy + sy + turn * run.w / 2 * run.to
+          local c = y * self.w + x
+          if x >= 0 and y >= 0 and x < self.w and y < self.h and self.lock[c] == 0 and self.walk[c] == 0 then
+            self.from[c], self.sx[c], self.sy[c], self.id[c] = p.nr, sx, sy, p.id[sy * p.cw + sx]
+            self.lock[c] = FIXED
+          end
+        end
+      end
+    end
+  end
+  for nr, p in ipairs(self.places) do
+    for sy = 0, p.ch - 1 do
+      for sx = 0, p.cw - 1 do
+        local c = (p.cy + sy) * self.w + p.cx + sx
+        if self.from[c] == 0 and self:may(c, p, sy * p.cw + sx, true) then
+          self.from[c], self.sx[c], self.sy[c], self.id[c] = nr, sx, sy, p.id[sy * p.cw + sx]
+        end
+      end
+    end
+  end
 end
 
--- Fills the holes, those beside the most of what is there first
-function W:bridge()
-  local pieces, sum, near = 0, 0, self:shore()
-  while true do
-    local best, bx, by = 0, nil, nil
-    for y = 0, self.h - 1 do
-      for x = 0, self.w - 1 do
-        local c = y * self.w + x
-        if self.from[c] == 0 and self.seen[c] == 1 then
-          local n = 0
-          for v = max(0, y - 2), min(self.h - 1, y + 2) do
-            for u = max(0, x - 2), min(self.w - 1, x + 2) do
-              if self.from[v * self.w + u] > 0 then n = n + 1 end
-            end
-          end
-          if self.walk[c] > 0 then n = n + 100 end
-          if n > best then
-            best, bx, by = n, x, y
-          end
+-- Cells that do not fit to the next one, and holes: { cell, ... }, and how many there are of both
+function W:faults(x1, y1, x2, y2)
+  local list, bad, holes, w, N = {}, 0, 0, self.w, self.N
+  for y = y1 or 0, (y2 or self.h) - 1 do
+    for x = x1 or 0, (x2 or w) - 1 do
+      local c = y * w + x
+      local id = self.id[c]
+      if id == 0 then
+        if self.seen[c] == 1 then
+          holes = holes + 1
+          list[#list + 1] = c
+        end
+      else
+        local r = x < w - 1 and self.right[id * N + self.id[c + 1]] or 0
+        local d = y < self.h - 1 and self.down[id * N + self.id[c + w]] or 0
+        if r + d > 0 then
+          bad = bad + r + d
+          list[#list + 1] = c
         end
       end
     end
-    if not bx then break end
-    local done = false
-    for _, size in ipairs(PIECES) do
-      local w, h = size[1], size[2]
-      local x, y = max(0, min(self.w - w, bx - floor(w / 2))), max(0, min(self.h - h, by - floor(h / 2)))
-      local least = math.huge
-      for _, o in ipairs(self:find(x, y, w, h)) do
-        local p = o.p
-        local go, shows = self:lay(p, o.sx, o.sy, x, y, w, h, function(c, a, b)
-          if self.from[c] == 0 then return 1 end
-          local at = b * p.cw + a
-          if near[c] == 0 or self.lock[c] == 1 or self.walk[c] > 0 or p.walk[at] > 0 or p.lit[at] == 1 then return -1 end
-          return 0
-        end)
-        if shows < least then
-          least, done = shows, go
-        end
-      end
-      if done then
-        done()
-        pieces, sum = pieces + 1, sum + least
-        break
-      end
-    end
-    if not done then error(("nothing fits at %d, %d"):format(bx, by)) end
   end
-  note("%d bridge pieces, their edges show %.0f", pieces, sum)
+  return list, bad, holes
+end
+
+-- What a hole costs: little at first, so that only fills it what goes on well
+local HOLES = { 1, 3, 10, 40, 200 }
+local HOLE = 1
+local MOST = 64 * 48 -- cells of a window
+local to, nxt, cap = ffi.new("int32_t[?]", 14 * MOST), ffi.new("int32_t[?]", 14 * MOST), ffi.new("double[?]", 14 * MOST)
+local first, side = ffi.new("int32_t[?]", MOST + 2), ffi.new("int8_t[?]", MOST)
+local pay0, pay1, fresh = ffi.new("double[?]", MOST), ffi.new("double[?]", MOST), ffi.new("int32_t[?]", MOST)
+
+-- Tries the picture of p in the window x, y, w, h, its cell (sx, sy) at the upper left. Each cell takes it or stays as it
+-- is, whatever leaves the fewest wrong pairs (an expansion move, Boykov et al. 2001). Returns what that saves and the
+-- cells that change.
+function W:try(p, sx, sy, x, y, w, h)
+  local N, W_, right, down, id = self.N, self.w, self.right, self.down, self.id
+  local n, count = w * h, 0
+  local ownx, owny = sx - x == -p.cx, sy - y == -p.cy
+  local own = ownx and owny
+  local any = false
+  for k = 0, h - 1 do
+    for i = 0, w - 1 do
+      local c, a, b, j = (y + k) * W_ + x + i, sx + i, sy + k, k * w + i
+      first[j], fresh[j], pay0[j], pay1[j] = -1, 0, 0, 0
+      side[j] = -1
+      if a >= 0 and b >= 0 and a < p.cw and b < p.ch and self:may(c, p, b * p.cw + a, own) then
+        side[j], fresh[j] = 0, p.id[b * p.cw + a]
+        any = true
+        pay1[j] = own and 0 or self.dear[c] == 1 and BAD or MOVED
+        if id[c] == 0 then
+          pay0[j] = self.seen[c] == 1 and HOLE or 0
+        else
+          local q = self.places[self.from[c]]
+          pay0[j] = (self.sx[c] + q.cx == x + i and self.sy[c] + q.cy == y + k) and 0 or MOVED
+        end
+      end
+    end
+  end
+  if not any then return 0 end
+  first[n], first[n + 1] = -1, -1
+  local function join(a, b, ab)
+    to[count], cap[count], nxt[count], first[a] = b, ab, first[a], count
+    to[count + 1], cap[count + 1], nxt[count + 1], first[b] = a, 0, first[b], count + 1
+    count = count + 2
+  end
+  local function pair(i, j, ci, cj, fits)
+    local oi, oj = id[ci], id[cj]
+    local A = fits[oi * N + oj]
+    if j < 0 then -- beyond the window
+      pay0[i] = pay0[i] + A
+      pay1[i] = pay1[i] + fits[fresh[i] * N + oj]
+      return
+    elseif i < 0 then
+      pay0[j] = pay0[j] + A
+      pay1[j] = pay1[j] + fits[oi * N + fresh[j]]
+      return
+    end
+    local ni, nj = side[i] == 0, side[j] == 0
+    if not ni and not nj then return end
+    local B = nj and fits[oi * N + fresh[j]] or 0
+    local C = ni and fits[fresh[i] * N + oj] or 0
+    if not ni then
+      pay0[j], pay1[j] = pay0[j] + A, pay1[j] + B
+    elseif not nj then
+      pay0[i], pay1[i] = pay0[i] + A, pay1[i] + C
+    else
+      A = min(A, B + C)
+      if C > A then
+        pay1[i] = pay1[i] + C - A
+      else
+        pay0[i] = pay0[i] + A - C
+      end
+      pay0[j] = pay0[j] + C
+      if B + C - A > 0 then join(j, i, B + C - A) end
+    end
+  end
+  for k = 0, h - 1 do
+    for i = 0, w - 1 do
+      local c, j = (y + k) * W_ + x + i, k * w + i
+      if i < w - 1 then
+        pair(j, j + 1, c, c + 1, right)
+      elseif x + w < W_ and side[j] == 0 then
+        pair(j, -1, c, c + 1, right)
+      end
+      if i == 0 and x > 0 and side[j] == 0 then pair(-1, j, c - 1, c, right) end
+      if k < h - 1 then
+        pair(j, j + w, c, c + W_, down)
+      elseif y + h < self.h and side[j] == 0 then
+        pair(j, -1, c, c + W_, down)
+      end
+      if k == 0 and y > 0 and side[j] == 0 then pair(-1, j, c - W_, c, down) end
+    end
+  end
+  for j = 0, n - 1 do
+    if side[j] == 0 then
+      local d = pay0[j] - pay1[j]
+      if d > 0 then
+        join(n, j, d)
+      elseif d < 0 then
+        join(j, n + 1, -d)
+      end
+    end
+  end
+  local new = cut(n, side, first, to, cap, nxt)
+  if not next(new) then return 0 end
+  -- what it really saves
+  local before, after = 0, 0
+  local function now(j, c) return j and new[j] and fresh[j] or id[c] end
+  for k = -1, h - 1 do
+    for i = -1, w - 1 do
+      local cx, cy = x + i, y + k
+      if cx >= 0 and cy >= 0 then
+        local c, j = cy * W_ + cx, k * w + i
+        local here, inside = i >= 0 and k >= 0, false
+        if here and new[j] then
+          inside = true
+          if id[c] == 0 then
+            before = before + (self.seen[c] == 1 and HOLE or 0)
+          else
+            local q = self.places[self.from[c]]
+            before = before + ((self.sx[c] + q.cx == cx and self.sy[c] + q.cy == cy) and 0 or MOVED)
+          end
+          after = after + (own and 0 or self.dear[c] == 1 and BAD or MOVED)
+        end
+        if k >= 0 and cx < W_ - 1 then
+          local o = i < w - 1 and j + 1 or nil
+          if inside or o and new[o] then
+            before = before + right[id[c] * N + id[c + 1]]
+            after = after + right[now(here and j, c) * N + now(o, c + 1)]
+          end
+        end
+        if i >= 0 and cy < self.h - 1 then
+          local o = k < h - 1 and j + w or nil
+          if inside or o and new[o] then
+            before = before + down[id[c] * N + id[c + W_]]
+            after = after + down[now(here and j, c) * N + now(o, c + W_)]
+          end
+        end
+      end
+    end
+  end
+  return before - after, new
+end
+
+local seed = 7
+local function random(n) -- 0 to n - 1, the same on every computer
+  seed = (seed * 16807) % 2147483647
+  return seed % n
+end
+
+-- One window around cell `spot`: the piece of the pictures that saves most there, of those that go on with a tile that
+-- is there. Returns whether there was one.
+function W:patch(spot, most)
+  local size = WINDOWS[random(most or #WINDOWS) + 1]
+  local w, h = min(size[1], self.w), min(size[2], self.h)
+  local cx, cy = spot % self.w, floor(spot / self.w)
+  local x = max(0, min(self.w - w, cx - floor(w / 4) - random(floor(w / 2))))
+  local y = max(0, min(self.h - h, cy - floor(h / 4) - random(floor(h / 2))))
+  local saved, best, new, tried = 0.001, nil, nil, {}
+  local function try(p, dx, dy) -- the cell of p that comes to cell (0, 0) of the world
+    local key = p.nr * 1e6 + (dx + 500) * 1000 + dy + 500
+    if tried[key] then return end
+    tried[key] = true
+    local saves, cells = self:try(p, x + dx, y + dy, x, y, w, h)
+    if saves > saved then
+      saved, best, new = saves, { p, x + dx, y + dy }, cells
+    end
+  end
+  for _, p in ipairs(self.places) do
+    try(p, -p.cx, -p.cy)
+  end
+  for _ = 1, TRIES do
+    local u, v = cx + random(9) - 4, cy + random(9) - 4
+    local id = u >= 0 and v >= 0 and u < self.w and v < self.h and self.id[v * self.w + u] or 0
+    if id > 0 then
+      local where = self.where[id]
+      local o = random(#where / 3) * 3
+      try(where[o + 1], where[o + 2] - u, where[o + 3] - v)
+    end
+  end
+  if not best then return false end
+  for j in pairs(new) do
+    local i, k = j % w, floor(j / w)
+    local c = (y + k) * self.w + x + i
+    local p, sx, sy = best[1], best[2] + i, best[3] + k
+    self.from[c], self.sx[c], self.sy[c], self.id[c] = p.nr, sx, sy, p.id[sy * p.cw + sx]
+  end
+  return true
+end
+
+function W:rounds(rounds, most)
+  local list, bad, holes = self:faults()
+  for round = 1, rounds do
+    if #list == 0 then break end
+    HOLE = HOLES[min(#HOLES, 1 + floor(round / rounds * 1.5 * #HOLES))]
+    if self:patch(list[random(#list) + 1], most) then
+      list, bad, holes = self:faults()
+    end
+  end
+  return list, bad, holes
+end
+
+-- Puts right what W:faults finds: first everywhere, then again and again what lies around a fault is thrown away and made
+-- anew, and stays when it is better
+function W:mend(rounds, again)
+  local list, bad, holes = self:rounds(rounds)
+  note("edges %d, %d holes", bad, holes)
+  local n = self.w * self.h
+  local kept = {}
+  for _, name in ipairs({ "from", "sx", "sy", "id" }) do
+    kept[name] = ffi.new(ffi.typeof(self[name]), n)
+  end
+  local all = self.faults
+  for turn = 1, again do
+    if #list == 0 then break end
+    for name, copy in pairs(kept) do
+      ffi.copy(copy, self[name], ffi.sizeof(copy))
+    end
+    local spot = list[random(#list) + 1]
+    local w, h = 4 + random(30), 4 + random(24)
+    local x, y = spot % self.w - random(w), floor(spot / self.w) - random(h)
+    for v = max(0, y), min(self.h, y + h) - 1 do
+      for u = max(0, x), min(self.w, x + w) - 1 do
+        local c = v * self.w + u
+        if self.lock[c] == 0 then self.from[c], self.id[c] = 0, 0 end
+      end
+    end
+    -- only what is wrong around there
+    local x1, y1, x2, y2 = max(0, x - 12), max(0, y - 12), min(self.w, x + w + 12), min(self.h, y + h + 12)
+    self.faults = function(me) return all(me, x1, y1, x2, y2) end
+    self:rounds(12 + random(30), 4)
+    self.faults = nil
+    local now, b, o = self:faults()
+    if b + 200 * o <= bad + 200 * holes then
+      list, bad, holes = now, b, o
+    else
+      for name, copy in pairs(kept) do
+        ffi.copy(self[name], copy, ffi.sizeof(copy))
+      end
+    end
+    if turn % 250 == 0 then note("turn %d: edges %d, %d holes", turn, bad, holes) end
+  end
+  note("edges %d, %d holes are left", bad, holes)
+  if os.getenv("FAULTS") then
+    for _, c in ipairs(list) do
+      note("fault %d %d", c % self.w * CELL, floor(c / self.w) * CELL)
+    end
+  end
 end
 
 -- { [place] = { x, y, w, h, sx, sy, ... } } in cells: the world in rectangles
@@ -728,11 +939,18 @@ local function region(maps, plan)
   arrange(places, byNumber, links, plan.at)
   glow(places, links)
   local w = world(places)
-  w:build()
+  seed = tonumber(os.getenv("SEED")) or plan.seed or seed
+  w:learn()
   w:sight()
   w:way(links)
-  w:darken()
-  w:bridge()
+  local keep = {}
+  for _, p in ipairs(places) do
+    for _, o in ipairs(maps.objects and maps.objects(p.index) or {}) do
+      keep[#keep + 1] = { p = p, x = p.x + o.x, y = p.y + o.y }
+    end
+  end
+  w:build(keep, plan.runs or {})
+  w:mend(ROUNDS, tonumber(os.getenv("TURNS")) or TURNS)
   local out = {}
   local function put(...) out[#out + 1] = string.format(...) end
   put("  {")

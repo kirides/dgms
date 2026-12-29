@@ -123,8 +123,9 @@ the five places of Data Forest and four of Chip Forest.
 - `plan.lua` says which places belong together. `<game>.lua` is made from that and a ROM, and holds only numbers: where each
   place lies, which cells of its picture are seen, and which ground is opened at the joins. No picture is stored.
 - The pictures of neighbouring places show the same landscape at their exits, so `tools/seamless.lua` finds by itself how they
-  fit. It cuts them along the line that shows least, takes out the light at the exits, and fills gaps with pieces of
-  the same pictures.
+  fit. Everything beside the ways is put together from pieces of the same pictures, so that only tiles stand side by side
+  that do so in the original, too: no tree and no cliff is cut through. What nothing in the pictures ends, like a river, can
+  run on as a strip (`runs` in `plan.lua`).
 - To the game the player is in one place as ever, with its script, enemies and saves (`src/seamless.lua`). At a join the
   scripts of both places run, but nothing goes dark. When a script has something to say there, or does not let the player
   through, it is as without the mod.

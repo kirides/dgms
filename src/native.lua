@@ -24,6 +24,17 @@ function N.call(name, ...)
   return handed(job:finish())
 end
 
+-- Whether the C++ has this one: an app gets a new game first and its new engine at the next start
+local known = {}
+function N.knows(name)
+  if not N.there then return false end
+  if known[name] == nil then
+    local ok, why = pcall(N.engine.run, name)
+    known[name] = ok or not tostring(why):find("not known", 1, true)
+  end
+  return known[name]
+end
+
 -- Whether this runs in a task, and may take many frames
 function N.apart()
   local co = coroutine.running()

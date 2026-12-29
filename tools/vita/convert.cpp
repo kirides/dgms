@@ -144,6 +144,35 @@ bool expand(Bytes in, size_t size, std::string &result)
 	return true;
 }
 
+bool backwards(Bytes in, size_t from, size_t stop, size_t want, std::string &result)
+{
+	if (from > in.size)
+		return false;
+	const uint8_t *s = in.data;
+	want = std::min(want, from > stop ? (from - stop + 1) * 9 + 18 : 0); // two bytes become 18 at most
+	result.resize(want);
+	uint8_t *out = (uint8_t *) &result[0];
+	size_t r = from, o = 0; // s[r - 1] is next; out is filled from its first byte on and turned round afterwards
+	while (r > stop && o < want)
+	{
+		uint8_t flags = s[--r];
+		for (int k = 0; k < 8 && r > stop && o < want; k++, flags <<= 1)
+			if (flags & 128)
+			{
+				if (r < 2)
+					return false;
+				size_t x = s[r - 1] << 8 | s[r - 2];
+				r -= 2;
+				copy(out, o, (x & 0xFFF) + 3, std::min((x >> 12) + 3, want - o), want);
+			}
+			else
+				out[o++] = s[--r];
+	}
+	result.resize(o);
+	std::reverse(result.begin(), result.end());
+	return true;
+}
+
 // Eight px of 4 bits as eight bytes, each more by `bank` unless it is 0
 static uint64_t apart(uint32_t four, int bank)
 {

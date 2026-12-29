@@ -21,6 +21,15 @@ local clear, dot = "\1\1\1\0", "\1\1\1\255"
 local sp = { w = 2, h = 4, rgba = dot:rep(8) .. clear:rep(5) .. dot .. dot:rep(2) }
 assert(Sprites.height(sp, { frame = 1, ay = 4 }) == 2 and Sprites.height(sp, { frame = 0, ay = 4 }) == 4)
 assert(Sprites.height({ w = 1, h = 2, rgba = clear:rep(2) }, { frame = 0, ay = 2 }) == 2, "nothing to see")
+-- where a bubble stands: as the file of the figure tells it, else at the upper right corner of what is seen
+do
+  local x, y = Sprites.corner({ corner = { 15, -28 } }, { bw = 12, bh = 10 })
+  assert(x == 15 and y == -28, "not the box that blocks the way")
+  x, y = Sprites.corner(sp, { frame = 0, ay = 4, bw = 12, bh = 1 })
+  assert(x == 6 and y == -4)
+  x, y = Sprites.corner(nil, nil)
+  assert(x == 9 and y == -24)
+end
 
 -- a picture for several targets follows the line they stand on; on level ground nothing changes
 assert(

@@ -198,6 +198,7 @@ end
 -- before, and at the end of the line if there was none. When a scene has sent the team away or uses their slots for
 -- others, it stays like that.
 function Field:relieve()
+  if not self.trail then return end -- nobody follows there
   local last -- of those who follow
   for i = 1, 3 do
     local m, o = App.state.party[i], self.slots[i]

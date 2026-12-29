@@ -1,1 +1,2 @@
+- System page: vertical tabs General, Video, Input, Performance, and fixes and mods. "Back to the game list" is at the top, and left and right change a setting in both directions.
 - Version history: the notes of the last releases are listed by release, and what was missing in them is there now.

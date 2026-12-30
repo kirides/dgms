@@ -669,14 +669,36 @@ local function rise(turn, x, y, h, away, place, dt)
   if fresh then risen = best end
 end
 
+-- Nothing in the way moves, so there is room as before while the player and the camera stay as they are: that takes 1 to 2 ms
+-- on old phones. Not before all walls are there.
+local was = {}
+local function same(...)
+  local all = here.area.solid and here.area.solid.ready and not here.fresh
+  for i = 1, select("#", ...) do
+    local v = select(i, ...)
+    if was[i] ~= v then all, was[i] = false, v end
+  end
+  return all
+end
+
 local by_him = {} -- what Land.look gets
 local function behind(field, x, y, h)
   local t = V.turn
   y, h = y - BY_HIM.up, h + BY_HIM.up -- above the same spot of the ground
   local want = BY_HIM.away / t.zoom
   local dt = math.max(0, field.t - (here.back or field.t))
-  rise(t, x, y, h, want, field.index, dt)
-  local free = room(t, risen, x, y, h, want, field.index)
+  local still = same(here.area, field.index, x, y, h, want, t.yaw, t.tilt)
+  if not still then
+    was.free, was.looked = nil, false
+    rise(t, x, y, h, want, field.index, dt)
+  elseif not was.looked then
+    looks, was.looked = 0, true
+    rise(t, x, y, h, want, field.index, dt)
+  elseif risen ~= rises then
+    risen = math.abs(rises - risen) < 0.1 and rises or risen + (rises - risen) * math.min(1, RISE.soon * dt)
+  end
+  local free = was.free or room(t, risen, x, y, h, want, field.index)
+  was.free = still and risen == rises and free or nil
   -- at once to it, and slowly back
   if not distance or free < distance then
     distance = free
@@ -1177,7 +1199,10 @@ local function paint(field)
   local clear = area.backs and area.backs[field.index] or area.sea and area.sea.colour or field.back or { 0, 0, 0 }
   lg.setCanvas(on.depth and { on.canvas, depthstencil = on.depth } or { on.canvas, depth = true })
   lg.clear(math.max(0, clear[1] - dark), math.max(0, clear[2] - dark), math.max(0, clear[3] - dark), 1, true, true)
+  local sent = {} -- it is the same for all in this picture
   local function send(s)
+    if sent[s] then return end
+    sent[s] = true
     s:send("eye", { eye.x, eye.y, eye.h, eye.far and 1 / eye.far or 0 })
     s:send("page", { mx, my, fine, 0 })
     s:send("deep", { eye.a, eye.b })

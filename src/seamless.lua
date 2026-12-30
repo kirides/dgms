@@ -79,6 +79,7 @@ function S.enter(content, region, index)
     end
     here:order()
     here.open = {}
+    here.ways = {}
     for i = 1, #region.open, 4 do
       local x, y, w, h = unpack(region.open, i, i + 3)
       for cy = y, y + h - 1 do
@@ -163,7 +164,8 @@ local function ground(p, x, y)
   return near
 end
 
-function W:strip(a, b)
+-- pair: the two places it joins, it is closed while the story keeps one of them shut
+function W:strip(a, b, pair)
   local dx, dy = b[1] - a[1], b[2] - a[2]
   local long = dx * dx + dy * dy
   for cy = floor((math.min(a[2], b[2]) - PATH) / CELL), floor((math.max(a[2], b[2]) + PATH) / CELL) do
@@ -171,7 +173,9 @@ function W:strip(a, b)
       local x, y = cx * CELL + CELL / 2, cy * CELL + CELL / 2
       local at = long > 0 and math.max(0, math.min(1, ((x - a[1]) * dx + (y - a[2]) * dy) / long)) or 0
       if (a[1] + dx * at - x) ^ 2 + (a[2] + dy * at - y) ^ 2 < PATH * PATH then
-        self.open[cy * self.region.w + cx] = true
+        local cell = cy * self.region.w + cx
+        self.ways[cell] = self.ways[cell] or {}
+        table.insert(self.ways[cell], pair)
       end
     end
   end
@@ -190,9 +194,10 @@ function W:path(p, x1, y1, q, x2, y2)
     end
   end
   if not a then return end
-  self:strip({ x1, y1 }, a)
-  self:strip(a, b)
-  self:strip(b, { x2, y2 })
+  local pair = { p.data.place, q.data.place }
+  self:strip({ x1, y1 }, a, pair)
+  self:strip(a, b, pair)
+  self:strip(b, { x2, y2 }, pair)
 end
 
 function W:bridge()
@@ -227,7 +232,11 @@ function W:wall(x, y)
   for _, p in ipairs(self.list) do
     if p ~= self.place and not self.shut[p.data.place] and not p.map.blocked(px - p.x, py - p.y) then return false end
   end
-  return not self.open[floor(py / CELL) * self.region.w + floor(px / CELL)]
+  local cell = floor(py / CELL) * self.region.w + floor(px / CELL)
+  for _, pair in ipairs(self.ways[cell] or {}) do
+    if not self.shut[pair[1]] and not self.shut[pair[2]] then return false end
+  end
+  return not self.open[cell]
 end
 
 function W:join(k)

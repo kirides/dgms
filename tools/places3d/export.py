@@ -1,5 +1,8 @@
 # Makes the files of a 3D area for a resource pack (docs/modding.md, "Areas in 3D") out of a Blender file:
-#   blender -b "Area.blend" -P tools/places3d/export.py -- area.json OUT_FOLDER [--only high] [--samples 256]
+#   blender -b "Area.blend" -P tools/places3d/export.py -- area.json OUT_FOLDER --plan
+#   blender -b "Area.blend" -P tools/places3d/export.py -- area.json OUT_FOLDER --parts 1,2 [--only high] [--samples 256] [--draft]
+# The first looks at the whole area: the heights, and plan.json with a fingerprint of each part. The second loads only what is
+# near these parts and makes them. batch.py does both for several areas, and only what has changed.
 # The Blender file shows the area as the pictures of the game do: from the south, 30 degrees from above, 16 px of the
 # picture for one unit. It has a collection "<Area> 1", "<Area> 2", ... for each part, a collection "Walkable" and
 # "Water"; what is in other collections is left out. area.json says where the pictures of the places lie in it:
@@ -15,7 +18,7 @@
 #   farms: { picture: number }: instead of places, for the picture of a farm
 #   fine: 2.5: so many times the usual triangles, for a room, of which only one is shown at a time
 #         { level: 2.5, ... } for each level
-#   whole: [part of a name, ...]: these keep all of their triangles, except in lowest
+#   whole: [part of a name, ...]: these keep all of their triangles
 #   sharp: 2: textures of low and lowest have sides so many times as long, for a small area with fine paint
 #   moved: { number of a part: [place, x, y, w, h, dx, dy] }: while the player is in this place, the part lies dx, dy px away
 #           from where it is else, and so does the ground in that part of the picture. For a place whose halves the landscape
@@ -35,7 +38,7 @@
 #   heights.bin       how high the ground is that one sees at each 4 x 4 px of the picture, one byte each
 #   area.lua          what the game has to know about them
 import time
-import bpy, bmesh, sys, os, json, math, struct
+import bpy, bmesh, sys, os, json, math, struct, hashlib
 import numpy as np
 from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -49,8 +52,20 @@ def option(name, usual):
 AREA, OUT = json.load(open(args[0])), args[1]
 SAMPLES = int(option("samples", 256))
 ONLY = option("only", None)
-PARTS = option("parts", None)
-ONCE = not ONLY or "," in ONLY  # there are levels that can take over the light of the first
+TIMES = "--times" in args  # says how long each step takes, and how much memory
+began = time.time()
+def step(what):
+    if not TIMES: return
+    used = ""
+    if os.name == "nt":
+        import ctypes
+        c = (ctypes.c_size_t * 10)(); ctypes.windll.kernel32.K32GetProcessMemoryInfo(ctypes.c_void_p(-1), c, 80); used = f", {c[9] / 2 ** 30:.2f} GB, at most {c[8] / 2 ** 30:.2f}"
+    print(f"STEP {time.time() - began:.1f} s{used}: {what}", flush=True)
+PLAN = "--plan" in args
+PARTS = [int(k) for k in option("parts", "").split(",") if k]  # from 1
+DRAFT = "--draft" in args  # to look at: a smaller texture
+VERSION = 13  # one more when parts come out differently than before, so that all of them are made again
+if not PLAN and not PARTS: raise SystemExit("--plan or --parts is needed")
 os.makedirs(OUT, exist_ok=True)
 
 ZK = 16 * math.cos(math.radians(30))  # px of the picture for a unit of height
@@ -64,6 +79,7 @@ LEVELS = {
     "low": dict(flat=.08, side=512, ground=1.4, other=3, least=70, most=12000),
     "lowest": dict(flat=.08, side=256, ground=.7, other=1.2, least=24, most=3500),  # what is far away on small devices
 }
+if DRAFT: LEVELS["high"]["side"] = 1024
 for n in ("low", "lowest"): LEVELS[n]["side"] *= AREA.get("sharp", 1)
 for n, l in LEVELS.items():
     by = AREA.get("fine", 1); by = by.get(n, 1) if isinstance(by, dict) else by
@@ -75,8 +91,12 @@ if "scene" in AREA: bpy.context.window.scene = bpy.data.scenes[AREA["scene"]]
 scene = bpy.context.scene
 name = AREA["area"]
 parts = [[bpy.data.collections[c] for c in p] for p in AREA.get("parts") or [[f"{name} {i + 1}"] for i in range(len(AREA["order"]))]]
+holds = {}  # name of an object -> names of the collections it is in: Blender looks through all of them each time it is asked
+for c in bpy.data.collections:
+    for o in c.objects: holds.setdefault(o.name, []).append(c.name)
+def within(o, *names): return any(c.split(".")[0] in names for c in holds.get(o.name, ()))
 FLOOR = AREA.get("floor", 0)
-water = [o for o in bpy.data.objects if any(c.name == "Water" for c in o.users_collection)] if AREA.get("sea", True) or FLOOR else []
+water = [o for o in bpy.data.objects if "Water" in holds.get(o.name, ())] if AREA.get("sea", True) or FLOOR else []
 level = min((o.matrix_world @ v.co).z for o in water for v in o.data.vertices) if water else None
 CX, CY = W / 2 + AREA.get("shift", [0, 0])[0], H / 2 + AREA.get("shift", [0, 0])[1]  # px of the middle of the world
 def ground_at(sx, sy): return Vector(((sx - CX) / 16, (CY - sy) / 8, 0))  # what has no height at this px of the picture
@@ -97,24 +117,39 @@ def solid(o, depsgraph):
     return me
 dg = bpy.context.evaluated_depsgraph_get()
 high = []
-walkable = [o for o in scene.objects if any(c.name.split(".")[0] == "Walkable" for c in o.users_collection)]
+walkable = [o for o in scene.objects if within(o, "Walkable")]
 for o in scene.objects:
-    if any(c.name.split(".")[0] in ("Player", "Walkable", "Edge", "People") for c in o.users_collection): o.hide_render = True
+    if within(o, "Player", "Walkable", "Edge", "People"): o.hide_render = True
+def box_of(objects):
+    co = [o.matrix_world @ Vector(c) for o in objects for c in o.bound_box]
+    return [f(c[j] for c in co) for f in (min, max) for j in (0, 1, 2)] if co else None
+# Does this throw light or shadow on a part? The higher above it, the further it reaches
+def reaches(box, part): return max(part[0] - box[3], box[0] - part[3], part[1] - box[4], box[1] - part[4]) < 6 + min(39, 2 * max(0, box[5] - part[2]))
+plan = None if PLAN else json.load(open(os.path.join(OUT, "plan.json")))
+wanted = [plan["parts"][k - 1]["box"] for k in PARTS] if plan else []
+everywhere = PLAN or any(plan["parts"][k - 1]["kind"] == "around" for k in PARTS)
+def needed(o):
+    if everywhere: return True
+    box = box_of([o]); return any(w and reaches(box, w) for w in wanted)
 def copy_of(o, kind): return bpy.data.objects.new("full " + o.name, solid(o, dg)), kind
-used = []
-extra = [o for o in scene.objects if any(c.name.split(".")[0] == "Terminals" for c in o.users_collection)]
+used = {}  # name -> object
+extra = [o for o in scene.objects if within(o, "Terminals")]
 for k, p in enumerate(parts):
     group = []
     for o in extra:  # "... map 131 terminal": belongs to that picture
         at = o.name.split(" map ")[-1].split()[0]; order = AREA["order"]
-        if k == max([j for j, q in enumerate(order) if q.startswith(at)], default=0): group.append(copy_of(o, "terminal")); used.append(o)
+        if k == max([j for j, q in enumerate(order) if q.startswith(at)], default=0):
+            used[o.name] = o
+            if needed(o): group.append(copy_of(o, "terminal"))
     for c in p:
         for o in list(c.all_objects):
             if any(w in o.name for w in AREA.get("skip", [])): o.hide_render = True  # nor its shadow and its light
-            if o.type not in ("MESH", "CURVE") or o.hide_render or o in used: continue
-            group.append(copy_of(o, o.name.removeprefix(c.name).strip().rstrip("0123456789.").strip())); used.append(o)
+            if o.type not in ("MESH", "CURVE") or o.hide_render or o.name in used: continue
+            used[o.name] = o
+            if needed(o): group.append(copy_of(o, o.name.removeprefix(c.name).strip().rstrip("0123456789.").strip()))
     high.append(group)
 
+step("copies")
 # What lies around the maps, as far as one can see it
 AROUND, GRID = 45, 16  # units around the maps
 def outside(x, y): return math.hypot(max(abs(x - (W / 2 - CX) / 16) - W / 32, 0), max(abs(y - (CY - H / 2) / 8) - H / 16, 0))
@@ -129,12 +164,13 @@ def cut(me):  # to what is near, and the large faces of far land into smaller on
 lands, many = [], {}  # objects; mesh -> [objects]
 for c in AREA.get("around", []):
     for o in list(bpy.data.collections[c].all_objects):
-        if o.type not in ("MESH", "CURVE") or o.hide_render or o in used: continue
-        used.append(o)
+        if o.type not in ("MESH", "CURVE") or o.hide_render or o.name in used: continue
+        used[o.name] = o
         if o.data.users > 1 and o.dimensions.length < 40:
             at = o.matrix_world.translation
             if outside(at.x, at.y) < AROUND: many.setdefault(o.data.name, []).append(o)
             continue
+        if not needed(o): continue
         n, kind = copy_of(o, "around")
         if cut(n.data): lands.append((n, "around"))
         else: bpy.data.objects.remove(n)
@@ -152,10 +188,19 @@ if FLOOR and water:
         bm.free()
     bpy.data.objects.remove(n)
 MAPS = len(high)
-if lands: high.append(lands)
-for o in used: o.hide_render = True  # the copies take their place: twice the same surface would lie in its own shadow
+if lands or plan and len(plan["parts"]) > MAPS and plan["parts"][MAPS]["kind"] == "around": high.append(lands)
+for o in used.values(): o.hide_render = True  # the copies take their place: twice the same surface would lie in its own shadow
+if plan:
+    # With thousands of objects, each step takes seconds: what the copies stand for goes. Of what is there many times one stays
+    # as a model, and where the others are
+    alone = not any(plan["parts"][k - 1]["kind"] == "crowd" for k in PARTS)
+    spots_of = {} if alone else {o.name: o.matrix_world.copy() for things in many.values() for o in things}
+    stay = set() if alone else {things[0].name for things in many.values()}
+    bpy.data.batch_remove([o for o in scene.objects if o.hide_render and o.type in ("MESH", "CURVE") and o.name not in stay and o not in water])
+    many = {} if alone else {m: things[:1] for m, things in many.items()}
 for group in high:
     for o, _ in group: scene.collection.objects.link(o)
+if plan: bpy.data.orphans_purge(do_recursive=True)
 BUILT = ("crate", "stool", "ladder", "block", "portal", "signal", "totem")  # small parts close to each other
 THIN = ("ladder", "rail", "fence", "gate", "bridge", "pole", "rope")  # nothing would be left of them with few triangles
 WAYS = ("bridge", "plank")  # all of their boards are shown, as there is nothing under them
@@ -166,6 +211,7 @@ everything = bmesh.new()
 for group in high[:MAPS]:
     for o, _ in group: everything.from_mesh(o.data)
 SCENE = BVHTree.FromBMesh(everything); everything.free()
+step("tree")
 # From where the game may show it: from all sides, see Land.TILT
 EYES = []
 for tilt in (20, 45, 75):
@@ -206,10 +252,11 @@ def face_out(o):
         while left:
             piece = [left.pop()]; votes = 0
             for f in piece:
-                at = f.calc_center_median(); votes += (free(at, f.normal) - free(at, -f.normal)) * f.calc_area()
                 for e in f.edges:
                     for g in e.link_faces:
                         if g in left and g.normal.dot(f.normal) > .5: left.remove(g); piece.append(g)
+            for f in piece[::max(1, len(piece) // 24)]:  # some of them are enough to tell
+                at = f.calc_center_median(); votes += (free(at, f.normal) - free(at, -f.normal)) * f.calc_area()
             if votes < 0: wrong += piece
         if wrong: bmesh.ops.reverse_faces(bm, faces=wrong)
         bm.to_mesh(o.data)
@@ -251,6 +298,9 @@ def heights():
         for j in range(c[1], c[1] + c[3]):
             for i in range(c[0], c[0] + c[2]):
                 if 0 <= j < rows and 0 <= i < cols and 0 <= j - c[5] < rows and 0 <= i - c[4] < cols: h[j, i] = was[j - c[5], i - c[4]]
+    # Somebody whom a script puts behind a counter: nobody else walks there, so what one sees is its top. x, y, height
+    for x, y, high_ in AREA.get("floors", []):
+        i, j = int((x + AREA["margin"]) // CELL), int((y + AREA["margin"]) // CELL); h[max(0, j - 2):j + 2, max(0, i - 3):i + 4] = high_
     open(os.path.join(OUT, "heights.bin"), "wb").write(np.clip(np.round((h + zero) / step), 0, 255).astype(np.uint8).tobytes())
     return cols, rows, zero, step
 
@@ -464,7 +514,7 @@ def select(objects, active):
     for o in objects: o.select_set(True)
     bpy.context.view_layer.objects.active = active
 
-class TooMany(Exception): pass
+class TooMany(Exception): rows = 0
 
 # places: { number of a material: [(matrix it was made at, those it is to be at), ...] }, for what is there many times
 def write(o, path, places=None, by=(0, 0)):
@@ -495,7 +545,7 @@ def write(o, path, places=None, by=(0, 0)):
     rows, back = np.unique(row, axis=0, return_inverse=True); index = back.reshape(-1)[tri]
     # corners near each other in the file are near each other in the memory of the graphics chip
     order = np.argsort(index.reshape(-1, 3).min(1), kind="stable"); index = index.reshape(-1, 3)[order].reshape(-1)
-    if len(rows) > 65535: raise TooMany(f"{path}: {len(rows)} corners, 65535 are possible")
+    if len(rows) > 65535: e = TooMany(f"{path}: {len(rows)} corners, 65535 are possible"); e.rows = len(rows); raise e
     with open(path, "wb") as f: f.write(rows.tobytes()); f.write(index.astype("<u2").tobytes())
     space = [float(f(px[:, k])) for f in (np.min, np.max) for k in range(3)]
     return dict(space=space, vertices=len(rows), corners=len(index), box=[float(px[:, 0].min()), float((px[:, 1] - px[:, 2]).min()), float(px[:, 0].max()), float((px[:, 1] - px[:, 2]).max())])
@@ -539,19 +589,16 @@ def filled(colour, good):
         under = under.repeat(2, 0).repeat(2, 1); under = c + under * (1 - w[..., None])
     return under
 
-# Only what is near throws its light and shadow here: the rest would only cost time
-NEAR = 20
+# Only what is near throws its light and shadow here: the rest would only cost time. What is there many times lies far away
 spaces = {}
 def around(i):
-    def space(k):
-        if k not in spaces:
-            co = [o.matrix_world @ Vector(c) for o, _ in high[k] for c in o.bound_box]
-            spaces[k] = [f(c[j] for c in co) for f in (min, max) for j in (0, 1)] if co else [0, 0, 0, 0]
-        return spaces[k]
+    def space(o):
+        if o.name not in spaces: spaces[o.name] = box_of([o])
+        return spaces[o.name]
+    mine = plan["parts"][i]["box"]
     for k, group in enumerate(high):
-        if i < MAPS and k < MAPS: a, b = space(i), space(k); far = max(a[0] - b[2], b[0] - a[2], a[1] - b[3], b[1] - a[3]) > NEAR
-        else: far = False
-        for o in [wholes[k]] if k in wholes else [o for o, _ in group]: o.hide_render = far
+        for o in [wholes[k]] if k in wholes else [o for o, _ in group]:
+            o.hide_render = i >= len(high) or i < MAPS and k != i and not reaches(space(o), mine)
 
 # In a scene with only what matters for it: with all objects of the file, each of the four passes takes a quarter of a minute
 # to prepare. What only asks for the direction of a surface needs nothing but the two shapes, and no graphics chip
@@ -584,10 +631,7 @@ def bake(kind, samples, o, full=None, cage=None, **more):
         select([x for x in (full, o) if x], o)
         bpy.ops.object.bake(type=kind, use_selected_to_active=bool(full), margin=0, **more)
     finally: bpy.context.window.scene = scene
-# The light is worked out once, for the finest level: the others get the finished picture of that one
-finest = {}
 def texture(o, number, full, l, path):
-    made = finest.get(number)
     side = l["side"]
     image = bpy.data.images.new(os.path.basename(path), side, side); m = bpy.data.materials.new("bake"); m.use_nodes = True
     way = [bpy.data.images.new(n, side, side, float_buffer=True) for n in ("full normal", "own normal", "open")]
@@ -601,16 +645,16 @@ def texture(o, number, full, l, path):
         far = reach[v.index].value; v.co += Vector((0, 0, -far)) if far < 0 else n.vector * far
     o.hide_render = False
     around(number)
-    usual = dict(full=made or full, cage=cage, use_cage=True, cage_object=cage.name, max_ray_distance=1)
-    node.image = image; bake("EMIT", 8, o, **usual) if made else bake("COMBINED", SAMPLES, o, **usual)
+    usual = dict(full=full, cage=cage, use_cage=True, cage_object=cage.name, max_ray_distance=1)
+    node.image = image; bake("COMBINED", SAMPLES, o, **usual)
     node.image = way[0]; bake("NORMAL", 1, o, normal_space="OBJECT", **usual)
-    node.image = way[2]
-    if not made: bake("AO", 8, o, **usual)
+    node.image = way[2]; bake("AO", 8, o, **usual)
     node.image = way[1]; bake("NORMAL", 1, o, normal_space="OBJECT")
+    step("light")
     # Nothing was found there, or the inside of something, or what lies under something else: that is hidden, but would show
     # as a dark rim
     there, own, free = (pixels(i)[..., :3] for i in way)
-    good = (there.max(-1) > 0) & (own.max(-1) > 0) & (((there * 2 - 1) * (own * 2 - 1)).sum(-1) > 0) & ((free[..., 0] > .15) | bool(made))
+    good = (there.max(-1) > 0) & (own.max(-1) > 0) & (((there * 2 - 1) * (own * 2 - 1)).sum(-1) > 0) & (free[..., 0] > .15)
     print(f"{(own.max(-1) > 0).mean():.0%} of the texture used, {good.sum() / (own.max(-1) > 0).sum():.0%} of it good", flush=True)
     # Except where a whole surface is like that, as inside of a door: it is dark there
     found = (there.max(-1) > 0) & (((there * 2 - 1) * (own * 2 - 1)).sum(-1) > 0)
@@ -641,16 +685,12 @@ def texture(o, number, full, l, path):
     a[..., 3] = 1; image.pixels.foreach_set(a.ravel()); image.update()
     if side <= 512 or l["packed"]: bc1.write(a[::-1, :, :3] * 255, path[:-4] + ".dds")
     image.filepath_raw = os.path.abspath(path); image.file_format = "JPEG"; image.save(filepath=os.path.abspath(path), quality=92)
-    if not made and ONCE:
-        light = m.node_tree.nodes.new("ShaderNodeEmission"); node.image = image
-        m.node_tree.links.new(node.outputs[0], light.inputs[0]); m.node_tree.links.new(light.outputs[0], next(n for n in m.node_tree.nodes if n.type == "OUTPUT_MATERIAL").inputs[0])
-        finest[number] = o
-    for i in way + ([] if number in finest and finest[number] == o else [image]): bpy.data.images.remove(i)
+    for i in way + [image]: bpy.data.images.remove(i)
     bpy.data.objects.remove(cage)
 
 for o in water: o.hide_render = True
-prepare_cycles()
-if "--skip-heights" not in args:
+prepare_cycles(); step("cycles")
+if PLAN:
     cols, rows, zero, step = heights()
     lines = [f"  name = {json.dumps(name)},", f"  w = {W},", f"  h = {H},"]
     for kind in ("places", "farms"):
@@ -719,7 +759,7 @@ def finish(o, full, lname, l, i, places=None):
         info = write(o, os.path.join(OUT, f"{lname}_{i + 1}.bin"), places)
         if move: two = write(o, os.path.join(OUT, f"{lname}_{i + 1}_moved.bin"), places, move[5:])
     except TooMany: bpy.data.objects.remove(o); raise
-    o.hide_render = True
+    o.hide_render = True; step(f"{lname} {i + 1} shape")
     texture(o, i, full, l, os.path.join(OUT, f"{lname}_{i + 1}.jpg"))
     small = f', compressed = "{lname}_{i + 1}.dds"' if l["side"] <= 512 or l["packed"] else ""
     for word in ("only", "except"):
@@ -732,7 +772,7 @@ def finish(o, full, lname, l, i, places=None):
     if move: line += ",\n    " + row(f"{lname}_{i + 1}_moved", two, f", only = {{ [{move[0]}] = true }}")
     open(os.path.join(OUT, f"{lname}_{i + 1}.txt"), "w").write(line)
     print("PART", lname, i + 1, info["corners"] // 3, "triangles", info["vertices"], "corners", flush=True)
-    if finest.get(i) != o: bpy.data.objects.remove(o)
+    bpy.data.objects.remove(o)
 
 # Things that are there many times: each once, far away from all others, in the light of the sun, and that mesh wherever it is
 # seen. The ones nearest to the ground of the maps, in groups of what is close together, each a part of its own
@@ -781,7 +821,7 @@ def crowd(lname, l, i, group):
         mark = small.data.attributes.new("reach", "FLOAT", "POINT"); mark.data.foreach_set("value", [.3] * len(small.data.vertices))
         index[small.data.materials[0].name] = m; low.append(small)
     o = unwrapped(low, l); places = {}
-    for k, x in enumerate(o.data.materials): m = index[x.name]; places[k] = (many[m][0], [bpy.data.objects[n].matrix_world for _, q, n in spots if q == m])
+    for k, x in enumerate(o.data.materials): m = index[x.name]; places[k] = (many[m][0], [spots_of[n] for _, q, n in spots if q == m])
     print("CROWD", len(spots), "things of", len(low), "kinds,", each, "triangles each at most", flush=True)
     finish(o, whole, lname, l, i, places)
 
@@ -802,16 +842,78 @@ def part(group, whole, lname, l, i):
     large = shared(large, max(l["most"] * .7, l["most"] - wanted)); room = l["most"] - sum(x[3] for x in large)
     small.sort(key=lambda x: -x[0].dimensions.length * (4 if any(b in x[1].lower() for b in THIN + BUILT + ("terminal", "tree")) else 1)); most = int(room / min(24, l["least"]))
     for x in small[most:]: bpy.data.objects.remove(x[0])
-    whole_ = AREA.get("whole", []) if lname != "lowest" else []
+    whole_ = AREA.get("whole", [])
     low = [reduced(o, k, n, n if any(w in k for w in whole_) else want) for o, k, n, want in large + shared(small[:most], room)]
     finish(unwrapped([o for o in low if len(o.data.polygons)], l), whole, lname, l, i)
 
+# What a part looks like comes from its own things, those near it, the light, and how it is made
+def digest(*things):
+    h = hashlib.sha1()
+    for t in things: h.update(t if isinstance(t, bytes) else json.dumps(t, sort_keys=True, default=str).encode()); h.update(b"|")
+    return h.hexdigest()
+def values(x, deep=0):  # of nodes and lights: whatever can be set
+    out = [x.bl_rna.identifier]
+    for p in x.bl_rna.properties:
+        if p.identifier in ("rna_type", "name", "location", "location_absolute", "width", "height", "dimensions", "select", "parent", "label", "hide", "session_uid", "users", "preview", "tag", "original", "animation_data", "bl_width_default"): continue
+        try: v = getattr(x, p.identifier)
+        except Exception: continue
+        if p.type in ("BOOLEAN", "INT", "FLOAT"): out.append([p.identifier, [round(float(k), 5) for k in np.ravel(v)] if getattr(p, "is_array", False) else round(float(v), 5)])
+        elif p.type in ("STRING", "ENUM"): out.append([p.identifier, sorted(v) if isinstance(v, set) else str(v)])
+        elif isinstance(v, bpy.types.Image): out.append([v.name, list(v.size), v.filepath, digest(bytes(v.packed_file.data)) if v.packed_file else None])
+        elif isinstance(v, bpy.types.NodeTree): out.append(nodes(v))
+        elif isinstance(v, (bpy.types.ColorRamp, bpy.types.CurveMapping, bpy.types.CurveMap)) and deep < 4: out.append(values(v, deep + 1))
+        elif p.type == "COLLECTION" and p.identifier in ("elements", "curves", "points") and deep < 4: out.append([values(k, deep + 1) for k in v])
+    return out
+trees = {}
+def nodes(tree):
+    if tree.name_full in trees: return trees[tree.name_full]
+    trees[tree.name_full] = tree.name_full
+    got = [[n.name, values(n), [[i.identifier, np.ravel(i.default_value).astype(str).tolist() if hasattr(i, "default_value") and not isinstance(i.default_value, bpy.types.ID) else None] for i in n.inputs]] for n in tree.nodes]
+    links = sorted([l.from_node.name, l.from_socket.identifier, l.to_node.name, l.to_socket.identifier] for l in tree.links)
+    trees[tree.name_full] = digest(got, links); return trees[tree.name_full]
+stuffs = {}
+def stuff(m):
+    if not m: return None
+    if m.name not in stuffs: stuffs[m.name] = digest(nodes(m.node_tree) if m.node_tree else values(m))
+    return stuffs[m.name]
+shapes = {}
+def shape(o):
+    if o.name in shapes: return shapes[o.name]
+    me = o.data; got = [[stuff(s.material) for s in o.material_slots] or [stuff(m) for m in me.materials], [list(map(lambda v: round(v, 4), r)) for r in o.matrix_world]]
+    for what, key, kind, n in ((me.vertices, "co", np.float32, 3), (me.loops, "vertex_index", np.int32, 1), (me.polygons, "loop_total", np.int32, 1), (me.polygons, "material_index", np.int32, 1), (me.polygons, "use_smooth", bool, 1)):
+        a = np.empty(len(what) * n, kind); what.foreach_get(key, a); got.append(digest((np.round(a, 4) + 0).tobytes() if n == 3 else a.tobytes()))
+    for a in me.attributes:
+        if a.name.startswith(".") or a.name in ("position", "sharp_face", "material_index"): continue
+        key, n = {"FLOAT_VECTOR": ("vector", 3), "FLOAT2": ("vector", 2), "FLOAT_COLOR": ("color", 4), "BYTE_COLOR": ("color", 4), "FLOAT": ("value", 1), "INT": ("value", 1), "BOOLEAN": ("value", 1)}.get(a.data_type, (None, 0))
+        if key: v = np.empty(len(a.data) * n, np.float32); a.data.foreach_get(key, v); got.append([a.name, digest(np.round(v, 4).tobytes())])
+    shapes[o.name] = digest(got); return shapes[o.name]
+def made_plan():
+    crowds = groups() if many else []
+    light = [[values(o.data), nodes(o.data.node_tree) if o.data.node_tree else None, [list(map(lambda v: round(v, 4), r)) for r in o.matrix_world]] for o in sorted(scene.objects, key=lambda o: o.name) if o.type == "LIGHT" and not o.hide_render]
+    usual = [VERSION, light, nodes(scene.world.node_tree) if scene.world and scene.world.node_tree else None, values(scene.view_settings), {k: v for k, v in AREA.items() if k not in ("file", "places", "pics", "farms", "area")}]
+    boxes = {o.name: box_of([o]) for g in high for o, _ in g}; out = []
+    for i, group in enumerate(high):
+        box = box_of([o for o, _ in group]); near = [o for g in high for o, _ in g if i >= MAPS or box and reaches(boxes[o.name], box)]
+        out.append(dict(kind="around" if i >= MAPS else "map", box=box, faces=sum(len(o.data.polygons) for o, _ in group), near=sum(len(o.data.polygons) for o in near),
+            key=digest(usual, i, sorted([kind, shape(o)] for o, kind in group), sorted(shape(o) for o in near))))
+    if crowds:
+        ones = {}
+        for m in many:
+            x = many[m][0]; n = bpy.data.objects.new("one", bpy.data.meshes.new_from_object(x.evaluated_get(dg), depsgraph=dg)); ones[m] = shape(n), len(n.data.polygons); shapes.pop(n.name); bpy.data.objects.remove(n)
+        for c in crowds:
+            faces = sum(f for _, f in ones.values())
+            out.append(dict(kind="crowd", box=None, faces=faces, near=faces, things=c, key=digest(usual, len(out), sorted(ones.items()), [[m, [list(map(lambda v: round(v, 4), r)) for r in bpy.data.objects[n].matrix_world]] for _, n, m, _, _ in c])))
+    json.dump(dict(area=name, parts=out), open(os.path.join(OUT, "plan.json"), "w"), indent=1)
+    print("PLAN", len(out), "parts"); print("DONE")
+if PLAN: made_plan(); sys.exit(0)
+
 wholes, looked = {}, {}
-crowds = groups() if many else []
+crowds = [p["things"] for p in plan["parts"] if p["kind"] == "crowd"]
 COUNT = len(high) + len(crowds)
+if COUNT != len(plan["parts"]): raise SystemExit("plan.json is not of this file")
 # One part after the other with all of its levels, and then nothing of it stays: several runs at a time need the memory
 for i in range(COUNT):
-    if PARTS and str(i + 1) not in PARTS.split(","): continue
+    if i + 1 not in PARTS: continue
     for lname, l in LEVELS.items():
         if ONLY and lname not in ONLY.split(","): continue
         if i >= len(high):
@@ -827,28 +929,25 @@ for i in range(COUNT):
                 if kind != "ground": face_out(x); continue
                 bm = bmesh.new(); bm.from_mesh(x.data)  # folded over at a shore
                 bmesh.ops.reverse_faces(bm, faces=[f for f in bm.faces if f.normal.z < 0]); bm.to_mesh(x.data); bm.free()
+            step("turned")
             for flat in (.08, .015) if i < MAPS else ():
                 t = time.time(); found = painted(group, flat); left_out.setdefault(flat, {}).update(found)
                 print(f"PAINTED {i + 1}: {sum(map(len, found.values()))} of {sum(len(x.data.polygons) for x, _ in group)} faces, {time.time() - t:.0f} s", flush=True)
-            wholes[i] = joined(group)
+            wholes[i] = joined(group); step(f"part {i + 1} joined")
         # A part has room for 65535 corners, and angular things have many
-        for less, flat in ((1, .015), (1, .03), (1, .08), (.85, .08), (.7, .08), (.6, .08), (.5, .08), (.4, .08)):
-            if flat < l["flat"]: continue
+        most = 1
+        for less, flat in ((1, .015), (1, .08), (.93, .08), (.85, .08), (.78, .08), (.7, .08), (.6, .08), (.5, .08), (.4, .08), (.3, .08)):
+            if flat < l["flat"] or less > most: continue
             if i < MAPS and flat not in looked.setdefault(i, {.015, .08}): left_out.setdefault(flat, {}).update(painted(group, flat)); looked[i].add(flat)
             try: part(group, wholes[i], lname, dict(l, flat=flat, most=l["most"] * less, side=l["side"] if i < len(parts) else min(l["side"], 1024)), i); break
-            except TooMany as e: print("AGAIN", e, flush=True)
+            except TooMany as e: print("AGAIN", e, flush=True); most = less * 65535 / e.rows * 1.04 if e.rows > 68000 else most
         else: raise SystemExit(f"{lname} {i + 1}: too many corners")
-    for o in [x for x in (finest.pop(i, None), wholes.pop(i, None)) if x]: bpy.data.objects.remove(o)
+    key = os.path.join(OUT, f"part_{i + 1}.json"); have = json.load(open(key)) if os.path.exists(key) else {}
+    for lname in LEVELS:
+        if not ONLY or lname in ONLY.split(","): have[lname] = [plan["parts"][i]["key"], DRAFT, SAMPLES]
+    json.dump(have, open(key, "w"))
+    for o in [x for x in (wholes.pop(i, None),) if x]: bpy.data.objects.remove(o)
     for things in (bpy.data.meshes, bpy.data.materials, bpy.data.images):
         for x in [x for x in things if not x.users]: things.remove(x)
 
-# Parts can be made by several runs at a time (--only, --parts): the one that ends last writes the list
-head = os.path.join(OUT, "head.txt"); have = {}
-for l in LEVELS:
-    files = [os.path.join(OUT, f"{l}_{i + 1}.txt") for i in range(COUNT)]
-    if all(os.path.exists(f) for f in files): have[l] = [open(f).read() for f in files]
-if have and os.path.exists(head):
-    text = "return {\n" + open(head).read()
-    for l, rows in have.items(): text += f"  {l} = {{\n" + "".join(f"    {r},\n" for r in rows) + "  },\n"
-    open(os.path.join(OUT, "area.lua"), "w").write(text + "}\n")
 print("DONE")

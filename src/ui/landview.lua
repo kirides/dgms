@@ -43,6 +43,14 @@ local FORMAT = new
       { location = 3, format = "unorm8vec4" },
     }
   or { { "VertexPosition", "float", 3 }, { "VertexTexCoord", "unorm16", 2 }, { "VertexNormal4", "byte", 4 } }
+-- Of what stands about many times and shares its texture, like trees: with its light instead. Half of it, and an alpha of 0
+local LIT = new
+    and {
+      { location = 0, format = "floatvec3" },
+      { location = 1, format = "unorm16vec2" },
+      { location = 2, format = "unorm8vec4" },
+    }
+  or { { "VertexPosition", "float", 3 }, { "VertexTexCoord", "unorm16", 2 }, { "VertexColor", "byte", 4 } }
 local BYTES = 20 -- of a vertex: also its normal, for a light of our own one day
 
 -- Free camera: degrees and times. Lower than this there would have to be a sky.
@@ -93,7 +101,7 @@ local function shaders()
     #ifdef PIXEL
     uniform float by; // as in G.darker
     vec4 effect(vec4 c, Image t, vec2 uv, vec2 p) {
-      return vec4(max(Texel(t, uv).rgb * c.rgb - by, vec3(0.0)), 1.0);
+      return vec4(max(Texel(t, uv).rgb * c.rgb * (2.0 - c.a) - by, vec3(0.0)), 1.0);
     }
     #endif]])
   -- The same with a hole around the player: what stands before him and is higher than his feet is left out there, with a
@@ -108,7 +116,7 @@ local function shaders()
         float far = length((p - hole.xy) * vec2(1.0, 0.8)) / hole.z;
         if (far < 0.75 + 0.25 * fract(dot(floor(p), vec2(0.7548777, 0.5698403)))) discard;
       }
-      return vec4(max(Texel(t, uv).rgb * c.rgb - by, vec3(0.0)), 1.0);
+      return vec4(max(Texel(t, uv).rgb * c.rgb * (2.0 - c.a) - by, vec3(0.0)), 1.0);
     }
     #endif]])
   -- Short bright lines that come and go, as in the pictures of the game
@@ -198,11 +206,14 @@ while true do
   local ok, a, b, c = pcall(function()
     local bytes = read(job.mesh)
     if #bytes ~= job.size + job.corners then error("not as large as area.lua says", 0) end
-    local pixels = read(job.picture)
-    if job.first then pixels = require("src.bc1").first(pixels) end
-    local picture = love.filesystem.newFileData(pixels, job.name)
-    return love.data.newByteData(bytes:sub(1, job.size)), love.data.newByteData(bytes:sub(job.size + 1)),
-      job.packed and love.image.newCompressedData(picture) or love.image.newImageData(picture)
+    local pixels
+    if job.picture then
+      pixels = read(job.picture)
+      if job.first then pixels = require("src.bc1").first(pixels) end
+      local picture = love.filesystem.newFileData(pixels, job.name)
+      pixels = job.packed and love.image.newCompressedData(picture) or love.image.newImageData(picture)
+    end
+    return love.data.newByteData(bytes:sub(1, job.size)), love.data.newByteData(bytes:sub(job.size + 1)), pixels
   end)
   over:push(ok and { true, a, b, c } or { false, tostring(a) })
 end
@@ -239,12 +250,34 @@ local function texture(p)
   return p.texture, false
 end
 
+-- Parts can have the same texture: it is there once, and goes with the last of them. Without an image: nil where there is none
+local function hold(all, name, image)
+  all.images = all.images or {}
+  local h = all.images[name]
+  if not h then
+    if not image then return nil end
+    h = { image = image, name = name, from = all.images, count = 0 }
+    all.images[name] = h
+  elseif image and image ~= h.image then
+    image:release()
+  end
+  h.count = h.count + 1
+  return h
+end
+
+local function letgo(h)
+  h.count = h.count - 1
+  if h.count > 0 then return end
+  h.image:release()
+  h.from[h.name] = nil
+end
+
 local function release(p)
   if p.mesh then
     p.mesh:release()
-    p.image:release()
+    letgo(p.held)
   end
-  p.mesh, p.image, p.level = nil, nil, nil
+  p.mesh, p.held, p.level = nil, nil, nil
 end
 
 local function free(all)
@@ -267,7 +300,7 @@ function V.leave(index)
 end
 
 local function meshOf(p, vertices, corners)
-  local mesh = love.graphics.newMesh(FORMAT, p.vertices, "triangles", "static")
+  local mesh = love.graphics.newMesh(p.lit and LIT or FORMAT, p.vertices, "triangles", "static")
   mesh:setVertices(vertices)
   mesh:setVertexMap(corners, "uint16")
   vertices:release()
@@ -282,10 +315,10 @@ local function imageOf(data)
   return image
 end
 
-local function take(part, p, level, mesh, image)
+local function take(part, p, level, mesh, held)
   release(part)
-  mesh:setTexture(image)
-  part.mesh, part.image, part.level, part.spec = mesh, image, level, p
+  mesh:setTexture(held.image)
+  part.mesh, part.held, part.level, part.spec = mesh, held, level, p
 end
 
 -- At once, while it is dark anyway or where there are no threads
@@ -295,12 +328,15 @@ local function load(all, i, level)
   local size = p.vertices * BYTES
   if #bytes ~= size + p.corners * 2 then error(p.file .. ": not as large as area.lua says", 0) end
   local name, packed = texture(p)
-  local pixels = area.read(name) or error("there is no file " .. name, 0)
-  if packed and FIRST then pixels = Bc1.first(pixels) end
-  local picture = love.filesystem.newFileData(pixels, name)
-  local data = packed and love.image.newCompressedData(picture) or love.image.newImageData(picture)
+  local held = hold(all, name)
+  if not held then
+    local pixels = area.read(name) or error("there is no file " .. name, 0)
+    if packed and FIRST then pixels = Bc1.first(pixels) end
+    local picture = love.filesystem.newFileData(pixels, name)
+    held = hold(all, name, imageOf(packed and love.image.newCompressedData(picture) or love.image.newImageData(picture)))
+  end
   local mesh = meshOf(p, love.data.newByteData(bytes:sub(1, size)), love.data.newByteData(bytes:sub(size + 1)))
-  take(all.parts[i], p, level, mesh, imageOf(data))
+  take(all.parts[i], p, level, mesh, held)
 end
 
 local function drop(got)
@@ -324,14 +360,16 @@ local function stream(all, x, y)
         got[2], got[3] = nil, nil
       end
       drop(got)
+      if job.held then letgo(job.held) end
       job = nil
     elseif not got[1] then
+      if job.held then letgo(job.held) end
       job = nil
       error(got[2], 0)
     elseif not job.mesh then
       job.mesh = meshOf(job.spec, got[2], got[3])
     else
-      take(all.parts[job.i], job.spec, job.level, job.mesh, imageOf(got[4]))
+      take(all.parts[job.i], job.spec, job.level, job.mesh, job.held or hold(all, job.name, imageOf(got[4])))
       job = nil
     end
     return
@@ -351,16 +389,17 @@ local function stream(all, x, y)
   local name, packed = texture(p)
   local mesh, picture = area.source and area.source(p.file), area.source and area.source(name)
   if not (mesh and picture and begin()) then return load(all, best, level) end
+  local held = hold(all, name)
   todo:push({
     mesh = mesh,
-    picture = picture,
+    picture = not held and picture or nil,
     name = name,
     packed = packed,
     first = packed and FIRST,
     size = p.vertices * BYTES,
     corners = p.corners * 2,
   })
-  job = { all = all, i = best, level = level, spec = p }
+  job = { all = all, i = best, level = level, spec = p, name = name, held = held }
 end
 
 -- Everything there is something of, and what is near as it should be. The rest gets finer while one plays.
@@ -407,13 +446,17 @@ function V.ready(area, index, x, y, on)
   return true
 end
 
--- What is loaded: { level, vertices, corners, texture bytes } for each part, for tests and measurements
+-- What is loaded: { level, bytes of the mesh, of its texture unless another has it too } for each part, for tests and measurements
 function V.loaded()
-  local out = {}
+  local out, seen = {}, {}
   for i, p in ipairs(here and here.parts or {}) do
-    local w, h = p.image:getDimensions()
-    local small = p.image:getMipmapCount() > 1 and 4 / 3 or 1
-    local size = w * h * small * (p.image:getFormat() == "DXT1" and 0.5 or 4)
+    local image, size = p.held.image, 0
+    if not seen[image] then
+      local w, h = image:getDimensions()
+      local small = image:getMipmapCount() > 1 and 4 / 3 or 1
+      size = w * h * small * (image:getFormat() == "DXT1" and 0.5 or 4)
+      seen[image] = true
+    end
     out[i] = { p.level, p.spec.vertices * BYTES + p.spec.corners * 2, size }
   end
   return out, job ~= nil
@@ -851,8 +894,10 @@ local function paint(field)
   land:send("by", dark)
   lg.setDepthMode("less", true)
   lg.setBlendMode("replace", "premultiplied")
-  if eye.free then lg.setMeshCullMode("back") end -- a wall right before the eye is not in the way
+  lg.setColor(1, 1, 1)
   for _, p in ipairs(here.parts) do
+    -- a wall right before the eye is not in the way; leaves have only one side
+    if eye.free then lg.setMeshCullMode(p.spec.lit and "none" or "back") end
     if near(p.spec, eye, mx, my, fine, on.w, on.h, field.index) then landscape(p, eye, mx, my, fine, on.w, on.h) end
   end
   lg.setMeshCullMode("none")
@@ -928,6 +973,7 @@ local function still(all, at, cx, cy, w, h, fine, draw)
   lg.setShader(ground)
   lg.setDepthMode("less", true)
   lg.setBlendMode("replace", "premultiplied")
+  lg.setColor(1, 1, 1)
   for _, p in ipairs(all.parts) do
     if near(p.spec, eye, mx, my, fine, on.w, on.h) then landscape(p, eye, mx, my, fine, on.w, on.h) end
   end

@@ -93,6 +93,13 @@ def planned(area):
     json.dump(now, open(path, "w")); return True
 
 
+def shared(area):  # the texture of what shares a mesh
+    key = read(os.path.join(folder(area), "plan.json"))["shared_key"]; only = ",".join(levels)
+    if not key or read(os.path.join(folder(area), "shared.json")) == [key, only]: return True
+    more = ["--shared", "--only", only] + (["--draft"] if a.draft else [])
+    return run(area, "shared", more, 5) or run(area, "shared", more, 8)
+
+
 def left(area):
     out = []
     for i, part in enumerate(read(os.path.join(folder(area), "plan.json"))["parts"], 1):
@@ -102,7 +109,9 @@ def left(area):
     return out
 
 
-def cost(part): return (12 if part["faces"] < 1000 else 45) + part["faces"] / 3000 + part["near"] / 40000  # seconds, about
+def cost(part):
+    if part["kind"] == "shared": return 16 + part["near"] / 40000
+    return (12 if part["faces"] < 1000 else 45) + part["faces"] / 3000 + part["near"] / 40000  # seconds, about
 def chunks(area, parts):
     out = []
     for i, part in sorted(parts, key=lambda x: -cost(x[1])):
@@ -135,7 +144,8 @@ bad = set(all_at_once(planned, sorted(areas, key=lambda x: -size[x]), a.jobs)); 
 work = {x: left(x) for x in areas}; jobs = sorted((c for x in areas for c in chunks(x, work[x])), key=lambda c: -c[1])
 say(f"{sum(map(len, work.values()))} of {sum(len(read(os.path.join(folder(x), 'plan.json'))['parts']) for x in areas)} parts to make, in {len(jobs)} runs, the longest about {jobs[0][1] if jobs else 0:.0f} s")
 if not a.dry:
-    all_at_once(make, jobs, a.jobs)
+    bad |= set(all_at_once(shared, [x for x in areas if work[x]], a.jobs))
+    all_at_once(make, [j for j in jobs if j[0] not in bad], a.jobs)
     for x in areas:
         rest = left(x)
         if rest: bad.add(x); say(f"{x}: missing {[i for i, _ in rest]}")

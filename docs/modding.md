@@ -304,7 +304,9 @@ Players choose "Places in 3D" (off, low, medium, high) and "View in 3D" (free ca
 [`tools/places3d/people.py`](../tools/places3d/people.py) makes a pack of people out of simple figures in a Blender file: it gives them bones and lets them stand, run and cheer.
 [`tools/places3d/export.py`](../tools/places3d/export.py) makes the files out of a Blender file. Sun, shadows and light from the sky are painted onto the textures there, the game has no light of its own:
 
-    blender -b "Area.blend" -P tools/places3d/export.py -- area.json my_pack/mountains --only medium
+    python tools/places3d/batch.py --blender blender.exe --blends BLENDER_FILES --configs CONFIGS --out OUT mountains
+
+It makes several parts at a time, and next time only those that have changed. `--draft` is quick, for a first look: only the level `high`, with less light.
 
 - In Blender the area is seen as in the pictures of the game: from the south, 30 degrees from above, without perspective, 16 px for one unit. There is a collection "<Area> 1", "<Area> 2", ... for each part, and "Water".
   `area.json` says where the picture of each place lies in the picture of the whole area; the top of the script describes it.
@@ -317,7 +319,8 @@ Players choose "Places in 3D" (off, low, medium, high) and "View in 3D" (free ca
 - What lies outside the places shows the colour that the game has behind its picture there. So leave the sky out.
 - `heights`: `step` multiplies the bytes, for ground that is higher than one byte says. `cover = "cover.bin"`, as large, says with 1 where another room hides the ground: a hole opens around the player there.
 - `space` of a part is the room it takes up: what cannot be seen is not drawn. With `pieces` even parts of it are left out: for groups of corners that follow each other five numbers each, how many corners and a ball around them (`x`, `2 y`, `1.1547 height`, radius). `tools/places3d/pieces.py` sorts the triangles and writes them. A part with `only = { [152] = true }` is shown while the player is in one of these places, with `except` while he is not.
-- `--parts 1,2` makes only these parts, so several runs can share the work. `--samples 16` is quick for a first look.
+- What stands about many times, like trees and boxes, can share one mesh: call it "lib tree high" in Blender, and give it simpler versions "lib tree medium", "lib tree low" and "lib tree lowest". These are taken as they are. All such things of an area
+  have one texture for each level, without light. Each copy has its own light and shadow, at its corners. Such a part has `lit = true` in `area.lua`: where other parts have the normal, there are half of the light and a 0.
 
 In `resources.lua`, besides `file`:
 

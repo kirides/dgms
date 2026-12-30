@@ -8,6 +8,8 @@
 --   F.shader(area, p)         the one for a fluid or the sea of the area; nil: the simple one
 --   F.send(shader, area, p, eye, t)   its colours and all it needs but `by` and what STAND does
 --   F.leave()
+--   F.apart(p)                is this one drawn later, by others? Like glass
+-- For them: F.strong(), F.build(...), F.from(eye), F.MIRROR
 -- shores.png of an area, made by tools/places3d/shores.py, says how far away the shore is. Without it there is no foam.
 local Settings = require("src.settings")
 local Log = require("src.log")
@@ -34,6 +36,7 @@ local function strong()
   return able
 end
 
+F.strong = strong
 function F.wanted(detail) return LEVELS[detail] == true and not broken and strong() end
 
 local NOISE = [[
@@ -63,6 +66,17 @@ local SURFACE = [[
   }
 ]]
 
+-- What of the sky (src/ui/sky.lua) is seen in the direction r
+F.MIRROR = [[
+  uniform Image heaven;
+  vec3 mirrored(vec3 r) {
+    float up = asin(clamp(r.z, 0.0, 1.0)) / 1.5707963;
+    float s = min(1.0, up * 1.6);
+    for (int i = 0; i < 3; i++) s -= (0.45 * s + 0.55 * s * s * s - up) / (0.45 + 1.65 * s * s);
+    return textureLod(heaven, vec2(atan(r.x, -r.y) / 6.2831853 + 0.5, 0.5 - 0.5 * s), 2.0).rgb;
+  }
+]]
+
 local WATER = NOISE
   .. SURFACE
   .. [[
@@ -71,13 +85,9 @@ local WATER = NOISE
   uniform vec4 from;   // where the eye is, w: 1 in perspective, else the way it looks
   uniform vec3 film;   // how much one sees of the water itself, of the net of light in it, and of the foam
   uniform float skies; // how much of the sky is seen in it
-  uniform Image heaven;
-  vec3 mirrored(vec3 r) {
-    float up = asin(clamp(r.z, 0.0, 1.0)) / 1.5707963;
-    float s = min(1.0, up * 1.6);
-    for (int i = 0; i < 3; i++) s -= (0.45 * s + 0.55 * s * s * s - up) / (0.45 + 1.65 * s * s);
-    return textureLod(heaven, vec2(atan(r.x, -r.y) / 6.2831853 + 0.5, 0.5 - 0.5 * s), 2.0).rgb;
-  }
+]]
+  .. F.MIRROR
+  .. [[
   // the net of light that the sun draws through waves
   float net(vec2 p, float px) {
     vec2 bend = vec2(noise(p / 26.0 + time * 0.16), noise(p / 26.0 + 23.0 - time * 0.13)) - 0.5;
@@ -288,21 +298,26 @@ local function grained(head)
   return made
 end
 
+-- A shader for a mesh of an area. where: what its corners hand on besides `at`; pixel: with CLOSE before effect() and CLOSER as
+-- its first line; more: other varyings
+function F.build(head, stand, colour, where, pixel, more)
+  -- With less than "highp" phones count too coarsely for a whole area. LÖVE has declared effect() with "mediump"
+  pixel = pixel:gsub("CLOSER", FINE):gsub("CLOSE", FINE:gsub("highp", "mediump"))
+  local corner = stand:gsub("REST", colour .. where)
+  return love.graphics.newShader(
+    ("%s#ifdef GL_ES\n#define FAR highp\n#else\n#define FAR\n#endif\nvarying FAR vec3 at;\n%s#ifdef VERTEX\n%s\n#endif\n#ifdef PIXEL\n%s\n%s\n#endif"):format(
+      head,
+      more or "",
+      corner,
+      FINE,
+      pixel
+    )
+  )
+end
+
 local function compile(head, stand, colour)
   grain = grained(head)
-  local function make(where, pixel)
-    -- With less than "highp" phones count too coarsely for a whole area. LÖVE has declared effect() with "mediump"
-    pixel = pixel:gsub("CLOSER", FINE):gsub("CLOSE", FINE:gsub("highp", "mediump"))
-    local corner = stand:gsub("REST", colour .. where)
-    return love.graphics.newShader(
-      ("%s#ifdef GL_ES\nvarying highp vec3 at;\n#else\nvarying vec3 at;\n#endif\n#ifdef VERTEX\n%s\n#endif\n#ifdef PIXEL\n%s\n%s\n#endif"):format(
-        head,
-        corner,
-        FINE,
-        pixel
-      )
-    )
-  end
+  local function make(where, pixel) return F.build(head, stand, colour, where, pixel) end
   return {
     water = make("at = v.xyz;", WATER),
     lava = make("at = v.xyz;", LAVA),
@@ -317,7 +332,11 @@ end
 
 function F.ready(area, detail, head, stand, colour)
   if not F.wanted(detail) then return F.leave() end
-  if not (area.sea or area.fluids and area.fluids[1] or area.films and area.films[1]) then return F.leave() end
+  local some = area.sea or area.films and area.films[1]
+  for _, p in ipairs(area.fluids or {}) do
+    some = some or not F.apart(p)
+  end
+  if not some then return F.leave() end
   if not shaders then
     local ok, made = pcall(compile, head, stand, colour)
     if not ok then
@@ -346,11 +365,21 @@ function F.ready(area, detail, head, stand, colour)
   if ok then map = image end
 end
 
+function F.apart(p) return p.kind == "glass" or p.kind == "glow" end
+
 local function lava(p) return p.kind == "lava" or not p.kind and p.colour[1] > 0.6 and p.colour[3] < 0.35 end
 
 function F.shader(area, p)
-  if not shaders or of ~= area then return nil end
+  if not shaders or of ~= area or F.apart(p) then return nil end
   return p.fall and shaders.fall or lava(p) and shaders.lava or shaders.water
+end
+
+-- Where the eye is, in px of space, and a 1; without perspective the way it looks, and a 0
+function F.from(eye)
+  -- into the picture, see STAND in landview.lua
+  local x, y, z = eye.sin * eye.flat, -eye.cos * eye.flat, -eye.down
+  if not eye.far then return { x, y, z, 0 } end
+  return { eye.x - x * eye.far, 2 * eye.y - y * eye.far, eye.h * 1.1547005 - z * eye.far, 1 }
 end
 
 function F.send(shader, area, p, eye, t)
@@ -370,13 +399,7 @@ function F.send(shader, area, p, eye, t)
     shader:send("sheet", { 0, 0, 0, 0 })
   end
   if shader ~= shaders.water then return end
-  -- the way it looks: into the picture, see STAND in landview.lua
-  local x, y, z = eye.sin * eye.flat, -eye.cos * eye.flat, -eye.down
-  if eye.far then
-    shader:send("from", { eye.x - x * eye.far, 2 * eye.y - y * eye.far, eye.h * 1.1547005 - z * eye.far, 1 })
-  else
-    shader:send("from", { x, y, z, 0 })
-  end
+  shader:send("from", F.from(eye))
   -- in some areas the waves of the game are darker than the water, then what is light comes from the water itself
   local c, b = p.colour, p.bright or { 0.62, 0.66, 0.96 }
   local dark = b[1] + 2 * b[2] + b[3] < c[1] + 2 * c[2] + c[3]

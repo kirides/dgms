@@ -672,6 +672,7 @@ end
 -- colour: { r, g, b }, black without one. Coming back it keeps the one it went to. ticks: how long it takes, else
 -- 10.
 function E:fade(out, colour, ticks)
+  if self.quiet then return end -- the player walks on into the next place, see Field:cross
   if out then self.shade = colour end
   self.darkTo, self.darkBy = out and 1 or 0, ticks and 1 / math.max(1, ticks)
   if ticks == 0 then self.dark = self.darkTo end

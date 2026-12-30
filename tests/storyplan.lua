@@ -556,6 +556,7 @@ local function helper(content, state, q)
   state.time = math.max(state.time or 0, n.hours * 3600)
   return m
 end
+M.helper = helper
 
 local function talk(state, content, m)
   local Quests = require("src.quests")
@@ -708,6 +709,11 @@ function M:favour(state, content, skip, look)
     end
     if who and Quests.ready(state, on) then
       return ("favour %d %s: %s"):format(on.id, on.title, tostring(talk(state, content, who)))
+    end
+    if who then -- it may want to see what was found, and ask for more
+      local before = copy(state.flags)
+      talk(state, content, who)
+      if #news(state.flags, before) > 0 then return ("favour %d %s: talked"):format(on.id, on.title) end
     end
     return nil, on
   end

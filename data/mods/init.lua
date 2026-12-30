@@ -6,4 +6,5 @@ return {
   "data.mods.growth.mod",
   "data.mods.restoration.mod",
   "data.mods.repel.mod",
+  "data.mods.seamless.mod",
 }

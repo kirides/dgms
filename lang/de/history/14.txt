@@ -4,5 +4,6 @@
 - Die Technikliste im modernen Kampfbildschirm zeigt wie das Original die Wirkung jeder Technik, also ihre Stärke.
 
 ## Mods
+- Neuer Mod für alle Spiele: Wilde Digimon auf der Karte. Statt zufälliger Begegnungen siehst du die wilden Digimon umherlaufen, und eine Berührung beginnt den Kampf. Läufst du in ihr Blickfeld, bemerken sie dich und folgen dir fünf Sekunden lang, etwas langsamer als du. Berührst du eins von hinten, ist dein Team in der ersten Runde zuerst dran; erwischt dich eins von hinten, sind es die Gegner. Eine Option bestimmt, ob das stärkste, das schwächste oder irgendein Digimon einer Gruppe zu sehen ist.
 - Digimon World DS: Boss-Revanche und Natürliches Wachstum arbeiten mit „Digimon aus Dawn und Dusk“ und „Time-Stranger-Digitationen“ zusammen. Ein Boss, der zu einem Digimon aus Dawn oder Dusk geworden ist, bleibt dieses auch nach einem Neustart des Spiels.
 - Mit den Digimon aus Dawn und Dusk können in Revanchen auch die Bosse SkullGreymon, Kimeramon und Lucemon digitieren, mit den Time-Stranger-Digitationen dazu ShogunGekomon.

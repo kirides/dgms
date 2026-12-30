@@ -46,7 +46,7 @@ local function battles(n, state, ids, wild)
     for i, id in ipairs(ids) do
       enemies[i] = { id = id }
     end
-    Mods.tell(content, "enemies", state, content, wild or {}, enemies, math.random)
+    Mods.tell(content, "drawn", state, content, wild or {}, enemies, math.random)
     local changed = 0
     for i, m in ipairs(enemies) do
       if m.id ~= ids[i] then
@@ -128,7 +128,7 @@ local function grown(id, ...)
   end
   for _ = 1, 500 do
     local enemies = { { id = id } }
-    Mods.tell(content, "enemies", { seed = 1, rank = 5, party = team }, content, {}, enemies, math.random)
+    Mods.tell(content, "drawn", { seed = 1, rank = 5, party = team }, content, {}, enemies, math.random)
     if enemies[1].id ~= id then return enemies[1] end
   end
 end
@@ -146,7 +146,7 @@ content.species[8].of = 2 -- a record of its own, but an ordinary one: grows lik
 assert(only(select(2, battles(500, { seed = 1, rank = 5, party = high }, { 8 }))) == 6)
 for _ = 1, 200 do
   local enemies = { { id = 2, parts = {} } }
-  Mods.tell(content, "enemies", { seed = 1, rank = 5 }, content, {}, enemies, math.random)
+  Mods.tell(content, "drawn", { seed = 1, rank = 5 }, content, {}, enemies, math.random)
   assert(enemies[1].id == 2)
 end
 

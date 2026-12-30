@@ -57,12 +57,14 @@ assert(Items.buy(state, content, ID, 2) and state.items[ID] == 2 and state.money
 assert(it.deed.can(state) and it.deed.go(state) == Lang.text("mod.repel.begins"))
 local can, why = it.deed.can(state)
 assert(not can and why == Lang.text("mod.repel.still"), "one at a time")
+local function calm() return Mods.tell(content, "calm", state, content, {}) end
+assert(calm(), "it works at once, not only after a step")
 local field, steps = {}, 0
 while walk(state, field) do
   steps = steps + 1
   assert((field.toast ~= nil) == (steps == mod.steps), "it says so when it is over, not before")
 end
-assert(steps == mod.steps and left(state) == nil and it.deed.can(state), "over")
+assert(steps == mod.steps and left(state) == nil and it.deed.can(state) and not calm(), "over")
 
 -- all hooks are called, whichever says no
 local called = 0

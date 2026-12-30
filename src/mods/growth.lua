@@ -45,7 +45,7 @@ return function(add)
     return most
   end
 
-  add.hook("enemies", function(state, content, wild, enemies, rng)
+  add.hook("drawn", function(state, content, wild, enemies, rng)
     local rank = clamp(state.rank or 0, 0, 5)
     if wild.fixed or rng(100) > mod.chance[rank] then return end
     local can = {}

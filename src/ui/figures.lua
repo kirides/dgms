@@ -167,6 +167,7 @@ local PIXEL = [[
 -- of its depth in a slice before the rest
 local DEEP = [[
     float away = -((normal.z * side.x - normal.x * side.y) * side.w + normal.y * side.z);
+    if (rim > 0.0 && away < 0.0) s.z += deep.x * 12.0; // a wing seen from its edge would be all black
     s.z = (s.z + deep.x * (0.5 * away - turned.z)) * turned.w - (1.0 - turned.w) * 0.98 * s.w;]]
 local function onto(stand, depth) return (stand:gsub("position", "onto"):gsub("REST", depth)) end
 

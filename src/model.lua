@@ -24,8 +24,9 @@ local LEVELS = {
   medium = { files = { "medium", "high", "low", "lowest" }, zoom = 3, ticks = 2, msaa = 2 },
   high = { files = { "high", "medium", "low", "lowest" }, zoom = 6, ticks = 1, msaa = 4 },
 }
--- The dark line around a model: half a px of the sheet from the model itself, blown up and a little behind it, so that arms before the
--- body get it, too, and half around all of it, which closes the gaps at sharp edges
+-- The dark line around a model: half a px of the sheet is the model itself once more, blown up and a little behind it, so
+-- that arms before the body get it, too. What looks this way goes far behind it, or a wing seen from its edge would be all
+-- black. The other half is drawn around all of it and closes the gaps at sharp edges
 local RIM, BEHIND = 0.5, 1.5 -- px of the sheet
 local LARGEST = 1024 -- px of a side of a picture
 -- Pictures: room for six Digimon in three poses each and some more, so that none has to go while a battle begins. In the
@@ -122,7 +123,7 @@ local function shader(count)
       p.xy += normalize(normal + vec3(0.0, 0.0, 0.0001)).xy * rim.x;
       vec4 s = all * vec4(place.x + p.x * place.z, place.y - p.y * place.z, 0.0, 1.0);
       // the two sides of a cape lie in the same place: the one that looks this way is a little nearer
-      s.z = clamp(0.5 - p.z * place.w - normalize(normal).z * 0.002 + rim.y, 0.0, 1.0) * s.w;
+      s.z = clamp(0.5 - p.z * place.w - normalize(normal).z * 0.002 + rim.y * (normal.z > 0.0 ? 10.0 : 1.0), 0.0, 0.999) * s.w;
       return s;
     }]], [[
     uniform float ink; // 1: the line

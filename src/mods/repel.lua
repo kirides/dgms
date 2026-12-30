@@ -40,6 +40,7 @@ return function(add)
     end
   end
 
+  add.hook("calm", function(state) return left(state) ~= nil end)
   add.hook("walk", function(state, _, field)
     local n = left(state)
     if not n then return false end

@@ -130,7 +130,7 @@ function L.begin(content, units)
       m.rank, rank = rank + (m.enemy and 6 or 0), rank + 1
     end
   end
-  units.acted, units.last = {}, nil
+  units.acted, units.last, units.first = {}, nil, nil
   L.support(units)
 end
 
@@ -195,13 +195,23 @@ local function faster(a, b)
   return (a.rank or 0) > (b.rank or 0)
 end
 
-local function waiting(units, acted, hp)
+-- first: true or false when the enemies or the team come before the others in this round
+local function waiting(units, acted, hp, first)
   local best
+  local function before(m)
+    if not best then return true end
+    local a, b = (m.enemy or false) == first, (best.enemy or false) == first
+    if first ~= nil and a ~= b then return a end
+    return faster(m, best)
+  end
   for _, m in ipairs(units) do
-    if not m.main and not acted[m] and hp(m) > 0 and (not best or faster(m, best)) then best = m end
+    if not m.main and not acted[m] and hp(m) > 0 and before(m) then best = m end
   end
   return best
 end
+
+-- One side was taken by surprise: in the first round all of the other act before it. enemies: is it they who begin?
+function L.surprise(units, enemies) units.first = enemies end
 local function hpOf(m) return m.hp end
 
 -- How often it acts in a row (0x022518AC): only the very fast may do more than one thing. The mean of the other side
@@ -232,9 +242,9 @@ function L.next(units)
     last.again = true
     return last
   end
-  local m = waiting(units, units.acted, hpOf)
+  local m = waiting(units, units.acted, hpOf, units.first)
   if not m then
-    units.acted = {}
+    units.acted, units.first = {}, nil
     m = waiting(units, units.acted, hpOf)
   end
   if not m then return nil end
@@ -245,7 +255,7 @@ end
 
 -- once: without what the one that acts will do besides
 function L.preview(units, n, once)
-  local out, acted = {}, {}
+  local out, acted, side = {}, {}, units.first
   if not once and units.last and units.last.hp > 0 then
     for i = 1, math.min(n, units.last.ahead or 0) do
       out[i] = units.last
@@ -255,11 +265,11 @@ function L.preview(units, n, once)
     acted[m] = true
   end
   while #out < n do
-    local m = waiting(units, acted, hpOf)
+    local m = waiting(units, acted, hpOf, side)
     if m then
       out[#out + 1], acted[m] = m, true
     elseif next(acted) then
-      acted = {}
+      acted, side = {}, nil
     else
       break
     end

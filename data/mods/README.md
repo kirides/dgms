@@ -97,6 +97,23 @@ lifts it up to level 60 or to what its form asks for. EXP, bits and food rise wi
 its data counts the steps that are left; only walking uses them up. Battles that a script starts by itself still come.
 `tests/test_repel.lua` checks it without a ROM.
 
+## roaming
+
+"Wild Digimon on the Map" for all games: the wild ones walk about where one can meet them, and touching one begins the
+battle. No encounter comes by chance any more. Battles that a script starts still come. Numbers: `mod.lua`.
+
+- Each stands for one group of the place, picked as the game would. The option `shown` says who of it is seen: the
+  strongest, the weakest or anyone. The battle is against exactly this group.
+- They see the player only in a cone in front of them, and not through walls. Then they show a "!" and follow for five
+  seconds, a little slower than the player.
+- Who is touched from behind is taken by surprise: the other side acts first in the first round (`wild.first`). This goes
+  both ways; from the second round on speed counts again.
+- With `repel` at work, or while a `step` hook says that no encounter comes, they keep away from the player.
+- What another mod does to the enemies has to happen in `drawn`, before they are seen, as `growth` does it.
+- They are not in the save: the place fills anew. With `seamless` those near a join stay when the player crosses it.
+
+`tests/test_roaming.lua` checks it without a ROM.
+
 ## rematch
 
 "Boss Rematch" for World DS, Dawn and Dusk. With each day on the farm a beaten boss comes back to its old place, up to three at

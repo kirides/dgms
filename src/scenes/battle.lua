@@ -60,13 +60,13 @@ local function alive(list)
 end
 
 -- Mods may put others into the list of the enemies; those keep the place and what they carry (add.hook in src/mods.lua)
-function Battle:adjust(wild)
+local function adjust(name, wild, enemies)
   local before = {}
-  for i, m in ipairs(self.enemies) do
+  for i, m in ipairs(enemies) do
     before[i] = m
   end
-  Mods.tell(App.content, "enemies", App.state, App.content, wild, self.enemies, rng)
-  for i, m in ipairs(self.enemies) do
+  Mods.tell(App.content, name, App.state, App.content, wild, enemies, rng)
+  for i, m in ipairs(enemies) do
     local old = before[i]
     if m ~= old then
       m.enemy, m.place, m.loot, m.parts = true, old.place, old.loot, old.parts
@@ -74,22 +74,9 @@ function Battle:adjust(wild)
   end
 end
 
--- Both sides stand in five places, left to right. The party is arranged in the menu (St.arrange).
--- wild: one encounter group, { slots = { { rate, members } } }. fixed = true: a battle of the story, no running.
--- locked: commands it refuses (opcode 0x158 in src/rom/dwscript.lua), { move = true, ... }
--- noItems, noReserve (those who wait earn nothing), noReward: rules of the arena, see opcode 0xE6 in
--- src/rom/mapscript.lua. done: called with true (won) or false when it is over; then losing does not send the player
--- back.
--- tune, background: what plays and the number of the picture behind, unless `wild` names others
-function Battle.new(wild, done, tune, background)
-  local self = setmetatable({
-    tune = wild.music or tune,
-    background = wild.background or background,
-    fixed = wild.fixed,
-    done = done,
-    rules = wild,
-  }, Battle)
-  self.enemies = {}
+-- The enemies of a battle against `wild`, drawn by chance where it leaves a choice
+function Battle.enemies(wild)
+  local enemies = {}
   -- A slot from the ROM is a whole formation (members); data without members picks one species per enemy.
   if wild.pick then
     wild = setmetatable({
@@ -114,7 +101,6 @@ function Battle.new(wild, done, tune, background)
       ids[i] = #wild.slots > 0 and pickWeighted(wild.slots).species or 0
     end
   end
-  Log.info("battle", "%s%s", table.concat(ids, ","), wild.fixed and ", story" or "")
   local large = {} -- species with the HP -> its other parts by place, fighters of their own (src/combat.lua)
   for i, id in ipairs(ids) do
     local place, main =
@@ -125,13 +111,40 @@ function Battle.new(wild, done, tune, background)
     else
       local m = St.newWild(App.content, id, Rules.wildLevels, rng)
       m.enemy, m.place, m.loot = true, place, formation and formation.loot and formation.loot[i]
-      self.enemies[#self.enemies + 1] = m
+      enemies[#enemies + 1] = m
     end
   end
-  for _, m in ipairs(self.enemies) do
+  for _, m in ipairs(enemies) do
     m.parts = large[m.id]
   end
-  self:adjust(wild)
+  adjust("drawn", wild, enemies)
+  return enemies
+end
+
+-- Both sides stand in five places, left to right. The party is arranged in the menu (St.arrange).
+-- wild: one encounter group, { slots = { { rate, members } } }. fixed = true: a battle of the story, no running.
+-- locked: commands it refuses (opcode 0x158 in src/rom/dwscript.lua), { move = true, ... }
+-- noItems, noReserve (those who wait earn nothing), noReward: rules of the arena, see opcode 0xE6 in
+-- src/rom/mapscript.lua. done: called with true (won) or false when it is over; then losing does not send the player
+-- back.
+-- tune, background: what plays and the number of the picture behind, unless `wild` names others
+-- wild.drawn: the enemies, when they are known already. wild.first: "team" or "enemies" when all of one side act before
+-- the other, because that was taken by surprise
+function Battle.new(wild, done, tune, background)
+  local self = setmetatable({
+    tune = wild.music or tune,
+    background = wild.background or background,
+    fixed = wild.fixed,
+    done = done,
+    rules = wild,
+  }, Battle)
+  self.enemies = wild.drawn or Battle.enemies(wild)
+  adjust("enemies", wild, self.enemies)
+  local ids = {}
+  for i, m in ipairs(self.enemies) do
+    ids[i] = m.id
+  end
+  Log.info("battle", "%s%s", table.concat(ids, ","), wild.fixed and ", story" or "")
   for _, m in ipairs(self.enemies) do
     m.boss = wild.fixed and #self.enemies == 1 -- alone in a battle of the story, see src/ui/battle/modern.lua
     Quests.meet(App.state, App.content, m.id)
@@ -156,6 +169,7 @@ function Battle.new(wild, done, tune, background)
   end
   self.units.reserve = not self.rules.noReserve and App.state.reserve or nil -- see src/combat.lua
   self.law.begin(App.content, self.units)
+  if wild.first then self.law.surprise(self.units, wild.first == "enemies") end
   for _, m in ipairs(self.units) do
     m.sp = m.sp or m.stats.sp
   end
@@ -1464,6 +1478,7 @@ function Battle:lose()
   self.phase, self.leaveT = "leave", 0
 end
 
+local SURPRISE = { team = "battle.first.team", enemies = "battle.first.enemies" }
 function Battle:update(dt)
   self.t = self.t + dt
   local place = self.opening and self.opening:onMap() and below(self)
@@ -1494,7 +1509,12 @@ function Battle:update(dt)
     if not self.plays then self:music() end
     if over then
       self.opening = nil
-      self:advance()
+      local first = self.rules.first
+      if not first then return self:advance() end
+      local words = T(SURPRISE[first])
+      self:say(words, words)
+      self.last = { words = self.message }
+      self.phase, self.waitT = "wait", 1.4
     end
   elseif self.phase == "cast" then
     if self.cast:update(dt) then self.castDone() end

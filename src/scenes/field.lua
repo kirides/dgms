@@ -443,14 +443,14 @@ end
 
 -- What stops the player now, see Walk.solid. A scene can leave the player at something that must stop him, like the beam
 -- in the Junk Factory of World DS, or in the middle of somebody.
-function Field:walls()
+-- at: who walks there, if it is not the player
+function Field:walls(at)
+  local p = at or self.p
   local wall, near = (self.world or self.map).blocked, {}
   for _, o in ipairs(self.objects) do
-    if o.block and not o.hidden and math.abs(o.x - self.p.x) < 80 and math.abs(o.y - self.p.y) < 80 then
-      near[#near + 1] = o
-    end
+    if o.block and not o.hidden and math.abs(o.x - p.x) < 80 and math.abs(o.y - p.y) < 80 then near[#near + 1] = o end
   end
-  local solid = Walk.solid(wall, near, self.p.x, self.p.y, U.body, U.speed)
+  local solid = Walk.solid(wall, near, p.x, p.y, U.body, U.speed)
   return function(x, y)
     if wall(x, y) then return true end
     for i = 1, #solid do
@@ -615,8 +615,9 @@ function Field:quiet(a)
   return not d or not d.options and a ~= "primary" and a ~= "secondary"
 end
 
-function Field:group()
-  local z = self.map.zone(self.p.x, self.p.y)
+-- The wild ones that live where the player is, or at x, y
+function Field:group(x, y)
+  local z = self.map.zone(x or self.p.x, y or self.p.y)
   local id = z and self.groups[z]
   return id and App.content.groups[id]
 end
@@ -629,7 +630,7 @@ end
 
 -- force: for --battle, use any group of the map when the start spot has none
 function Field:battle(force)
-  local g = self:group()
+  local g = self.met and self.met.group or self:group()
   if not g and force then
     local _, id = next(self.groups)
     g = id and App.content.groups[id]
@@ -640,9 +641,23 @@ function Field:battle(force)
   end)
 end
 
+-- A battle against certain wild ones, whom a mod has let walk about: met = { group, enemies = as Battle.enemies has drawn
+-- them, first = "team" or "enemies" when one side begins }. Returns true when it comes to that.
+function Field:meet(met)
+  self.met = met
+  local script = met.group.script
+  if script then
+    self.counter, self.ticks = 0, 0
+    return self.events:fire(script)
+  end
+  self:battle()
+  return true
+end
+
 -- done(won): who wants to know how it ended
 function Field:wild(done)
-  local g = self:group()
+  local met = self.met
+  local g = met and met.group or self:group()
   if not g then return done and done(true) end
   self.counter, self.target = 0, nil
   if not self.events.busy then Rest.mark(self) end
@@ -652,12 +667,18 @@ function Field:wild(done)
   end
   self:remember()
   self:fought()
-  Scenes.push(require("src.scenes.battle").new(g, done, self.map.info and self.map.info.music, self:battlefield()))
+  local background = self:battlefield(g)
+  if met then
+    self.met = nil
+    g = setmetatable({ drawn = met.enemies, first = met.first }, { __index = g })
+  end
+  Scenes.push(require("src.scenes.battle").new(g, done, self.map.info and self.map.info.music, background))
 end
 
 -- The number of the picture behind battles here: of the place, or of the wild ones that live here.
-function Field:battlefield()
-  local info, g = self.map.info, self:group()
+function Field:battlefield(g)
+  local info = self.map.info
+  g = g or self:group()
   return info and info.background or g and g.background
 end
 
@@ -767,10 +788,15 @@ function Field:step()
   end
   self.events:tick()
   if not App.content then return true end -- the story is over: back at the list of games
-  if not self.events.busy then self:gather() end
+  if not self.events.busy then
+    self.met = nil
+    self:gather()
+  end
   self:lookAround()
   self:follow()
   self.farm:step(self.events.busy)
+  self.calm = self.calm or Mods.tell(App.content, "calm", App.state, App.content, self) -- also before the first step
+  if Mods.tell(App.content, "tick", App.state, App.content, self) then return true end
   if self.events.busy then
     self.walking = false
     return false
@@ -823,7 +849,8 @@ function Field:step()
     if self.p.x == ox and self.p.y == oy then self.target = nil end
     return false
   end
-  if Mods.tell(App.content, "walk", App.state, App.content, self) then return false end
+  self.calm = Mods.tell(App.content, "walk", App.state, App.content, self) -- nobody attacks
+  if self.calm then return false end
   return self:encounter()
 end
 
@@ -832,6 +859,7 @@ end
 function Field:encounter()
   local g = self:group()
   if not (g and g.step) then return false end
+  if Mods.tell(App.content, "seen", App.state, App.content, self) then return false end
   local game = App.content.game
   for _ = 1, game.encounterSteps or 1 do -- Dawn and Dusk count each pixel, two in a field step
     if self.ticks == 0 then self.roll = g.step[1] + love.math.random(0, math.max(0, g.step[2] - g.step[1] - 1)) end

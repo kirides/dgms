@@ -333,6 +333,24 @@ do
   near(Solid.free(solid, -900, 200, 20, -700, 210, 30, 1), 1, "walls: outside")
 end
 
+-- A closed room: 2 is one, and its outside is not seen from there. In 3 the story changed the ground, and 4 has only a sign
+do
+  local a = made()
+  local function part(x, w, more)
+    more.file, more.vertices, more.corners, more.box = "x.bin", 3, 3, { x, 0, x + w, 300 }
+    return more
+  end
+  a.high = {
+    part(0, 900, { except = { [2] = true } }),
+    part(200, 300, { only = { [2] = true } }),
+    part(900, 300, { only = { [3] = true } }),
+    part(900, 310, { except = { [3] = true } }),
+    part(100, 20, { only = { [4] = true } }),
+  }
+  assert(Land.closed(a, 2) and not Land.closed(a, 1) and not Land.closed(a, 3) and not Land.closed(a, 4), "closed rooms")
+  assert(Land.apart(a, 1, 2) and Land.apart(a, 2, 3) and not Land.apart(a, 2, 2) and not Land.apart(a, 1, 3), "seen from outside")
+end
+
 -- What the better water needs, see src/ui/fluids.lua
 do
   local a = made()

@@ -165,12 +165,14 @@ local PIXEL = [[
 ]]
 
 -- The two sides of a cape lie in the same place: the one that looks this way is a little nearer. In front of everything: all
--- of its depth in a slice before the rest
+-- of its depth in a slice before the rest. Nearer by so many px: with perspective both z and w change with them
+local NEARER = "s.z = (s.z - deep.x * (BY)) * s.w / max(s.w - (BY) * eye.w, 0.01);"
 local DEEP = [[
     float away = -((normal.z * side.x - normal.x * side.y) * side.w + normal.y * side.z);
     facing = -away;
-    if (rim > 0.0 && away < 0.0) s.z += deep.x * 12.0; // a wing seen from its edge would be all black
-    s.z = (s.z + deep.x * (0.5 * away - turned.z)) * turned.w - (1.0 - turned.w) * 0.98 * s.w;]]
+    float by = turned.z - 0.5 * away - (rim > 0.0 && away < 0.0 ? 12.0 : 0.0); // a wing seen from its edge would be all black
+    ]] .. NEARER:gsub("BY", "by") .. [[
+    s.z = s.z * turned.w - (1.0 - turned.w) * 0.98 * s.w;]]
 local function onto(stand, depth) return (stand:gsub("position", "onto"):gsub("REST", depth)) end
 
 -- stand: the function that brings a point of the area into the picture (src/ui/landview.lua)
@@ -222,7 +224,7 @@ local new = love and love.getVersion and love.getVersion() >= 12
 function F.shade(o, all, see)
   local lg = love.graphics
   spot = spot
-    or lg.newShader((new and "#pragma language glsl3\n" or "") .. "varying vec2 far;\n#ifdef VERTEX\nuniform vec4 foot;\n" .. onto(see.stand, "s.z -= deep.x * 6.0;") .. [[
+    or lg.newShader((new and "#pragma language glsl3\n" or "") .. "varying vec2 far;\n#ifdef VERTEX\nuniform vec4 foot;\n" .. onto(see.stand, (NEARER:gsub("BY", "6.0"))) .. [[
       vec4 position(mat4 all, vec4 v) {
         far = v.xy;
         return onto(all, vec4(foot.x + v.x * foot.w, foot.y + v.y * foot.w * 0.5, foot.z + 0.5, 1.0));

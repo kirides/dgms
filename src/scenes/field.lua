@@ -1004,12 +1004,14 @@ end
 
 -- Top left corner of the view in map pixels, and px of the view for one of the map; small maps are centred. goal: where
 -- it will be once it has made room for a balloon
-function Field:camera(goal)
+-- exact: not at a whole px, for the view with depth: what is near would move in uneven steps there
+function Field:camera(goal, exact)
   local x, y, zoom, fine = self:home(goal)
   local s = not self.pane and self.swipe
   if s then
     x, y = x + s.x, y + s.y
   end
+  if exact then return x, y, zoom end
   return snap(x, fine), snap(y, fine), zoom
 end
 

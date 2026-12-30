@@ -336,7 +336,7 @@ function W:neighbours(state)
     for k, v in pairs(o) do
       c[k] = v
     end
-    c.x, c.y, c.slot, c.beyond = o.x + dx, o.y + dy, nil, true
+    c.x, c.y, c.slot, c.beyond = o.x + dx, o.y + dy, nil, index
     out[#out + 1] = c
   end
   for _, p in ipairs(self.list) do

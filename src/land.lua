@@ -77,6 +77,9 @@ function L.check(a)
   if a.sea and not (type(a.sea) == "table" and type(a.sea.height) == "number" and numbers(a.sea.colour, 3)) then
     return "sea: height and colour are needed"
   end
+  if a.under and a.under ~= true and not (type(a.under) == "table" and (not a.under.haze or numbers(a.under.haze, 3))) then
+    return "under: true, or { haze = a colour }"
+  end
   for _, c in pairs(a.backs or {}) do
     if not numbers(c, 3) then return "backs: a colour for each place is needed" end
   end

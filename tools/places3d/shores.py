@@ -4,7 +4,7 @@
 #   blue, alpha   the way it flows, east and south, 128: not at all
 # Some areas have water that is painted on the land. shores.py --films FILE PACK/area... also writes a film that lies on it and moves:
 # film_<n>.bin, and "films" in area.lua. FILE is json: { name of the folder: [{ "height": of that water, "colour": [r, g, b],
-# "bright": [r, g, b], "over": 0 to 1, "net": 0 to 1, "foam": 0 to 1 }] }, see docs/modding.md.
+# "bright": [r, g, b], "over": 0 to 1, "net": 0 to 1, "foam": 0 to 1 }] }, see docs/modding.md. With "bed": true the area is under water, "under" in area.lua says so.
 # Run it again after an export, last. Areas without sea and fluids are left as they are.
 import sys
 import re
@@ -112,7 +112,7 @@ def film(area, n, about, land):
 
 def main(area, films={}):
     path = area + "/area.lua"; text = open(path, encoding="utf8", newline="").read()
-    text = re.sub(r"^  shores = .*\r?\n|^  films = \{\r?\n(    .*\r?\n)*  \},\r?\n", "", text, flags=re.M); films = films.get(re.split(r"[/\\]", area)[-1], [])
+    text = re.sub(r"^  shores = .*\r?\n|^  under = .*\r?\n|^  films = \{\r?\n(    .*\r?\n)*  \},\r?\n", "", text, flags=re.M); films = films.get(re.split(r"[/\\]", area)[-1], [])
     w, h = (int(re.search(rf"^  {k} = (\d+)", text, flags=re.M)[1]) for k in "wh"); sea = re.search(r"^  sea = .*$", text, flags=re.M)
     fluids = re.findall(r'^ *\{ file = "fluid_\d+\.bin".*$', text, flags=re.M)
     if not sea and not fluids and not films: return print(area + ": nothing flows")
@@ -156,7 +156,7 @@ def main(area, films={}):
             out[..., 2 + k][here] = np.clip(v * 127 + 128, 1, 255).astype(np.uint8)[here]
     Image.fromarray(out, "RGBA").save(area + "/shores.png", optimize=True)
     at = re.search(r"^  heights = ", text, flags=re.M).start()
-    open(path, "w", encoding="utf8", newline="").write(text[:at] + f'  shores = {{ file = "shores.png", cell = {CELL}, reach = {REACH} }},\n' + ("  films = {\n" + "\n".join(r[0] for r in rows) + "\n  },\n" if rows else "") + text[at:])
+    open(path, "w", encoding="utf8", newline="").write(text[:at] + f'  shores = {{ file = "shores.png", cell = {CELL}, reach = {REACH} }},\n' + ("  under = true,\n" if any(f.get("bed") for f in films) else "") + ("  films = {\n" + "\n".join(r[0] for r in rows) + "\n  },\n" if rows else "") + text[at:])
     print(f"{area}: {len(films)} films, {len(pools)} pools, {len(falls)} falls, {shape[1]} x {shape[0]}", flush=True)
 
 

@@ -7,7 +7,6 @@
 --   Glow.draw(all, scene)    before the glass; scene: as for Glass.draw in src/ui/glass.lua, and t
 --   Glow.bloom(scene)        when all is drawn, on the picture
 --   Glow.leave()
-local Settings = require("src.settings")
 local Log = require("src.log")
 local Fluids = require("src.ui.fluids")
 local Glow = {}
@@ -16,7 +15,6 @@ local UP = 1 -- the light walks to the top of a cable, -1: to its foot
 local PACE = 0.4 -- seconds from one bulb to the next, as in the game
 local APART = 3 -- bulbs from one light to the next
 local BREATH = 2.6 -- seconds for the crystals
-local LEVELS = { low = 1, medium = 2, high = 3 }
 
 local PLAIN = [[
   uniform float by;
@@ -158,10 +156,7 @@ local function compile(s)
   return made
 end
 
-local function level()
-  if broken or not Fluids.strong() then return 0 end
-  return LEVELS[Settings.pfx] or 0
-end
+local function level() return broken and 0 or Fluids.pfx() end
 
 -- Where the lights are ---------------------------------------------------------------------------------------------------
 

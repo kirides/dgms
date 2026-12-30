@@ -9,7 +9,7 @@
 --   F.send(shader, area, p, eye, t)   its colours and all it needs but `by` and what STAND does
 --   F.leave()
 --   F.apart(p)                is this one drawn later, by others? Like glass
--- For them: F.strong(), F.build(...), F.from(eye), F.MIRROR
+-- For them: F.strong(), F.pfx(), F.grain(head), F.build(...), F.from(eye), F.MIRROR
 -- shores.png of an area, made by tools/places3d/shores.py, says how far away the shore is. Without it there is no foam.
 local Settings = require("src.settings")
 local Log = require("src.log")
@@ -37,6 +37,9 @@ local function strong()
 end
 
 F.strong = strong
+-- The setting "pfx", as far as this device can do it: 0 "off" to 3 "high"
+local PFX = { low = 1, medium = 2, high = 3 }
+function F.pfx() return strong() and PFX[Settings.pfx] or 0 end
 function F.wanted(detail) return LEVELS[detail] == true and not broken and strong() end
 
 local NOISE = [[
@@ -315,8 +318,14 @@ function F.build(head, stand, colour, where, pixel, more)
   )
 end
 
+-- Noise in r, how far it is to the edges of cells in g, see GRAIN
+function F.grain(head)
+  grain = grain or grained(head)
+  return grain
+end
+
 local function compile(head, stand, colour)
-  grain = grained(head)
+  F.grain(head)
   local function make(where, pixel) return F.build(head, stand, colour, where, pixel) end
   return {
     water = make("at = v.xyz;", WATER),

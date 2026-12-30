@@ -1,5 +1,6 @@
 -- What a Digimon becomes in Digimon Story: Time Stranger, by names of our own (species.lua), without changes of mode.
--- Only Digimon that one of the games here has.
+-- None of the games has the blue Greymon and MetalGreymon or the black Garurumon and MetalGarurumon; between black Digimon
+-- the usual ones stand for them. Only Digimon that one of the games here has.
 return {
   extyrannomon = { "cherubimongood" },
   lunamon = { "lekismon", "garurumon", "frigimon", "hyogamon", "sorcermon", "icemon" },
@@ -8,7 +9,7 @@ return {
   golemon = { "volcanomon", "mammothmon", "meteormon" },
   hagurumon = { "clockmon", "mekanorimon", "tankmon", "guardromon" },
   airdramon = { "megadramon", "aeroveedramon", "gigadramon" },
-  garurumon = { "weregarurumon", "taomon", "kimeramon" },
+  garurumon = { "weregarurumon", "taomon", "kimeramon", "weregarurumonblack" },
   bakemon = { "myotismon", "phantomon" },
   starmon = { "volcanomon", "superstarmon", "mamemon" },
   aquilamon = { "garudamon", "parrotmon", "silphymon", "crowmon" },
@@ -20,7 +21,7 @@ return {
   grademon = { "alphamon", "dynasmon" },
   wargreymon = { "omnimon" },
   bigmamemon = { "princemamemon" },
-  sangloupmon = { "matadormon", "myotismon" },
+  sangloupmon = { "matadormon", "myotismon", "weregarurumonblack" },
   matadormon = { "grandracmon", "slashangemon", "kuzuhamon" },
   beelzemon = { "beelzemonbm" },
   pandamon = { "merukimon", "miragegaogamon", "justimon" },
@@ -73,8 +74,9 @@ return {
   metalgarurumon = { "omnimon" },
   coronamon = { "firamon", "growlmon", "birdramon" },
   firamon = { "flaremon" },
-  flaremon = { "apollomon", "seraphimon" },
+  flaremon = { "apollomon", "seraphimon", "blackwargreymon" },
   weregarurumon = { "merukimon", "metalgarurumon" },
+  agumonblack = { "strikedramon", "devimon", "greymon" },
   angewomon = { "ophanimon", "magnadramon" },
   gabumon = { "garurumon", "ikkakumon", "drimogemon", "kyubimon", "geremon" },
   arukenimon = { "lilithmon", "lotosmon" },
@@ -89,7 +91,7 @@ return {
   octomon = { "dragomon", "digitamamon", "divermon" },
   kapurimon = { "hagurumon", "kokuwamon", "toyagumon", "solarmon" },
   megadramon = { "megidramon", "machinedramon" },
-  metalgreymon = { "wargreymon", "gaiomon" },
+  metalgreymon = { "wargreymon", "gaiomon", "blackwargreymon" },
   tentomon = { "kabuterimon", "sunflowmon", "kuwagamon", "snimon" },
   kabuterimon = { "lilamon", "megakabuterimon", "kimeramon" },
   megakabuterimon = { "herculeskabuterimon" },
@@ -198,7 +200,7 @@ return {
   infermon = { "malomyotismon", "diaboromon", "cherubimonblack" },
   kuramon = { "pagumon", "tsumemon" },
   kurisarimon = { "dragomon", "arukenimon", "infermon" },
-  tsumemon = { "dracmon", "shamamon", "keramon" },
+  tsumemon = { "dracmon", "shamamon", "keramon", "agumonblack" },
   diaboromon = { "armageddemon" },
   terriermon = { "mojyamon", "lekismon", "gawappamon", "gargomon" },
   peckmon = { "chirinmon", "myotismon", "crowmon" },
@@ -209,6 +211,7 @@ return {
   syakomon = { "coelamon", "shellmon", "shellnumemon", "octomon", "raremon" },
   gargomon = { "machgaogamon", "rapidmon" },
   ankylomon = { "shakkoumon", "meteormon", "brachiomon" },
+  weregarurumonblack = { "metalgarurumon" },
   knightmon = { "zanbamon", "slashangemon", "lordknightmon", "leopardmon" },
   cyberdramon = { "ulforceveedramon", "justimon" },
   silphymon = { "minervamon", "valkyrimon" },

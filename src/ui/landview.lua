@@ -615,15 +615,19 @@ function V.heading(field, x, y)
 end
 
 -- How near the eye has to be so that nothing is between it and the player: to the middle of the view and to its corners
-local function room(turn, x, y, h, away, place)
+local function room(turn, more, x, y, h, away, place, feet)
   local area = here.area
-  area.solid = area.solid or Solid.new(area)
+  area.solid = area.solid or Solid.new(area, x, y + h)
   Solid.more(area.solid, here.fresh and 0.05 or 0.002) -- what is near counts as soon as it is there
-  local yaw, tilt = math.rad(turn.yaw), math.rad(turn.tilt)
+  local yaw, tilt = math.rad(turn.yaw), math.rad(turn.tilt + more)
   local cos, sin, down, flat = math.cos(yaw), math.sin(yaw), math.sin(tilt), math.cos(tilt)
   local fx, fy, fz, least = x, 2 * (y + h), Land.LIFT * h, 1
   local ex, ey, ez = fx - sin * flat * away, fy + cos * flat * away, fz + down * away
-  for i = 0, 4 do
+  if feet then -- they are to be seen too
+    local up = BY_HIM.up - 6
+    least = Solid.free(area.solid, fx, fy, fz - Land.LIFT * up, ex, ey, ez, place)
+  end
+  for i = 0, feet and 0 or 4 do
     local a = i > 0 and (i % 2 * 2 - 1) * WALL.beside or 0
     local b = i > 0 and (i > 2 and 1 or -1) * WALL.beside * 0.6 or 0
     -- to the right of the view, and up in it
@@ -633,20 +637,46 @@ local function room(turn, x, y, h, away, place)
   return least >= 1 and away or math.max(WALL.least, least * away - WALL.skin)
 end
 
+-- With a wall right behind him the eye rises until there is enough room, if that helps
+local RISE = { by = { 0, 14, 28, 42 }, enough = 0.55, soon = 2.5 } -- degrees; of the usual way; how soon
+local LOOKS = 12 -- frames from one look for room to the next
+local risen, rises, looks = 0, 0, 0
+local function rise(turn, x, y, h, away, place, dt)
+  local fresh = here.fresh or not distance
+  looks = looks - 1
+  if looks > 0 and not fresh then
+    risen = risen + (rises - risen) * math.min(1, RISE.soon * dt)
+    return
+  end
+  looks = LOOKS
+  local best, most = 0, 0
+  for _, more in ipairs(RISE.by) do
+    if turn.tilt + more > BY_HIM.tilt[2] then break end
+    local free = room(turn, more, x, y, h, away, place, more > 0)
+    if free > most * 1.15 then best, most = more, free end
+    if free >= away * RISE.enough then break end
+  end
+  if most < away * RISE.enough then best = 0 end
+  rises = best
+  if fresh then risen = best end
+end
+
 local by_him = {} -- what Land.look gets
 local function behind(field, x, y, h)
   local t = V.turn
   y, h = y - BY_HIM.up, h + BY_HIM.up -- above the same spot of the ground
   local want = BY_HIM.away / t.zoom
-  local free = room(t, x, y, h, want, field.index)
+  local dt = math.max(0, field.t - (here.back or field.t))
+  rise(t, x, y, h, want, field.index, dt)
+  local free = room(t, risen, x, y, h, want, field.index)
   -- at once to it, and slowly back
   if not distance or free < distance then
     distance = free
   elseif here.back ~= field.t then
-    distance = distance + (free - distance) * math.min(1, WALL.back * math.max(0, field.t - (here.back or field.t)))
+    distance = distance + (free - distance) * math.min(1, WALL.back * dt)
   end
   here.back = field.t
-  by_him.yaw, by_him.tilt, by_him.far = t.yaw, t.tilt, distance
+  by_him.yaw, by_him.tilt, by_him.far = t.yaw, t.tilt + risen, distance
   by_him.near, by_him.farthest = BY_HIM.near / distance, BY_HIM.farthest / distance
   local eye = Land.look(x, y, h, true, by_him)
   eye.behind = true
@@ -879,6 +909,10 @@ local function apart(field, o)
   return math.max(0, math.min(1, (far - ROOM) / FADE))
 end
 
+-- With a wall right behind the player the eye is so near that he would fill the picture. 0: he is not seen at all, to 1
+local HIDES = { 26, 44 } -- px
+function V.near(eye) return eye.behind and math.max(0, math.min(1, (eye.far - HIDES[1]) / (HIDES[2] - HIDES[1]))) or 1 end
+
 -- Where a model is: a slanted way goes in steps of different directions, which would make it tremble. Those who follow
 -- the player walk in the middle of the steps before and after, and look along them
 local function smooth(field, o)
@@ -936,6 +970,7 @@ local function figure(field, o, eye, x, y, way, over, dim, send)
   see.alpha = o.ghost and field.events.alpha or 1
   if eye.behind and into < -eye.far + 34 then return true end -- the eye would be in it
   if o.behind and not o.away then see.alpha = see.alpha * apart(field, o) end
+  if o == player then see.alpha = see.alpha * V.near(eye) end
   if see.alpha <= 0 then return true end
   love.graphics.origin()
   Figures.shade(o, all, see)

@@ -15,7 +15,7 @@
 #           large things as parts of their own, things that are there many times share one small mesh each
 #   behind: collections with what only the camera behind the player needs, like mountains at the horizon or the roof of a cave:
 #           the others would see it from above. Parts of their own, one for each "map <place>" at the end of the names in it,
-#           which is then seen only in that place. They neither get shadow and light from the rest nor throw any on it
+#           which is then seen only in that place, unless behind_all is true. They neither get shadow and light from the rest nor throw any on it
 #   groups: 8: of what is there many times, so many times 300 are shown, 4 times if nothing is said
 #   group: 60: so many instead of 300 in each part, for things that have many corners even when they are simple
 #   floor: [columns, rows]: into so many parts a painted "Water" is cut, which is no water then but the ground
@@ -147,7 +147,7 @@ for c in AREA.get("behind", []):
     these = {}
     for o in sorted(bpy.data.collections[c].all_objects, key=lambda o: o.name):
         if o.type not in ("MESH", "CURVE") or o.hide_render or any(w in o.name for w in AREA.get("skip", [])): continue
-        these.setdefault(int(o.name.split(" map ")[-1].split()[0]) if " map " in o.name else None, []).append(o); o.hide_render = True
+        these.setdefault(int(o.name.split(" map ")[-1].split()[0]) if " map " in o.name and not AREA.get("behind_all") else None, []).append(o); o.hide_render = True
     for place in sorted(these, key=str):
         full = [bpy.data.objects.new("behind " + o.name, solid(o, dg)) for o in these[place]]
         for o in full: o.use_fake_user = True
@@ -1032,15 +1032,20 @@ def part(group, whole, lname, l, i):
     finish(unwrapped([o for o in low if len(o.data.polygons)], l), whole, lname, l, i)
 
 # It is large and far away, and its own light is all it gets
-FEW = {"high": 14000, "medium": 8000, "low": 4000, "lowest": 1600}
+FEW = {"high": 14000, "medium": 8000, "low": 5000, "lowest": 2600}
 def behind_part(lname, l, i, b):
     for x in scene.objects:
         if x.type in ("MESH", "CURVE"): x.hide_render = True
     low = []; whole = sum(len(x.data.polygons) for x in b.objects)
     for x in b.objects:
         o = bpy.data.objects.new("low", x.data.copy()); scene.collection.objects.link(o); low.append(o)
-        bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.triangulate(bm, faces=bm.faces); n = len(bm.faces); bm.to_mesh(o.data); bm.free()
         want = max(24, FEW[lname] * len(x.data.polygons) / whole)
+        bm = bmesh.new(); bm.from_mesh(o.data)
+        # what is flat comes first: thinned out, a ceiling would be gone, and the camera goes through
+        if want < len(bm.faces) * 2:
+            bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+            bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(3), verts=bm.verts, edges=bm.edges, delimit={"MATERIAL"})
+        bmesh.ops.triangulate(bm, faces=bm.faces); n = len(bm.faces); bm.to_mesh(o.data); bm.free()
         if want < n: thinned(o, want / n)
     # unwrapped() joins them, and with that their materials
     o = unwrapped(low, l); info = write(o, os.path.join(OUT, f"{lname}_{i + 1}.bin")); path = os.path.join(OUT, f"{lname}_{i + 1}.jpg")
@@ -1240,7 +1245,7 @@ def made_plan():
             key=digest(usual, every, of, sprite, sorted(placed(c) for c in things), sorted(shape(o) for o in near), sorted([mesh(c.base, "high"), placed(c)] for c in beside(box)))))
     for b in behinds:
         faces = sum(len(o.data.polygons) for o in b.objects)
-        out.append(dict(kind="behind", place=b.place, box=None, faces=faces, near=faces, key=digest(usual, "behind", b.place, sorted(shape(o) for o in b.objects))))
+        out.append(dict(kind="behind", place=b.place, box=None, faces=faces, near=faces, key=digest(usual, "behind 2", b.place, sorted(shape(o) for o in b.objects))))
     json.dump(dict(area=name, parts=out, shared=bases, shared_key=every if bases else None), open(os.path.join(OUT, "plan.json"), "w"), indent=1)
     print("PLAN", len(out), "parts"); print("DONE")
 if PLAN: made_plan(); sys.exit(0)

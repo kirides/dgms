@@ -377,6 +377,9 @@ Kinds are `digimon`, `skill`, `item`, `equipment`, `trait` and `status`.
 Mods are applied from top to bottom in the list of the launcher. The player can move them, or have them sorted by `requires`, `after` and `before`. When two change the
 same value, the later one has the last word; when two override the same function, the later one is called first and gets the other as `original`. Both are noted at the mod.
 
+Resource packs do not mix: a later pack replaces a Digimon as a whole, also the parts it does not have. With only a `picture` in it, the map sprite, portrait and model of the
+earlier pack are gone, and those of the game are seen. The same goes for each of `people` and `items`. What only the earlier pack has stays.
+
 ## Checks
 
 The launcher marks a mod that has a problem with (!) and says what it is.

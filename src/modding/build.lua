@@ -606,12 +606,31 @@ end
 -- not have is passed over, so that one pack can be for all games. Returns how many things of this game it was about.
 --   { digimon = { [name] = { walker, picture, face, model } }, people, portraits = { [game] = { [number] = picture } },
 --     items = { [name] = { icon, picture } } }
+-- A pack replaces a Digimon, a person or an item as a whole: what an earlier pack had for it goes, also where this one
+-- has nothing. Else the portrait or the 3D model of one pack would be seen with the sprites of another.
 function B:resources(v, where)
   local d, n, content, add = self:read("resources", v, where), 0, self.content, self.add
-  local function art(kind, number, file)
+  if not content.modLooks then add.set(content, "modLooks", {}) end
+  local looks = content.modLooks -- all that packs have set, in this order: { mod, what, id, t, key, value, was }
+  local function put(what, id, t, key, change)
+    local was = rawget(t, key)
+    change()
+    add.set(looks, #looks + 1, { mod = self.id, what = what, id = id, t = t, key = key, value = t[key], was = was })
+  end
+  -- Takes back what earlier packs have set for these: { [id] = true }
+  local function drop(what, ids)
+    for i = #looks, 1, -1 do
+      local o = looks[i]
+      if o.mod ~= self.id and o.what == what and ids[o.id] and rawget(o.t, o.key) == o.value then
+        add.set(o.t, o.key, o.was)
+      end
+    end
+  end
+  local function art(what, id, kind, number, file)
     local one = copy(file)
     one.over, one.number = true, number
-    add.art(kind, number, one)
+    if not content.modArt then add.art(kind, number, nil) end -- makes the lists
+    put(what, id, content.modArt[kind], number, function() add.art(kind, number, one) end)
   end
   local function given(file, at, kind)
     return file ~= nil and (self:file(file, at, kind) or self:fail(at, "a .png file expected")) or nil
@@ -636,6 +655,13 @@ function B:resources(v, where)
     return by
   end
   local species, users = d.digimon and index(content.species) or {}, { walker = {}, face = {} }
+  local mine = {}
+  for name in pairs(d.digimon or {}) do
+    for _, id in ipairs(species[name] or {}) do
+      mine[id] = true
+    end
+  end
+  drop("digimon", mine) -- before the numbers of the pictures are looked at: these change with it
   for id, sp in pairs(d.digimon and content.species or {}) do
     for key, by in pairs(users) do
       if sp[key] then
@@ -664,7 +690,7 @@ function B:resources(v, where)
     local same = {}
     for _, id in ipairs(ids) do
       same[id], n = true, n + 1
-      if picture then art("figures", id, picture) end
+      if picture then art("digimon", id, "figures", id, picture) end
     end
     for key, kind in pairs({ walker = "walkers", face = "faces" }) do
       for _, id in ipairs(files[key] and ids or {}) do
@@ -674,13 +700,13 @@ function B:resources(v, where)
           shared = shared or not same[other]
         end
         if number and not shared then
-          art(kind, number, files[key])
+          art("digimon", id, kind, number, files[key])
         elseif number then
           local new = Numbers.of("pictures", ("%s:%s_%d"):format(self.id, key, id))
           local file = copy(files[key])
           file.over, file.number = true, number
           add.art(kind, new, file)
-          add.set(content.species[id], key, new)
+          put("digimon", id, content.species[id], key, function() add.set(content.species[id], key, new) end)
         end
       end
     end
@@ -689,13 +715,24 @@ function B:resources(v, where)
     for game, list in pairs(d[key] or {}) do
       local at = ("%s.%s.%s"):format(where, key, tostring(game))
       if type(list) ~= "table" then self:fail(at, "a list for each game expected: { dwds = { [31] = ... } }") end
-      for number, file in pairs(game == self.game.id and list or {}) do
-        art(kind, self:value(number, "whole", 0, 9999, at), given(file, ("%s[%s]"):format(at, tostring(number)), kind))
+      local own = game == self.game.id and list or {}
+      drop(key, own)
+      for number, file in pairs(own) do
+        local file2 = given(file, ("%s[%s]"):format(at, tostring(number)), kind)
+        number = self:value(number, "whole", 0, 9999, at)
+        art(key, number, kind, number, file2)
         n = n + 1
       end
     end
   end
   local items = d.items and index(content.items) or {}
+  mine = {}
+  for name in pairs(d.items or {}) do
+    for _, id in ipairs(items[name] or {}) do
+      mine[id] = true
+    end
+  end
+  drop("items", mine)
   for name, v2 in pairs(d.items or {}) do
     local at = ("%s.items.%s"):format(where, tostring(name))
     local one = self:read("icons", v2, at)
@@ -703,7 +740,7 @@ function B:resources(v, where)
       n = n + 1
       for key, kind in pairs({ icon = "icons", picture = "pictures" }) do
         local file = given(one[key], at .. "." .. key, kind)
-        if file then art(kind, id, file) end
+        if file then art("items", id, kind, id, file) end
       end
     end
   end

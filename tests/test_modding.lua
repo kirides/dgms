@@ -641,6 +641,106 @@ end
 assert(seen.lowest == "robot.glb" and not seen.low and not seen.high)
 clear()
 
+-- Two packs for the same Digimon: of the first one nothing is left, also what the second one does not have
+do
+  local PART = {
+    walker = 'walker = { file = "map.png", width = 18, height = 27 }',
+    face = 'face = "face.png"',
+    picture = 'picture = { file = "battle.png", width = 53, height = 66 }',
+    model = 'model = { file = "robot.glb", scale = 34, animations = { stand = "idle" } }',
+  }
+  local function pack2(id, parts, more)
+    made("mods/" .. id)
+    files["mods/" .. id .. "/mod.lua"] = ('return { id = "%s", api = 1, version = "1.0", title = "%s" }'):format(id, id)
+    local list = {}
+    for i, name in ipairs(parts) do
+      list[i] = PART[name]
+    end
+    files["mods/" .. id .. "/resources.lua"] = ("return { digimon = { [%q] = { %s } }, %s }"):format(
+      known,
+      table.concat(list, ", "),
+      more or ""
+    )
+    for _, name in ipairs({ "map.png", "battle.png", "face.png", "robot.glb" }) do
+      files["mods/" .. id .. "/" .. name] = own("examples/mods/example_resources/" .. name)
+    end
+  end
+  local sp = content.species[someone]
+  local twin -- another one with the same portrait and map sprite: then each gets a number of its own
+  for id, o in pairs(content.species) do
+    if type(o) == "table" and o.name ~= known and not twin then twin = id end
+  end
+  twin = content.species[twin]
+  local walker, face, theirs = sp.walker, sp.face, { twin.walker, twin.face }
+  -- Which pack each part is from, seen by its files: "first", "second" or nil
+  local function from(art)
+    if not art then return nil end
+    local text = art.read("mod.lua")
+    return text:match('id = "(%w+)"')
+  end
+  local function seen2()
+    local a = content.modArt or { figures = {}, walkers = {}, faces = {} }
+    local figure = a.figures[someone]
+    return ("%s %s %s %s"):format(
+      tostring(from(a.walkers[sp.walker])),
+      tostring(from(a.faces[sp.face])),
+      tostring(from(figure)),
+      tostring(figure and figure.model and from(figure.model))
+    )
+  end
+  local ALL = { "walker", "face", "picture", "model" }
+  for _, shared in ipairs({ false, true }) do
+    sp.walker, sp.face = 41, 42
+    twin.walker, twin.face = shared and 41 or 43, shared and 42 or 44
+    for _, case in ipairs({
+      { ALL, "second second second second" },
+      { { "picture" }, "nil nil second nil" },
+      { { "walker" }, "second nil nil nil" },
+      { { "face" }, "nil second nil nil" },
+      { { "picture", "model" }, "nil nil second second" },
+    }) do
+      clear()
+      pack2("first", ALL)
+      pack2("second", case[1])
+      Mods.order = { "first", "second" }
+      local bad = apply("first", "second")
+      assert(not bad.first and not bad.second, bad.first or bad.second)
+      assert(seen2() == case[2], table.concat(case[1], ", ") .. ": " .. seen2())
+      assert(not (content.modArt.walkers[41] and shared), "the other one keeps its own")
+      Mods.order = { "second", "first" }
+      apply("first", "second")
+      assert(seen2() == "first first first first", "the order counts: " .. seen2())
+      -- One that can't be used takes nothing away
+      files["mods/second/resources.lua"] = files["mods/second/resources.lua"]:gsub("%.png", "_.png")
+      Mods.order = { "first", "second" }
+      bad = apply("first", "second")
+      assert(bad.second and seen2() == "first first first first", seen2())
+      apply()
+      assert(sp.walker == 41 and sp.face == 42 and not content.modArt, "and nothing stays")
+    end
+  end
+  -- What the second one is not about stays; people and items are replaced as a whole, too
+  clear()
+  local id, item
+  for n, it in pairs(content.items) do
+    if type(it) == "table" and it.name and not item then id, item = n, it.name end
+  end
+  local both = 'items = { [%q] = { %s } }, people = { %s = { [31] = { file = "map.png", width = 18, height = 27 } } }'
+  local g = content.game.id
+  pack2("first", ALL, both:format(item, 'icon = "face.png", picture = "face.png"', g))
+  pack2("second", {}, both:format(item, 'icon = "face.png"', g):gsub("31", "32"))
+  files["mods/second/resources.lua"] = files["mods/second/resources.lua"]:gsub("digimon = {.-} }, ", "")
+  Mods.order = { "first", "second" }
+  local bad = apply("first", "second")
+  assert(not bad.first and not bad.second, bad.first or bad.second)
+  assert(seen2() == "first first first first", seen2())
+  assert(from(content.modArt.walkers[31]) == "first" and from(content.modArt.walkers[32]) == "second")
+  assert(from(content.modArt.icons[id]) == "second" and from(content.modArt.pictures[id]) ~= "first", "no half item")
+  clear()
+  apply()
+  sp.walker, sp.face, twin.walker, twin.face = walker, face, theirs[1], theirs[2]
+end
+
 -- "Battle sprites" off: the figures of the game, not those of resource packs
 do
   local Settings = require("src.settings")

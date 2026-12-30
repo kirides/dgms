@@ -271,4 +271,38 @@ do
   local got = require("src.bc1").first(file)
   assert(#got == 160 and got:byte(29) == 1 and got:sub(-32) == ("a"):rep(32) and got:sub(33, 40) == file:sub(33, 40))
 end
+-- From behind: up is away from the eye, as fast to all sides in space
+for _, yaw in ipairs({ 0, 40, 90, 200 }) do
+  local x, y = Land.along({ yaw = yaw }, 0, -1)
+  local eye = Land.look(100, 100, 0, true, { yaw = yaw, tilt = 14, far = 150, near = 0.05, farthest = 40 })
+  local sx, _, _, into = Land.spot(eye, 100 + 10 * x, 100 + 10 * y, 0)
+  near(sx, 0, "along: straight ahead")
+  assert(into > 0, "along: away")
+  local u, v = Land.along({ yaw = yaw }, 1, 0)
+  near(x * x + 4 * y * y, u * u + 4 * v * v, "along: as fast to the side")
+  assert(Land.spot(eye, 100 + 10 * u, 100 + 10 * v, 0) > 0, "along: to the right")
+end
+-- What is in the way of the eye: a wall at x = 100, and one that is there only in place 7
+do
+  local ffi = require("ffi")
+  local function wall(x)
+    local v = ffi.new("float[20]")
+    for i, c in ipairs({ { 0, -50 }, { 200, -50 }, { 200, 150 }, { 0, 150 } }) do
+      v[i * 5 - 5], v[i * 5 - 4], v[i * 5 - 3] = x, c[1], c[2]
+    end
+    return ffi.string(v, 80) .. ffi.string(ffi.new("uint16_t[6]", 0, 1, 2, 0, 2, 3), 12)
+  end
+  local Solid = require("src.solid")
+  local files = { ["a.bin"] = wall(100), ["b.bin"] = wall(50) }
+  local solid = Solid.new({
+    lowest = { { file = "a.bin", vertices = 4, corners = 6 }, { file = "b.bin", vertices = 4, corners = 6, only = { [7] = true } } },
+    read = function(name) return files[name] end,
+  })
+  assert(Solid.more(solid, 1) and solid.n == 4)
+  near(Solid.free(solid, 0, 200, 20, 200, 210, 30, 1), 0.5, "solid: the wall")
+  near(Solid.free(solid, 200, 200, 20, 0, 210, 30, 1), 0.5, "solid: from its other side")
+  near(Solid.free(solid, 0, 200, 20, 200, 210, 30, 7), 0.25, "solid: only there")
+  near(Solid.free(solid, 0, 200, 20, 90, 210, 30, 1), 1, "solid: before it")
+  near(Solid.free(solid, 0, 200, 220, 200, 210, 230, 1), 1, "solid: above it")
+end
 print("levels ok")

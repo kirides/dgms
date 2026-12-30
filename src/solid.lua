@@ -1,6 +1,7 @@
 -- What of an area in 3D (src/land.lua) is in the way of a camera: its simplest meshes, without what stands about many times,
 -- like trees. In px of space: x, 2 y, Land.LIFT h, with y as the ground of a point without any height.
---   S.new(area)                          reads them; nil: there are none
+--   S.new(area) -> solid                 empty at first
+--   S.more(solid, seconds)               reads some of them, as long as that; true: that was all
 --   S.free(solid, x, y, z, u, v, w, place)   how much of the way from one point to another is free, 0 to 1
 local Land = require("src.land")
 local floor, max, min = math.floor, math.max, math.min
@@ -25,32 +26,52 @@ local function reader(bytes, vertices)
     function(i) return (unpack("<I2", bytes, vertices * BYTES + i * 2 + 1)) end
 end
 
-function S.new(area)
-  local s = { cells = {}, n = 0 }
-  for i in ipairs(Land.files(area, "lowest") or {}) do
-    local p = Land.level(area, i, "lowest")
-    local bytes = not p.lit and not p.sprite and area.read(p.file)
-    if bytes then
-      local at, corner = reader(bytes, p.vertices)
-      for k = 0, p.corners - 3, 3 do
-        local ax, ay, az = at(corner(k))
-        local bx, by, bz = at(corner(k + 1))
-        local cx, cy, cz = at(corner(k + 2))
-        ay, by, cy, az, bz, cz = 2 * ay, 2 * by, 2 * cy, Land.LIFT * az, Land.LIFT * bz, Land.LIFT * cz
-        local t, n = { ax, ay, az, bx - ax, by - ay, bz - az, cx - ax, cy - ay, cz - az, p }, s.n + 1
-        s.n = n
-        for j = floor(min(ay, by, cy) / CELL), floor(max(ay, by, cy) / CELL) do
-          for q = floor(min(ax, bx, cx) / CELL), floor(max(ax, bx, cx) / CELL) do
-            local key = j * WIDE + q
-            local cell = s.cells[key] or {}
-            s.cells[key] = cell
-            cell[#cell + 1] = t
-          end
-        end
+-- What a mesh is made of, as { ax, ay, az, bx - ax, by - ay, bz - az, cx - ax, cy - ay, cz - az, p } in the cells of the ground
+local function add(s, p, bytes, from, to)
+  local at, corner = reader(bytes, p.vertices)
+  for k = from, to, 3 do
+    local ax, ay, az = at(corner(k))
+    local bx, by, bz = at(corner(k + 1))
+    local cx, cy, cz = at(corner(k + 2))
+    ay, by, cy, az, bz, cz = 2 * ay, 2 * by, 2 * cy, Land.LIFT * az, Land.LIFT * bz, Land.LIFT * cz
+    local t = { ax, ay, az, bx - ax, by - ay, bz - az, cx - ax, cy - ay, cz - az, p }
+    s.n = s.n + 1
+    for j = floor(min(ay, by, cy) / CELL), floor(max(ay, by, cy) / CELL) do
+      for q = floor(min(ax, bx, cx) / CELL), floor(max(ax, bx, cx) / CELL) do
+        local key = j * WIDE + q
+        local cell = s.cells[key] or {}
+        s.cells[key] = cell
+        cell[#cell + 1] = t
       end
     end
   end
-  return s.n > 0 and s or nil
+end
+
+function S.new(area) return { area = area, cells = {}, n = 0, part = 0 } end
+
+local SOME = 300 -- triangles between two looks at the clock
+function S.more(s, seconds)
+  local clock = love and love.timer and love.timer.getTime or os.clock
+  local till = clock() + seconds
+  while not s.ready do
+    if not s.bytes then
+      s.part = s.part + 1
+      local p = Land.level(s.area, s.part, "lowest")
+      if not p then
+        s.ready = true
+        break
+      end
+      s.p, s.at, s.bytes = p, 0, not p.lit and not p.sprite and s.area.read(p.file) or nil
+    end
+    if s.bytes then
+      local to = min(s.at + SOME * 3, s.p.corners)
+      add(s, s.p, s.bytes, s.at, to - 3)
+      s.at = to
+      if to >= s.p.corners then s.bytes = nil end
+    end
+    if clock() >= till then break end
+  end
+  return s.ready
 end
 
 function S.free(s, x, y, z, u, v, w, place)

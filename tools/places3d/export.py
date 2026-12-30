@@ -13,6 +13,9 @@
 #   shift: [x, y] px that the middle of the world is away from the middle of the picture
 #   around: collections with what lies around the maps, like trees and rocks up to the horizon. What is near is shown:
 #           large things as parts of their own, things that are there many times share one small mesh each
+#   behind: collections with what only the camera behind the player needs, like mountains at the horizon or the roof of a cave:
+#           the others would see it from above. Parts of their own, one for each "map <place>" at the end of the names in it,
+#           which is then seen only in that place. They neither get shadow and light from the rest nor throw any on it
 #   groups: 8: of what is there many times, so many times 300 are shown, 4 times if nothing is said
 #   group: 60: so many instead of 300 in each part, for things that have many corners even when they are simple
 #   floor: [columns, rows]: into so many parts a painted "Water" is cut, which is no water then but the ground
@@ -136,6 +139,19 @@ high = []
 walkable = [o for o in scene.objects if within(o, "Walkable")]
 for o in scene.objects:
     if within(o, "Player", "Walkable", "Edge", "People"): o.hide_render = True
+# What only the camera behind the player sees: hidden from everything else, and copied before it is thrown away with that
+class Behind:
+    def __init__(b, place, objects): b.place, b.objects = place, objects
+behinds = []
+for c in AREA.get("behind", []):
+    these = {}
+    for o in sorted(bpy.data.collections[c].all_objects, key=lambda o: o.name):
+        if o.type not in ("MESH", "CURVE") or o.hide_render or any(w in o.name for w in AREA.get("skip", [])): continue
+        these.setdefault(int(o.name.split(" map ")[-1].split()[0]) if " map " in o.name else None, []).append(o); o.hide_render = True
+    for place in sorted(these, key=str):
+        full = [bpy.data.objects.new("behind " + o.name, solid(o, dg)) for o in these[place]]
+        for o in full: o.use_fake_user = True
+        behinds.append(Behind(place, full))
 def box_of(objects):
     co = [o.matrix_world @ Vector(c) for o in objects for c in o.bound_box]
     return [f(c[j] for c in co) for f in (min, max) for j in (0, 1, 2)] if co else None
@@ -1015,6 +1031,34 @@ def part(group, whole, lname, l, i):
     low = reduced_well([(o, k, n, n if any(w in k for w in whole_) else want) for o, k, n, want in large + shared(small[:most], room)], l)
     finish(unwrapped([o for o in low if len(o.data.polygons)], l), whole, lname, l, i)
 
+# It is large and far away, and its own light is all it gets
+FEW = {"high": 14000, "medium": 8000, "low": 4000, "lowest": 1600}
+def behind_part(lname, l, i, b):
+    for x in scene.objects:
+        if x.type in ("MESH", "CURVE"): x.hide_render = True
+    low = []; whole = sum(len(x.data.polygons) for x in b.objects)
+    for x in b.objects:
+        o = bpy.data.objects.new("low", x.data.copy()); scene.collection.objects.link(o); low.append(o)
+        bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.triangulate(bm, faces=bm.faces); n = len(bm.faces); bm.to_mesh(o.data); bm.free()
+        want = max(24, FEW[lname] * len(x.data.polygons) / whole)
+        if want < n: thinned(o, want / n)
+    # unwrapped() joins them, and with that their materials
+    o = unwrapped(low, l); info = write(o, os.path.join(OUT, f"{lname}_{i + 1}.bin")); path = os.path.join(OUT, f"{lname}_{i + 1}.jpg")
+    side = l["side"]; image = bpy.data.images.new("behind", side, side); there = bpy.data.images.new("behind there", side, side, float_buffer=True); there.colorspace_settings.name = "Non-Color"
+    def onto(to):
+        for s in o.material_slots:
+            m = s.material; m.use_nodes = True; tree = m.node_tree
+            node = tree.nodes.get("behind bake") or tree.nodes.new("ShaderNodeTexImage"); node.name = "behind bake"; node.image = to; node.select = True; tree.nodes.active = node
+    o.hide_render = False
+    onto(image); bake("COMBINED", SAMPLES, o, use_cage=False)
+    onto(there); bake("NORMAL", 1, o, normal_space="OBJECT", use_cage=False)
+    a = pixels(image); a[..., :3] = filled(a[..., :3], pixels(there)[..., :3].max(-1) > 0); a[..., 3] = 1; image.pixels.foreach_set(a.ravel()); image.update()
+    if side <= 512 or l["packed"]: bc1.write(a[::-1, :, :3] * 255, path[:-4] + ".dds")
+    image.filepath_raw = os.path.abspath(path); image.file_format = "JPEG"; image.save(filepath=os.path.abspath(path), quality=92)
+    for x in (image, there): bpy.data.images.remove(x)
+    said(lname, l, i, None, f"{lname}_{i + 1}", info, more=", behind = true" + (f", only = {{ [{b.place}] = true }}" if b.place else ""))
+    bpy.data.objects.remove(o)
+
 # Things that share a mesh ------------------------------------------------------------------------------------------------
 
 # Their colours, and what of them shines, without any light: one texture for each level. shared_<level>.npz: for each mesh, the
@@ -1169,7 +1213,7 @@ def shape(o):
 def made_plan():
     crowds = groups() if many else []
     light = [[values(o.data), nodes(o.data.node_tree) if o.data.node_tree else None, [list(map(lambda v: round(v, 4), r)) for r in o.matrix_world]] for o in sorted(scene.objects, key=lambda o: o.name) if o.type == "LIGHT" and not o.hide_render]
-    usual = [VERSION, light, nodes(scene.world.node_tree) if scene.world and scene.world.node_tree else None, values(scene.view_settings), {k: v for k, v in AREA.items() if k not in ("file", "places", "pics", "farms", "area", "backs")}]
+    usual = [VERSION, light, nodes(scene.world.node_tree) if scene.world and scene.world.node_tree else None, values(scene.view_settings), {k: v for k, v in AREA.items() if k not in ("file", "places", "pics", "farms", "area", "backs", "behind")}]
     boxes = {o.name: box_of([o]) for g in high for o, _ in g}; out = []; meshes = {}
     def mesh(base, lname):
         me = mesh_of(base, lname)
@@ -1194,6 +1238,9 @@ def made_plan():
         c = things[0]; at = c.at.translation; sprite = c.sprite is not None and [c.sprite, round(at.x * 16 + CX), round(CY - at.y * 8 - at.z * ZK)]
         out.append(dict(kind="shared", of=of, sprite=sprite, box=box, faces=len(things), near=sum(len(o.data.polygons) for o in near), things=[[c.name, *placed(c)] for c in things],
             key=digest(usual, every, of, sprite, sorted(placed(c) for c in things), sorted(shape(o) for o in near), sorted([mesh(c.base, "high"), placed(c)] for c in beside(box)))))
+    for b in behinds:
+        faces = sum(len(o.data.polygons) for o in b.objects)
+        out.append(dict(kind="behind", place=b.place, box=None, faces=faces, near=faces, key=digest(usual, "behind", b.place, sorted(shape(o) for o in b.objects))))
     json.dump(dict(area=name, parts=out, shared=bases, shared_key=every if bases else None), open(os.path.join(OUT, "plan.json"), "w"), indent=1)
     print("PLAN", len(out), "parts"); print("DONE")
 if PLAN: made_plan(); sys.exit(0)
@@ -1204,7 +1251,7 @@ if SHARED:
 
 wholes, looked = {}, {}
 crowds = [p["things"] for p in plan["parts"] if p["kind"] == "crowd"]
-COUNT = len(high) + len(crowds) + sum(p["kind"] == "shared" for p in plan["parts"])
+COUNT = len(high) + len(crowds) + sum(p["kind"] == "shared" for p in plan["parts"]) + len(behinds)
 if COUNT != len(plan["parts"]): raise SystemExit("plan.json is not of this file")
 # One part after the other with all of its levels, and then nothing of it stays: several runs at a time need the memory
 for i in range(COUNT):
@@ -1212,6 +1259,7 @@ for i in range(COUNT):
     for lname, l in LEVELS.items():
         if ONLY and lname not in ONLY.split(","): continue
         if plan["parts"][i]["kind"] == "shared": shared_part(lname, l, i, plan["parts"][i]); step(f"{lname} {i + 1} light"); continue
+        if plan["parts"][i]["kind"] == "behind": behind_part(lname, l, i, behinds[i - COUNT + len(behinds)]); step(f"{lname} {i + 1} light"); continue
         if i >= len(high):
             for less in (1, .75, .55, .4):
                 room = max(l["most"], 16 * GROUP) * less

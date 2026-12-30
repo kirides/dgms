@@ -323,9 +323,11 @@ V.STAYS = not ({ Vita = true, Android = true, iOS = true, Web = true })[love and
 -- index: the place one is in now. While the player has 3D switched off there, a PC keeps it: it is back at once then
 function V.leave(index)
   if here and V.STAYS and index and Settings.lands == "off" and here.area.places[index] then return end
+  local was = here and here.area
   free(here)
   here = nil
   Sky.leave()
+  if was then was.solid = nil end
   if shown then
     shown.canvas:release()
     if shown.depth then shown.depth:release() end
@@ -391,6 +393,9 @@ local function drop(got)
   end
 end
 
+-- What only the camera behind the player sees is there only with it
+local function needless(p) return p.behind and Settings.landView ~= "behind" end
+
 -- The next piece of work for the parts that should be finer or simpler, once for each frame. Nothing here takes long: a
 -- mesh, or a texture, or a new job for the thread.
 local function stream(all, x, y)
@@ -423,7 +428,7 @@ local function stream(all, x, y)
   local area, best, far, level = all.area, nil, math.huge, nil
   for i, part in ipairs(all.parts) do
     local want = Land.wanted(area, i, all.detail, x, y, part.level)
-    if want ~= part.level then
+    if want ~= part.level and not needless(part.spec) then
       local d = Land.far(part.spec.box, x, y)
       if d < far then
         best, far, level = i, d, want
@@ -453,7 +458,7 @@ local function arrive(all, x, y)
   for i, part in ipairs(all.parts) do
     local p = Land.level(all.area, i, all.detail)
     local near = Land.far(p.box, x, y)
-    if not part.mesh or near == 0 then
+    if (not part.mesh or near == 0) and not needless(p) then
       local level = near < CLOSE and all.detail or "lowest"
       level = select(2, Land.level(all.area, i, level))
       if part.level ~= level then load(all, i, level) end
@@ -498,8 +503,8 @@ end
 function V.loaded()
   local out, seen = {}, {}
   for i, p in ipairs(here and here.parts or {}) do
-    local image, size = p.held.image, 0
-    if not seen[image] then
+    local image, size = p.held and p.held.image, 0
+    if image and not seen[image] then
       local w, h = image:getDimensions()
       local small = image:getMipmapCount() > 1 and 4 / 3 or 1
       size = w * h * small * (image:getFormat() == "DXT1" and 0.5 or 4)
@@ -611,8 +616,8 @@ end
 -- How near the eye has to be so that nothing is between it and the player: to the middle of the view and to its corners
 local function room(turn, x, y, h, away, place)
   local area = here.area
-  if area.solid == nil then area.solid = Solid.new(area) or false end
-  if not area.solid then return away end
+  area.solid = area.solid or Solid.new(area)
+  Solid.more(area.solid, here.fresh and 0.05 or 0.002) -- what is near counts as soon as it is there
   local yaw, tilt = math.rad(turn.yaw), math.rad(turn.tilt)
   local cos, sin, down, flat = math.cos(yaw), math.sin(yaw), math.sin(tilt), math.cos(tilt)
   local fx, fy, fz, least = x, 2 * (y + h), Land.LIFT * h, 1
@@ -1106,7 +1111,7 @@ local function paint(field)
   for _, p in ipairs(here.parts) do
     -- a wall right before the eye is not in the way; leaves have only one side
     if eye.free then lg.setMeshCullMode(p.spec.lit and "none" or "back") end
-    if (p.stands or not p.spec.sprite) and near(p.spec, eye, mx, my, fine, on.w, on.h, field.index) then
+    if p.mesh and (p.stands or not p.spec.sprite) and (eye.behind or not p.spec.behind) and near(p.spec, eye, mx, my, fine, on.w, on.h, field.index) then
       landscape(p, eye, mx, my, fine, on.w, on.h)
     end
   end
@@ -1159,7 +1164,7 @@ function V.still(area, detail)
     shaders()
     for i, p in ipairs(Land.files(area, detail)) do
       all.parts[i] = { spec = p }
-      load(all, i, select(2, Land.level(area, i, detail)))
+      if not p.behind then load(all, i, select(2, Land.level(area, i, detail))) end
       Native.pause()
     end
     fluids(all)
@@ -1190,7 +1195,7 @@ local function still(all, at, cx, cy, w, h, fine, draw)
   lg.setBlendMode("replace", "premultiplied")
   lg.setColor(1, 1, 1)
   for _, p in ipairs(all.parts) do
-    if not p.spec.sprite and near(p.spec, eye, mx, my, fine, on.w, on.h) then landscape(p, eye, mx, my, fine, on.w, on.h) end
+    if not p.spec.sprite and not p.spec.behind and near(p.spec, eye, mx, my, fine, on.w, on.h) then landscape(p, eye, mx, my, fine, on.w, on.h) end
   end
   lg.setMeshCullMode("none")
   flowing(all, send, function(p)

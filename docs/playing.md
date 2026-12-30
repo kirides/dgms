@@ -43,7 +43,7 @@ Click or tap a spot to walk there. Touch screens also get a stick and buttons; `
 With the setting "Minimap: swipe", drag the place with a finger or the mouse to look around, as on the DS; let go and the view returns.
 
 In [areas in 3D](modding.md#areas-in-3d) the camera is free: turn it with Q and E (LB and RB), the right stick, or by dragging with the mouse or a finger, and bring it nearer with the mouse wheel or two fingers.
-Q and E together bring back the usual view. "View in 3D" in the settings holds it still.
+Q and E together bring back the usual view. "View in 3D" in the settings holds it still, or puts the camera close behind the player: there up is always away from the camera.
 G switches between 3D and the pictures of the game at any time, to compare them.
 With a controller, battles show the button for it at the top.
 

@@ -213,6 +213,7 @@ def cut(me):  # to what is near, and the large faces of far land into smaller on
 lands, many = [], {}  # objects; mesh -> [objects]
 for c in AREA.get("around", []):
     for o in list(bpy.data.collections[c].all_objects):
+        if any(w in o.name for w in AREA.get("skip", [])): o.hide_render = True
         if o.type not in ("MESH", "CURVE") or o.hide_render or o.name in used or o.name in copies: continue
         if is_shared(o):
             at = Copy(o, None)
@@ -1073,13 +1074,21 @@ def shared_part(lname, l, i, part):
     # Further inside of a large one: next to a rim it is dark, and that would spread over all of the triangle
     t = P.reshape(-1, 3, 3); size = np.sqrt(np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1) / 2 + 1e-9)
     inner = (t + (t.mean(1, keepdims=True) - t) * np.clip(size / 8, .06, .4)[:, None, None]).reshape(-1, 3); weight = np.repeat(size, 3)
-    me = bpy.data.meshes.new("light"); me.vertices.add(len(P)); me.vertices.foreach_set("co", inner.astype(np.float32).ravel()); me.loops.add(len(P)); me.loops.foreach_set("vertex_index", np.arange(len(P), dtype=np.int32))
-    me.polygons.add(len(t)); me.polygons.foreach_set("loop_start", np.arange(len(t), dtype=np.int32) * 3); me.update(calc_edges=True); me.shade_smooth(); me.normals_split_custom_set(N.astype(np.float32).tolist())
+    # Where boards lie on a large triangle, as on the side of a crate, all of its corners may be under them. So it is looked at
+    # in twelve more places, and no corner is much darker than the brightest of them
+    big = np.nonzero(size > .5)[0]; n = N.reshape(-1, 3, 3).mean(1)[big]
+    a, b_, c_ = (t[big, k] for k in range(3)); four = [(a, (a + b_) / 2, (a + c_) / 2), (b_, (b_ + c_) / 2, (a + b_) / 2), (c_, (a + c_) / 2, (b_ + c_) / 2), ((a + b_) / 2, (b_ + c_) / 2, (a + c_) / 2)]
+    more = np.stack([np.stack(q, 1) for q in four], 1).reshape(-1, 3, 3); more = more + (more.mean(1, keepdims=True) - more) * .35
+    inner = np.concatenate([inner, more.reshape(-1, 3)]); normals = np.concatenate([N, np.repeat(n, 12, 0)]); total = len(inner)
+    me = bpy.data.meshes.new("light"); me.vertices.add(total); me.vertices.foreach_set("co", inner.astype(np.float32).ravel()); me.loops.add(total); me.loops.foreach_set("vertex_index", np.arange(total, dtype=np.int32))
+    me.polygons.add(total // 3); me.polygons.foreach_set("loop_start", np.arange(total // 3, dtype=np.int32) * 3); me.update(calc_edges=True); me.shade_smooth(); me.normals_split_custom_set(normals.astype(np.float32).tolist())
     m = bpy.data.materials.new("grey"); m.use_nodes = True; nodes_ = m.node_tree.nodes; nodes_.clear(); a, b_ = nodes_.new("ShaderNodeBsdfDiffuse"), nodes_.new("ShaderNodeOutputMaterial"); a.inputs["Color"].default_value = (.5, .5, .5, 1); m.node_tree.links.new(a.outputs[0], b_.inputs["Surface"])
     me.materials.append(m); c = me.color_attributes.new("light", "FLOAT_COLOR", "CORNER"); me.color_attributes.active_color = c
     o = bpy.data.objects.new("light", me); scene.collection.objects.link(o); around(i)
     bake("DIFFUSE", max(64, SAMPLES * 4), o, pass_filter={"DIRECT", "INDIRECT"}, target="VERTEX_COLORS")
-    light = np.empty(len(P) * 4, np.float32); o.data.color_attributes["light"].data.foreach_get("color", light); light = light.reshape(-1, 4)[:, :3]
+    light = np.empty(total * 4, np.float32); o.data.color_attributes["light"].data.foreach_get("color", light); light = light.reshape(-1, 4)[:, :3]
+    seen = np.sort(light[len(P):].reshape(-1, 12, 3), 1)[:, 8:].mean(1); light = light[:len(P)]
+    least = np.zeros((len(t), 3), np.float32); least[big] = seen * .5; light = np.maximum(light, np.repeat(least, 3, 0))
     much = np.bincount(W, weight); light = np.stack([np.bincount(W, light[:, k] * weight) / np.maximum(much, 1e-9) for k in range(3)], -1)[W]
     light = np.where(light <= .0031308, light * 12.92, 1.055 * np.maximum(light, 1e-9) ** (1 / 2.4) - .055); light[B] = 1
     light = np.concatenate([np.clip(np.round(light * 127.5), 0, 255), np.zeros((len(P), 1))], 1).astype(np.uint8)

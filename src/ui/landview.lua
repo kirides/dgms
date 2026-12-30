@@ -28,6 +28,7 @@ local Native = require("src.native")
 local Figures = require("src.ui.figures")
 local Solid = require("src.solid")
 local Sky = require("src.ui.sky")
+local Fluids = require("src.ui.fluids")
 local Perf = require("src.perf")
 local V = {}
 
@@ -103,10 +104,11 @@ local STAND = [[
     return s;
   }
 ]]
+local HEAD = new and "#pragma language glsl3\n" or ""
 local ground, holed, sea, fall, people, lying
 local function shaders()
   if ground then return end
-  local head = new and "#pragma language glsl3\n" or ""
+  local head = HEAD
   ground = love.graphics.newShader(head .. "#ifdef VERTEX\n" .. STAND:gsub("REST", COLOUR) .. [[
     #endif
     #ifdef PIXEL
@@ -330,7 +332,10 @@ local function free(all)
   for _, mesh in ipairs(all and all.fluids or {}) do
     mesh:release()
   end
-  if all then all.fluids = nil end
+  for _, mesh in ipairs(all and all.films or {}) do
+    mesh:release()
+  end
+  if all then all.fluids, all.films = nil, nil end
 end
 
 V.STAYS = not ({ Vita = true, Android = true, iOS = true, Web = true })[love and love._os or ""]
@@ -341,6 +346,7 @@ function V.leave(index)
   free(here)
   here = nil
   Sky.leave()
+  Fluids.leave()
   if was then was.solid = nil end
   if shown then
     shown.canvas:release()
@@ -380,6 +386,12 @@ end
 
 -- What flows is small, and there in one level only
 local function fluids(all)
+  if not all.films and Fluids.wanted(all.detail) then
+    all.films = {}
+    for i, p in ipairs(all.area.films or {}) do
+      all.films[i] = shape(all.area, p)
+    end
+  end
   if all.fluids then return end
   all.fluids = {}
   for i, p in ipairs(all.area.fluids or {}) do
@@ -501,6 +513,7 @@ function V.ready(area, index, x, y, on)
     end
     fluids(all)
     Sky.ready(area, detail)
+    Fluids.ready(area, detail, HEAD, STAND, COLOUR)
     arrive(all, x + at[1], y + at[2])
   end)
   if not ok then
@@ -776,28 +789,33 @@ local function landscape(part, eye, mx, my, fine, w, h)
   end)
 end
 
--- Everything that flows, but the sea. seen(p): is it in the view?
-local function flowing(all, send, seen, dark, t)
+-- Everything that flows, but the sea. seen(p): is it in the view? films: what lies on water that is part of the land
+local function flowing(all, send, seen, dark, t, eye, films)
   local lg, last = love.graphics, nil
-  for i, p in ipairs(all.area.fluids or {}) do
-    if seen(p) then
-      local shader = p.fall and fall or sea
+  for i, p in ipairs(films and all.area.films or not films and all.area.fluids or {}) do
+    if seen(p) and (not films or Fluids.shader(all.area, p)) then
+      local better = Fluids.shader(all.area, p)
+      local shader = better or p.fall and fall or sea
       if last ~= shader then
         send(shader)
         lg.setShader(shader)
         shader:send("by", dark)
-        shader:send("time", t % 1000)
+        if not better then shader:send("time", t % 1000) end
         last = shader
       end
-      shader:send("bright", p.bright)
+      if better then
+        Fluids.send(better, all.area, p, eye, t)
+      else
+        shader:send("bright", p.bright)
+      end
       lg.setColor(p.colour[1], p.colour[2], p.colour[3], 1)
-      lg.draw(all.fluids[i])
+      lg.draw((films or all.fluids)[i])
     end
   end
 end
 
 local seaMesh
-local function water(area, eye, dark, t)
+local function water(area, eye, send, dark, t)
   local s = area.sea
   if not s then return end
   local lg = love.graphics
@@ -814,11 +832,18 @@ local function water(area, eye, dark, t)
     { x + side, y + south, h },
     { x - side, y + south, h },
   })
-  lg.setShader(sea)
-  sea:send("by", dark)
-  sea:send("time", t % 1000)
-  local c, b = s.colour, s.bright or { 0.62, 0.66, 0.96 }
-  sea:send("bright", b)
+  local better = Fluids.shader(area, s)
+  local shader = better or sea
+  send(shader)
+  lg.setShader(shader)
+  shader:send("by", dark)
+  if better then
+    Fluids.send(better, area, s, eye, t)
+  else
+    shader:send("time", t % 1000)
+    shader:send("bright", s.bright or { 0.62, 0.66, 0.96 })
+  end
+  local c = s.colour
   lg.setColor(c[1], c[2], c[3], s.alpha or 0.86)
   lg.setDepthMode("lequal", false)
   lg.draw(seaMesh)
@@ -1216,7 +1241,6 @@ local function paint(field)
   end
   local land = hole(field, eye, mx, my, fine, at) or ground
   send(land)
-  send(sea)
   lg.setShader(land)
   land:send("by", dark)
   lg.setDepthMode("less", true)
@@ -1231,11 +1255,14 @@ local function paint(field)
   end
   lg.setMeshCullMode("none")
   if eye.free then Sky.draw(area, eye, mx, my, fine, dark) end
-  flowing(here, send, function(p)
-    return near(p, eye, mx, my, fine, on.w, on.h, field.index)
-  end, dark, field.t)
+  local function seen(p) return near(p, eye, mx, my, fine, on.w, on.h, field.index) end
+  flowing(here, send, seen, dark, field.t, eye)
   lg.setBlendMode("alpha")
-  water(area, eye, dark, field.t)
+  if here.films then
+    lg.setDepthMode("lequal", false)
+    flowing(here, send, seen, dark, field.t, eye, here.films)
+  end
+  water(area, eye, send, dark, field.t)
   local t2 = clock()
   everyone(field, eye, mx, my, fine, at, send)
   lg.setDepthMode()
@@ -1322,7 +1349,7 @@ local function still(all, at, cx, cy, w, h, fine, draw)
   lg.setMeshCullMode("none")
   flowing(all, send, function(p)
     return near(p, eye, mx, my, fine, on.w, on.h)
-  end, 0, love.timer.getTime())
+  end, 0, love.timer.getTime(), eye)
   lg.setBlendMode("alpha")
   local function sprites()
     lg.setShader(people)

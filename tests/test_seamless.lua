@@ -110,4 +110,17 @@ assert(v.blocked(2, 20) and not v:other(2, 20))
 
 S.leave()
 assert(batches == 0 and freed == 2)
+
+-- Places that lie apart: a way from the exit of the one to where one arrives in the other, and nothing beside it
+region = { id = "apart", w = 260, h = 40, arrows = {}, open = {}, places = {} }
+region.places[1] = { place = 1, x = 0, y = 0, joins = { [2] = 2 }, parts = {} }
+region.places[2] = { place = 2, x = 120, y = 0, joins = { [0] = 1 }, parts = {} }
+w = S.enter(content, region, 1)
+assert(w.blocked(100, 20))
+w:path(w.at[1], 70, 20, w.at[2], 126, 20)
+for px = 20, 180 do
+  assert(not w.blocked(px, 20), px)
+end
+assert(w.blocked(100, 38) and w.blocked(100, 2))
+S.leave()
 print("ok")

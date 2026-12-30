@@ -142,11 +142,62 @@ function W:bounds() return -self.place.x, -self.place.y, self.region.w, self.reg
 local AROUND = 12 -- cells
 -- px to one side and the other
 local BETWEEN = { { 8, 0 }, { 0, 8 }, { 16, 0 }, { 16, 8 }, { 16, -8 }, { 12, 12 }, { 12, -12 } }
+-- Where the landscape has more room between them than that, a path as wide as this is opened from the one to the other.
+local PATH = 14 -- px to each side
+-- The cells of place p that lie free around x, y (px of the world): { x, y, distance }, only those near the closest
+local function ground(p, x, y)
+  local list, best = {}, math.huge
+  for dy = -AROUND, AROUND do
+    for dx = -AROUND, AROUND do
+      local cx, cy = (floor(x / CELL) + dx) * CELL + CELL / 2, (floor(y / CELL) + dy) * CELL + CELL / 2
+      if not p.map.blocked(cx - p.x, cy - p.y) then
+        local far = math.sqrt((cx - x) ^ 2 + (cy - y) ^ 2)
+        list[#list + 1], best = { cx, cy, far }, math.min(best, far)
+      end
+    end
+  end
+  local near = {}
+  for _, c in ipairs(list) do
+    if c[3] < best + 40 then near[#near + 1] = c end
+  end
+  return near
+end
+
+-- The shortest way from the exit of one place to where one arrives in the next
+function W:path(p, x1, y1, q, x2, y2)
+  local a, b, least
+  local there = ground(q, x2, y2)
+  for _, c in ipairs(ground(p, x1, y1)) do
+    for _, d in ipairs(there) do
+      local far = math.sqrt((c[1] - d[1]) ^ 2 + (c[2] - d[2]) ^ 2) + (c[3] + d[3]) / 2
+      if not least or far < least then
+        a, b, least = c, d, far
+      end
+    end
+  end
+  if not a then return end
+  local dx, dy = b[1] - a[1], b[2] - a[2]
+  local long = dx * dx + dy * dy
+  for cy = floor((math.min(a[2], b[2]) - PATH) / CELL), floor((math.max(a[2], b[2]) + PATH) / CELL) do
+    for cx = floor((math.min(a[1], b[1]) - PATH) / CELL), floor((math.max(a[1], b[1]) + PATH) / CELL) do
+      local x, y = cx * CELL + CELL / 2, cy * CELL + CELL / 2
+      local at = long > 0 and math.max(0, math.min(1, ((x - a[1]) * dx + (y - a[2]) * dy) / long)) or 0
+      if (a[1] + dx * at - x) ^ 2 + (a[2] + dy * at - y) ^ 2 < PATH * PATH then
+        self.open[cy * self.region.w + cx] = true
+      end
+    end
+  end
+end
+
 function W:bridge()
   local function free(p, x, y) return not p.map.blocked(x - p.x, y - p.y) end
   for _, p in ipairs(self.list) do
     for k, to in pairs(p.data.joins) do
-      local t, q = p.map.info.triggers[k], self.at[to]
+      local t, q, e = p.map.info.triggers[k], self.at[to], p.map.info.exits[k]
+      local ax, ay = self.content.maps.arrival(e.map, e.trigger)
+      if ax then
+        self:path(p, p.x + (t.x1 + t.x2 + 1) * CELL / 2, p.y + (t.y1 + t.y2 + 1) * CELL / 2, q, q.x + ax, q.y + ay)
+      end
       local mx, my = floor((p.x / CELL) + (t.x1 + t.x2) / 2), floor((p.y / CELL) + (t.y1 + t.y2) / 2)
       for cy = my - AROUND, my + AROUND do
         for cx = mx - AROUND, mx + AROUND do

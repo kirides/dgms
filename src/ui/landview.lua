@@ -80,7 +80,7 @@ local STAND = [[
     return s;
   }
 ]]
-local ground, sea, people
+local ground, holed, sea, people
 local function shaders()
   if ground then return end
   local head = new and "#pragma language glsl3\n" or ""
@@ -89,6 +89,21 @@ local function shaders()
     #ifdef PIXEL
     uniform float by; // as in G.darker
     vec4 effect(vec4 c, Image t, vec2 uv, vec2 p) {
+      return vec4(max(Texel(t, uv).rgb * c.rgb - by, vec3(0.0)), 1.0);
+    }
+    #endif]])
+  -- The same with a hole around the player: what stands before him and is higher than his feet is left out there, with a
+  -- soft edge of single dots
+  holed = love.graphics.newShader(head .. "varying vec2 before;\n#ifdef VERTEX\nuniform vec2 feet;\n" .. STAND:gsub("REST", "before = vec2(r.y, v.z) - feet;") .. [[
+    #endif
+    #ifdef PIXEL
+    uniform float by;
+    uniform vec3 hole; // px of the canvas: the middle, and how far
+    vec4 effect(vec4 c, Image t, vec2 uv, vec2 p) {
+      if (before.x > 4.0 && before.y > 10.0) {
+        float far = length((p - hole.xy) * vec2(1.0, 0.8)) / hole.z;
+        if (far < 0.75 + 0.25 * fract(dot(floor(p), vec2(0.7548777, 0.5698403)))) discard;
+      }
       return vec4(max(Texel(t, uv).rgb * c.rgb - by, vec3(0.0)), 1.0);
     }
     #endif]])
@@ -473,7 +488,8 @@ local function look(field, coming)
 end
 
 -- Can something of a part be seen? w, h: px of the canvas, mx, my: where on it the eye looks
-local function near(p, eye, mx, my, fine, w, h)
+local function near(p, eye, mx, my, fine, w, h, place)
+  if not Land.shown(p, place) then return false end
   if p.space then return not Land.outside(eye, p.space, mx / fine, (w - mx) / fine, my / fine, (h - my) / fine) end
   if eye.far then return true end
   local box = p.box
@@ -702,6 +718,23 @@ local function everyone(field, eye, mx, my, fine, at, send)
   G.through = nil
 end
 
+-- Rooms that stand beside each other in 3D may hide a part of each other, which none of the pictures did. How wide the hole
+-- is there now: it opens and closes
+local HOLE, OPENS = 46, 0.15 -- px, and how much of the way in each frame
+local open = 0
+local function hole(field, eye, mx, my, fine, at)
+  local x, y = field.p.x + at[1], field.p.y + at[2]
+  local want = not eye.free and not field.p.hidden and Land.covered(here.area, x, y) and 1 or 0
+  open = here.fresh and want or open + (want - open) * OPENS
+  if open < 0.05 then return nil end
+  local h = height(field.p, x, y)
+  local sx, sy = Land.spot(eye, x, y, h)
+  local dx, dy = x - eye.x, y + h - eye.y
+  holed:send("feet", { 2 * dy * eye.cos - dx * eye.sin, h })
+  holed:send("hole", { mx + sx * fine, my + (sy - 16) * fine, HOLE * open * fine })
+  return holed
+end
+
 local function paint(field)
   local lg, area = love.graphics, here.area
   local W, H = field:frame()
@@ -719,15 +752,16 @@ local function paint(field)
     s:send("deep", { eye.a, eye.b })
     s:send("side", { eye.cos, eye.sin, eye.down, eye.flat })
   end
-  send(ground)
+  local land = hole(field, eye, mx, my, fine, at) or ground
+  send(land)
   send(sea)
-  lg.setShader(ground)
-  ground:send("by", dark)
+  lg.setShader(land)
+  land:send("by", dark)
   lg.setDepthMode("less", true)
   lg.setBlendMode("replace", "premultiplied")
   if eye.free then lg.setMeshCullMode("back") end -- a wall right before the eye is not in the way
   for _, p in ipairs(here.parts) do
-    if near(p.spec, eye, mx, my, fine, on.w, on.h) then lg.draw(p.mesh) end
+    if near(p.spec, eye, mx, my, fine, on.w, on.h, field.index) then lg.draw(p.mesh) end
   end
   lg.setMeshCullMode("none")
   lg.setBlendMode("alpha")

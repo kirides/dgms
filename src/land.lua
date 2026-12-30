@@ -130,7 +130,16 @@ function L.height(area, x, y)
   end
   local i = max(0, min(h.columns - 1, floor(x / h.cell)))
   local j = max(0, min(h.rows - 1, floor(y / h.cell)))
-  return h.bytes:byte(j * h.columns + i + 1) - h.zero
+  return h.bytes:byte(j * h.columns + i + 1) * (h.step or 1) - h.zero
+end
+
+-- Is there something of another place in front of this spot, as one sees it from where the pictures were drawn?
+function L.covered(area, x, y)
+  local h = area.heights
+  if not h.cover then return false end
+  h.covers = h.covers or area.read(h.cover) or ""
+  local i, j = floor(x / h.cell), floor(y / h.cell)
+  return i >= 0 and j >= 0 and i < h.columns and j < h.rows and h.covers:byte(j * h.columns + i + 1) == 1
 end
 
 -- In the picture one may walk a few px behind the edge of something that is higher, or before one that is lower. The way up
@@ -240,6 +249,11 @@ end
 function L.depth(eye, into)
   local z = eye.a * into + eye.b
   return eye.far and z / max(NEAREST, 1 + into / eye.far) or z
+end
+
+-- Parts that are there only in some places: what the story changes, or what lies elsewhere for one place
+function L.shown(part, place)
+  return not (part.only and not part.only[place]) and not (part.except and part.except[place])
 end
 
 -- Two places are joined at an exit when both lie beside each other there: whoever takes it arrives where he already is

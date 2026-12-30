@@ -313,6 +313,8 @@ Players choose "Places in 3D" (off, low, medium, high) and "View in 3D" (free ca
 - Only the parts near the player are as fine as the setting says, those further away are simpler, down to `lowest`. They are loaded while one walks. So give an area all levels below the finest one, and rather many small parts than
   a few large ones. A pack for small devices needs only the files of `low` and `lowest`; `area.lua` can stay as it is.
 - For `low` and `lowest` it also writes compressed textures (`.dds`, an eighth of the memory), which phones and the PS Vita take if they can; `compressed` in `area.lua` names them. The `.jpg` is for all others.
+- `heights`: `step` multiplies the bytes, for ground that is higher than one byte says. `cover = "cover.bin"`, as large, says with 1 where another room hides the ground: a hole opens around the player there.
+- `space` of a part is the room it takes up: what cannot be seen is not drawn. A part with `only = { [152] = true }` is shown while the player is in one of these places, with `except` while he is not.
 - `--parts 1,2` makes only these parts, so several runs can share the work. `--samples 16` is quick for a first look.
 
 In `resources.lua`, besides `file`:

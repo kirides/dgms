@@ -57,6 +57,23 @@ end
 assert(Land.height(area, 10, 10) == 0 and Land.height(area, 210, 10) == 40)
 assert(Land.height(area, -50, -50) == 0 and Land.height(area, 900, 900) == 40 and reads == 1)
 
+-- Heights that need more than a byte are kept in larger steps
+do
+  local high = made()
+  high.heights.step = 2
+  assert(Land.height(high, 10, 10) == 64 and Land.height(high, 210, 10) == 144)
+end
+-- Ground behind the wall of a room next to it
+do
+  local room = made()
+  assert(not Land.covered(room, 10, 10))
+  room.heights.cover, room.read = "cover.bin", function() return "\0\1" .. ("\0"):rep(4998) end
+  assert(Land.covered(room, 5, 1) and not Land.covered(room, 1, 1) and not Land.covered(room, -5, 1))
+end
+-- Parts for some places only
+assert(Land.shown({}, 3) and Land.shown({ only = { [3] = true } }, 3) and not Land.shown({ only = { [3] = true } }, 4))
+assert(Land.shown({ except = { [3] = true } }, 4) and not Land.shown({ except = { [3] = true } }, 3))
+
 -- Straight: all is where it is in the picture. In perspective: what the eye looks at is, what is nearer is larger
 local eye = Land.look(100, 80, 0)
 local x, y, s = Land.spot(eye, 130, 95, 40)

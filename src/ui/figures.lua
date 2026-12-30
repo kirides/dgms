@@ -15,6 +15,8 @@ local F = {}
 
 -- Directions of the sprites (Sprites.DIRS) as degrees to the left of the south, seen from above; 16 and up are poses
 local ROUND = { [0] = 180, [1] = 135, [2] = 90, [3] = 45, [4] = 225, [5] = 270, [6] = 315, [7] = 0 }
+-- Most have four pictures for these eight. Who stands about looks to where its picture does, as 5 and 7 show that of 6
+local SEEN = { [0] = 135, [1] = 135, [2] = 45, [3] = 45, [4] = 225, [5] = 315, [6] = 315, [7] = 315 }
 local POSES = { [16] = { 0 }, [17] = { 0, "cheer" }, [18] = { 135 }, [19] = { 45 }, [20] = { 225 }, [21] = { 315 } }
 -- How fast it turns to where it goes, each second, in two stages: between two of the eight directions somebody who walks
 -- goes in both by turns, and the model looks between them instead of trembling
@@ -82,6 +84,7 @@ local function state(o, all, model, t, way)
   local round = pose and pose[1] or not o.pose and way or ROUND[dir % 8]
   local names = model.animations
   local name = pose and pose[2] or (o.walking and not o.fixed or dir >= 8 and dir < 16) and "walk" or "stand"
+  if not pose and name == "stand" and not (o.behind or o.hero) then round = SEEN[dir % 8] end
   name = names[name] and name or "stand"
   local key = o.behind and not o.away and o.behind or o -- the team is made anew in each place, and goes on as it was
   local s = states[key]

@@ -28,8 +28,9 @@ local V = {}
 
 local MSAA = { high = 4, medium = 2, low = 0 }
 -- Px that everyone is nearer to the eye than the ground at their feet: what of them lies on the ground, like their shadow,
--- would be in it otherwise
-local BEFORE = 24
+-- would be in it otherwise. They stand less upright than they are, so that what is low and before them hides their feet, and
+-- a wall behind them does not take their heads
+local BEFORE, LEAN = 10.5, 0.35
 local LIES = "6.0" -- and so many a sprite that lies on the ground
 local TALL = 64 -- px, between two points that say how a sprite stands in the depth
 local SMOOTH = 0.2 -- of the way to the height of the player in each frame
@@ -570,7 +571,7 @@ local function upright(eye, mx, my, fine, x, y, h, over, draw)
     people:send("stand", { 0, 0, 1, 0 })
   else
     local _, ty, _, up = Land.spot(eye, x, y - TALL, h + TALL)
-    people:send("stand", { py, Land.depth(eye, into - BEFORE), my + ty * fine, Land.depth(eye, up - BEFORE) })
+    people:send("stand", { py, Land.depth(eye, into - BEFORE), my + ty * fine, Land.depth(eye, into + (up - into) * LEAN - BEFORE) })
   end
   lg.origin()
   lg.translate(px, py)
@@ -655,7 +656,7 @@ local function hidden(field, walking)
 end
 
 -- The player like the others: who, and what he does
-local player = {}
+local player = { hero = true }
 local function hero(field, walking)
   local p = field.p
   player.number, player.sprite = field:heroNumber(), field:heroSprite()
@@ -948,7 +949,7 @@ local function still(all, at, cx, cy, w, h, fine, draw)
     if not x then return people:send("stand", { 0, 0, 1, 0 }) end
     local _, sy, _, into = Land.spot(eye, eye.x - w / 2 + x, eye.y - h / 2 + y, 0)
     local _, ty, _, up = Land.spot(eye, eye.x - w / 2 + x, eye.y - h / 2 + y - TALL, TALL)
-    local a, b = Land.depth(eye, into - BEFORE), Land.depth(eye, up - BEFORE)
+    local a, b = Land.depth(eye, into - BEFORE), Land.depth(eye, into + (up - into) * LEAN - BEFORE)
     people:send("stand", { my + sy * fine, a, my + ty * fine, b })
   end, function(o, x, y, t)
     local model = Figures.of(require("src.app").content, o.number, o.dir)

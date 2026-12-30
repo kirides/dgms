@@ -1,5 +1,7 @@
 # atlas.py PACK/area...: the textures of the simplest level of an area become a few large ones. Far away parts then need no
 # texture of their own, which spares a small device most of the changes in a frame. Run it after mend.py, and only once.
+# It pays only for areas of many parts: the large texture is in memory as a whole. If one is not enough, the textures of
+# the parts with the fewest triangles, such as open water, are halved until it is.
 #   lowest_atlas_<n>.jpg and .dds    each texture lies in a square at a multiple of its own size, so mipmaps do not mix them
 import os
 import re
@@ -36,6 +38,11 @@ def main(area):
     if before < 2: print(area + ": nothing to join"); return
     pictures = [np.asarray(Image.open(f"{area}/{n}.jpg").convert("RGB")) for n in names]; sides = [p.shape[0] for p in pictures]
     if any(p.shape[0] != p.shape[1] or p.shape[0] % 64 or p.shape[0] & p.shape[0] - 1 for p in pictures): raise SystemExit(area + ": only squares of 64, 128, ...")
+    faces = [sum(int(re.search(r"corners = (\d+)", m[0])[1]) for m in rows if m[2] == n) for n in names]
+    for i in sorted(range(len(names)), key=lambda i: faces[i]):
+        if sum(s * s for s in sides) <= LARGEST ** 2: break
+        if sides[i] >= 128:
+            sides[i] //= 2; pictures[i] = np.asarray(Image.fromarray(pictures[i]).resize((sides[i], sides[i]), Image.BOX))
     where, size = places(sides); where = dict(zip(names, where)); sheets = [np.zeros((h, w, 3), np.uint8) for w, h in size]
     for n, p in zip(names, pictures): a, x, y = where[n]; sheets[a][y:y + len(p), x:x + len(p)] = p
     for k, s in enumerate(sheets, 1):

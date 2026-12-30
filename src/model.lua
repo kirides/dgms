@@ -25,11 +25,11 @@ local LEVELS = {
   medium = { files = { "medium", "high", "low", "lowest" }, zoom = 3, ticks = 2, msaa = 2 },
   high = { files = { "high", "medium", "low", "lowest" }, zoom = 6, ticks = 1, msaa = 4 },
 }
--- The dark line around a model: half a px of the sheet is the model itself once more, blown up and a little behind it, so
+-- The dark line around a model: a quarter px of the sheet is the model itself once more, blown up and a little behind it, so
 -- that arms before the body get it, too. What looks this way goes far behind it, or a wing seen from its edge would be all
--- black. The other half is drawn around all of it and closes the gaps at sharp edges
-local RIM, BEHIND = 0.5, 1.5 -- px of the sheet
-local FLAT = 0.75 -- the outline "low" is only drawn around the picture, so wide
+-- black. As much again is drawn around all of it and closes the gaps at sharp edges
+local RIM, BEHIND = 0.25, 1.5 -- px of the sheet
+local FLAT = 0.4 -- the outline "low" is only drawn around the picture, so wide
 local LARGEST = 1024 -- px of a side of a picture
 -- Pictures: room for six Digimon in three poses each and some more, so that none has to go while a battle begins. In the
 -- emulator of the Vita, what was painted soon after a canvas went was wrong now and then: the wheel lost its ground.

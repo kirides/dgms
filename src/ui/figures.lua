@@ -29,7 +29,7 @@ local SUN = { -0.517, 0.776, 0.362 } -- where the light of the landscapes comes 
 local NONE = { 0, 0, 0, 0 }
 local BEFORE = 3 -- px nearer than they are: no toes in the snow
 -- The dark line around them is the model once more, so many px in space larger and farther away: arms before the body get it, too
-local RIM, BEHIND = 0.6, 2
+local RIM, BEHIND = 0.35, 2
 local INK = { 0.09, 0.06, 0.07, 2 }
 
 -- Which model ----------------------------------------------------------------------------------------------------------

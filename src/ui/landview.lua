@@ -516,6 +516,16 @@ local function near(p, eye, mx, my, fine, w, h, place)
   return box[1] < x + w and box[3] > x - w and box[2] < y + h and box[4] > y - h
 end
 
+-- Draws a part, or of one with pieces those that are in the view
+local function landscape(part, eye, mx, my, fine, w, h)
+  local lg, mesh, pieces = love.graphics, part.mesh, part.spec.pieces
+  if not pieces then return lg.draw(mesh) end
+  Land.seen(eye, pieces, mx / fine, (w - mx) / fine, my / fine, (h - my) / fine, function(first, n)
+    mesh:setDrawRange(first, n)
+    lg.draw(mesh)
+  end)
+end
+
 local seaMesh
 local function water(area, eye, dark, t)
   local s = area.sea
@@ -842,7 +852,7 @@ local function paint(field)
   lg.setBlendMode("replace", "premultiplied")
   if eye.free then lg.setMeshCullMode("back") end -- a wall right before the eye is not in the way
   for _, p in ipairs(here.parts) do
-    if near(p.spec, eye, mx, my, fine, on.w, on.h, field.index) then lg.draw(p.mesh) end
+    if near(p.spec, eye, mx, my, fine, on.w, on.h, field.index) then landscape(p, eye, mx, my, fine, on.w, on.h) end
   end
   lg.setMeshCullMode("none")
   lg.setBlendMode("alpha")
@@ -918,7 +928,7 @@ local function still(all, at, cx, cy, w, h, fine, draw)
   lg.setDepthMode("less", true)
   lg.setBlendMode("replace", "premultiplied")
   for _, p in ipairs(all.parts) do
-    if near(p.spec, eye, mx, my, fine, on.w, on.h) then lg.draw(p.mesh) end
+    if near(p.spec, eye, mx, my, fine, on.w, on.h) then landscape(p, eye, mx, my, fine, on.w, on.h) end
   end
   lg.setMeshCullMode("none")
   lg.setBlendMode("alpha")

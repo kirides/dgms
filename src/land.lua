@@ -10,6 +10,7 @@
 --   L.level(area, i, name)  -> the files of part i for that level of detail, or for the next one there is, and its name
 --   L.wanted(area, i, detail, x, y, now) -> the level part i should have while the player is at x, y; now: which it has
 --   L.outside(eye, space, left, right, up, down) -> nothing of a box can be seen, in px from the middle of the view
+--   L.seen(eye, pieces, left, right, up, down, draw) -> draw(first corner, how many) for the pieces of a part in the view
 --   L.height(area, x, y)    -> how high the ground is that is seen there, px
 --   L.stand(area, was, x, y) -> how high someone stands there, who was at was = { x, y, h } before; nil: nowhere
 --   L.look(x, y, h, deep, turn) -> eye: looks at the ground of height h that is seen at x, y; deep: in perspective;
@@ -77,6 +78,7 @@ function L.check(a)
       any = true
       local names = type(p) == "table" and type(p.file) == "string" and type(p.texture) == "string"
       local more = names and (not p.space or numbers(p.space, 6)) and (not p.compressed or type(p.compressed) == "string")
+      more = more and (not p.pieces or type(p.pieces) == "table" and numbers(p.pieces, #p.pieces) and #p.pieces % 5 == 0)
       if not more or not numbers({ p.vertices, p.corners }, 2) or not numbers(p.box, 4) then
         return level .. ": file, texture, vertices, corners and box are needed"
       end
@@ -205,6 +207,42 @@ function L.outside(eye, space, left, right, up, down)
     e = e and w <= NEAREST
   end
   return a or b or c or d or e
+end
+
+-- A piece is five numbers: its corners, and a ball around it in px of space: x, 2 y, LIFT h, radius. One call costs as much
+-- as a few hundred corners, so what lies between two pieces in the view is drawn with them when it is less than that.
+local PIECE, BETWEEN = 5, 600
+function L.seen(eye, pieces, left, right, up, down, draw)
+  local cos, sin, low, flat, far = eye.cos, eye.sin, eye.down, eye.flat, eye.far
+  local ex, ey, eh = eye.x, 2 * eye.y, LIFT * eye.h
+  local per = far and 1 / far or 0
+  -- the sides of the view lean outwards, and with them the ball reaches further
+  local l, r = math.sqrt(1 + (left * per) ^ 2), math.sqrt(1 + (right * per) ^ 2)
+  local u, d = math.sqrt(1 + (up * per) ^ 2), math.sqrt(1 + (down * per) ^ 2)
+  local at, from_, to = 0, nil, nil
+  for i = 1, #pieces, PIECE do
+    local n, dx, dy, dh, ball = pieces[i], pieces[i + 1] - ex, pieces[i + 2] - ey, pieces[i + 3] - eh, pieces[i + 4]
+    -- height moves the ground of a point up in the picture, and from() adds it again: see there
+    local ry = dy * cos - dx * sin
+    local rx, into = dx * cos + dy * sin, -(ry * flat + dh * low)
+    ry = ry * low - dh * flat
+    local w = 1 + into * per
+    if
+      rx + ball * l >= -left * w
+      and rx - ball * r <= right * w
+      and ry + ball * u >= -up * w
+      and ry - ball * d <= down * w
+      and (not far or w + ball * per > NEAREST)
+    then
+      if from_ and at - to > BETWEEN then
+        draw(from_ + 1, to - from_)
+        from_ = nil
+      end
+      from_, to = from_ or at, at + n
+    end
+    at = at + n
+  end
+  if from_ then draw(from_ + 1, to - from_) end
 end
 
 -- Is that spot behind the eye?

@@ -316,7 +316,7 @@ Players choose "Places in 3D" (off, low, medium, high) and "View in 3D" (free ca
 - `farms = { [0] = { x, y } }` instead of `places`: the picture with that number of a farm, for the farm screen and the small view of the farm. It is always seen as in the original, from the same side and without perspective.
 - What lies outside the places shows the colour that the game has behind its picture there. So leave the sky out.
 - `heights`: `step` multiplies the bytes, for ground that is higher than one byte says. `cover = "cover.bin"`, as large, says with 1 where another room hides the ground: a hole opens around the player there.
-- `space` of a part is the room it takes up: what cannot be seen is not drawn. A part with `only = { [152] = true }` is shown while the player is in one of these places, with `except` while he is not.
+- `space` of a part is the room it takes up: what cannot be seen is not drawn. With `pieces` even parts of it are left out: for groups of corners that follow each other five numbers each, how many corners and a ball around them (`x`, `2 y`, `1.1547 height`, radius). `tools/places3d/pieces.py` sorts the triangles and writes them. A part with `only = { [152] = true }` is shown while the player is in one of these places, with `except` while he is not.
 - `--parts 1,2` makes only these parts, so several runs can share the work. `--samples 16` is quick for a first look.
 
 In `resources.lua`, besides `file`:

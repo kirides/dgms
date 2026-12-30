@@ -235,6 +235,36 @@ do
   end
   assert(Land.outside(Land.look(500, 500, 0), { 900, 495, 0, 910, 505, 10 }, 200, 200, 100, 100))
 end
+
+-- Of a part in pieces, everything that can be seen is drawn, whichever way one looks, and not much more
+do
+  local pieces, at = {}, {}
+  for k = 0, 899 do
+    local x, y, h = k % 30 * 40 - 100, math.floor(k / 30) * 20 - 50, k * 7 % 60
+    at[#at + 1] = { x, y, h }
+    for _, n in ipairs({ 300, x, 2 * y, h * Land.LIFT, 12 }) do
+      pieces[#pieces + 1] = n
+    end
+  end
+  for yaw = 0, 330, 30 do
+    for _, deep in ipairs({ false, true }) do
+      local eye, drawn, all = Land.look(500, 250, 0, deep, { yaw = yaw, tilt = 25 + yaw / 10, zoom = 1.2 }), {}, 0
+      Land.seen(eye, pieces, 200, 200, 100, 100, function(first, n)
+        assert((first - 1) % 300 == 0 and n % 300 == 0)
+        for k = (first - 1) / 300 + 1, (first - 1 + n) / 300 do
+          assert(not drawn[k], "drawn once")
+          drawn[k], all = true, all + 1
+        end
+      end)
+      for k, p in ipairs(at) do
+        local x, y, _, into = Land.spot(eye, p[1], p[2] - p[3], p[3])
+        local there = math.abs(x) < 200 and math.abs(y) < 100 and not Land.behind(eye, into)
+        assert(drawn[k] or not there, ("piece %d is in the view, %d degrees"):format(k, yaw))
+      end
+      assert(all > 0 and all < 700, all)
+    end
+  end
+end
 -- A compressed texture without its smaller pictures
 do
   local file = "DDS " .. ("x"):rep(8) .. "\8\0\0\0\8\0\0\0" .. ("x"):rep(8) .. "\4\0\0\0" .. ("x"):rep(96) .. ("a"):rep(32) .. "bbbbbbbb"

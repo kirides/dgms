@@ -235,7 +235,10 @@ return function(add)
   local function fill(field, s)
     if s.at <= #s.ground then return end -- still looking
     local n = most(s)
-    if #s.list >= n then return end
+    if #s.list >= n then
+      s.tries = 2 * n -- from now on one that is gone is missed for a while
+      return
+    end
     if s.tries < 2 * n then -- on arriving: one in each step, out of the picture where there is room
       s.tries = s.tries + 1
       if not appear(field, s, true) then appear(field, s, false, s.tries > n and mod.near or nil) end
@@ -243,7 +246,14 @@ return function(add)
       return
     end
     s.wait = s.wait - 1
-    if s.wait <= 0 then s.wait = appear(field, s, true) and between(mod.back) or 60 end
+    if s.wait > 0 then return end
+    -- a small place can be in the picture as a whole: after a while one comes there all the same
+    local missed = s.missed or 0
+    if appear(field, s, missed < mod.patient, missed >= 2 * mod.patient and mod.near or nil) then
+      s.missed, s.wait = 0, between(mod.back)
+    else
+      s.missed, s.wait = missed + 1, 60
+    end
   end
 
   -- What they do -----------------------------------------------------------------------------------------------------

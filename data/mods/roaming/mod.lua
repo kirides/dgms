@@ -13,6 +13,7 @@ return {
   away = 104, -- from the player when they appear; `near` in a small room, where nothing is that far
   near = 64,
   back = { 480, 960 }, -- so long until another one comes, out of sight, for one that is gone
+  patient = 5, -- seconds more until it may come in sight, where nothing else is left
 
   walk = 0.75, -- px a step while they stroll; the player has 2
   stroll = { 24, 88 }, -- how far they go

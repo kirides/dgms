@@ -115,6 +115,31 @@ for _, want in ipairs({ { "weakest", { [13] = true } }, { "random", { [11] = tru
 end
 apply(true)
 
+-- another one comes for one that is gone, also where the picture shows the whole place
+for _, shown in ipairs({ false, true }) do
+  local g = place()
+  if shown then
+    function g.frame() return 9999, 9999, 1 end
+    function g.camera() return -100, -100 end
+  end
+  for _ = 1, 60 do
+    tick(g)
+  end
+  local r = table.remove(g.roaming.list)
+  for i, o in ipairs(g.objects) do
+    if o == r.o then table.remove(g.objects, i) end
+  end
+  g.roaming.calm = 1e9
+  local function wait(n)
+    for i = 1, n do
+      tick(g)
+      if #g.roaming.list == mod.most then return i end
+    end
+  end
+  assert(not wait(mod.back[1] - 60), "not at once")
+  assert(wait(mod.back[2] + 60 * (2 * mod.patient + 2)), shown)
+end
+
 -- One of them at x, y that looks into a direction, and the player
 local function pair(dir, x, y, px, py, more)
   local g = place(more)

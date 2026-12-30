@@ -1042,6 +1042,7 @@ choice.land.straight = wie im Original
 choice.land.deep = mit Perspektive
 choice.land.free = freie Kamera
 choice.land.behind = hinter dem Spieler
+setting.landScale = Auflösung der 3D-Orte
 choice.figures.off = aus (klassisch)
 choice.figures.sprites = Ressourcen-Sprites
 choice.figures.low = 3D niedrig

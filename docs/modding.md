@@ -314,7 +314,7 @@ It makes several parts at a time, and next time only those that have changed. `-
   8000 triangles and a texture of 2048, 1024 or 512 px; in `lowest` it is about 3000 and 256 px.
 - Only the parts near the player are as fine as the setting says, those further away are simpler, down to `lowest`. They are loaded while one walks. So give an area all levels below the finest one, and rather many small parts than
   a few large ones. A pack for small devices needs only the files of `low` and `lowest`; `area.lua` can stay as it is.
-- For `low` and `lowest` it also writes compressed textures (`.dds`, an eighth of the memory), which phones and the PS Vita take if they can; `compressed` in `area.lua` names them. The `.jpg` is for all others.
+- For `low` and `lowest` it also writes compressed textures (`.dds`, an eighth of the memory), which phones and the PS Vita take if they can; `compressed` in `area.lua` names them. The `.jpg` is for all others. Many phones cannot read `.dds`: `python tools/places3d/etc1.py PACK/area...` makes them `.ktx` for a pack of its own.
 - `farms = { [0] = { x, y } }` instead of `places`: the picture with that number of a farm, for the farm screen and the small view of the farm. It is always seen as in the original, from the same side and without perspective.
 - What lies outside the places shows the colour that the game has behind its picture there. So leave the sky out.
 - `sky = "sky"`: the sky of the area, for the free camera and the one behind the player. The files are `sky_high.jpg`, `sky_medium.jpg`, `sky_low.jpg` and `sky_lowest.jpg` beside the meshes, for example 4096, 2048, 1024 and 512 px wide and a quarter as high; one of them is enough.

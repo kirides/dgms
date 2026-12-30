@@ -31,6 +31,9 @@ local Sky = require("src.ui.sky")
 local Perf = require("src.perf")
 local V = {}
 
+-- Px of the canvas for one of the view. The player can have fewer of them for the 3D picture alone: it is a canvas of its
+-- own anyway, and only drawn larger then.
+local function density() return View.density() * Settings.landScale end
 local MSAA = { high = 4, medium = 2, low = 0 }
 -- Px that everyone is nearer to the eye than the ground at their feet: what of them lies on the ground, like their shadow,
 -- would be in it otherwise. They stand less upright than they are, so that what is low and before them hides their feet, and
@@ -274,16 +277,18 @@ local function begin()
   return worker
 end
 
--- Graphics chips can read a texture as BC1, which takes an eighth of the room and need not be unpacked. It has a little
--- less colour, so only small devices take it (Settings.compress).
+-- Graphics chips can read a texture as BC1 (.dds) or ETC1 (.ktx), which takes an eighth of the room and need not be
+-- unpacked. It has a little less colour, so only small devices take it (Settings.compress). Many phones know only ETC1.
+local KINDS = { dds = "DXT1", ktx = "ETC1" }
 local packs
 local function texture(p)
   if p.compressed and Settings.compress then
     if packs == nil then
       local lg = love.graphics
-      packs = (lg.getTextureFormats and lg.getTextureFormats({ canvas = false }) or lg.getImageFormats()).DXT1 or false
+      packs = lg.getTextureFormats and lg.getTextureFormats({ canvas = false }) or lg.getImageFormats()
     end
-    if packs then return p.compressed, true end
+    local kind = KINDS[p.compressed:match("%.(%w+)$")]
+    if kind and packs[kind] then return p.compressed, kind end
   end
   return p.texture, false
 end
@@ -389,7 +394,7 @@ local function load(all, i, level)
   local held = hold(all, name)
   if not held then
     local pixels = area.read(name) or error("there is no file " .. name, 0)
-    if packed and FIRST then pixels = Bc1.first(pixels) end
+    if packed == "DXT1" and FIRST then pixels = Bc1.first(pixels) end
     local picture = love.filesystem.newFileData(pixels, name)
     held = hold(all, name, imageOf(packed and love.image.newCompressedData(picture) or love.image.newImageData(picture)))
   end
@@ -455,7 +460,7 @@ local function stream(all, x, y)
     picture = not held and picture or nil,
     name = name,
     packed = packed,
-    first = packed and FIRST,
+    first = packed == "DXT1" and FIRST,
     size = p.vertices * BYTES,
     corners = p.corners * 2,
   })
@@ -716,6 +721,7 @@ end
 -- Where the field looks: the eye, the middle of the canvas, and px of it for one of the area
 local function look(field, coming)
   local W, H, zoom, fine = field:frame()
+  fine = fine * Settings.landScale
   local cx, cy = field:camera(coming)
   local at = here.area.places[field.index]
   local x, y = field.p.x + at[1], field.p.y + at[2]
@@ -729,7 +735,7 @@ local function look(field, coming)
     local mx, my = field:middle()
     local down = (coming and field.raise or field.raised) * fine
     local across = w2 * fine
-    if field.beside then across = math.max(across, (field.beside + U.upper.clear) * View.density()) end
+    if field.beside then across = math.max(across, (field.beside + U.upper.clear) * density()) end
     if V.behind(field) then
       if not (field.look and (field.look.free or field.look ~= field.p)) then -- he himself, not what is before him
         local r = field.glide
@@ -1187,7 +1193,7 @@ end
 local function paint(field)
   local lg, area = love.graphics, here.area
   local W, H = field:frame()
-  local k = View.density()
+  local k = density()
   local on = canvas(math.ceil(W * k), math.ceil(H * k), MSAA[here.detail])
   local clock, t0 = love.timer.getTime, love.timer.getTime()
   corners = 0
@@ -1258,7 +1264,8 @@ end
 
 function V.show()
   if not shown then return false end
-  local k = 1 / View.density()
+  local k, soft = 1 / density(), Settings.landScale < 1 and "linear" or "nearest"
+  shown.canvas:setFilter(soft, soft)
   love.graphics.setColor(1, 1, 1)
   love.graphics.setBlendMode("replace", "premultiplied")
   love.graphics.draw(shown.canvas, 0, 0, 0, k, k)
@@ -1370,8 +1377,9 @@ end
 function V.under(field, x, y)
   if not here or here.area ~= field.land then return nil end
   local eye, mx, my, fine, at = look(field)
-  local k = View.density()
+  local k = density()
   local ax, ay = Land.under(here.area, eye, (x * k - mx) / fine, (y * k - my) / fine)
+  if not ax then return nil end -- the sky
   return ax - at[1], ay - at[2]
 end
 
@@ -1380,7 +1388,7 @@ function V.at(field, o)
   local eye, mx, my, fine, at = look(field, true)
   local px, py = o.x + at[1], o.y + at[2]
   local sx, sy, s = Land.spot(eye, px, py, height(o, px, py))
-  local k = View.density()
+  local k = density()
   return (mx + sx * fine) / k, (my + sy * fine) / k, fine * s / k
 end
 

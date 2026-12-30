@@ -1042,6 +1042,7 @@ choice.land.straight = as in the original
 choice.land.deep = with perspective
 choice.land.free = free camera
 choice.land.behind = behind the player
+setting.landScale = Resolution of the 3D places
 choice.figures.off = off (classic)
 choice.figures.sprites = Resource sprites
 choice.figures.low = 3D low

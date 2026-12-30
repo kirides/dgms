@@ -21,6 +21,7 @@ local S = {
   -- at arms before the body, and with shadows as in anime (src/model.lua)
   landView = "free", -- they are seen in perspective and the player can turn the camera, "deep": he can't, or "straight" as
   -- in the original
+  landScale = 1, -- px of the picture in 3D for each px of the screen: fewer are faster. All else stays sharp
   partyCards = false,
   farm = false,
   farmEvents = true,
@@ -140,6 +141,7 @@ S.list = {
       { "behind", "choice.land.behind" },
     },
   },
+  { key = "landScale", label = "setting.landScale", choices = { SIZES[1], SIZES[2], SIZES[3] } },
   { key = "farm", label = "setting.farm", choices = SWITCH },
   { key = "farmEvents", label = "setting.farmEvents", choices = SWITCH },
   { key = "partyCards", label = "setting.partyCards", choices = SWITCH },

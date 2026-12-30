@@ -304,5 +304,32 @@ do
   near(Solid.free(solid, 0, 200, 20, 200, 210, 30, 7), 0.25, "solid: only there")
   near(Solid.free(solid, 0, 200, 20, 90, 210, 30, 1), 1, "solid: before it")
   near(Solid.free(solid, 0, 200, 220, 200, 210, 230, 1), 1, "solid: above it")
+  -- the same from the file of tools/places3d/walls.py: 4 x 5 cells, and the wall at x = 100 in the third row of them
+  local function int(v, n)
+    local out = ""
+    for _ = 1, n do
+      out, v = out .. string.char(v % 256), math.floor(v / 256)
+    end
+    return out
+  end
+  local function triangle(...)
+    local out = ""
+    for i, v in ipairs({ ... }) do
+      out = out .. int(i < 10 and v * 4 % 65536 or v, 2)
+    end
+    return out
+  end
+  local bytes = int(0, 2) .. int(0, 2) .. int(4, 2) .. int(5, 2)
+  for cell = 0, 20 do
+    bytes = bytes .. int(cell > 13 and 2 or 0, 4)
+  end
+  bytes = bytes .. triangle(100, 0, -8, 100, 640, -8, 100, 640, 100, 1) .. triangle(100, 0, -8, 100, 640, 100, 100, 0, 100, 1)
+  local area = { walls = "walls.bin", lowest = { { file = "a.bin", except = { [7] = true } } }, read = function() return bytes end }
+  solid = Solid.new(area)
+  assert(solid.walls and Solid.more(solid, 1))
+  near(Solid.free(solid, 0, 200, 20, 200, 210, 30, 1), 0.5, "walls: the wall")
+  near(Solid.free(solid, 0, 200, 20, 200, 210, 30, 7), 1, "walls: not there")
+  near(Solid.free(solid, 0, 200, 120, 200, 210, 130, 1), 1, "walls: above it")
+  near(Solid.free(solid, -900, 200, 20, -700, 210, 30, 1), 1, "walls: outside")
 end
 print("levels ok")

@@ -116,6 +116,15 @@ function P.begin()
   before = used
 end
 
+-- What part of the drawing took how long, for the file: "camera", "land" and "people" of areas in 3D (src/ui/landview.lua), and
+-- how many triangles. P.on(): is anybody asking?
+function P.on() return sum ~= nil end
+function P.also(what, n)
+  if not sum then return end
+  sum.also = sum.also or {}
+  sum.also[what] = (sum.also[what] or 0) + n
+end
+
 -- What was done since the last call counts as `part`
 function P.lap(part)
   if not mark then return end
@@ -210,6 +219,10 @@ P.COLUMNS = table.concat({
   "speed",
   "C++ drawing",
   "combined",
+  "3D camera ms", -- the parts of "drawing ms" in areas in 3D
+  "3D land ms",
+  "3D people ms",
+  "3D triangles",
 }, "\t")
 
 local function parts(t)
@@ -236,6 +249,7 @@ local function note()
   local program = taken or (resident() or 0) * 1024
   local function ms(v) return ("%.1f"):format(v / sum.n * 1000) end
   local w = sum.worst
+  local function also(what) return sum.also and sum.also[what] and ("%.2f"):format(sum.also[what] / sum.n * 1000) or "" end
   local function of(v) return ("%.1f"):format(v * 1000) end
   local function mb(bytes) return bytes and bytes > 0 and ("%.1f"):format(bytes / 2 ^ 20) or "" end
   rows[#rows + 1] = table.concat({
@@ -266,6 +280,10 @@ local function note()
     battery(),
     require("src.core.cdraw").names(),
     Settings.started.grouped and "on" or "off",
+    also("camera"),
+    also("land"),
+    also("people"),
+    sum.also and sum.also.triangles and ("%.0f"):format(sum.also.triangles / sum.n) or "",
   }, "\t")
   sum = nil
   if clock() - written >= WRITE then save() end

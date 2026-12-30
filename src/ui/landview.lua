@@ -28,6 +28,7 @@ local Native = require("src.native")
 local Figures = require("src.ui.figures")
 local Solid = require("src.solid")
 local Sky = require("src.ui.sky")
+local Perf = require("src.perf")
 local V = {}
 
 local MSAA = { high = 4, medium = 2, low = 0 }
@@ -726,10 +727,15 @@ local function near(p, eye, mx, my, fine, w, h, place)
 end
 
 -- Draws a part, or of one with pieces those that are in the view
+local corners = 0 -- drawn in this picture
 local function landscape(part, eye, mx, my, fine, w, h)
   local lg, mesh, pieces = love.graphics, part.mesh, part.spec.pieces
-  if not pieces then return lg.draw(mesh) end
+  if not pieces then
+    corners = corners + part.spec.corners
+    return lg.draw(mesh)
+  end
   Land.seen(eye, pieces, mx / fine, (w - mx) / fine, my / fine, (h - my) / fine, function(first, n)
+    corners = corners + n
     mesh:setDrawRange(first, n)
     lg.draw(mesh)
   end)
@@ -1089,7 +1095,11 @@ local function everyone(field, eye, mx, my, fine, at, send)
       local cx, cy = Sprites.middle(o.sprite, o.dir)
       lie(eye, px, py, cx, cy, function() field:drawObject(o, o.x, o.y) end, send)
     elseif not figure(field, who, eye, x + at[1], y + at[2], way, e.over, dim, send) then
-      put(o, o.x, o.y, e.over, function()
+      local team = eye.behind and o.behind and not o.away
+      -- a sprite can't fade: who would cover the player, or the picture, is left out
+      local covers = team and apart(field, o) < 1 or eye.behind and (team or o == field.p) and V.near(eye) < 0.5
+      put(o, team and x or o.x, team and y or o.y, e.over, function()
+        if covers then return end
         if o == field.p then
           if turn then hidden(field, walking) end
           turned(turn, field, field:heroSprite(), function() field:drawPlayer(0, 0, walking) end)
@@ -1150,7 +1160,10 @@ local function paint(field)
   local W, H = field:frame()
   local k = View.density()
   local on = canvas(math.ceil(W * k), math.ceil(H * k), MSAA[here.detail])
+  local clock, t0 = love.timer.getTime, love.timer.getTime()
+  corners = 0
   local eye, mx, my, fine, at = look(field)
+  local t1 = clock()
   stream(here, field.p.x + at[1], field.p.y + at[2])
   models(field, at)
   local dark = field.events.shades and field.events:shaded("back") or 0
@@ -1185,8 +1198,15 @@ local function paint(field)
   end, dark, field.t)
   lg.setBlendMode("alpha")
   water(area, eye, dark, field.t)
+  local t2 = clock()
   everyone(field, eye, mx, my, fine, at, send)
   lg.setDepthMode()
+  if Perf.on() then
+    Perf.also("camera", t1 - t0)
+    Perf.also("land", t2 - t1)
+    Perf.also("people", clock() - t2)
+    Perf.also("triangles", corners / 3)
+  end
 end
 
 function V.paint(field)

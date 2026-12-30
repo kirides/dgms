@@ -15,6 +15,7 @@
 --   V.swing(yaw, tilt, zoom)   turns it by so much     V.usual()  back to the view of the game
 --   V.heading(field, x, y)     the way on the map for one on the screen
 local G = require("src.gfx")
+local Frames = require("data.games.frames")
 local Land = require("src.land")
 local Bc1 = require("src.bc1")
 local Settings = require("src.settings")
@@ -974,6 +975,32 @@ local function models(field, at)
   end
 end
 
+-- Wild Digimon (src/mods/roaming.lua) that are after the player but not in the picture of the camera behind him: a "!" at
+-- its lower edge, on the side they come from
+local EDGE = { up = 14, side = 0.42 } -- px from the edge; how far to the sides, of the width
+local function unseen(field, eye, mx, my, fine, at, bubbles)
+  local lg, W, H = love.graphics, shown.w, shown.h
+  local n = Frames.emotes.exclamation
+  local anim = bubbles.anims[n]
+  for _, r in ipairs(anim and field.roaming.list or {}) do
+    if r.state == "chase" or r.state == "startled" then
+      local x, y = r.o.x + at[1], r.o.y + at[2]
+      local sx, sy, s, into = Land.spot(eye, x, y, height(r.o, x, y))
+      local before = into > -eye.far + BY_HIM.near
+      local px, py = mx + sx * fine, my + sy * fine
+      if not before or px < 0 or px > W or py < 0 or py - 20 * s * fine > H then
+        local side = sx / s -- px of space to the right of the player
+        side = side / math.max(60, math.abs(side), math.abs(into))
+        people:send("stand", { 0, 0, 1, 0 })
+        lg.origin()
+        lg.translate(math.floor(W * (0.5 + EDGE.side * side)), math.floor(H - EDGE.up * fine))
+        lg.scale(fine * 1.2)
+        G.fieldSprite(bubbles, n, anim.length - 1, 0, 0)
+      end
+    end
+  end
+end
+
 local BESIDE = 120 -- px: nobody reaches further to a side, or up
 local function everyone(field, eye, mx, my, fine, at, send)
   local lg, area, events = love.graphics, here.area, field.events
@@ -1040,6 +1067,7 @@ local function everyone(field, eye, mx, my, fine, at, send)
   here.fresh = false
   G.darker()
   local bubbles = require("src.app").content.emotes
+  if bubbles and eye.behind and field.roaming then unseen(field, eye, mx, my, fine, at, bubbles) end
   for o, e in pairs(bubbles and events.emotes or {}) do
     local anim = bubbles.anims[e.n]
     if anim and not o.hidden then

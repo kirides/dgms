@@ -288,10 +288,10 @@ function L.steer(turn, dx, dy)
 end
 
 -- The same on the ground itself, where all ways are as long in space: up is away from the eye
-local PACE = 1.35 -- times as fast as the px of the picture, which are twice as long to the north
+L.PACE = 1.35 -- times as fast as the px of the picture, which are twice as long to the north
 function L.along(turn, dx, dy)
   local yaw = math.rad(turn.yaw)
-  local cos, sin = math.cos(yaw) * PACE, math.sin(yaw) * PACE
+  local cos, sin = math.cos(yaw) * L.PACE, math.sin(yaw) * L.PACE
   return dx * cos - dy * sin, (dx * sin + dy * cos) / 2
 end
 

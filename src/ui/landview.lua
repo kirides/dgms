@@ -92,7 +92,7 @@ local STAND = [[
     return s;
   }
 ]]
-local ground, holed, sea, people, lying
+local ground, holed, sea, fall, people, lying
 local function shaders()
   if ground then return end
   local head = new and "#pragma language glsl3\n" or ""
@@ -144,6 +144,32 @@ local function shaders()
       vec2 far = abs(in_ - vec2(12.0 + 22.0 * n, 8.0 + 18.0 * m)) / vec2(4.0 + 4.0 * m, 1.3);
       float wave = step(0.45, n) * max(0.0, sin(time * (0.5 + 0.4 * m) + 40.0 * n)) * smoothstep(1.0, 0.6, max(far.x, far.y));
       return vec4(max(mix(c.rgb, bright, wave) - by, vec3(0.0)), c.a);
+    }
+    #endif]])
+  -- What runs down, water or lava: bands with teeth, each column of them a little further than the next
+  fall = love.graphics.newShader(head .. [[
+    #ifdef GL_FRAGMENT_PRECISION_HIGH
+      #define FINE highp
+    #else
+      #define FINE
+    #endif
+    varying FINE vec2 at;
+    #ifdef VERTEX
+    ]] .. STAND:gsub("REST", "at = VertexTexCoord.xy * 1024.0;") .. [[
+    #endif
+    #ifdef PIXEL
+    uniform float by;
+    uniform float time;
+    uniform vec3 bright;
+    vec4 effect(vec4 c, Image t, vec2 uv, vec2 p) {
+      FINE float column = floor(at.x / 8.0);
+      float n = fract(sin(mod(column, 53.0) * 12.9898) * 437.585);
+      float tooth = abs(fract(at.x / 8.0) - 0.5) * 2.0;
+      FINE float down = at.y + 5.0 * tooth + 7.0 * n - time * 48.0;
+      float band = abs(fract(down / 18.0) - 0.5) * 2.0;
+      float streak = abs(fract(down / 61.0 + n) - 0.5) * 2.0;
+      float k = 0.65 * smoothstep(0.35, 0.65, band) + 0.35 * smoothstep(0.55, 0.8, streak);
+      return vec4(max(mix(c.rgb, bright, k) - by, vec3(0.0)), 1.0);
     }
     #endif]])
   -- A sprite that lies on the ground, like an arrow: each of its px on the spot of the ground that it covers in the picture
@@ -284,6 +310,10 @@ local function free(all)
   for _, p in ipairs(all and all.parts or {}) do
     release(p)
   end
+  for _, mesh in ipairs(all and all.fluids or {}) do
+    mesh:release()
+  end
+  if all then all.fluids = nil end
 end
 
 V.STAYS = not ({ Vita = true, Android = true, iOS = true, Web = true })[love and love._os or ""]
@@ -321,12 +351,25 @@ local function take(part, p, level, mesh, held)
   part.mesh, part.held, part.level, part.spec = mesh, held, level, p
 end
 
--- At once, while it is dark anyway or where there are no threads
-local function load(all, i, level)
-  local area, p = all.area, Land.level(all.area, i, level)
+local function shape(area, p)
   local bytes = area.read(p.file) or error("there is no file " .. p.file, 0)
   local size = p.vertices * BYTES
   if #bytes ~= size + p.corners * 2 then error(p.file .. ": not as large as area.lua says", 0) end
+  return meshOf(p, love.data.newByteData(bytes:sub(1, size)), love.data.newByteData(bytes:sub(size + 1)))
+end
+
+-- What flows is small, and there in one level only
+local function fluids(all)
+  if all.fluids then return end
+  all.fluids = {}
+  for i, p in ipairs(all.area.fluids or {}) do
+    all.fluids[i] = shape(all.area, p)
+  end
+end
+
+-- At once, while it is dark anyway or where there are no threads
+local function load(all, i, level)
+  local area, p = all.area, Land.level(all.area, i, level)
   local name, packed = texture(p)
   local held = hold(all, name)
   if not held then
@@ -335,8 +378,7 @@ local function load(all, i, level)
     local picture = love.filesystem.newFileData(pixels, name)
     held = hold(all, name, imageOf(packed and love.image.newCompressedData(picture) or love.image.newImageData(picture)))
   end
-  local mesh = meshOf(p, love.data.newByteData(bytes:sub(1, size)), love.data.newByteData(bytes:sub(size + 1)))
-  take(all.parts[i], p, level, mesh, held)
+  take(all.parts[i], p, level, shape(area, p), held)
 end
 
 local function drop(got)
@@ -434,6 +476,7 @@ function V.ready(area, index, x, y, on)
     for i, p in ipairs(files) do
       all.parts[i] = all.parts[i] or { spec = p }
     end
+    fluids(all)
     arrive(all, x + at[1], y + at[2])
   end)
   if not ok then
@@ -568,6 +611,26 @@ local function landscape(part, eye, mx, my, fine, w, h)
     mesh:setDrawRange(first, n)
     lg.draw(mesh)
   end)
+end
+
+-- Everything that flows, but the sea. seen(p): is it in the view?
+local function flowing(all, send, seen, dark, t)
+  local lg, last = love.graphics, nil
+  for i, p in ipairs(all.area.fluids or {}) do
+    if seen(p) then
+      local shader = p.fall and fall or sea
+      if last ~= shader then
+        send(shader)
+        lg.setShader(shader)
+        shader:send("by", dark)
+        shader:send("time", t % 1000)
+        last = shader
+      end
+      shader:send("bright", p.bright)
+      lg.setColor(p.colour[1], p.colour[2], p.colour[3], 1)
+      lg.draw(all.fluids[i])
+    end
+  end
 end
 
 local seaMesh
@@ -767,6 +830,36 @@ local function figure(field, o, eye, x, y, way, over, dim, send)
   return true
 end
 
+-- Things that are there only at times, like a rock in the way, can have a model in the area. It is shown instead of the
+-- sprite, as long as that is there: here.models[object] = true, and part.stands
+local BY = 48 -- px at most between the two
+local function models(field, at)
+  local parts, found = here.parts, here.models or {}
+  here.models = found
+  for o in pairs(found) do
+    found[o] = nil
+  end
+  for _, p in ipairs(parts) do
+    p.stands = nil
+  end
+  for _, o in ipairs(field.objects) do
+    if not o.hidden and not o.pose then
+      local best, far = nil, BY
+      for _, p in ipairs(parts) do
+        if p.spec.sprite and p.spec.sprite == o.number then
+          local d = math.abs(p.spec.at[1] - o.x - at[1]) + math.abs(p.spec.at[2] - o.y - at[2])
+          if d < far then
+            best, far = p, d
+          end
+        end
+      end
+      if best then
+        best.stands, found[o] = true, true
+      end
+    end
+  end
+end
+
 local BESIDE = 120 -- px: nobody reaches further to a side, or up
 local function everyone(field, eye, mx, my, fine, at, send)
   local lg, area, events = love.graphics, here.area, field.events
@@ -792,7 +885,7 @@ local function everyone(field, eye, mx, my, fine, at, send)
   add(field.p, 1)
   for i, o in ipairs(field.objects) do
     -- some things are part of the landscape
-    if not o.hidden and not (area.built and area.built[o.number]) then add(o, i + 1) end
+    if not o.hidden and not here.models[o] and not (area.built and area.built[o.number]) then add(o, i + 1) end
   end
   table.sort(list, further)
   lg.setShader(people)
@@ -877,6 +970,7 @@ local function paint(field)
   local on = canvas(math.ceil(W * k), math.ceil(H * k), MSAA[here.detail])
   local eye, mx, my, fine, at = look(field)
   stream(here, field.p.x + at[1], field.p.y + at[2])
+  models(field, at)
   local dark = field.events.shades and field.events:shaded("back") or 0
   local clear = area.sea and area.sea.colour or field.back or { 0, 0, 0 }
   lg.setCanvas(on.depth and { on.canvas, depthstencil = on.depth } or { on.canvas, depth = true })
@@ -898,9 +992,14 @@ local function paint(field)
   for _, p in ipairs(here.parts) do
     -- a wall right before the eye is not in the way; leaves have only one side
     if eye.free then lg.setMeshCullMode(p.spec.lit and "none" or "back") end
-    if near(p.spec, eye, mx, my, fine, on.w, on.h, field.index) then landscape(p, eye, mx, my, fine, on.w, on.h) end
+    if (p.stands or not p.spec.sprite) and near(p.spec, eye, mx, my, fine, on.w, on.h, field.index) then
+      landscape(p, eye, mx, my, fine, on.w, on.h)
+    end
   end
   lg.setMeshCullMode("none")
+  flowing(here, send, function(p)
+    return near(p, eye, mx, my, fine, on.w, on.h, field.index)
+  end, dark, field.t)
   lg.setBlendMode("alpha")
   water(area, eye, dark, field.t)
   everyone(field, eye, mx, my, fine, at, send)
@@ -948,6 +1047,7 @@ function V.still(area, detail)
       load(all, i, select(2, Land.level(area, i, detail)))
       Native.pause()
     end
+    fluids(all)
   end)
   if ok then return all end
   free(all)
@@ -975,9 +1075,12 @@ local function still(all, at, cx, cy, w, h, fine, draw)
   lg.setBlendMode("replace", "premultiplied")
   lg.setColor(1, 1, 1)
   for _, p in ipairs(all.parts) do
-    if near(p.spec, eye, mx, my, fine, on.w, on.h) then landscape(p, eye, mx, my, fine, on.w, on.h) end
+    if not p.spec.sprite and near(p.spec, eye, mx, my, fine, on.w, on.h) then landscape(p, eye, mx, my, fine, on.w, on.h) end
   end
   lg.setMeshCullMode("none")
+  flowing(all, send, function(p)
+    return near(p, eye, mx, my, fine, on.w, on.h)
+  end, 0, love.timer.getTime())
   lg.setBlendMode("alpha")
   local function sprites()
     lg.setShader(people)

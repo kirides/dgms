@@ -60,7 +60,7 @@ def main(area):
         open(file, "wb").write(v[way].tobytes() + new[t].astype("<u2").tobytes())
         before += 1; after += len(counts)
         return line[:line.rindex("}")].rstrip() + ", pieces = {" + ",".join(map(str, pieces)) + "} }" + line[line.rindex("}") + 1:]
-    text = re.sub(r'^ *\{ file = "(\w+?)_\d+\.bin".*$', part, text, flags=re.M)
+    text = re.sub(r'^ *\{ file = "(high|medium|low|lowest)_\d+\.bin".*$', part, text, flags=re.M)
     open(path, "w", encoding="utf8", newline="").write(text); print(f"{area}: {before} parts, {after} pieces", flush=True)
 
 

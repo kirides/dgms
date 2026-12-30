@@ -321,6 +321,8 @@ It makes several parts at a time, and next time only those that have changed. `-
 - `space` of a part is the room it takes up: what cannot be seen is not drawn. With `pieces` even parts of it are left out: for groups of corners that follow each other five numbers each, how many corners and a ball around them (`x`, `2 y`, `1.1547 height`, radius). `tools/places3d/pieces.py` sorts the triangles and writes them. A part with `only = { [152] = true }` is shown while the player is in one of these places, with `except` while he is not.
 - What stands about many times, like trees and boxes, can share one mesh: call it "lib tree high" in Blender, and give it simpler versions "lib tree medium", "lib tree low" and "lib tree lowest". These are taken as they are. All such things of an area
   have one texture for each level, without light. Each copy has its own light and shadow, at its corners. Such a part has `lit = true` in `area.lua`: where other parts have the normal, there are half of the light and a 0.
+- Things that are there only at times, like a rock in the way, belong into the collection "Story", as "sprite 357 21": the number of the map sprite and the place. In `area.lua` each is a part with `sprite = 357` and `at = { x, y }`, the spot of the sprite in px of the area. The game shows it instead of that sprite, as long as that is there.
+- `fluids`: water and lava that move. Each has a `file` like the parts, `colour`, `bright` for its waves, and `fall = true` when it runs down; the texture coordinates of a fall are 1/1024 px across it and from its top down. The key `fluids` of `area.json` says which materials they are made of.
 
 In `resources.lua`, besides `file`:
 

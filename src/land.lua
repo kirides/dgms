@@ -72,6 +72,12 @@ function L.check(a)
   if a.sea and not (type(a.sea) == "table" and type(a.sea.height) == "number" and numbers(a.sea.colour, 3)) then
     return "sea: height and colour are needed"
   end
+  for _, f in ipairs(a.fluids or {}) do
+    local whole = type(f) == "table" and type(f.file) == "string" and numbers({ f.vertices, f.corners }, 2)
+    if not whole or not numbers(f.box, 4) or f.space and not numbers(f.space, 6) or not numbers(f.colour, 3) or not numbers(f.bright, 3) then
+      return "fluids: file, vertices, corners, box, colour and bright are needed"
+    end
+  end
   local any = false
   for _, level in ipairs(L.LEVELS) do
     for _, p in ipairs(a[level] or {}) do
@@ -79,6 +85,7 @@ function L.check(a)
       local names = type(p) == "table" and type(p.file) == "string" and type(p.texture) == "string"
       local more = names and (not p.space or numbers(p.space, 6)) and (not p.compressed or type(p.compressed) == "string")
       more = more and (not p.pieces or type(p.pieces) == "table" and numbers(p.pieces, #p.pieces) and #p.pieces % 5 == 0)
+      more = more and (not p.sprite or type(p.sprite) == "number" and numbers(p.at, 2))
       if not more or not numbers({ p.vertices, p.corners }, 2) or not numbers(p.box, 4) then
         return level .. ": file, texture, vertices, corners and box are needed"
       end

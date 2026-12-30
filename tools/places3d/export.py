@@ -28,11 +28,16 @@
 #   tint: { but: [number of a part, ...], times, plus: [r, g, b] }: colour * times + plus, for a place whose picture lies like
 #           glass on the one behind it
 #   sea: false: "Water" is left out
+#   fluids: { name of a material: { "colour": [r, g, b], "bright": [r, g, b], "fall": true } }: what is made of it moves in the
+#         game and is no part of the baked ones. fall: it runs down, else it is a surface as of a pool
+#   floors: [[x, y, height], ...]: px of the area without its margin, where the floor is another one than what one sees there
 #   only, except: { number of a part: [place, ...] }: it is shown while the player is there, or is not there
 #
 # Things whose mesh is called "lib <something> high" are the same wherever they stand, like trees and boxes. They have meshes
 # with "medium", "low" and "lowest" at the end as well, which are taken as they are. All of these lie in one texture that
 # holds their colours without light, and the copies are parts of their own, which hold the light at each corner.
+# Those in the collection "Story" called "sprite <number> <place>" stand for a sprite that is there only at times, like a rock
+# in the way: each is a part of its own that the game shows instead of that sprite.
 #
 # Each part becomes one mesh with one texture. The texture holds the colours of all materials together with sun, shadows
 # and light from the sky (Cycles), so that the game only has to show it. For each level of detail:
@@ -72,7 +77,7 @@ PLAN = "--plan" in args
 SHARED = "--shared" in args
 PARTS = [int(k) for k in option("parts", "").split(",") if k]  # from 1
 DRAFT = "--draft" in args  # to look at: a smaller texture
-VERSION = 15  # one more when parts come out differently than before, so that all of them are made again
+VERSION = 17  # one more when parts come out differently than before, so that all of them are made again
 if not PLAN and not PARTS and not SHARED: raise SystemExit("--plan, --shared or --parts is needed")
 os.makedirs(OUT, exist_ok=True)
 
@@ -143,11 +148,23 @@ def needed(o):
 class Copy:
     def __init__(c, o, part):
         c.o, c.name, c.part, c.base = o, o.name, part, o.data.name.split(" high")[0]
+        c.sprite = int(o.name.split()[1]) if o.name.startswith("sprite ") and within(o, "Story") else None
         c.at = o.matrix_world.copy() if o.parent else o.matrix_basis.copy()
         co = [c.at @ Vector(q) for q in o.bound_box]; c.box = [f(q[j] for q in co) for f in (min, max) for j in (0, 1, 2)]
 copies = {}  # name -> Copy
 def is_shared(o): return o.type == "MESH" and o.data.name.startswith("lib ") and " high" in o.data.name
 def mesh_of(base, lname): return bpy.data.meshes.get(f"{base} {lname}") or bpy.data.meshes[f"{base} high"]
+# What flows: (material, part) -> triangles, each as three points
+FLUIDS, flowing = AREA.get("fluids", {}), {}
+def flows(o): return o.type == "MESH" and any(m and m.name in FLUIDS for m in o.data.materials)
+def parted(me, k):  # takes the faces that flow out of a mesh; is anything left?
+    bm = bmesh.new(); bm.from_mesh(me); names = [m.name if m else "" for m in me.materials]
+    wet = [f for f in bm.faces if f.material_index < len(names) and names[f.material_index] in FLUIDS]
+    if PLAN:
+        for f in wet:
+            v = [tuple(x.co) for x in f.verts]
+            flowing.setdefault((names[f.material_index], k), []).extend((v[0], v[j], v[j + 1]) for j in range(1, len(v) - 1))
+    bmesh.ops.delete(bm, geom=wet, context="FACES"); n = len(bm.faces); bm.to_mesh(me); bm.free(); return n > 0
 def copy_of(o, kind): return bpy.data.objects.new("full " + o.name, solid(o, dg)), kind
 used = {}  # name -> object
 extra = [o for o in scene.objects if within(o, "Terminals")]
@@ -164,9 +181,19 @@ for k, p in enumerate(parts):
             if any(w in o.name for w in AREA.get("skip", [])): o.hide_render = True  # nor its shadow and its light
             if o.type not in ("MESH", "CURVE") or o.hide_render or o.name in used or o.name in copies: continue
             if is_shared(o): copies[o.name] = Copy(o, k); continue
+            if flows(o) and all(m and m.name in FLUIDS for m in o.data.materials):  # stays as it is, for its light
+                if PLAN: me = solid(o, dg); parted(me, k); bpy.data.meshes.remove(me)
+                continue
             used[o.name] = o
+            if flows(o) and needed(o):
+                n = copy_of(o, o.name.removeprefix(c.name).strip().rstrip("0123456789.").strip())
+                if parted(n[0].data, k): group.append(n)
+                continue
             if needed(o): group.append(copy_of(o, o.name.removeprefix(c.name).strip().rstrip("0123456789.").strip()))
     high.append(group)
+
+for o in bpy.data.objects:
+    if within(o, "Story") and is_shared(o) and o.name.startswith("sprite "): copies[o.name] = Copy(o, None)
 
 step("copies")
 # What lies around the maps, as far as one can see it
@@ -630,7 +657,7 @@ def around(i):
         for o in [wholes[k]] if k in wholes else [o for o, _ in group]:
             o.hide_render = plan["parts"][i]["kind"] == "crowd" or bool(mine) and k != i and not reaches(space(o), mine)
     own = {t[0] for t in plan["parts"][i]["things"]} if plan["parts"][i]["kind"] == "shared" else ()
-    for c in copies.values(): c.o.hide_render = plan["parts"][i]["kind"] == "crowd" or c.name in own or bool(mine) and not reaches(c.box, mine)
+    for c in copies.values(): c.o.hide_render = plan["parts"][i]["kind"] == "crowd" or c.sprite is not None or c.name in own or bool(mine) and not reaches(c.box, mine)
 
 # In a scene with only what matters for it: with all objects of the file, each of the four passes takes a quarter of a minute
 # to prepare. What only asks for the direction of a surface needs nothing but the two shapes, and no graphics chip
@@ -720,6 +747,32 @@ def texture(o, number, full, l, path):
     for i in way + [image]: bpy.data.images.remove(i)
     bpy.data.objects.remove(cage)
 
+# fluid_<n>.bin: its texture coordinates are 1/1024 px across a fall and from its top down
+def fluids():
+    rows = []
+    for n, ((material, k), tris) in enumerate(sorted(flowing.items())):
+        kind = FLUIDS[material]; t = np.array(tris, np.float32); no = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]); size = np.linalg.norm(no, axis=1, keepdims=True)
+        keep = size[:, 0] > 1e-9; t, no = t[keep], (no / np.maximum(size, 1e-9))[keep]; uv = np.zeros((len(t), 3, 2), np.float32)
+        if kind.get("fall"):
+            # each fall for itself, seen from where most of it faces
+            _, at = np.unique(np.round(t.reshape(-1, 3), 3), axis=0, return_inverse=True); at = at.reshape(-1, 3); whose = np.arange(at.max() + 1)
+            while True:
+                low = whose[at].min(1); new = whose.copy(); np.minimum.at(new, at.reshape(-1), np.repeat(low, 3))
+                if (new == whose).all(): break
+                whose = new
+            for w in np.unique(whose):
+                mine = whose[at[:, 0]] == w; q = t[mine]; a = np.abs(size[keep][mine]); m = no[mine] * np.where((no[mine] @ np.array([0, -1, 0]))[:, None] < 0, -1, 1)
+                m = (m * a).sum(0); m[2] = 0; m = m / max(np.linalg.norm(m), 1e-9); along = np.array([-m[1], m[0], 0])
+                u = q @ along * 16; v = -q[..., 2] * ZK; uv[mine] = np.stack([u - u.min(), v - v.min()], -1) / 1024
+        uv[..., 1] = 1 - uv[..., 1]; path = os.path.join(OUT, f"fluid_{n + 1}.bin"); p = t.reshape(-1, 3)
+        info = stored(path, p, uv.reshape(-1, 2), np.concatenate([np.clip(np.repeat(no, 3, 0) * 127.5 + 127.5, 0, 255), np.full((len(p), 1), 255)], 1).astype(np.uint8), np.arange(len(p)))
+        more = "".join(f", {w} = {{ {', '.join(map(str, kind[w]))} }}" for w in ("colour", "bright")) + (", fall = true" if kind.get("fall") else "")
+        for word in ("only", "except"):
+            if str(k + 1) in AREA.get(word, {}): more += f", {word} = {{ {', '.join(f'[{x}] = true' for x in AREA[word][str(k + 1)])} }}"
+        lo, hi = info["space"][:3], info["space"][3:]; b = info["box"]
+        rows.append(f'    {{ file = "fluid_{n + 1}.bin", vertices = {info["vertices"]}, corners = {info["corners"]}, box = {{ {math.floor(b[0])}, {math.floor(b[1])}, {math.ceil(b[2])}, {math.ceil(b[3])} }}, space = {{ {", ".join(str(math.floor(v)) for v in lo)}, {", ".join(str(math.ceil(v)) for v in hi)} }}{more} }},')
+    return ["  fluids = {", *rows, "  },"] if rows else []
+
 for o in water: o.hide_render = True
 prepare_cycles(); step("cycles")
 if PLAN:
@@ -734,6 +787,7 @@ if PLAN:
         lines.append("  },")
     lines += [f'  heights = {{ file = "heights.bin", cell = {CELL}, columns = {cols}, rows = {rows}, zero = {zero}, step = {step}{chr(44) + " cover = " + chr(34) + "cover.bin" + chr(34) if covered else ""} }},']
     if level is not None and not FLOOR: lines.append(f"  sea = {{ height = {level * ZK:.2f}, colour = {{ {option('sea', '0.267, 0.220, 0.816')} }} }},")
+    lines += fluids()
     open(os.path.join(OUT, "head.txt"), "w").write("\n".join(lines) + "\n")
 # High walls under a place are nothing but stone, and would take the room of the texture from all the rest
 def coarse(o):
@@ -953,7 +1007,7 @@ def shared_texture(lname, l, bases):
 
 SIMPLER = {"high": "medium", "medium": "low", "low": "lowest", "lowest": "lowest"}  # around the maps
 def shared_part(lname, l, i, part):
-    own = lname if part["of"] is not None else SIMPLER[lname]; f = np.load(os.path.join(OUT, f"shared_{own}.npz")); at = {n: k for k, n in enumerate(f["names"].tolist())}
+    own = lname if part["of"] is not None or part.get("sprite") else SIMPLER[lname]; f = np.load(os.path.join(OUT, f"shared_{own}.npz")); at = {n: k for k, n in enumerate(f["names"].tolist())}
     P, N, U, B, W, count = [], [], [], [], [], 0; ready = {}
     for _, base, m in part["things"]:
         if base not in ready:
@@ -980,7 +1034,7 @@ def shared_part(lname, l, i, part):
     info = stored(path, P, U, light, tri)
     move = AREA.get("moved", {}).get(str(of + 1)) if of is not None else None
     if move: two = stored(path[:-4] + "_moved.bin", P, U, light, tri, move[5:])
-    said(lname, dict(l, side=LEVELS[own]["side"], packed=LEVELS[own]["packed"]), i, of, f"shared_{own}", info, two, ", lit = true")
+    said(lname, dict(l, side=LEVELS[own]["side"], packed=LEVELS[own]["packed"]), i, of, f"shared_{own}", info, two, ", lit = true" + (", sprite = {}, at = {{ {}, {} }}".format(*part.get("sprite")) if part.get("sprite") else ""))
 
 # In parts of so many corners at most, each of what stands close together. Of those around the maps the nearest
 ROOM, FARTHEST = 60000, 8
@@ -989,7 +1043,7 @@ def shared_parts():
     look = [TO_EYE] + [e for e in EYES if .6 < e.z < .8][::3]; size = {}
     for of in [*range(MAPS), None]:
         things = []
-        for c in sorted((c for c in copies.values() if c.part == of), key=lambda c: c.name):
+        for c in sorted((c for c in copies.values() if c.part == of and c.sprite is None), key=lambda c: c.name):
             if c.base not in size: size[c.base] = [sum(len(q.vertices) for q in mesh_of(c.base, n).polygons) for n in ("high", "medium")]
             x, y, far = (c.box[0] + c.box[3]) / 2, (c.box[1] + c.box[4]) / 2, 0
             if of is None:
@@ -1006,7 +1060,7 @@ def shared_parts():
             if sum(x[3] for x in t) <= ROOM or len(t) < 2: return [t]
             axis = 1 if np.ptp([x[1] for x in t]) > np.ptp([x[2] for x in t]) else 2; t = sorted(t, key=lambda x: x[axis]); return halved(t[:len(t) // 2]) + halved(t[len(t) // 2:])
         if things: out += [(of, [t[4] for t in g]) for g in halved(things)]
-    return out
+    return out + [(None, [c]) for c in sorted(copies.values(), key=lambda c: c.name) if c.sprite is not None]
 
 # What a part looks like comes from its own things, those near it, the light, and how it is made
 def digest(*things):
@@ -1059,7 +1113,7 @@ def made_plan():
         if me.name not in meshes: o = bpy.data.objects.new("one", me); meshes[me.name] = shape(o); shapes.pop(o.name); bpy.data.objects.remove(o)
         return meshes[me.name]
     def placed(c): return [c.base, [round(v, 4) for row in c.at for v in row][:12]]
-    def beside(box): return [c for c in copies.values() if not box or reaches(c.box, box)]
+    def beside(box): return [c for c in copies.values() if c.sprite is None and (not box or reaches(c.box, box))]
     for i, group in enumerate(high):
         box = box_of([o for o, _ in group]); near = [o for g in high for o, _ in g if i >= MAPS or box and reaches(boxes[o.name], box)]
         out.append(dict(kind="around" if i >= MAPS else "map", box=box, faces=sum(len(o.data.polygons) for o, _ in group), near=sum(len(o.data.polygons) for o in near),
@@ -1074,8 +1128,9 @@ def made_plan():
     bases = sorted({c.base for c in copies.values()}); every = digest(VERSION, DRAFT, AREA.get("sharp"), [[b, [mesh(b, n) for n in LEVELS]] for b in bases])
     for of, things in shared_parts():
         box = [f(c.box[j] for c in things) for f, js in ((min, (0, 1, 2)), (max, (3, 4, 5))) for j in js]; near = [o for g in high for o, _ in g if reaches(boxes[o.name], box)]
-        out.append(dict(kind="shared", of=of, box=box, faces=len(things), near=sum(len(o.data.polygons) for o in near), things=[[c.name, *placed(c)] for c in things],
-            key=digest(usual, every, of, sorted(placed(c) for c in things), sorted(shape(o) for o in near), sorted([mesh(c.base, "high"), placed(c)] for c in beside(box)))))
+        c = things[0]; at = c.at.translation; sprite = c.sprite is not None and [c.sprite, round(at.x * 16 + CX), round(CY - at.y * 8 - at.z * ZK)]
+        out.append(dict(kind="shared", of=of, sprite=sprite, box=box, faces=len(things), near=sum(len(o.data.polygons) for o in near), things=[[c.name, *placed(c)] for c in things],
+            key=digest(usual, every, of, sprite, sorted(placed(c) for c in things), sorted(shape(o) for o in near), sorted([mesh(c.base, "high"), placed(c)] for c in beside(box)))))
     json.dump(dict(area=name, parts=out, shared=bases, shared_key=every if bases else None), open(os.path.join(OUT, "plan.json"), "w"), indent=1)
     print("PLAN", len(out), "parts"); print("DONE")
 if PLAN: made_plan(); sys.exit(0)

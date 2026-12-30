@@ -31,11 +31,12 @@ local BEFORE = 3 -- px nearer than they are: no toes in the snow
 
 -- Which model ----------------------------------------------------------------------------------------------------------
 
-local known = setmetatable({}, { __mode = "k" }) -- { [content] = { [number of a sprite] = model } }
+-- { [content.modArt] = { [number of a sprite] = model } }: that is a new one when other packs are on
+local known = setmetatable({}, { __mode = "k" })
 function F.of(content, number, anim)
   local art, bodies = content.modArt and content.modArt.figures, content.modArt and content.modArt.bodies
   if not (art and number and Settings.walkers) then return nil end
-  local by = known[content]
+  local by = known[content.modArt]
   if not by then
     by = {}
     for id, sp in pairs(content.species) do
@@ -45,7 +46,7 @@ function F.of(content, number, anim)
     for n, a in pairs(bodies or {}) do -- of people
       by[n] = a.model
     end
-    known[content] = by
+    known[content.modArt] = by
   end
   if anim and anim >= 16 and bodies and bodies[number] then return nil end -- what people do in scenes only their sprites can
   local model = by[number]

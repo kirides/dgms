@@ -92,6 +92,7 @@ local function scan(names)
         local ok, why = pcall(function()
           p.files = contents(Archive.zipped(function(at, n) return piece(p, at, n) end, p.size, true))
           p.mod = p.files and Manifest.read(p.files[ABOUT].read())
+          if p.mod and not p.mod.id then p.mod.id, p.mod.title = name, name end -- a broken one: to be shown and deleted
         end)
         if not p.mod then
           Log.warn("mod", "%s: %s", path, tostring(ok and T("mods.nomod") or why))

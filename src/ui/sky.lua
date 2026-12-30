@@ -5,6 +5,7 @@
 --                           the files name_high.jpg, name_medium.jpg, name_low.jpg and name_lowest.jpg beside its meshes
 --   S.draw(area, eye, mx, my, fine, dark)   after the land, wherever nothing is
 --   S.leave()
+local Log = require("src.log")
 local S = {}
 
 local RINGS, SIDES = 28, 48
@@ -14,6 +15,12 @@ local LEVELS = {
   low = { "low", "lowest", "medium", "high" },
   lowest = { "lowest", "low", "medium", "high" },
 }
+-- The picture for "high" has 16 MB. The Vita needed five seconds for it, each time, until there was no room for it any more
+local LARGEST = ({ Vita = "low", Android = "medium", iOS = "medium" })[love and love._os or ""]
+if LARGEST then
+  LEVELS.high = LEVELS[LARGEST]
+  if LARGEST == "low" then LEVELS.medium = LEVELS.low end
+end
 local new = love and love.getVersion and love.getVersion() >= 12
 -- With a white: see COLOUR in src/ui/landview.lua
 local FORMAT = new and { { location = 0, format = "floatvec3" }, { location = 1, format = "floatvec2" }, { location = 2, format = "unorm8vec4" } }
@@ -30,18 +37,28 @@ function S.ready(area, detail)
   S.leave()
   of, level = area, detail
   if not area.sky then return end
+  local why, most = nil, math.huge
   for _, name in ipairs(LEVELS[detail] or LEVELS.high) do
     name = area.sky .. "_" .. name .. ".jpg"
     local bytes = area.read(name)
-    if bytes then
-      local data = love.image.newImageData(love.filesystem.newFileData(bytes, name))
-      image = love.graphics.newImage(data, { mipmaps = true })
-      data:release()
-      image:setFilter("linear", "linear")
-      image:setWrap("repeat", "clamp")
-      return
+    if bytes and #bytes < most then -- after one that failed only smaller ones
+      local ok, made = pcall(function()
+        local data = love.image.newImageData(love.filesystem.newFileData(bytes, name))
+        local made, err = pcall(love.graphics.newImage, data) -- it is always seen larger than it is: without mipmaps
+        data:release()
+        return made and err or error(err, 0)
+      end)
+      if ok then
+        image = made
+        image:setFilter("linear", "linear")
+        image:setWrap("repeat", "clamp")
+        return
+      end
+      why, most = made, #bytes
     end
   end
+  -- an area without its sky is better than none
+  if why then Log.warn("mod", "3D area %s, sky: %s", tostring(area.name), tostring(why)) end
 end
 
 local function ball()

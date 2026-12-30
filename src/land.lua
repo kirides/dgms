@@ -338,6 +338,43 @@ function L.shown(part, place)
   return not (part.only and not part.only[place]) and not (part.except and part.except[place])
 end
 
+-- Closed rooms: places whose ground is there only for who is inside, like the Digi-Arena. Not what the story changes: there
+-- everybody else sees another ground in its place (except). And a strip of something is no ground.
+local GROUND = 100 -- px, each way
+local function ground(p) -- the px it lies on
+  local b = p.space
+  if b then return b[1], b[2], b[4], b[5] end
+  return unpack(p.box)
+end
+local function instead(p, q) -- do both fill the same place?
+  local a, b, c, d = ground(p)
+  local e, f, g, h = ground(q)
+  local both = max(0, min(c, g) - max(a, e)) * max(0, min(d, h) - max(b, f))
+  return both > 0.5 * max((c - a) * (d - b), (g - e) * (h - f))
+end
+function L.closed(area, place)
+  if not area.rooms then
+    area.rooms = {}
+    local parts = L.files(area, "high")
+    for _, p in ipairs(parts) do
+      local a, b, c, d = ground(p)
+      for k in pairs(not p.lit and min(c - a, d - b) >= GROUND and p.only or {}) do
+        local open = false
+        for _, q in ipairs(parts) do
+          open = open or q.except ~= nil and q.except[k] == true and instead(p, q)
+        end
+        area.rooms[k] = area.rooms[k] or not open
+      end
+    end
+  end
+  return area.rooms[place] == true
+end
+
+-- Can't one see from one place into the other?
+function L.apart(area, a, b)
+  return a ~= b and (L.closed(area, a) or L.closed(area, b))
+end
+
 -- Two places are joined at an exit when both lie beside each other there: whoever takes it arrives where he already is
 local NEAR = 110 -- px between an exit and where one arrives
 function L.region(content, area)

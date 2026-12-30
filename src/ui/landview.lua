@@ -43,6 +43,8 @@ local MSAA = { high = 4, medium = 2, low = 0 }
 -- would be in it otherwise. They stand less upright than they are, so that what is low and before them hides their feet, and
 -- a wall behind them does not take their heads
 local BEFORE, LEAN = 10.5, 0.35
+-- With a free camera they stand where they are, only so many px nearer, and what is drawn below their feet lies on the ground
+local NEARER, ROW = 2.5, 16
 local LIES = "6.0" -- and so many a sprite that lies on the ground
 local TALL = 64 -- px, between two points that say how a sprite stands in the depth
 local SMOOTH = 0.2 -- of the way to the height of the player in each frame
@@ -193,7 +195,7 @@ local function shaders()
     all = ProjectionMatrix;
     float h = spot.z + dot(slope, g.xy);
     v = vec4(spot.xy + g.xy + vec2(0.0, h), h, 1.0);
-    vec3 p = v.xyz]]):gsub("REST", "s.z -= deep.x * " .. LIES .. ";")
+    vec3 p = v.xyz]]):gsub("REST", "s.z = (s.z - deep.x * " .. LIES .. ") * s.w / max(s.w - " .. LIES .. " * eye.w, 0.01);")
   lying = love.graphics.newShader(head .. "#ifdef VERTEX\nuniform vec3 spot;\nuniform vec2 slope;\n" .. spread .. [[
     #endif
     #ifdef PIXEL
@@ -649,8 +651,10 @@ function V.heading(field, x, y)
   return Land.steer(V.turn, x, y)
 end
 
--- How near the eye has to be so that nothing is between it and the player: to the middle of the view and to its corners
-local function room(turn, more, x, y, h, away, place, feet)
+-- How near the eye has to be so that nothing is between it and the player: to the middle of the view and to its corners.
+-- some: only one of the corners, the others are as they were in the frames before
+local corners = { 1, 1, 1, 1, at = 0 }
+local function room(turn, more, x, y, h, away, place, feet, some)
   local area = here.area
   area.solid = area.solid or Solid.new(area, x, y + h)
   Solid.more(area.solid, here.fresh and 0.05 or 0.002) -- what is near counts as soon as it is there
@@ -662,20 +666,23 @@ local function room(turn, more, x, y, h, away, place, feet)
     local up = BY_HIM.up - 6
     least = Solid.free(area.solid, fx, fy, fz - Land.LIFT * up, ex, ey, ez, place)
   end
+  if some then corners.at = corners.at % 4 + 1 end
   for i = 0, feet and 0 or 4 do
     local a = i > 0 and (i % 2 * 2 - 1) * WALL.beside or 0
     local b = i > 0 and (i > 2 and 1 or -1) * WALL.beside * 0.6 or 0
     -- to the right of the view, and up in it
     local rx, ry, rz = cos * a + sin * down * b, sin * a - cos * down * b, flat * b
-    least = math.min(least, Solid.free(area.solid, fx, fy, fz, ex + rx, ey + ry, ez + rz, place))
+    local free = some and i > 0 and i ~= corners.at and corners[i] or Solid.free(area.solid, fx, fy, fz, ex + rx, ey + ry, ez + rz, place)
+    if i > 0 then corners[i] = free end
+    least = math.min(least, free)
   end
   return least >= 1 and away or math.max(WALL.least, least * away - WALL.skin)
 end
 
 -- With a wall right behind him the eye rises until there is enough room, if that helps
 local RISE = { by = { 0, 14, 28, 42 }, enough = 0.55, soon = 2.5 } -- degrees; of the usual way; how soon
-local LOOKS = 12 -- frames from one look for room to the next
-local risen, rises, looks = 0, 0, 0
+local LOOKS = 12 -- frames from one look for room to the next; each of the ways is looked at in a frame of its own
+local risen, rises, looks, ways = 0, 0, 0, { at = 0, best = 0, most = 0 }
 local function rise(turn, x, y, h, away, place, dt)
   local fresh = here.fresh or not distance
   looks = looks - 1
@@ -683,17 +690,27 @@ local function rise(turn, x, y, h, away, place, dt)
     risen = risen + (rises - risen) * math.min(1, RISE.soon * dt)
     return
   end
-  looks = LOOKS
-  local best, most = 0, 0
-  for _, more in ipairs(RISE.by) do
-    if turn.tilt + more > BY_HIM.tilt[2] then break end
-    local free = room(turn, more, x, y, h, away, place, more > 0)
-    if free > most * 1.15 then best, most = more, free end
-    if free >= away * RISE.enough then break end
+  if fresh then ways.at = 0 end
+  repeat
+    if ways.at == 0 then ways.best, ways.most = 0, 0 end
+    ways.at = ways.at + 1
+    local more, over = RISE.by[ways.at], ways.at == #RISE.by
+    if turn.tilt + more > BY_HIM.tilt[2] then
+      over = true
+    else
+      local free = room(turn, more, x, y, h, away, place, more > 0)
+      if free > ways.most * 1.15 then ways.best, ways.most = more, free end
+      over = over or free >= away * RISE.enough
+    end
+    if over then
+      rises, ways.at, looks = ways.most < away * RISE.enough and 0 or ways.best, 0, LOOKS
+    end
+  until over or not fresh
+  if fresh then
+    risen = rises
+  else
+    risen = risen + (rises - risen) * math.min(1, RISE.soon * dt)
   end
-  if most < away * RISE.enough then best = 0 end
-  rises = best
-  if fresh then risen = best end
 end
 
 -- Nothing in the way moves, so there is room as before while the player and the camera stay as they are: that takes 1 to 2 ms
@@ -719,12 +736,13 @@ local function behind(field, x, y, h)
     was.free, was.looked = nil, false
     rise(t, x, y, h, want, field.index, dt)
   elseif not was.looked then
-    looks, was.looked = 0, true
+    looks = 0
     rise(t, x, y, h, want, field.index, dt)
+    was.looked = looks > 0
   elseif risen ~= rises then
     risen = math.abs(rises - risen) < 0.1 and rises or risen + (rises - risen) * math.min(1, RISE.soon * dt)
   end
-  local free = was.free or room(t, risen, x, y, h, want, field.index)
+  local free = was.free or room(t, risen, x, y, h, want, field.index, false, not still and not here.fresh and distance ~= nil)
   was.free = still and risen == rises and free or nil
   -- at once to it, and slowly back
   if not distance or free < distance then
@@ -744,7 +762,7 @@ end
 local function look(field, coming)
   local W, H, zoom, fine = field:frame()
   fine = fine * Settings.landScale
-  local cx, cy = field:camera(coming)
+  local cx, cy = field:camera(coming, Settings.landView ~= "straight")
   local at = here.area.places[field.index]
   local x, y = field.p.x + at[1], field.p.y + at[2]
   local floor_ = height(field.p, x, y)
@@ -881,8 +899,14 @@ local function upright(eye, mx, my, fine, x, y, h, over, draw)
   if Land.behind(eye, into) then return end
   local px, py = math.floor(mx + sx * fine + 0.5), math.floor(my + sy * fine + 0.5)
   wet(people, eye, into, fine * s)
+  local before = 0
   if over then
     people:send("stand", { 0, 0, 1, 0 })
+  elseif eye.free then
+    before = Land.depth(eye, into - NEARER)
+    local _, ty, _, up = Land.spot(eye, x, y - TALL, h + TALL)
+    people:send("stand", { py, before, my + ty * fine, Land.depth(eye, up - NEARER) })
+    lg.setScissor(0, 0, shown.w, math.max(0, py))
   else
     local _, ty, _, up = Land.spot(eye, x, y - TALL, h + TALL)
     people:send("stand", { py, Land.depth(eye, into - BEFORE), my + ty * fine, Land.depth(eye, into + (up - into) * LEAN - BEFORE) })
@@ -891,6 +915,18 @@ local function upright(eye, mx, my, fine, x, y, h, over, draw)
   lg.translate(px, py)
   lg.scale(fine * s)
   draw()
+  if over or not eye.free then return end
+  if py < shown.h then
+    -- a point of the ground nearer to the eye, right below in the picture
+    local _, by, _, near = Land.spot(eye, x - eye.sin * ROW, y + eye.cos * ROW / 2, h)
+    by = my + by * fine
+    if by > py + 0.5 then
+      people:send("stand", { py, before, by, Land.depth(eye, near - NEARER) })
+      lg.setScissor(0, math.max(0, py), shown.w, shown.h - math.max(0, py))
+      draw()
+    end
+  end
+  lg.setScissor()
 end
 
 -- An arrow at a door is on the wall in the picture, or on what is behind it: the next floor around it that one can see,
@@ -1067,6 +1103,11 @@ local function figure(field, o, eye, x, y, way, over, dim, send)
   return true
 end
 
+-- Does someone stand in a closed room the player is not in, or outside of the one he is in?
+local function elsewhere(field, o)
+  return o.beyond and Land.apart(here.area, o.beyond, field.index) or false
+end
+
 -- Things that are there only at times, like a rock in the way, can have a model in the area. It is shown instead of the
 -- sprite, as long as that is there: here.models[object] = true, and part.stands
 local BY = 48 -- px at most between the two
@@ -1080,7 +1121,7 @@ local function models(field, at)
     p.stands = nil
   end
   for _, o in ipairs(field.objects) do
-    if not o.hidden and not o.pose then
+    if not o.hidden and not o.pose and not elsewhere(field, o) then
       local best, far = nil, BY
       for _, p in ipairs(parts) do
         if p.spec.sprite and p.spec.sprite == o.number then
@@ -1148,7 +1189,7 @@ local function everyone(field, eye, mx, my, fine, at, send)
   add(field.p, 1)
   for i, o in ipairs(field.objects) do
     -- some things are part of the landscape
-    if not o.hidden and not here.models[o] and not (area.built and area.built[o.number]) then add(o, i + 1) end
+    if not o.hidden and not here.models[o] and not (area.built and area.built[o.number]) and not elsewhere(field, o) then add(o, i + 1) end
   end
   table.sort(list, further)
   lg.setShader(people)

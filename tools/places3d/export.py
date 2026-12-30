@@ -32,7 +32,9 @@
 #           glass on the one behind it
 #   sea: false: "Water" is left out
 #   fluids: { name of a material: { "colour": [r, g, b], "bright": [r, g, b], "fall": true } }: what is made of it moves in the
-#         game and is no part of the baked ones. fall: it runs down, else it is a surface as of a pool
+#         game and is no part of the baked ones. fall: it runs down, else it is a surface as of a pool.
+#         "kind": "glass": it throws no shadow either. "kind": "glow", with "bulbs": how many shine along a cable, with "uv":
+#         the name of its texture coordinates, which are taken as they are, and with "level": that of a shared mesh to take
 #   floors: [[x, y, height], ...]: px of the area without its margin, where the floor is another one than what one sees there
 #   backs: { place: "rrggbb" }: the colour behind everything there, where it is another one than in the game
 #   flat: { level: units }: how far what is painted on may lie before what is behind it, to be left to the texture
@@ -59,7 +61,7 @@ import bpy, bmesh, sys, os, json, math, struct, hashlib
 import numpy as np
 from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import bc1
+import bc1, planes
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
@@ -175,15 +177,37 @@ def is_shared(o): return o.type == "MESH" and o.data.name.startswith("lib ") and
 def mesh_of(base, lname): return bpy.data.meshes.get(f"{base} {lname}") or bpy.data.meshes[f"{base} high"]
 # What flows: (material, part) -> triangles, each as three points
 FLUIDS, flowing = AREA.get("fluids", {}), {}
+wetted = {}  # the same -> the texture coordinates of these points
 def flows(o): return o.type == "MESH" and any(m and m.name in FLUIDS for m in o.data.materials)
-def parted(me, k):  # takes the faces that flow out of a mesh; is anything left?
+def dry(me, keep=None, at=None):  # takes them out of a mesh into keep: part; is anything left?
     bm = bmesh.new(); bm.from_mesh(me); names = [m.name if m else "" for m in me.materials]
     wet = [f for f in bm.faces if f.material_index < len(names) and names[f.material_index] in FLUIDS]
-    if PLAN:
+    if keep is not None:
+        turned = at is not None and at.determinant() < 0
         for f in wet:
-            v = [tuple(x.co) for x in f.verts]
-            flowing.setdefault((names[f.material_index], k), []).extend((v[0], v[j], v[j + 1]) for j in range(1, len(v) - 1))
+            name = names[f.material_index]; uv = bm.loops.layers.uv.get(FLUIDS[name].get("uv", "")); l = list(f.loops)[::-1 if turned else 1]
+            v = [tuple(at @ x.vert.co if at else x.vert.co) for x in l]; t = [tuple(x[uv].uv) if uv else (0, 0) for x in l]
+            for j in range(1, len(v) - 1):
+                flowing.setdefault((name, keep), []).append((v[0], v[j], v[j + 1])); wetted.setdefault((name, keep), []).append((t[0], t[j], t[j + 1]))
     bmesh.ops.delete(bm, geom=wet, context="FACES"); n = len(bm.faces); bm.to_mesh(me); bm.free(); return n > 0
+# Of what shares a mesh: what flows goes out of it, and stays in the scene for its light. Is anything of it left?
+def share(o, k):
+    if not flows(o): copies[o.name] = Copy(o, k); return
+    c = Copy(o, k); of = [m.name for m in o.data.materials if m and m.name in FLUIDS]
+    if PLAN:
+        for level in sorted({FLUIDS[m].get("level", "high") for m in of}):
+            me = mesh_of(c.base, level).copy(); others = {m: FLUIDS.pop(m) for m in list(FLUIDS) if FLUIDS[m].get("level", "high") != level}
+            dry(me, k, c.at); FLUIDS.update(others); bpy.data.meshes.remove(me)
+    glows = [m for m in of if FLUIDS[m].get("kind") == "glow"]
+    if glows and c.base not in shining:
+        me = o.data.copy(); me.name = "shine " + c.base; bm = bmesh.new(); bm.from_mesh(me)
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if me.materials[f.material_index].name not in glows], context="FACES"); bm.to_mesh(me); bm.free(); shining[c.base] = me
+    if glows: x = bpy.data.objects.new("shine " + o.name, shining[c.base]); x.matrix_world = c.at; scene.collection.objects.link(x)
+    left = [m for m in o.data.materials if m and m.name not in FLUIDS]
+    if left: copies[o.name] = c; soaked.add(c.base)
+    else: o.hide_render = True
+shining, soaked = {}, set()
+def parted(me, k): return dry(me, k if PLAN else None)  # is anything left?
 def copy_of(o, kind): return bpy.data.objects.new("full " + o.name, solid(o, dg)), kind
 used = {}  # name -> object
 extra = [o for o in scene.objects if within(o, "Terminals")]
@@ -192,16 +216,17 @@ for k, p in enumerate(parts):
     for o in extra:  # "... map 131 terminal": belongs to that picture
         at = o.name.split(" map ")[-1].split()[0]; order = AREA["order"]
         if k == max([j for j, q in enumerate(order) if q.startswith(at)], default=0):
-            if is_shared(o): copies[o.name] = Copy(o, k); continue
+            if is_shared(o): share(o, k); continue
             used[o.name] = o
             if needed(o): group.append(copy_of(o, "terminal"))
     for c in p:
         for o in list(c.all_objects):
             if any(w in o.name for w in AREA.get("skip", [])): o.hide_render = True  # nor its shadow and its light
             if o.type not in ("MESH", "CURVE") or o.hide_render or o.name in used or o.name in copies: continue
-            if is_shared(o): copies[o.name] = Copy(o, k); continue
+            if is_shared(o): share(o, k); continue
             if flows(o) and all(m and m.name in FLUIDS for m in o.data.materials):  # stays as it is, for its light
                 if PLAN: me = solid(o, dg); parted(me, k); bpy.data.meshes.remove(me)
+                if all(FLUIDS[m.name].get("kind") == "glass" for m in o.data.materials): o.hide_render = True
                 continue
             used[o.name] = o
             if flows(o) and needed(o):
@@ -211,6 +236,9 @@ for k, p in enumerate(parts):
             if needed(o): group.append(copy_of(o, o.name.removeprefix(c.name).strip().rstrip("0123456789.").strip()))
     high.append(group)
 
+for base in soaked:
+    for lname in LEVELS:
+        if f"{base} {lname}" in bpy.data.meshes: dry(bpy.data.meshes[f"{base} {lname}"])
 for o in bpy.data.objects:
     if within(o, "Story") and is_shared(o) and o.name.startswith("sprite "): copies[o.name] = Copy(o, None)
 
@@ -282,6 +310,8 @@ WAYS = ("bridge", "plank")  # all of their boards are shown, as there is nothing
 BOXES = ("crate", "block")  # with few triangles only their hull is left, their texture shows the rest; heaps too
 PROPS = ("berg", "cone", "heap", "ball", "flat", "drift", "crate", "stool", "ladder", "block", "portal", "signal", "totem", "foam")
 
+# Where two grounds meet, or the steps of one, their walls may lie in one plane
+step(f"{planes.apart([o for group in high[:MAPS] for o, kind in group if kind == 'ground'])} points of walls moved apart")
 everything = bmesh.new()
 for group in high[:MAPS]:
     for o, _ in group: everything.from_mesh(o.data)
@@ -467,15 +497,17 @@ def copied(o, kind, l):  # l["flat"]: how far what is painted on may lie before 
     want = area * l["ground"] if kind == "ground" else max(l["least"], 260 if any(b in kind for b in BUILT) else 0, l["least"] * 6 if any(b in kind.lower() for b in THIN) else 0, area * l["other"] * (3 if "foam" in kind else 1))
     return small, kind, n, min(n, want)
 
-# The grounds of two parts may end a px before each other: each gets a narrow rim
+# The grounds of two parts may end a px before each other: each gets a narrow rim, but
+# only where there is ground to reach: else it would stick out of a wall, as a thin dark line
 def rim(bm):
-    out = {}
-    edges = [e for e in bm.edges if len(e.link_faces) == 1]
-    for e in edges:
+    out, edges = {}, []
+    for e in [e for e in bm.edges if len(e.link_faces) == 1 and abs(e.link_faces[0].normal.z) > .3]:
         a, b = (v.co for v in e.verts); d = Vector((b.y - a.y, a.x - b.x, 0))
         if d.length < 1e-6: continue
         d.normalize()
         if d.dot(e.link_faces[0].calc_center_median() - a) > 0: d = -d
+        if not any(SCENE.ray_cast(a.lerp(b, k) + d * .11 + Vector((0, 0, .3)), Vector((0, 0, -1)), .6)[0] for k in (.1, .5, .9)): continue
+        edges.append(e)
         for v in e.verts: out[v] = out.get(v, Vector()) + d
     new = bmesh.ops.extrude_edge_only(bm, edges=edges)["geom"]
     old = {tuple(v.co): d for v, d in out.items()}
@@ -819,7 +851,7 @@ def fluids():
     rows = []
     for n, ((material, k), tris) in enumerate(sorted(flowing.items())):
         kind = FLUIDS[material]; t = np.array(tris, np.float32); no = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]); size = np.linalg.norm(no, axis=1, keepdims=True)
-        keep = size[:, 0] > 1e-9; t, no = t[keep], (no / np.maximum(size, 1e-9))[keep]; uv = np.zeros((len(t), 3, 2), np.float32)
+        keep = size[:, 0] > 1e-9; t, no = t[keep], (no / np.maximum(size, 1e-9))[keep]; uv = np.array(wetted[(material, k)], np.float32)[keep]
         if kind.get("fall"):
             # each fall for itself, seen from where most of it faces
             _, at = np.unique(np.round(t.reshape(-1, 3), 3), axis=0, return_inverse=True); at = at.reshape(-1, 3); whose = np.arange(at.max() + 1)
@@ -834,6 +866,7 @@ def fluids():
         uv[..., 1] = 1 - uv[..., 1]; path = os.path.join(OUT, f"fluid_{n + 1}.bin"); p = t.reshape(-1, 3)
         info = stored(path, p, uv.reshape(-1, 2), np.concatenate([np.clip(np.repeat(no, 3, 0) * 127.5 + 127.5, 0, 255), np.full((len(p), 1), 255)], 1).astype(np.uint8), np.arange(len(p)))
         more = "".join(f", {w} = {{ {', '.join(map(str, kind[w]))} }}" for w in ("colour", "bright")) + (", fall = true" if kind.get("fall") else "")
+        if "kind" in kind: more += f', kind = "{kind["kind"]}"' + (f", bulbs = {kind['bulbs']}" if "bulbs" in kind else "")
         for word in ("only", "except"):
             if str(k + 1) in AREA.get(word, {}): more += f", {word} = {{ {', '.join(f'[{x}] = true' for x in AREA[word][str(k + 1)])} }}"
         lo, hi = info["space"][:3], info["space"][3:]; b = info["box"]
@@ -894,7 +927,7 @@ def unwrapped(low, l, keep=False):
     # Of a roof with steps, one part may lie over another there: such faces get places of their own
     tools = bpy.context.scene.tool_settings; tools.use_uv_select_sync = True
     for limit in (25, 1, None):
-        if limit != 25:  # what was laid out on its own fills the whole texture: back to the size of the rest
+        if limit != 25:  # what was painted out on its own fills the whole texture: back to the size of the rest
             bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.uv.average_islands_scale(); coarse(o); tamed(o); bpy.ops.uv.pack_islands(shape_method="AABB", margin_method="FRACTION", margin=1.5 / l["side"], rotate=True)
         bpy.ops.mesh.select_all(action="DESELECT"); bpy.ops.uv.select_overlap()
         n = sum(f.select for f in bmesh.from_edit_mesh(o.data).faces)

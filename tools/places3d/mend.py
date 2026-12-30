@@ -1,18 +1,23 @@
-# Repairs black spots on the walls of the simpler levels: where the light found nothing there, although the same spot of the
-# finest level is bright, it takes the colour of that one.
+# Repairs black spots of the simpler levels, where the light found nothing although the same spot of the finest level is
+# bright: it takes the colour of that one. The same where something small lies on it in the finest level, like the stones on a
+# wall, that the simpler one has lost: it takes the colour of that. Dark faces of hardly a px, like the sides of a rib on a
+# wall, flicker as dashed lines from afar: they take the colour around them.
 #
 #   python tools/places3d/mend.py AREA ...     a folder with area.lua and its files each, changed in place
 #
 # Needs numpy, scipy and Pillow.
 import os, re, sys
 import numpy as np
+from multiprocessing import Pool
 from PIL import Image
 from scipy.spatial import cKDTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bc1
 
-BLACK, BRIGHT = 24, 50  # of 255
-SHARE = .08  # of a face that has to be black before it is looked at
+BLACK, BRIGHT, HALF = 24, 50, 150  # of 255
+SHARE = .01  # of a face that has to be black before it is looked at
+OVER = (0, 3, 6, 9, 12, 15, 18, 21, 24, 28)  # px before a face where that may lie
+NARROW = 1.5  # px
 AWAY = 4  # px the two shapes may lie apart
 TURNED = 8  # px that a face looking the other way counts as farther
 
@@ -28,7 +33,7 @@ def mesh(folder, name, picture, n):
     b = open(f"{folder}/{name}.bin", "rb").read(); v = np.frombuffer(b[:n * 20], np.uint8).reshape(n, 20)
     at = v[:, :12].copy().view("<f4").astype(float); uv = v[:, 12:16].copy().view("<u2") / 65535
     i = np.frombuffer(b[n * 20:], "<u2"); i = i[:len(i) // 3 * 3].reshape(-1, 3); T = at[i]
-    g = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); a = np.linalg.norm(g, axis=1); g = g / np.maximum(a, 1e-9)[:, None]
+    g = np.cross(T[:, 2] - T[:, 0], T[:, 1] - T[:, 0]); a = np.linalg.norm(g, axis=1); g = g / np.maximum(a, 1e-9)[:, None]
     return T, uv[i], g, a / 2, np.asarray(Image.open(f"{folder}/{picture}").convert("RGB")).copy()
 
 
@@ -43,48 +48,64 @@ def spots(T, Q, g, a, im, step, rng):
     return k, mix(T), im[np.minimum((q[:, 1] * h).astype(int), h - 1), np.minimum((q[:, 0] * w).astype(int), w - 1)]
 
 
-def mend(folder):
+def mend(folder, level):
     text = open(folder + "/area.lua", encoding="utf8").read(); high = {n[5:]: (n, t, v) for n, t, v in parts(text, "high")}
-    trees = {}; out = []; rng = np.random.default_rng(1)
-    for level in ("medium", "low", "lowest"):
-        faces = px = 0
-        for name, picture, n in parts(text, level):
-            number = name[len(level) + 1:]
-            if number not in high: continue
-            T, Q, g, a, im = mesh(folder, name, picture, n)
-            k, _, c = spots(T, Q, g, a, im, 20, rng); black = np.bincount(k, grey(c) < BLACK, len(a)); had = np.bincount(k, minlength=len(a))
-            look = np.nonzero((black > SHARE * had) & (had > 1) & (abs(g[:, 2]) < .5))[0]  # a dark floor is one inside of a door
-            if not len(look): continue
-            if number not in trees:
-                m = mesh(folder, *high[number]); k, at, c = spots(*m, 5, rng); trees[number] = cKDTree(np.hstack([at, m[2][k] * TURNED])), c
-            tree, colours = trees[number]; h, w = im.shape[:2]; changed = False
-            for f in look:
-                t = Q[f] * (w, h); x0, y0 = np.maximum(np.floor(t.min(0)).astype(int) - 1, 0); x1, y1 = np.minimum(np.ceil(t.max(0)).astype(int) + 2, (w, h))
-                gy, gx = np.mgrid[y0:y1, x0:x1] + .5; e, d = t[1] - t[0], t[2] - t[0]; D = e[0] * d[1] - e[1] * d[0]
-                if abs(D) < 1e-6: continue
-                u = ((gx - t[0, 0]) * d[1] - (gy - t[0, 1]) * d[0]) / D; v = ((gy - t[0, 1]) * e[0] - (gx - t[0, 0]) * e[1]) / D
-                edge = 1.2 * np.array((np.hypot(*d), np.hypot(*e), np.hypot(*(d - e)))) / abs(D)  # one px more around it
-                y, x = np.nonzero((u > -edge[0]) & (v > -edge[1]) & (u + v < 1 + edge[2]))
-                if not len(x): continue
-                # At a sharp corner that reaches far, onto what is next to it in the texture: only those really beside the face
-                uu, vv = np.clip(u[y, x], 0, 1), np.clip(v[y, x], 0, 1); much = np.maximum(uu + vv, 1); uu, vv = uu / much, vv / much
-                off = t[0] + uu[:, None] * e + vv[:, None] * d - np.stack((gx[y, x], gy[y, x]), 1); on = np.hypot(*off.T) < 1.2
-                if not on.any(): continue
-                y, x, uu, vv = y[on], x[on], uu[on], vv[on]
-                at = T[f, 0] + uu[:, None] * (T[f, 1] - T[f, 0]) + vv[:, None] * (T[f, 2] - T[f, 0])
-                far, near = tree.query(np.hstack([at, np.broadcast_to(g[f] * TURNED, at.shape)]), k=3)
-                new = colours[near].mean(1); old = im[y + y0, x + x0]
-                sure = far[:, 1] < AWAY
-                bad = sure & (grey(old) < BLACK) & (grey(new) > BRIGHT)
-                if bad.sum() < SHARE * len(bad): continue
-                bad = sure & (grey(old) < .6 * grey(new))  # with the half dark ones next to them
-                im[y[bad] + y0, x[bad] + x0] = new[bad]; changed = True; faces += 1; px += int(bad.sum())
-            if changed:
-                path = f"{folder}/{picture}"; Image.fromarray(im).save(path, quality=92)
-                if os.path.exists(path[:-4] + ".dds"): bc1.write(im, path[:-4] + ".dds")
-        out.append(f"{level} {faces} faces, {px} px")
-    print(os.path.basename(os.path.normpath(folder)) + ": " + "; ".join(out), flush=True)
+    trees = {}; rng = np.random.default_rng(1); faces = px = 0
+    for name, picture, n in parts(text, level):
+        number = name[len(level) + 1:]
+        if number not in high: continue
+        T, Q, g, a, im = mesh(folder, name, picture, n)
+        k, _, c = spots(T, Q, g, a, im, 6, rng); black = np.bincount(k, grey(c) < BLACK, len(a)); had = np.bincount(k, minlength=len(a))
+        long = np.linalg.norm(T - np.roll(T, 1, 1), axis=2).max(1); thin = 2 * a < NARROW * long
+        look = np.nonzero(thin & (a > 0) | (black > SHARE * had) & (g[:, 2] > -.5))[0]
+        if not len(look): continue
+        if number not in trees:
+            m = mesh(folder, *high[number]); k, at, c = spots(*m, 5, rng); trees[number] = cKDTree(np.hstack([at, m[2][k] * TURNED])), cKDTree(at), c
+        tree, around, colours = trees[number]; h, w = im.shape[:2]; changed = False
+        for f in look:
+            t = Q[f] * (w, h); x0, y0 = np.maximum(np.floor(t.min(0)).astype(int) - 1, 0); x1, y1 = np.minimum(np.ceil(t.max(0)).astype(int) + 2, (w, h))
+            gy, gx = np.mgrid[y0:y1, x0:x1] + .5; e, d = t[1] - t[0], t[2] - t[0]; D = e[0] * d[1] - e[1] * d[0]
+            if abs(D) < 1e-6: continue
+            u = ((gx - t[0, 0]) * d[1] - (gy - t[0, 1]) * d[0]) / D; v = ((gy - t[0, 1]) * e[0] - (gx - t[0, 0]) * e[1]) / D
+            edge = 1.2 * np.array((np.hypot(*d), np.hypot(*e), np.hypot(*(d - e)))) / abs(D)  # one px more around it
+            y, x = np.nonzero((u > -edge[0]) & (v > -edge[1]) & (u + v < 1 + edge[2]))
+            if not len(x): continue
+            # At a sharp corner that reaches far, onto what is next to it in the texture: only those really beside the face
+            uu, vv = np.clip(u[y, x], 0, 1), np.clip(v[y, x], 0, 1); much = np.maximum(uu + vv, 1); uu, vv = uu / much, vv / much
+            off = t[0] + uu[:, None] * e + vv[:, None] * d - np.stack((gx[y, x], gy[y, x]), 1); on = np.hypot(*off.T) < 1.2
+            if not on.any(): continue
+            y, x, uu, vv = y[on], x[on], uu[on], vv[on]
+            at = T[f, 0] + uu[:, None] * (T[f, 1] - T[f, 0]) + vv[:, None] * (T[f, 2] - T[f, 0])
+            if thin[f]:
+                far, near = around.query(at, k=16); new = np.median(colours[near], axis=1)
+                bad = (far[:, 3] < 2 * AWAY) & (grey(im[y + y0, x + x0]) < .6 * grey(new))
+                if bad.any(): im[y[bad] + y0, x[bad] + x0] = new[bad]; changed = True; faces += 1; px += int(bad.sum())
+                continue
+            old = im[y + y0, x + x0].astype(float); new = np.zeros_like(old); sure = np.zeros(len(at), bool); rest = np.nonzero(grey(old) < HALF)[0]
+            for d in OVER if g[f, 2] > .5 else OVER[:1]:  # what is there itself, else the brightest of what lies on it
+                if d == OVER[1]: rest = rest[~sure[rest]]
+                if not len(rest): break
+                far, near = tree.query(np.hstack([at[rest] + g[f] * d, np.broadcast_to(g[f] * TURNED, (len(rest), 3))]), k=3)
+                got = colours[near].mean(1); ok = (far[:, 1] < AWAY + d / 4) & (grey(got) > np.maximum(BRIGHT, grey(new[rest])))
+                new[rest[ok]] = got[ok]; sure[rest[ok]] = True
+            rest = rest[~sure[rest]]
+            lost = grey(old) < BLACK; beside = sure & lost
+            if beside.sum() > .3 * lost.sum() and len(rest):  # the gaps between two stones as well
+                near = cKDTree(at[beside]).query(at[rest], k=min(8, int(beside.sum())))[1].reshape(len(rest), -1)
+                new[rest] = new[beside][near].mean(1); sure[rest] = True
+            bad = sure & (grey(old) < BLACK)
+            if not bad.any(): continue
+            bad = sure & (grey(old) < .6 * grey(new))  # with the half dark ones next to them
+            im[y[bad] + y0, x[bad] + x0] = new[bad]; changed = True; faces += 1; px += int(bad.sum())
+        if changed:
+            path = f"{folder}/{picture}"; Image.fromarray(im).save(path, quality=92)
+            if os.path.exists(path[:-4] + ".dds"): bc1.write(im, path[:-4] + ".dds")
+    return f"{os.path.basename(os.path.normpath(folder))}: {level} {faces} faces, {px} px"
+
+
+def one(what): return mend(*what)
 
 
 if __name__ == "__main__":
-    for folder in sys.argv[1:]: mend(folder)
+    with Pool(6) as pool:
+        for line in pool.imap(one, [(f, l) for f in sys.argv[1:] for l in ("medium", "low", "lowest")]): print(line, flush=True)

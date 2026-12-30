@@ -31,6 +31,8 @@
 #   fluids: { name of a material: { "colour": [r, g, b], "bright": [r, g, b], "fall": true } }: what is made of it moves in the
 #         game and is no part of the baked ones. fall: it runs down, else it is a surface as of a pool
 #   floors: [[x, y, height], ...]: px of the area without its margin, where the floor is another one than what one sees there
+#   backs: { place: "rrggbb" }: the colour behind everything there, where it is another one than in the game
+#   flat: { level: units }: how far what is painted on may lie before what is behind it, to be left to the texture
 #   only, except: { number of a part: [place, ...] }: it is shown while the player is there, or is not there
 #
 # Things whose mesh is called "lib <something> high" are the same wherever they stand, like trees and boxes. They have meshes
@@ -77,7 +79,7 @@ PLAN = "--plan" in args
 SHARED = "--shared" in args
 PARTS = [int(k) for k in option("parts", "").split(",") if k]  # from 1
 DRAFT = "--draft" in args  # to look at: a smaller texture
-VERSION = 17  # one more when parts come out differently than before, so that all of them are made again
+VERSION = 18  # one more when parts come out differently than before, so that all of them are made again
 if not PLAN and not PARTS and not SHARED: raise SystemExit("--plan, --shared or --parts is needed")
 os.makedirs(OUT, exist_ok=True)
 
@@ -97,6 +99,7 @@ for n in ("low", "lowest"): LEVELS[n]["side"] *= AREA.get("sharp", 1)
 for n, l in LEVELS.items():
     by = AREA.get("fine", 1); by = by.get(n, 1) if isinstance(by, dict) else by
     for k in ("ground", "other", "least", "most"): l[k] = l[k] * by
+for n, l in LEVELS.items(): l["flat"] = AREA.get("flat", {}).get(n, l["flat"])
 for n, l in LEVELS.items(): l["packed"] = n in ("low", "lowest")
 TO_EYE = Vector((0, -math.cos(math.radians(30)), math.sin(math.radians(30))))
 
@@ -415,9 +418,20 @@ def painted(group, FLAT):
 
 # A copy without what is deep under water, and how many triangles it should get
 left_out = {}
+# What is never seen of large things, as the inside of walls: with it, their share of triangles would not be enough for the rest
+hidden = {}
+def unseen(o):
+    if o.name not in hidden:
+        co = [v.co for v in o.data.vertices]; out = set()
+        if o.dimensions.length > BIG:
+            for f in o.data.polygons:
+                c = [co[k] for k in f.vertices]; parts_ = [(c[0], c[k], c[k + 1]) for k in range(1, len(c) - 1)]
+                if not any(seen(t, f.normal) or seen(t, -f.normal) for t in parts_): out.add(f.index)
+        hidden[o.name] = out
+    return hidden[o.name]
 def copied(o, kind, l):  # l["flat"]: how far what is painted on may lie before the rest, in units
     me = o.data.copy(); bm = bmesh.new(); bm.from_mesh(me)
-    gone = left_out.get(l["flat"], {}).get(o.name)
+    gone = set(left_out.get(l["flat"], {}).get(o.name, ())) | (unseen(o) if kind != "ground" and l["least"] < 300 else set())
     if gone: bm.faces.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[bm.faces[k] for k in gone], context="FACES")
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
     if level is not None:  # deep under water
@@ -648,16 +662,21 @@ def filled(colour, good):
 
 # Only what is near throws its light and shadow here: the rest would only cost time. What is there many times lies far away
 spaces = {}
+def together(a, b):  # are these two parts of the map ever shown at the same place?
+    only, but = AREA.get("only", {}), AREA.get("except", {}); all_ = set(AREA.get("places", {}).values())
+    def where(k): return set(only.get(str(k + 1), all_)) - set(but.get(str(k + 1), ()))
+    return a is None or b is None or a >= MAPS or b >= MAPS or a == b or not all_ or bool(where(a) & where(b))
 def around(i):
+    of = i if i < MAPS else plan["parts"][i].get("of")
     def space(o):
         if o.name not in spaces: spaces[o.name] = box_of([o])
         return spaces[o.name]
     mine = plan["parts"][i]["box"]
     for k, group in enumerate(high):
         for o in [wholes[k]] if k in wholes else [o for o, _ in group]:
-            o.hide_render = plan["parts"][i]["kind"] == "crowd" or bool(mine) and k != i and not reaches(space(o), mine)
+            o.hide_render = plan["parts"][i]["kind"] == "crowd" or bool(mine) and k != i and not reaches(space(o), mine) or not together(k, of)
     own = {t[0] for t in plan["parts"][i]["things"]} if plan["parts"][i]["kind"] == "shared" else ()
-    for c in copies.values(): c.o.hide_render = plan["parts"][i]["kind"] == "crowd" or c.sprite is not None or c.name in own or bool(mine) and not reaches(c.box, mine)
+    for c in copies.values(): c.o.hide_render = plan["parts"][i]["kind"] == "crowd" or c.sprite is not None or c.name in own or bool(mine) and not reaches(c.box, mine) or not together(c.part, of)
 
 # In a scene with only what matters for it: with all objects of the file, each of the four passes takes a quarter of a minute
 # to prepare. What only asks for the direction of a surface needs nothing but the two shapes, and no graphics chip
@@ -690,6 +709,31 @@ def bake(kind, samples, o, full=None, cage=None, **more):
         select([x for x in (full, o) if x], o)
         bpy.ops.object.bake(type=kind, use_selected_to_active=bool(full), margin=0, **more)
     finally: bpy.context.window.scene = scene
+# How far before a face the search for the full shape begins: usually `reach`, further where that is behind the full shape
+# already and only the back of it or its inside would be found
+def further(o, full, reach):
+    bm = bmesh.new(); bm.from_mesh(full.data); bm.transform(full.matrix_world); tree = BVHTree.FromBMesh(bm); bm.free()
+    far = [r.value for r in reach]; new = list(far); vs = [v.co for v in o.data.vertices]; changed = 0
+    for p in o.data.polygons:
+        if p.area < .1: continue
+        usual = min(far[k] for k in p.vertices)
+        if usual < 0: continue  # looked at from above
+        t = [vs[k] for k in p.vertices]; spots = [t[0] * a + t[1] * b + t[2] * c for a, b, c in SPOTS]; n = p.normal
+        def works(d):
+            good = 0
+            for q in spots:
+                at, m, _, _ = tree.ray_cast(q + n * d, -n, d + 1)
+                if at and m.dot(n) > .2 and not tree.ray_cast(at + n * .004, n, .12)[0]: good += 1
+            return good
+        had = works(usual)
+        if had * 3 >= len(spots) * 2: continue
+        best = max((works(d) - d, d) for d in (.4, .6, .9, 1.3))
+        if best[0] > had + 2:
+            changed += 1
+            for k in p.vertices: new[k] = max(new[k], best[1])
+    print(f"{changed} faces lie behind the full shape", flush=True)
+    return new
+
 def texture(o, number, full, l, path):
     side = l["side"]
     image = bpy.data.images.new(os.path.basename(path), side, side); m = bpy.data.materials.new("bake"); m.use_nodes = True
@@ -699,15 +743,21 @@ def texture(o, number, full, l, path):
     o.data.materials.clear(); o.data.materials.append(m)
     o.data.polygons.foreach_set("material_index", [0] * len(o.data.polygons))
     cage = bpy.data.objects.new("cage", o.data.copy()); scene.collection.objects.link(cage); cage.hide_render = True
-    reach = o.data.attributes["reach"].data
+    reach = further(o, full, o.data.attributes["reach"].data) if full else [r.value for r in o.data.attributes["reach"].data]
     for v, n in zip(cage.data.vertices, o.data.vertex_normals):
-        far = reach[v.index].value; v.co += Vector((0, 0, -far)) if far < 0 else n.vector * far
+        far = reach[v.index]; v.co += Vector((0, 0, -far)) if far < 0 else n.vector * far
     o.hide_render = False
     around(number)
     usual = dict(full=full, cage=cage, use_cage=True, cage_object=cage.name, max_ray_distance=1)
     node.image = image; bake("COMBINED", SAMPLES, o, **usual)
     node.image = way[0]; bake("NORMAL", 1, o, normal_space="OBJECT", **usual)
+    # What only shines or lets light through has no answer to this question: all of it as if it were of plaster
+    if full:
+        mats = [s.material for s in full.material_slots]; plaster = bpy.data.materials.get("plaster") or bpy.data.materials.new("plaster")
+        for k in range(len(mats)): full.material_slots[k].material = plaster
     node.image = way[2]; bake("AO", 8, o, **usual)
+    if full:
+        for k, m_ in enumerate(mats): full.material_slots[k].material = m_
     node.image = way[1]; bake("NORMAL", 1, o, normal_space="OBJECT")
     step("light")
     # Nothing was found there, or the inside of something, or what lies under something else: that is hidden, but would show
@@ -785,6 +835,7 @@ if PLAN:
             if str(p) not in AREA[kind]: continue
             x, y = AREA["pics"][p]; lines.append(f"    [{AREA[kind][p]}] = {{ {x + AREA['margin']}, {y + AREA['margin']} }},")
         lines.append("  },")
+    if AREA.get("backs"): lines.append("  backs = { " + ", ".join(f"[{p}] = {{ {', '.join(f'{int(c[k:k + 2], 16) / 255:.3f}' for k in (0, 2, 4))} }}" for p, c in AREA["backs"].items()) + " },")
     lines += [f'  heights = {{ file = "heights.bin", cell = {CELL}, columns = {cols}, rows = {rows}, zero = {zero}, step = {step}{chr(44) + " cover = " + chr(34) + "cover.bin" + chr(34) if covered else ""} }},']
     if level is not None and not FLOOR: lines.append(f"  sea = {{ height = {level * ZK:.2f}, colour = {{ {option('sea', '0.267, 0.220, 0.816')} }} }},")
     lines += fluids()
@@ -1007,7 +1058,7 @@ def shared_texture(lname, l, bases):
 
 SIMPLER = {"high": "medium", "medium": "low", "low": "lowest", "lowest": "lowest"}  # around the maps
 def shared_part(lname, l, i, part):
-    own = lname if part["of"] is not None or part.get("sprite") else SIMPLER[lname]; f = np.load(os.path.join(OUT, f"shared_{own}.npz")); at = {n: k for k, n in enumerate(f["names"].tolist())}
+    own = lname if DRAFT or part["of"] is not None or part.get("sprite") else SIMPLER[lname]; f = np.load(os.path.join(OUT, f"shared_{own}.npz")); at = {n: k for k, n in enumerate(f["names"].tolist())}
     P, N, U, B, W, count = [], [], [], [], [], 0; ready = {}
     for _, base, m in part["things"]:
         if base not in ready:
@@ -1019,7 +1070,9 @@ def shared_part(lname, l, i, part):
         P.append(p); N.append(n); U.append(u); B.append(b); W.append(same + count); count += same.max() + 1
     P, N, U, B, W = (np.concatenate(x) for x in (P, N, U, B, W))
     # The light at each corner, a little inside of its triangle: the corner itself may be in the ground or in another leaf
-    t = P.reshape(-1, 3, 3); inner = (t + (t.mean(1, keepdims=True) - t) * .06).reshape(-1, 3)
+    # Further inside of a large one: next to a rim it is dark, and that would spread over all of the triangle
+    t = P.reshape(-1, 3, 3); size = np.sqrt(np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1) / 2 + 1e-9)
+    inner = (t + (t.mean(1, keepdims=True) - t) * np.clip(size / 8, .06, .4)[:, None, None]).reshape(-1, 3); weight = np.repeat(size, 3)
     me = bpy.data.meshes.new("light"); me.vertices.add(len(P)); me.vertices.foreach_set("co", inner.astype(np.float32).ravel()); me.loops.add(len(P)); me.loops.foreach_set("vertex_index", np.arange(len(P), dtype=np.int32))
     me.polygons.add(len(t)); me.polygons.foreach_set("loop_start", np.arange(len(t), dtype=np.int32) * 3); me.update(calc_edges=True); me.shade_smooth(); me.normals_split_custom_set(N.astype(np.float32).tolist())
     m = bpy.data.materials.new("grey"); m.use_nodes = True; nodes_ = m.node_tree.nodes; nodes_.clear(); a, b_ = nodes_.new("ShaderNodeBsdfDiffuse"), nodes_.new("ShaderNodeOutputMaterial"); a.inputs["Color"].default_value = (.5, .5, .5, 1); m.node_tree.links.new(a.outputs[0], b_.inputs["Surface"])
@@ -1027,7 +1080,7 @@ def shared_part(lname, l, i, part):
     o = bpy.data.objects.new("light", me); scene.collection.objects.link(o); around(i)
     bake("DIFFUSE", max(64, SAMPLES * 4), o, pass_filter={"DIRECT", "INDIRECT"}, target="VERTEX_COLORS")
     light = np.empty(len(P) * 4, np.float32); o.data.color_attributes["light"].data.foreach_get("color", light); light = light.reshape(-1, 4)[:, :3]
-    much = np.bincount(W); light = np.stack([np.bincount(W, light[:, k]) / np.maximum(much, 1) for k in range(3)], -1)[W]
+    much = np.bincount(W, weight); light = np.stack([np.bincount(W, light[:, k] * weight) / np.maximum(much, 1e-9) for k in range(3)], -1)[W]
     light = np.where(light <= .0031308, light * 12.92, 1.055 * np.maximum(light, 1e-9) ** (1 / 2.4) - .055); light[B] = 1
     light = np.concatenate([np.clip(np.round(light * 127.5), 0, 255), np.zeros((len(P), 1))], 1).astype(np.uint8)
     bpy.data.objects.remove(o); path = os.path.join(OUT, f"{lname}_{i + 1}.bin"); tri = np.arange(len(P)); of = part["of"]; two = None
@@ -1106,7 +1159,7 @@ def shape(o):
 def made_plan():
     crowds = groups() if many else []
     light = [[values(o.data), nodes(o.data.node_tree) if o.data.node_tree else None, [list(map(lambda v: round(v, 4), r)) for r in o.matrix_world]] for o in sorted(scene.objects, key=lambda o: o.name) if o.type == "LIGHT" and not o.hide_render]
-    usual = [VERSION, light, nodes(scene.world.node_tree) if scene.world and scene.world.node_tree else None, values(scene.view_settings), {k: v for k, v in AREA.items() if k not in ("file", "places", "pics", "farms", "area")}]
+    usual = [VERSION, light, nodes(scene.world.node_tree) if scene.world and scene.world.node_tree else None, values(scene.view_settings), {k: v for k, v in AREA.items() if k not in ("file", "places", "pics", "farms", "area", "backs")}]
     boxes = {o.name: box_of([o]) for g in high for o, _ in g}; out = []; meshes = {}
     def mesh(base, lname):
         me = mesh_of(base, lname)

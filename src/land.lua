@@ -72,6 +72,9 @@ function L.check(a)
   if a.sea and not (type(a.sea) == "table" and type(a.sea.height) == "number" and numbers(a.sea.colour, 3)) then
     return "sea: height and colour are needed"
   end
+  for _, c in pairs(a.backs or {}) do
+    if not numbers(c, 3) then return "backs: a colour for each place is needed" end
+  end
   for _, f in ipairs(a.fluids or {}) do
     local whole = type(f) == "table" and type(f.file) == "string" and numbers({ f.vertices, f.corners }, 2)
     if not whole or not numbers(f.box, 4) or f.space and not numbers(f.space, 6) or not numbers(f.colour, 3) or not numbers(f.bright, 3) then

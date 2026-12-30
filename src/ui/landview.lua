@@ -972,7 +972,7 @@ local function paint(field)
   stream(here, field.p.x + at[1], field.p.y + at[2])
   models(field, at)
   local dark = field.events.shades and field.events:shaded("back") or 0
-  local clear = area.sea and area.sea.colour or field.back or { 0, 0, 0 }
+  local clear = area.sea and area.sea.colour or area.backs and area.backs[field.index] or field.back or { 0, 0, 0 }
   lg.setCanvas(on.depth and { on.canvas, depthstencil = on.depth } or { on.canvas, depth = true })
   lg.clear(math.max(0, clear[1] - dark), math.max(0, clear[2] - dark), math.max(0, clear[3] - dark), 1, true, true)
   local function send(s)

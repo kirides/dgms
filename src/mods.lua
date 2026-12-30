@@ -466,6 +466,7 @@ local function tools(content, mod, set)
   --   day(state, content)   a day has passed on the farms
   --   place(state, content, field)   the player can walk about in a place: after arriving, and after each talk or scene
   --   walk(state, content, field)   the player has walked for a step, 60 a second; true: no random encounter comes of it
+  --   calm(state, content, field)   true: no random encounter would come now. For a player who stands, where "walk" is not asked
   --   tick(state, content, field)   a field step, 60 a second, also while a scene plays (field.events.busy); true: another
   --     scene has come up, for example a battle (Field:meet)
   --   seen(state, content, field)   the player walks where wild ones live; true: a mod shows them on the map, so none come

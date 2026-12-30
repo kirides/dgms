@@ -29,7 +29,7 @@ end
 -- half of it down
 local function pace(dx, dy, speed)
   local ax, ay = abs(dx), abs(dy)
-  local far = math.max(ax, ax / 2 + ay)
+  local far = math.max(ax, ax / 2 + ay, sqrt(ax * ax + ay * ay)) -- the last one for a camera that turns
   if far <= speed then return dx, dy end
   return dx * speed / far, dy * speed / far
 end

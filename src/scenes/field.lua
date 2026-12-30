@@ -731,6 +731,7 @@ function Field:step()
   self:lookAround()
   self:follow()
   self.farm:step(self.events.busy)
+  self.calm = self.calm or Mods.tell(App.content, "calm", App.state, App.content, self) -- also before the first step
   if Mods.tell(App.content, "tick", App.state, App.content, self) then return true end
   if self.events.busy then
     self.walking = false

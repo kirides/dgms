@@ -295,12 +295,12 @@ function M.has(model, detail)
   return key ~= nil and kept:get(key) ~= nil
 end
 
-local task -- { key, co }: the one that is loading
+local task -- { key, file, co }: the one that is loading
 function M.begin(model, detail, seconds)
   local key, file = found(model, LEVELS[detail])
   if not key then return false end
-  if not task then task = { key = key, co = coroutine.create(function() return meshes(model, file) end) } end
-  if task.key ~= key then return true end
+  if not task then task = { key = key, file = file, co = coroutine.create(function() return meshes(model, file) end) } end
+  local own = task.key == key -- else another one was begun, and nobody may be asking for it any more: it goes on all the same
   local now = love.timer.getTime
   local stop = now() + seconds
   Glb.pause = function()
@@ -309,12 +309,13 @@ function M.begin(model, detail, seconds)
   local ok, all = coroutine.resume(task.co)
   Glb.pause = nil
   if coroutine.status(task.co) ~= "dead" then return true end
+  local done = task
   task = nil
   if not ok then
-    Log.warn("mod", "3D model %s: %s", file, tostring(all))
-    return false
+    Log.warn("mod", "3D model %s: %s", done.file, tostring(all))
+    return not own
   end
-  kept:put(key, all)
+  kept:put(done.key, all)
   return true
 end
 

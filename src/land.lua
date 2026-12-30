@@ -52,9 +52,11 @@ function L.farm(content, n) return having(content, n, "farms") end
 
 -- What is wrong with the table of an area, nil: nothing
 function L.check(a)
+  local type = type -- an area has thousands of numbers, and a PS Vita looks at them without a compiler
   local function numbers(t, n)
+    if type(t) ~= "table" then return false end
     for i = 1, n do
-      if type(t) ~= "table" or type(t[i]) ~= "number" then return false end
+      if type(t[i]) ~= "number" then return false end
     end
     return true
   end

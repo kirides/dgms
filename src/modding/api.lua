@@ -125,7 +125,8 @@ return function(add)
   -- Files that were looked at already. To read them all takes long where there are many, so a resource pack is only looked
   -- at while somebody works on it: in a folder, and the first ones. Later a file that is no good is noted in the log, and
   -- the game keeps its own picture.
-  local checked, left = {}, Packs.isPacked(id) and 0 or 40
+  local small = love and (love._os == "Vita" or love._os == "Android") -- nobody works on packs there, and 40 models take 10 s
+  local checked, left = {}, (small or Packs.isPacked(id)) and 0 or 40
   local function look(key)
     if checked[key] or left == 0 then return false end
     checked[key], left = true, left - 1

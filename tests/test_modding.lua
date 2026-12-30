@@ -137,6 +137,18 @@ local untouched, damage = whole(), Rules.damage
 assert(not pcall(Manifest.data, "return os.exit()"))
 assert(not pcall(Manifest.data, "return { a = (function() end)() }"))
 assert(Manifest.data('return { a = "x", [2] = -1.5, { true }, }').a == "x")
+do -- a long one is read by Lua itself, and only if it is nothing but data
+  local many = ("{ 1, -2.5, n = { true, false }, t = \"x-y\" },\n"):rep(200)
+  local fast, slow = Manifest.data("return {" .. many .. "}"), Manifest.data("return {" .. many .. "} -- (")
+  assert(#fast == 200 and #slow == 200)
+  for i = 1, 200 do
+    local a, b = fast[i], slow[i]
+    assert(a[1] == b[1] and a[2] == b[2] and a.t == b.t and a.n[1] == b.n[1] and a.n[2] == b.n[2])
+  end
+  for _, bad in ipairs({ "os", "f{1}", "f'x'", "(1)", "function() end", "nil", "1e999", "1/0", "1LL", "x.y", "{} while true do end" }) do
+    assert(not pcall(Manifest.data, "return {" .. many .. " a = " .. bad .. " }"), bad)
+  end
+end
 for id, good in pairs({ good_one = true, Bad = false, ["bad1"] = false, ["a-b"] = false, [""] = false }) do
   local mod = Manifest.read(('return { id = "%s", api = 1, version = "1" }'):format(id))
   assert((mod.broken == nil) == good, id)

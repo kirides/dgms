@@ -28,6 +28,7 @@ local CLEAR = [[
   uniform float by;
   uniform vec4 from;
   uniform vec3 light;
+  uniform vec3 tint;
   uniform float skies;
   void over(inout vec4 k, vec3 c, float a) { k = vec4(mix(k.rgb, c, a), mix(k.a, 1.0, a)); }
   CLOSE
@@ -37,7 +38,6 @@ local CLEAR = [[
     vec3 look = from.w > 0.5 ? normalize(p - from.xyz) : from.xyz;
     float flat_ = 1.0 - clamp(-dot(look, n), 0.0, 1.0);
     flat_ *= flat_;
-    vec3 tint = c.rgb * vec3(0.30, 0.68, 1.0);
     // the flatter one looks into it, the more glass is on the way
     vec4 k = vec4(0.0);
     over(k, tint, 0.30 + 0.25 * flat_);
@@ -126,6 +126,16 @@ function Glass.leave()
   behind = nil
 end
 
+-- The colour of an area is the one of the surface, with all the light on it. Within the glass it is the same one, but fuller; one
+-- that is full already stays. The palest gets as full as the slabs of Digi-Central
+local FULL, MOST = math.log(0.223), 5.03
+local function within(c)
+  local top = math.max(c[1], c[2], c[3], 0.001)
+  local least = math.max(math.min(c[1], c[2], c[3]) / top, 0.001)
+  local by = least < 1 and math.max(1, math.min(MOST, FULL / math.log(least))) or 1
+  return { top * (c[1] / top) ^ by, top * (c[2] / top) ^ by, top * (c[3] / top) ^ by }
+end
+
 function Glass.draw(all, scene)
   local lg, use, kind = love.graphics, nil, nil
   local eye, area = scene.eye, all.area
@@ -156,7 +166,10 @@ function Glass.draw(all, scene)
           use:send("skies", sky and 1 or 0)
         end
       end
-      if kind ~= "simple" then use:send("light", p.bright or { 1, 1, 1 }) end
+      if kind ~= "simple" then
+        use:send("light", p.bright or { 1, 1, 1 })
+        use:send("tint", within(p.colour))
+      end
       lg.setColor(p.colour[1], p.colour[2], p.colour[3], 1)
       lg.draw(all.fluids[i])
     end

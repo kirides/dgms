@@ -31,6 +31,7 @@ local Sky = require("src.ui.sky")
 local Fluids = require("src.ui.fluids")
 local Glass = require("src.ui.glass")
 local Glow = require("src.ui.glow")
+local Undersea = require("src.ui.undersea")
 local Perf = require("src.perf")
 local V = {}
 
@@ -217,9 +218,10 @@ local function shaders()
     #ifdef PIXEL
     uniform vec3 more; // brighter, or darker
     uniform vec4 veil; // only its outline in this colour
+    ]] .. Undersea.wets() .. [[
     vec4 effect(vec4 c, Image t, vec2 uv, vec2 p) {
       vec4 k = Texel(t, uv) * c;
-      k.rgb = clamp(k.rgb + more, vec3(0.0), vec3(1.0));
+      k.rgb = wet(clamp(k.rgb + more, vec3(0.0), vec3(1.0)), p);
       return veil.a > 0.0 ? vec4(veil.rgb, k.a * veil.a) : k;
     }
     #endif]])
@@ -353,6 +355,7 @@ function V.leave(index)
   Fluids.leave()
   Glass.leave()
   Glow.leave()
+  Undersea.leave()
   if was then was.solid = nil end
   if shown then
     shown.canvas:release()
@@ -838,23 +841,10 @@ local function flowing(all, send, seen, dark, t, eye, films)
   end
 end
 
--- What shines, and glass when all that can be behind it is there. bloom: is there a Glow.bloom afterwards?
-local function panes(all, on, send, seen, dark, eye, t, bloom)
-  local scene = {
-    send = send,
-    seen = seen,
-    dark = dark,
-    eye = eye,
-    t = t,
-    head = HEAD,
-    stand = STAND,
-    colour = COLOUR,
-    canvas = on.canvas,
-    bind = function() bind(on) end,
-    bloom = bloom,
-  }
-  Glow.draw(all, scene)
-  Glass.draw(all, scene)
+-- What the others need to draw in the picture: send(shader) tells it what STAND needs, seen(p): is it in the view?
+local function sceneOf(on, send, seen, dark, eye, t)
+  local scene = { send = send, seen = seen, dark = dark, eye = eye, t = t, head = HEAD, stand = STAND, colour = COLOUR, canvas = on.canvas }
+  function scene.bind() bind(on) end
   return scene
 end
 
@@ -899,12 +889,16 @@ local function further(a, b)
   return a.nr > b.nr
 end
 
+local water_ -- the scene, when it is under water
+local function wet(shader, eye, into, size) Undersea.wet(shader, water_, here.area, into, size) end
+
 -- draw() with the feet at 0, 0 in px of the place; over: in front of everything
 local function upright(eye, mx, my, fine, x, y, h, over, draw)
   local lg = love.graphics
   local sx, sy, s, into = Land.spot(eye, x, y, h)
   if Land.behind(eye, into) then return end
   local px, py = math.floor(mx + sx * fine + 0.5), math.floor(my + sy * fine + 0.5)
+  wet(people, eye, into, fine * s)
   local before = 0
   if over then
     people:send("stand", { 0, 0, 1, 0 })
@@ -1094,6 +1088,7 @@ local function figure(field, o, eye, x, y, way, over, dim, send)
     see.more[i] = (glow and glow[i] or 0) - dim
   end
   see.x, see.y, see.h, see.way, see.over, see.t, see.send = x, y + h, h, way, over, field.t, send
+  see.wet = water_ and function(on) wet(on, eye, into, shown.h / 200) end or function(on) Undersea.wet(on) end
   see.veil = o == player and eye.free and VEIL or nil
   see.alpha = o.ghost and field.events.alpha or 1
   if eye.behind and into < -eye.far + 34 then return true end -- the eye would be in it
@@ -1269,7 +1264,7 @@ end
 -- is there now: it opens and closes
 local HOLE, OPENS = 46, 0.15 -- px, and how much of the way in each frame
 local open = 0
-local function hole(field, eye, mx, my, fine, at)
+local function hole(field, eye, mx, my, fine, at, scene)
   local x, y = field.p.x + at[1], field.p.y + at[2]
   local want = not eye.free and not field.p.hidden and Land.covered(here.area, x, y) and 1 or 0
   open = here.fresh and want or open + (want - open) * OPENS
@@ -1277,6 +1272,7 @@ local function hole(field, eye, mx, my, fine, at)
   local h = height(field.p, x, y)
   local sx, sy = Land.spot(eye, x, y, h)
   local dx, dy = x - eye.x, y + h - eye.y
+  local holed = Undersea.land(scene, here.area, true) or holed
   holed:send("feet", { 2 * dy * eye.cos - dx * eye.sin, h })
   holed:send("hole", { mx + sx * fine, my + (sy - 16) * fine, HOLE * open * fine })
   return holed
@@ -1306,7 +1302,12 @@ local function paint(field)
     s:send("deep", { eye.a, eye.b })
     s:send("side", { eye.cos, eye.sin, eye.down, eye.flat })
   end
-  local land = hole(field, eye, mx, my, fine, at) or ground
+  local function seen(p) return near(p, eye, mx, my, fine, on.w, on.h, field.index) end
+  local scene = sceneOf(on, send, seen, dark, eye, field.t)
+  scene.bloom, scene.mx, scene.my, scene.fine = true, mx, my, fine -- there is a Glow.bloom
+  local under = Undersea.on(area)
+  water_ = under and scene or nil
+  local land = hole(field, eye, mx, my, fine, at, scene) or Undersea.land(scene, area) or ground
   send(land)
   lg.setShader(land)
   land:send("by", dark)
@@ -1322,17 +1323,18 @@ local function paint(field)
   end
   lg.setMeshCullMode("none")
   if eye.free then Sky.draw(area, eye, mx, my, fine, dark) end
-  local function seen(p) return near(p, eye, mx, my, fine, on.w, on.h, field.index) end
   flowing(here, send, seen, dark, field.t, eye)
   lg.setBlendMode("alpha")
-  if here.films then
+  if here.films and not under then
     lg.setDepthMode("lequal", false)
     flowing(here, send, seen, dark, field.t, eye, here.films)
   end
   water(area, eye, send, dark, field.t)
-  local scene = panes(here, on, send, seen, dark, eye, field.t, true)
+  Glow.draw(here, scene)
+  Glass.draw(here, scene)
   local t2 = clock()
   everyone(field, eye, mx, my, fine, at, send)
+  Undersea.over(scene, area)
   Glow.bloom(scene)
   lg.setDepthMode()
   if Perf.on() then
@@ -1364,7 +1366,10 @@ function V.show()
   shown.canvas:setFilter(soft, soft)
   love.graphics.setColor(1, 1, 1)
   love.graphics.setBlendMode("replace", "premultiplied")
-  love.graphics.draw(shown.canvas, 0, 0, 0, k, k)
+  Undersea.show(function(sways)
+    if sways then shown.canvas:setFilter("linear", "linear") end
+    love.graphics.draw(shown.canvas, 0, 0, 0, k, k)
+  end)
   love.graphics.setBlendMode("alpha")
   return true
 end
@@ -1419,7 +1424,10 @@ local function still(all, at, cx, cy, w, h, fine, draw)
   local function seen(p) return near(p, eye, mx, my, fine, on.w, on.h) end
   flowing(all, send, seen, 0, love.timer.getTime(), eye)
   lg.setBlendMode("alpha")
-  panes(all, on, send, seen, 0, eye, love.timer.getTime())
+  local scene = sceneOf(on, send, seen, 0, eye, love.timer.getTime())
+  Glow.draw(all, scene)
+  Glass.draw(all, scene)
+  Undersea.wet(people)
   local function sprites()
     lg.setShader(people)
     lg.setDepthMode("lequal", false)

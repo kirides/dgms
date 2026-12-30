@@ -361,6 +361,11 @@ do
   assert(Land.check(a):find("^films:"))
   a.films, a.shores = nil, { file = "shores.png" }
   assert(Land.check(a):find("^shores:"))
+  a.shores, a.under = nil, "yes"
+  assert(Land.check(a):find("^under:"))
+  a.under = { haze = { 0, 0.5, 1 } }
+  assert(not Land.check(a))
+  a.under = nil
 
   -- Only strong devices have it, and only the two finer levels
   local before, has, version = love, {}, 12

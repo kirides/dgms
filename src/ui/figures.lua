@@ -9,6 +9,7 @@
 local Glb = require("src.glb")
 local Land = require("src.land")
 local Model = require("src.model")
+local Undersea = require("src.ui.undersea")
 local Settings = require("src.settings")
 local Sprites = require("src.rom.fieldsprites")
 local F = {}
@@ -152,7 +153,7 @@ local PIXEL = [[
   uniform vec3 more;
   uniform vec4 veil; // every other px in this colour: a figure lies over itself, so it can't be mixed in. a > 1: all in it
   vec4 effect(vec4 colour, Image t, vec2 uv, vec2 at) {
-    if (veil.a > 1.0) return vec4(veil.rgb, colour.a);
+    if (veil.a > 1.0) return vec4(wet(veil.rgb, at), colour.a);
     if (veil.a > 0.0) {
       if (mod(floor(at.x) + floor(at.y), 2.0) < 0.5) discard;
       return vec4(veil.rgb, 1.0);
@@ -160,7 +161,7 @@ local PIXEL = [[
     vec3 n = normalize(normal);
     float light = smoothstep(-0.05, 0.12, dot(n, sun));
     vec3 k = lit(Texel(t, uv).rgb * colour.rgb, light, vec3(0.62, 0.66, 0.82), facing);
-    return vec4(clamp(k + more, vec3(0.0), vec3(1.0)), colour.a);
+    return vec4(wet(clamp(k + more, vec3(0.0), vec3(1.0)), at), colour.a);
   }
 ]]
 
@@ -180,7 +181,7 @@ local function shader(stand, bones)
   local steps = Model.steps(bones)
   local key = steps .. (Settings.outline == "high" and "+" or "")
   shaders[key] = shaders[key]
-    or Model.skinned(bones, "varying vec3 normal;\nvarying float facing;", (VERTEX:gsub("ONTO", onto(stand, DEEP))), Model.light() .. PIXEL)
+    or Model.skinned(bones, "varying vec3 normal;\nvarying float facing;", (VERTEX:gsub("ONTO", onto(stand, DEEP))), Model.light() .. Undersea.wets() .. PIXEL)
   return shaders[key]
 end
 
@@ -196,6 +197,7 @@ function F.draw(o, all, model, see)
   on:send("rim", 0)
   on:send("sun", SUN)
   on:send("more", see.more)
+  if see.wet then see.wet(on) end
   lg.setShader(on)
   local function draw()
     for _, p in ipairs(all) do

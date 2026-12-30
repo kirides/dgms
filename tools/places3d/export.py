@@ -1135,11 +1135,12 @@ def values(x, deep=0):  # of nodes and lights: whatever can be set
     return out
 trees = {}
 def nodes(tree):
-    if tree.name_full in trees: return trees[tree.name_full]
-    trees[tree.name_full] = tree.name_full
+    me = tree.as_pointer()  # the ones of materials all have the same name
+    if me in trees: return trees[me]
+    trees[me] = tree.name_full
     got = [[n.name, values(n), [[i.identifier, np.ravel(i.default_value).astype(str).tolist() if hasattr(i, "default_value") and not isinstance(i.default_value, bpy.types.ID) else None] for i in n.inputs]] for n in tree.nodes]
     links = sorted([l.from_node.name, l.from_socket.identifier, l.to_node.name, l.to_socket.identifier] for l in tree.links)
-    trees[tree.name_full] = digest(got, links); return trees[tree.name_full]
+    trees[me] = digest(got, links); return trees[me]
 stuffs = {}
 def stuff(m):
     if not m: return None

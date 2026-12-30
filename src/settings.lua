@@ -17,6 +17,8 @@ local S = {
   lands = "high", -- places in 3D, where a resource pack has them: "off", or how fine (src/land.lua)
   landsOn = "high", -- what it was before it was switched off, see S.flat
   walkers = true, -- Digimon and people in those places as 3D models, where a resource pack has them
+  outline = "high", -- a dark line around all 3D models, in battle and in those places: "off", "low": only that, "high": also
+  -- at arms before the body, and with shadows as in anime (src/model.lua)
   landView = "free", -- they are seen in perspective and the player can turn the camera, "deep": he can't, or "straight" as
   -- in the original
   partyCards = false,
@@ -43,8 +45,9 @@ local S = {
   places = 32, -- MB of graphics memory for the places left behind, see src/places.lua
 }
 if love ~= nil and love._os == "Android" then
-  S.fullscreen, S.fps, S.models, S.lands = true, 60, "low", "low"
+  S.fullscreen, S.fps, S.models, S.lands, S.outline = true, 60, "low", "low", "low"
 elseif love ~= nil and love._os == "Vita" then
+  S.outline = "low"
   S.fullscreen, S.reflections, S.models, S.lands = true, false, "low", "low" -- what we add to the picture costs memory, and there is little
 end
 local FILE = "settings.lua"
@@ -55,7 +58,7 @@ elseif require("src.web").on or love ~= nil and (love._os == "Android" or love._
   S.places = 16
 end
 if require("src.web").on then
-  S.models, S.lands = "low", "low"
+  S.models, S.lands, S.outline = "low", "low", "low"
 end
 if love ~= nil and (love._os == "Vita" or love._os == "Android" or love._os == "iOS") then S.compress = true end
 
@@ -122,6 +125,11 @@ S.list = {
     },
   },
   { key = "walkers", label = "setting.walkers", choices = SWITCH },
+  {
+    key = "outline",
+    label = "setting.outline",
+    choices = { { "off", "choice.off" }, { "low", "choice.outline.low" }, { "high", "choice.outline.high" } },
+  },
   {
     key = "landView",
     label = "setting.landView",

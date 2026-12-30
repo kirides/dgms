@@ -50,6 +50,7 @@ AREA, OUT = json.load(open(args[0])), args[1]
 SAMPLES = int(option("samples", 256))
 ONLY = option("only", None)
 PARTS = option("parts", None)
+ONCE = not ONLY or "," in ONLY  # there are levels that can take over the light of the first
 os.makedirs(OUT, exist_ok=True)
 
 ZK = 16 * math.cos(math.radians(30))  # px of the picture for a unit of height
@@ -507,6 +508,7 @@ def prepare_cycles():
         p.refresh_devices(); found = [d for d in p.devices if d.type == kind]
         if found:
             for d in p.devices: d.use = d.type == kind
+            if hasattr(p, "use_hiprt"): p.use_hiprt = False  # takes a quarter of a minute to prepare, for three seconds of light
             scene.cycles.device = "GPU"; break
     scene.render.engine = "CYCLES"; scene.cycles.samples = SAMPLES; scene.cycles.use_denoising = False
     b = scene.render.bake
@@ -551,7 +553,41 @@ def around(i):
         else: far = False
         for o in [wholes[k]] if k in wholes else [o for o, _ in group]: o.hide_render = far
 
+# In a scene with only what matters for it: with all objects of the file, each of the four passes takes a quarter of a minute
+# to prepare. What only asks for the direction of a surface needs nothing but the two shapes, and no graphics chip
+baking = None
+def bake(kind, samples, o, full=None, cage=None, **more):
+    global baking
+    if not baking:
+        baking = bpy.data.scenes.new("baking"); baking.world = scene.world; baking.render.engine = "CYCLES"; baking.cycles.use_denoising = False
+        for k in ("max_bounces", "diffuse_bounces", "glossy_bounces", "transmission_bounces", "volume_bounces", "transparent_max_bounces", "sample_clamp_direct", "sample_clamp_indirect", "caustics_reflective", "caustics_refractive", "blur_glossy", "use_fast_gi", "seed", "use_adaptive_sampling"):
+            setattr(baking.cycles, k, getattr(scene.cycles, k))
+        for k in ("view_transform", "look", "exposure", "gamma"): setattr(baking.view_settings, k, getattr(scene.view_settings, k))
+        for k in ("use_pass_direct", "use_pass_indirect", "use_pass_diffuse", "use_pass_emit", "use_pass_glossy", "use_pass_transmission", "use_cage", "max_ray_distance", "use_clear"):
+            setattr(baking.render.bake, k, getattr(scene.render.bake, k))
+    here_ = {x for x in (o, full, cage) if x}
+    if kind not in ("NORMAL", "EMIT"):
+        away = set()
+        def look(c, off):
+            off = off or c.exclude or c.collection.hide_render
+            if off: away.update(c.collection.objects)
+            for d in c.children: look(d, off)
+        look(scene.view_layers[0].layer_collection, False)
+        here_ |= {x for x in scene.objects if not x.hide_render and x.type in ("MESH", "CURVE", "LIGHT") and x not in away}
+    for x in list(baking.collection.objects):
+        if x not in here_: baking.collection.objects.unlink(x)
+    for x in here_:
+        if x.name not in baking.collection.objects: baking.collection.objects.link(x)
+    baking.cycles.device = scene.cycles.device if kind in ("COMBINED", "AO") else "CPU"; baking.cycles.samples = samples
+    bpy.context.window.scene = baking; bpy.context.view_layer.update()
+    try:
+        select([x for x in (full, o) if x], o)
+        bpy.ops.object.bake(type=kind, use_selected_to_active=bool(full), margin=0, **more)
+    finally: bpy.context.window.scene = scene
+# The light is worked out once, for the finest level: the others get the finished picture of that one
+finest = {}
 def texture(o, number, full, l, path):
+    made = finest.get(number)
     side = l["side"]
     image = bpy.data.images.new(os.path.basename(path), side, side); m = bpy.data.materials.new("bake"); m.use_nodes = True
     way = [bpy.data.images.new(n, side, side, float_buffer=True) for n in ("full normal", "own normal", "open")]
@@ -565,26 +601,22 @@ def texture(o, number, full, l, path):
         far = reach[v.index].value; v.co += Vector((0, 0, -far)) if far < 0 else n.vector * far
     o.hide_render = False
     around(number)
-    usual = dict(margin=0, use_cage=True, cage_object=cage.name, max_ray_distance=1)
-    select([full, o], o)
-    node.image = image; bpy.ops.object.bake(type="COMBINED", **usual)
-    scene.cycles.samples = 1
-    node.image = way[0]; bpy.ops.object.bake(type="NORMAL", normal_space="OBJECT", **usual)
-    scene.cycles.samples = 16
-    node.image = way[2]; bpy.ops.object.bake(type="AO", **usual)
-    scene.cycles.samples = 1; select([o], o)
-    node.image = way[1]; bpy.ops.object.bake(type="NORMAL", normal_space="OBJECT", margin=0, use_selected_to_active=False)
-    scene.cycles.samples = SAMPLES
+    usual = dict(full=made or full, cage=cage, use_cage=True, cage_object=cage.name, max_ray_distance=1)
+    node.image = image; bake("EMIT", 8, o, **usual) if made else bake("COMBINED", SAMPLES, o, **usual)
+    node.image = way[0]; bake("NORMAL", 1, o, normal_space="OBJECT", **usual)
+    node.image = way[2]
+    if not made: bake("AO", 8, o, **usual)
+    node.image = way[1]; bake("NORMAL", 1, o, normal_space="OBJECT")
     # Nothing was found there, or the inside of something, or what lies under something else: that is hidden, but would show
     # as a dark rim
     there, own, free = (pixels(i)[..., :3] for i in way)
-    good = (there.max(-1) > 0) & (own.max(-1) > 0) & (((there * 2 - 1) * (own * 2 - 1)).sum(-1) > 0) & (free[..., 0] > .15)
+    good = (there.max(-1) > 0) & (own.max(-1) > 0) & (((there * 2 - 1) * (own * 2 - 1)).sum(-1) > 0) & ((free[..., 0] > .15) | bool(made))
     print(f"{(own.max(-1) > 0).mean():.0%} of the texture used, {good.sum() / (own.max(-1) > 0).sum():.0%} of it good", flush=True)
     # Except where a whole surface is like that, as inside of a door: it is dark there
     found = (there.max(-1) > 0) & (((there * 2 - 1) * (own * 2 - 1)).sum(-1) > 0)
     uvs = o.data.uv_layers.active.data; dark = 0
     for p in o.data.polygons:
-        if p.area < .2: continue
+        if p.area < .2 or "moved" in AREA: continue  # there a place lies under another one, and is seen on its own too
         t = [uvs[k].uv * side for k in p.loop_indices]; mid = (t[0] + t[1] + t[2]) / 3
         at = [(int(q.x), int(q.y)) for q in [mid] + [mid.lerp(c, .7) for c in t] + [mid.lerp((a_ + b_) / 2, .7) for a_, b_ in zip(t, t[1:] + t[:1])]]
         at = [(y, x) for x, y in at if 0 <= x < side and 0 <= y < side]
@@ -608,8 +640,12 @@ def texture(o, number, full, l, path):
     if tint and number + 1 not in tint["but"]: a[..., :3] = np.minimum(1, a[..., :3] * tint["times"] + np.array(tint["plus"], a.dtype))
     a[..., 3] = 1; image.pixels.foreach_set(a.ravel()); image.update()
     if side <= 512 or l["packed"]: bc1.write(a[::-1, :, :3] * 255, path[:-4] + ".dds")
-    image.filepath_raw = path; image.file_format = "JPEG"; image.save(filepath=path, quality=92)
-    for i in way + [image]: bpy.data.images.remove(i)
+    image.filepath_raw = os.path.abspath(path); image.file_format = "JPEG"; image.save(filepath=os.path.abspath(path), quality=92)
+    if not made and ONCE:
+        light = m.node_tree.nodes.new("ShaderNodeEmission"); node.image = image
+        m.node_tree.links.new(node.outputs[0], light.inputs[0]); m.node_tree.links.new(light.outputs[0], next(n for n in m.node_tree.nodes if n.type == "OUTPUT_MATERIAL").inputs[0])
+        finest[number] = o
+    for i in way + ([] if number in finest and finest[number] == o else [image]): bpy.data.images.remove(i)
     bpy.data.objects.remove(cage)
 
 for o in water: o.hide_render = True
@@ -633,9 +669,19 @@ def coarse(o):
     if deep is None: return
     for f in bm.faces:
         if f[deep]:
-            f[deep] = 0
             for loop in f.loops: loop[uv].uv *= .4
     bmesh.update_edit_mesh(o.data)
+def tamed(o):  # A sliver got a huge or no place at all from the scaling, and with that the packing never ends: a small place instead
+    bm = bmesh.from_edit_mesh(o.data); uv = bm.loops.layers.uv.active
+    def sizes(f):
+        q = [loop[uv].uv for loop in f.loops]; return max((a - b).length for a in q for b in q), max((a.vert.co - b.vert.co).length for a in f.loops for b in f.loops)
+    ratios = {f: a / b if b > 1e-9 and math.isfinite(a) else math.inf for f in bm.faces for a, b in (sizes(f),)}
+    good = sorted(r for r in ratios.values() if math.isfinite(r) and r > 0); usual = good[len(good) // 2] if good else 1; wild = 0
+    for f, r in ratios.items():
+        if r > usual * 12:
+            size = usual * max(1e-3, min(1, math.sqrt(f.calc_area()))); wild += 1
+            for k, loop in enumerate(f.loops): loop[uv].uv = (size * math.cos(k * math.tau / len(f.loops)), size * math.sin(k * math.tau / len(f.loops)))
+    if wild: print("TAMED", wild, flush=True); bmesh.update_edit_mesh(o.data)
 def unwrapped(low, l):
     select(low, low[0]); bpy.ops.object.join(); o = bpy.context.view_layer.objects.active
     while o.data.uv_layers: o.data.uv_layers.remove(o.data.uv_layers[0])
@@ -645,7 +691,8 @@ def unwrapped(low, l):
     # Of a roof with steps, one part may lie over another there: such faces get places of their own
     tools = bpy.context.scene.tool_settings; tools.use_uv_select_sync = True
     for limit in (25, 1, None):
-        if limit != 25: coarse(o); bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.uv.pack_islands(shape_method="AABB", margin_method="FRACTION", margin=1.5 / l["side"], rotate=True)
+        if limit != 25:  # what was laid out on its own fills the whole texture: back to the size of the rest
+            bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.uv.average_islands_scale(); coarse(o); tamed(o); bpy.ops.uv.pack_islands(shape_method="AABB", margin_method="FRACTION", margin=1.5 / l["side"], rotate=True)
         bpy.ops.mesh.select_all(action="DESELECT"); bpy.ops.uv.select_overlap()
         n = sum(f.select for f in bmesh.from_edit_mesh(o.data).faces)
         print(f"OVERLAP {n} of {len(o.data.polygons)}", flush=True)
@@ -675,7 +722,7 @@ def finish(o, full, lname, l, i, places=None):
     if move: line += ",\n    " + row(f"{lname}_{i + 1}_moved", two, f", only = {{ [{move[0]}] = true }}")
     open(os.path.join(OUT, f"{lname}_{i + 1}.txt"), "w").write(line)
     print("PART", lname, i + 1, info["corners"] // 3, "triangles", info["vertices"], "corners", flush=True)
-    bpy.data.objects.remove(o)
+    if finest.get(i) != o: bpy.data.objects.remove(o)
 
 # Things that are there many times: each once, far away from all others, in the light of the sun, and that mesh wherever it is
 # seen. The ones nearest to the ground of the maps, in groups of what is close together, each a part of its own
@@ -709,7 +756,7 @@ def crowd(lname, l, i, group):
         shown = full, joined(full)
     full, whole = shown
     least = {"high": 60, "medium": 40, "low": 30, "lowest": 16}[lname]
-    spots = [(far, m, n) for far, n, m, _, _ in group][:int(l["most"] // least)]; each = min(l["most"] // len(spots), 500); there = Counter(m for _, m, _ in spots)
+    spots = [(far, m, n) for far, n, m, _, _ in group][:int(l["most"] // least)]; each = min(l["most"] // len(spots), l["each"]); there = Counter(m for _, m, _ in spots)
     low = []; index = {}
     for m, (o, _) in zip(kinds, full):
         if not there[m]: continue
@@ -749,17 +796,18 @@ def part(group, whole, lname, l, i):
     low = [reduced(o, k, n, n if any(w in k for w in whole_) else want) for o, k, n, want in large + shared(small[:most], room)]
     finish(unwrapped([o for o in low if len(o.data.polygons)], l), whole, lname, l, i)
 
-wholes = {}
+wholes, looked = {}, {}
 crowds = groups() if many else []
 COUNT = len(high) + len(crowds)
-for lname, l in LEVELS.items():
-    if ONLY and lname not in ONLY.split(","): continue
-    for i in range(COUNT):
-        if PARTS and str(i + 1) not in PARTS.split(","): continue
+# One part after the other with all of its levels, and then nothing of it stays: several runs at a time need the memory
+for i in range(COUNT):
+    if PARTS and str(i + 1) not in PARTS.split(","): continue
+    for lname, l in LEVELS.items():
+        if ONLY and lname not in ONLY.split(","): continue
         if i >= len(high):
             for less in (1, .75, .55, .4):
                 room = max(l["most"], 16 * GROUP) * less
-                try: crowd(lname, dict(l, most=int(room), side=min(l["side"], 1024 if lname == "high" else 512)), i, crowds[i - len(high)]); break
+                try: crowd(lname, dict(l, most=int(room), each=int(500 * less), side=min(l["side"], 1024 if lname == "high" else 512)), i, crowds[i - len(high)]); break
                 except TooMany as e: print("AGAIN", e, flush=True)
             else: raise SystemExit(f"{lname} {i + 1}: too many corners")
             continue
@@ -769,16 +817,20 @@ for lname, l in LEVELS.items():
                 if kind != "ground": face_out(x); continue
                 bm = bmesh.new(); bm.from_mesh(x.data)  # folded over at a shore
                 bmesh.ops.reverse_faces(bm, faces=[f for f in bm.faces if f.normal.z < 0]); bm.to_mesh(x.data); bm.free()
-            for flat in (.015, .03, .08) if i < MAPS else ():
+            for flat in (.08, .015) if i < MAPS else ():
                 t = time.time(); found = painted(group, flat); left_out.setdefault(flat, {}).update(found)
                 print(f"PAINTED {i + 1}: {sum(map(len, found.values()))} of {sum(len(x.data.polygons) for x, _ in group)} faces, {time.time() - t:.0f} s", flush=True)
             wholes[i] = joined(group)
         # A part has room for 65535 corners, and angular things have many
-        for less, flat in ((1, .015), (1, .03), (1, .08), (.75, .08), (.55, .08), (.4, .08)):
+        for less, flat in ((1, .015), (1, .03), (1, .08), (.85, .08), (.7, .08), (.6, .08), (.5, .08), (.4, .08)):
             if flat < l["flat"]: continue
+            if i < MAPS and flat not in looked.setdefault(i, {.015, .08}): left_out.setdefault(flat, {}).update(painted(group, flat)); looked[i].add(flat)
             try: part(group, wholes[i], lname, dict(l, flat=flat, most=l["most"] * less, side=l["side"] if i < len(parts) else min(l["side"], 1024)), i); break
             except TooMany as e: print("AGAIN", e, flush=True)
         else: raise SystemExit(f"{lname} {i + 1}: too many corners")
+    for o in [x for x in (finest.pop(i, None), wholes.pop(i, None)) if x]: bpy.data.objects.remove(o)
+    for things in (bpy.data.meshes, bpy.data.materials, bpy.data.images):
+        for x in [x for x in things if not x.users]: things.remove(x)
 
 # Parts can be made by several runs at a time (--only, --parts): the one that ends last writes the list
 head = os.path.join(OUT, "head.txt"); have = {}

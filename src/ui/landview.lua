@@ -568,19 +568,59 @@ local function upright(eye, mx, my, fine, x, y, h, over, draw)
   draw()
 end
 
+-- An arrow at a door is on the wall in the picture, or on what is behind it: the next floor around it that one can see,
+-- rather before it than beside it. Else the spot itself. The spot and its height
+local BY = 48 -- px
+local function open(area, x, y)
+  local h = Land.height(area, x, y)
+  for dy = -8, 8, 8 do
+    for dx = -16, 16, 8 do
+      if math.abs(Land.height(area, x + dx, y + dy) - h) > 2 or Land.covered(area, x + dx, y + dy) then return end
+    end
+  end
+  return h
+end
+local function foot(x, y, h)
+  local area = here.area
+  if not Land.covered(area, x, y) and Land.height(area, x, y - 8) - Land.height(area, x, y + 8) < 11 then return x, y, h end
+  area.feet = area.feet or {}
+  local key = math.floor(x) * 65536 + math.floor(y)
+  local found = area.feet[key]
+  if not found then
+    found = { x, y, h }
+    local least = math.huge
+    for dy = -16, BY, 4 do
+      for dx = -BY, BY, 4 do
+        local far = dx * dx + dy * dy * (dy < 0 and 4 or 1)
+        if far < least then
+          local at = open(area, x + dx, y + dy)
+          if at then found, least = { x + dx, y + dy, at }, far end
+        end
+      end
+    end
+    area.feet[key] = found
+  end
+  return found[1], found[2], found[3]
+end
+
 -- draw() on the ground, which may rise there: seen from another side it is turned like the ground
 local AWAY = 8 -- px
-local function lie(eye, x, y, h, draw, send)
+-- cx, cy: the middle of the picture, from the spot on
+local function lie(eye, x, y, cx, cy, draw, send)
+  x, y = x + cx, y + cy
+  local h
+  x, y, h = foot(x, y, Land.height(here.area, x, y))
   if Land.behind(eye, select(4, Land.spot(eye, x, y, h))) then return end
   local function rise(dx, dy)
-    local by = Land.height(here.area, x + dx, y + dy) - Land.height(here.area, x - dx, y - dy)
-    return math.abs(by) <= 2 * AWAY and by / (2 * AWAY) or 0 -- else an edge
+    local up, down = Land.height(here.area, x + dx, y + dy) - h, h - Land.height(here.area, x - dx, y - dy)
+    return math.abs(up - down) <= 4 and math.abs(up + down) <= 2 * AWAY and (up + down) / (2 * AWAY) or 0 -- else an edge
   end
   love.graphics.setShader(lying)
   G.through = lying
   send(lying)
-  lying:send("spot", { x, y, h })
-  lying:send("slope", { rise(AWAY, 0), rise(0, AWAY) })
+  local sx, sy = rise(AWAY, 0), rise(0, AWAY)
+  lying:send("spot", { x - cx, y - cy, h - sx * cx - sy * cy })
+  lying:send("slope", { sx, sy })
   love.graphics.origin()
   draw()
   love.graphics.setShader(people)
@@ -718,7 +758,8 @@ local function everyone(field, eye, mx, my, fine, at, send)
     local x, y, way = smooth(field, o)
     if eye.free and area.flat and area.flat[o.number] then
       local px, py = x + at[1], y + at[2]
-      lie(eye, px, py, height(o, px, py), function() field:drawObject(o, o.x, o.y) end, send)
+      local cx, cy = Sprites.middle(o.sprite, o.dir)
+      lie(eye, px, py, cx, cy, function() field:drawObject(o, o.x, o.y) end, send)
     elseif not figure(field, who, eye, x + at[1], y + at[2], way, e.over, dim, send) then
       put(o, o.x, o.y, e.over, function()
         if o == field.p then

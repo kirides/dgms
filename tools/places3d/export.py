@@ -34,6 +34,7 @@
 # and for all levels:
 #   heights.bin       how high the ground is that one sees at each 4 x 4 px of the picture, one byte each
 #   area.lua          what the game has to know about them
+import time
 import bpy, bmesh, sys, os, json, math, struct
 import numpy as np
 from collections import Counter
@@ -57,10 +58,10 @@ CELL = 4  # px of a cell of the heights
 # side of the texture; triangles for a unit of area of the ground and of other things; the fewest a thing may have; about
 # how many a part may have
 LEVELS = {
-    "high": dict(side=2048, ground=3, other=16, least=360, most=36000),
-    "medium": dict(side=1024, ground=1.6, other=7, least=160, most=16000),
-    "low": dict(side=512, ground=1.4, other=3, least=70, most=12000),
-    "lowest": dict(side=256, ground=.7, other=1.2, least=24, most=3500),  # what is far away on small devices
+    "high": dict(flat=.015, side=2048, ground=3, other=16, least=360, most=36000),
+    "medium": dict(flat=.08, side=1024, ground=1.6, other=7, least=160, most=16000),
+    "low": dict(flat=.08, side=512, ground=1.4, other=3, least=70, most=12000),
+    "lowest": dict(flat=.08, side=256, ground=.7, other=1.2, least=24, most=3500),  # what is far away on small devices
 }
 for n in ("low", "lowest"): LEVELS[n]["side"] *= AREA.get("sharp", 1)
 for n, l in LEVELS.items():
@@ -108,7 +109,8 @@ for k, p in enumerate(parts):
         if k == max([j for j, q in enumerate(order) if q.startswith(at)], default=0): group.append(copy_of(o, "terminal")); used.append(o)
     for c in p:
         for o in list(c.all_objects):
-            if o.type not in ("MESH", "CURVE") or o.hide_render or o in used or any(w in o.name for w in AREA.get("skip", [])): continue
+            if any(w in o.name for w in AREA.get("skip", [])): o.hide_render = True  # nor its shadow and its light
+            if o.type not in ("MESH", "CURVE") or o.hide_render or o in used: continue
             group.append(copy_of(o, o.name.removeprefix(c.name).strip().rstrip("0123456789.").strip())); used.append(o)
     high.append(group)
 
@@ -183,7 +185,7 @@ def sort_out(bm, ground):
     gone = []; turned = []; stays = set()
     for f in bm.faces:
         co = [v.co for v in f.verts]
-        if seen(co, f.normal) or ground and f.normal.z > 0: stays.add(f)
+        if seen(co, f.normal) or ground and (f.normal.z > 0 or f.normal.z > -.35 and not seen(co, -f.normal)): stays.add(f)
         elif seen(co, -f.normal) or ground: stays.add(f); turned.append(f)
         else: gone.append(f)
     def narrow(f): return f.calc_area() < .05 * max(e.calc_length() for e in f.edges)
@@ -251,9 +253,66 @@ def heights():
     open(os.path.join(OUT, "heights.bin"), "wb").write(np.clip(np.round((h + zero) / step), 0, 255).astype(np.uint8).tobytes())
     return cols, rows, zero, step
 
+# What is painted on in the models lies on a larger surface or hardly before it, like the panels on a wall. The texture of
+# what is behind shows it as well, and in the game the two would flicker: such faces are left out. Gives { object: faces }
+# Near by, where it is sharper than the texture, only what lies in the same plane
+def painted(group, FLAT):
+    V, F, whose, patch, areas = [], [], [], [], []
+    for o, kind in group:
+        me = o.data; b = len(V); V += [v.co.copy() for v in me.vertices]; first = len(F)
+        bm = bmesh.new(); bm.from_mesh(me);
+        bm.faces.ensure_lookup_table(); mine = [-1] * len(bm.faces)
+        for f in bm.faces:
+            if mine[f.index] >= 0: continue
+            n = len(areas); areas.append(0); mine[f.index] = n; todo = [f]
+            while todo:
+                g = todo.pop(); areas[n] += g.calc_area()
+                for e in g.edges:
+                    for h in e.link_faces:
+                        if mine[h.index] < 0 and h.normal.dot(f.normal) > .9995: mine[h.index] = n; todo.append(h)
+        bm.free()
+        for q in me.polygons: F.append([b + k for k in q.vertices]); whose.append((o.name, q.index, kind)); patch.append(mine[q.index])
+    if not F: return {}
+    tree = BVHTree.FromPolygons(V, F); gone = {}; dead = set(); lift = {}
+    normals = []
+    for f in F:
+        n = Vector()
+        for k in range(len(f)): n += V[f[k]].cross(V[f[(k + 1) % len(f)]])
+        normals.append(n.normalized())
+    for k in sorted(range(len(F)), key=lambda k: areas[patch[k]]):
+        n = normals[k]; name, index, kind = whose[k]
+        if areas[patch[k]] > 60 or n.length < .5: continue
+        out = None
+        corners = [V[q] for q in F[k]]; mid = sum(corners, Vector()) / len(corners); left = True
+        # also one that lies across several others
+        spots = corners + [(a + b) / 2 for a, b in zip(corners, corners[1:] + corners[:1])] + [mid.lerp(c, .5) for c in corners] + [mid]
+        for p in reversed(spots):
+            here_ = set()
+            for at, _, j, _ in tree.find_nearest_range(p, FLAT * 1.02):
+                if patch[j] == patch[k] or j in dead: continue
+                if (areas[patch[j]], patch[j]) <= (areas[patch[k]], patch[k]): continue
+                m = normals[j]; d = p - at; up = d.dot(m)
+                if (d - m * up).length > .012 or abs(up) > FLAT: continue
+                if n.dot(m) < .98 and up < -.002: continue  # the back or the edge of something thin
+                if kind == "ground" and abs(up) > .01: continue
+                here_.add(patch[j])
+                if abs(up) < .004 and n.dot(m) > .98: out = m
+            if not here_: left = False; break
+        if left:
+            gone.setdefault(name, set()).add(index); dead.add(k)
+            if out: lift.setdefault(name, {})[index] = out
+    # In one plane with what is behind, either could be found: in the full shape the painted one lies before it
+    for o, _ in group:
+        moved = {v: n for k, n in lift.get(o.name, {}).items() for v in o.data.polygons[k].vertices}
+        for v, n in moved.items(): o.data.vertices[v].co += n * .012
+    return gone
+
 # A copy without what is deep under water, and how many triangles it should get
-def copied(o, kind, l):
+left_out = {}
+def copied(o, kind, l):  # l["flat"]: how far what is painted on may lie before the rest, in units
     me = o.data.copy(); bm = bmesh.new(); bm.from_mesh(me)
+    gone = left_out.get(l["flat"], {}).get(o.name)
+    if gone: bm.faces.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[bm.faces[k] for k in gone], context="FACES")
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
     if level is not None:  # deep under water
         bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(v.co.z < level - .35 for v in f.verts)], context="FACES")
@@ -374,8 +433,27 @@ def reduced(small, kind, n, want):
     sort_out(bm, kind == "ground")
     if kind == "ground": rim(bm)
     # Where the search for the full shape begins: near, but well above the ground, whose rim lies under the edge of a shore
-    mark = bm.verts.layers.float.new("reach")
-    for v in bm.verts: v[mark] = -.5 if kind == "ground" else .1 if any(b in kind for b in BUILT) else .4 if crown else .25
+    mark = bm.verts.layers.float.new("reach")  # before the vertices are looked at: it makes them anew
+    # A wall is looked at from its front: from above the search would run along it and find something else
+    steep = set()
+    if kind == "ground":
+        bm.normal_update(); wall = lambda f: abs(f.normal.z) < .35
+        bmesh.ops.split_edges(bm, edges=[e for e in bm.edges if len({wall(f) for f in e.link_faces}) > 1])
+        steep = {v for v in bm.verts if any(wall(f) for f in v.link_faces)}
+    deep = bm.faces.layers.int.get("deep") or bm.faces.layers.int.new("deep")
+    if kind == "ground":  # a wall that goes down by more than 6 units
+        left = {f for f in bm.faces if wall(f)}
+        while left:
+            piece = [left.pop()]
+            for f in piece:
+                for e in f.edges:
+                    for g in e.link_faces:
+                        if g in left and g.normal.dot(f.normal) > .9: left.remove(g); piece.append(g)
+            z = [v.co.z for f in piece for v in f.verts]
+            if max(z) - min(z) > 6:
+                for f in piece: f[deep] = 1
+        steep = {v for v in bm.verts if any(wall(f) for f in v.link_faces)}
+    for v in bm.verts: v[mark] = (.25 if v in steep else -.5) if kind == "ground" else .1 if any(b in kind for b in BUILT) else .4 if crown else .25
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
     bm.to_mesh(small.data); bm.free()
     return small
@@ -502,7 +580,30 @@ def texture(o, number, full, l, path):
     there, own, free = (pixels(i)[..., :3] for i in way)
     good = (there.max(-1) > 0) & (own.max(-1) > 0) & (((there * 2 - 1) * (own * 2 - 1)).sum(-1) > 0) & (free[..., 0] > .15)
     print(f"{(own.max(-1) > 0).mean():.0%} of the texture used, {good.sum() / (own.max(-1) > 0).sum():.0%} of it good", flush=True)
-    a = pixels(image); a[..., :3] = filled(a[..., :3], good)
+    # Except where a whole surface is like that, as inside of a door: it is dark there
+    found = (there.max(-1) > 0) & (((there * 2 - 1) * (own * 2 - 1)).sum(-1) > 0)
+    uvs = o.data.uv_layers.active.data; dark = 0
+    for p in o.data.polygons:
+        if p.area < .2: continue
+        t = [uvs[k].uv * side for k in p.loop_indices]; mid = (t[0] + t[1] + t[2]) / 3
+        at = [(int(q.x), int(q.y)) for q in [mid] + [mid.lerp(c, .7) for c in t] + [mid.lerp((a_ + b_) / 2, .7) for a_, b_ in zip(t, t[1:] + t[:1])]]
+        at = [(y, x) for x, y in at if 0 <= x < side and 0 <= y < side]
+        if any(good[q] for q in at) or sum(bool(found[q]) for q in at) < 5: continue
+        x0, x1 = int(min(c.x for c in t)), int(max(c.x for c in t)) + 2; y0, y1 = int(min(c.y for c in t)), int(max(c.y for c in t)) + 2
+        gy, gx = np.mgrid[max(0, y0):min(side, y1), max(0, x0):min(side, x1)] + .5; inside = np.ones(gx.shape, bool)
+        turn = 1 if (t[1] - t[0]).cross(t[2] - t[0]) > 0 else -1
+        for a_, b_ in zip(t, t[1:] + t[:1]): inside &= ((b_.x - a_.x) * (gy - a_.y) - (b_.y - a_.y) * (gx - a_.x)) * turn >= 0
+        part_ = np.s_[max(0, y0):min(side, y1), max(0, x0):min(side, x1)]; good[part_] |= inside & found[part_]; dark += 1
+    # The px around each surface get its colour, not that of what is next to it in the texture
+    a = pixels(image); free_ = own.max(-1) == 0
+    for _ in range(2):
+        n = np.zeros(good.shape, np.float32); c = np.zeros(good.shape + (3,), np.float32)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                g = np.roll(good, (dy, dx), (0, 1)); n += g; c += np.roll(a[..., :3], (dy, dx), (0, 1)) * g[..., None]
+        new = free_ & ~good & (n > 0); a[new, :3] = c[new] / n[new][:, None]; good |= new
+    print(f"{dark} dark faces", flush=True)
+    a[..., :3] = filled(a[..., :3], good)
     tint = AREA.get("tint")
     if tint and number + 1 not in tint["but"]: a[..., :3] = np.minimum(1, a[..., :3] * tint["times"] + np.array(tint["plus"], a.dtype))
     a[..., 3] = 1; image.pixels.foreach_set(a.ravel()); image.update()
@@ -526,13 +627,32 @@ if "--skip-heights" not in args:
     lines += [f'  heights = {{ file = "heights.bin", cell = {CELL}, columns = {cols}, rows = {rows}, zero = {zero}, step = {step}{chr(44) + " cover = " + chr(34) + "cover.bin" + chr(34) if covered else ""} }},']
     if level is not None and not FLOOR: lines.append(f"  sea = {{ height = {level * ZK:.2f}, colour = {{ {option('sea', '0.267, 0.220, 0.816')} }} }},")
     open(os.path.join(OUT, "head.txt"), "w").write("\n".join(lines) + "\n")
+# High walls under a place are nothing but stone, and would take the room of the texture from all the rest
+def coarse(o):
+    bm = bmesh.from_edit_mesh(o.data); uv = bm.loops.layers.uv.active; deep = bm.faces.layers.int.get("deep")
+    if deep is None: return
+    for f in bm.faces:
+        if f[deep]:
+            f[deep] = 0
+            for loop in f.loops: loop[uv].uv *= .4
+    bmesh.update_edit_mesh(o.data)
 def unwrapped(low, l):
     select(low, low[0]); bpy.ops.object.join(); o = bpy.context.view_layer.objects.active
     while o.data.uv_layers: o.data.uv_layers.remove(o.data.uv_layers[0])
     o.data.uv_layers.new(name="uv"); o.data.shade_smooth(); o.data.set_sharp_from_angle(angle=math.radians(40))
     select([o], o); bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0, area_weight=0, scale_to_bounds=False)
-    bpy.ops.uv.select_all(action="SELECT"); bpy.ops.uv.pack_islands(shape_method="AABB", margin_method="FRACTION", margin=1.5 / l["side"], rotate=True)
+    # Of a roof with steps, one part may lie over another there: such faces get places of their own
+    tools = bpy.context.scene.tool_settings; tools.use_uv_select_sync = True
+    for limit in (25, 1, None):
+        if limit != 25: coarse(o); bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.uv.pack_islands(shape_method="AABB", margin_method="FRACTION", margin=1.5 / l["side"], rotate=True)
+        bpy.ops.mesh.select_all(action="DESELECT"); bpy.ops.uv.select_overlap()
+        n = sum(f.select for f in bmesh.from_edit_mesh(o.data).faces)
+        print(f"OVERLAP {n} of {len(o.data.polygons)}", flush=True)
+        if not limit or not n and limit == 1: break
+        if not n: continue
+        bpy.ops.uv.smart_project(angle_limit=math.radians(limit), island_margin=0, area_weight=0, scale_to_bounds=False)
+    bpy.ops.mesh.select_all(action="SELECT"); tools.use_uv_select_sync = False
     bpy.ops.object.mode_set(mode="OBJECT")
     return o
 
@@ -649,9 +769,14 @@ for lname, l in LEVELS.items():
                 if kind != "ground": face_out(x); continue
                 bm = bmesh.new(); bm.from_mesh(x.data)  # folded over at a shore
                 bmesh.ops.reverse_faces(bm, faces=[f for f in bm.faces if f.normal.z < 0]); bm.to_mesh(x.data); bm.free()
+            for flat in (.015, .03, .08) if i < MAPS else ():
+                t = time.time(); found = painted(group, flat); left_out.setdefault(flat, {}).update(found)
+                print(f"PAINTED {i + 1}: {sum(map(len, found.values()))} of {sum(len(x.data.polygons) for x, _ in group)} faces, {time.time() - t:.0f} s", flush=True)
             wholes[i] = joined(group)
-        for less in (1, .75, .55, .4):  # a part has room for 65535 corners, and angular things have many
-            try: part(group, wholes[i], lname, dict(l, most=l["most"] * less, side=l["side"] if i < len(parts) else min(l["side"], 1024)), i); break
+        # A part has room for 65535 corners, and angular things have many
+        for less, flat in ((1, .015), (1, .03), (1, .08), (.75, .08), (.55, .08), (.4, .08)):
+            if flat < l["flat"]: continue
+            try: part(group, wholes[i], lname, dict(l, flat=flat, most=l["most"] * less, side=l["side"] if i < len(parts) else min(l["side"], 1024)), i); break
             except TooMany as e: print("AGAIN", e, flush=True)
         else: raise SystemExit(f"{lname} {i + 1}: too many corners")
 

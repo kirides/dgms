@@ -138,9 +138,12 @@ return function(add)
     if not ok then error(d.file .. ": " .. tostring(area), 0) end
     local wrong = require("src.land").check(area)
     if wrong then error(d.file .. ": " .. wrong, 0) end
-    area.arrows, area.built = d.arrows, {}
-    for _, sprite in ipairs(d.built or {}) do
-      area.built[sprite] = true
+    area.arrows = d.arrows
+    for _, kind in ipairs({ "built", "flat" }) do
+      area[kind] = {}
+      for _, sprite in ipairs(d[kind] or {}) do
+        area[kind][sprite] = true
+      end
     end
     area.read = function(name) return Packs.read(id, folder .. name) end
     area.source = function(name) return Packs.source(id, folder .. name) end

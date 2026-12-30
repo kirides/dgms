@@ -30,6 +30,7 @@ local MSAA = { high = 4, medium = 2, low = 0 }
 -- Px that everyone is nearer to the eye than the ground at their feet: what of them lies on the ground, like their shadow,
 -- would be in it otherwise
 local BEFORE = 24
+local LIES = "6.0" -- and so many a sprite that lies on the ground
 local TALL = 64 -- px, between two points that say how a sprite stands in the depth
 local SMOOTH = 0.2 -- of the way to the height of the player in each frame
 
@@ -82,7 +83,7 @@ local STAND = [[
     return s;
   }
 ]]
-local ground, holed, sea, people
+local ground, holed, sea, people, lying
 local function shaders()
   if ground then return end
   local head = new and "#pragma language glsl3\n" or ""
@@ -134,6 +135,21 @@ local function shaders()
       vec2 far = abs(in_ - vec2(12.0 + 22.0 * n, 8.0 + 18.0 * m)) / vec2(4.0 + 4.0 * m, 1.3);
       float wave = step(0.45, n) * max(0.0, sin(time * (0.5 + 0.4 * m) + 40.0 * n)) * smoothstep(1.0, 0.6, max(far.x, far.y));
       return vec4(max(mix(c.rgb, bright, wave) - by, vec3(0.0)), c.a);
+    }
+    #endif]])
+  -- A sprite that lies on the ground, like an arrow: each of its px on the spot of the ground that it covers in the picture
+  local spread = STAND:gsub("vec3 p = v.xyz", [[vec4 g = TransformMatrix * v;
+    all = ProjectionMatrix;
+    float h = spot.z + dot(slope, g.xy);
+    v = vec4(spot.xy + g.xy + vec2(0.0, h), h, 1.0);
+    vec3 p = v.xyz]]):gsub("REST", "s.z -= deep.x * " .. LIES .. ";")
+  lying = love.graphics.newShader(head .. "#ifdef VERTEX\nuniform vec3 spot;\nuniform vec2 slope;\n" .. spread .. [[
+    #endif
+    #ifdef PIXEL
+    uniform vec3 more;
+    vec4 effect(vec4 c, Image t, vec2 uv, vec2 p) {
+      vec4 k = Texel(t, uv) * c;
+      return vec4(clamp(k.rgb + more, vec3(0.0), vec3(1.0)), k.a);
     }
     #endif]])
   people = love.graphics.newShader(head .. [[
@@ -552,6 +568,25 @@ local function upright(eye, mx, my, fine, x, y, h, over, draw)
   draw()
 end
 
+-- draw() on the ground, which may rise there: seen from another side it is turned like the ground
+local AWAY = 8 -- px
+local function lie(eye, x, y, h, draw, send)
+  if Land.behind(eye, select(4, Land.spot(eye, x, y, h))) then return end
+  local function rise(dx, dy)
+    local by = Land.height(here.area, x + dx, y + dy) - Land.height(here.area, x - dx, y - dy)
+    return math.abs(by) <= 2 * AWAY and by / (2 * AWAY) or 0 -- else an edge
+  end
+  love.graphics.setShader(lying)
+  G.through = lying
+  send(lying)
+  lying:send("spot", { x, y, h })
+  lying:send("slope", { rise(AWAY, 0), rise(0, AWAY) })
+  love.graphics.origin()
+  draw()
+  love.graphics.setShader(people)
+  G.through = people
+end
+
 -- Whoever walks about has a picture for each direction, and is seen from another side. Things have other pictures there.
 local function turned(turn, o, sprite, draw)
   local dir = o.dir
@@ -681,7 +716,10 @@ local function everyone(field, eye, mx, my, fine, at, send)
     local o = e.o
     local who = o == field.p and hero(field, walking) or o
     local x, y, way = smooth(field, o)
-    if not figure(field, who, eye, x + at[1], y + at[2], way, e.over, dim, send) then
+    if eye.free and area.flat and area.flat[o.number] then
+      local px, py = x + at[1], y + at[2]
+      lie(eye, px, py, height(o, px, py), function() field:drawObject(o, o.x, o.y) end, send)
+    elseif not figure(field, who, eye, x + at[1], y + at[2], way, e.over, dim, send) then
       put(o, o.x, o.y, e.over, function()
         if o == field.p then
           if turn then hidden(field, walking) end

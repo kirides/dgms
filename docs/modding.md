@@ -322,6 +322,7 @@ Players choose "Places in 3D" (off, low, medium, high) and "View in 3D" (free ca
 In `resources.lua`, besides `file`:
 
 - `built = { 432, 433 }`: map sprites, by number, that are part of the landscape already, like crates and ladders. They are not drawn, but still do what they did.
+- `flat = { 457, 459 }`: map sprites, by number, that lie on the ground, like arrows and teleporters. Seen from another side they turn with it.
 - `arrows = { 459 }`: map sprites that are arrows at the exits. They are gone where the way goes on without loading.
 
 ## Battle effects

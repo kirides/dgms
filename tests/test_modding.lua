@@ -624,14 +624,14 @@ end
 -- An area in 3D: a table beside its files, for one game
 local AREA = [[return { w = 8, h = 8, places = { [%s] = { 0, 0 } }, heights = { file = "h", cell = 4, columns = 2, rows = 2, zero = 0 },
   low = { { file = "a", texture = "b", vertices = 3, corners = 3, box = { 0, 0, 8, 8 } } } }]]
-local lands = "return { areas = { [%q] = { { file = 'land/area.lua', built = { 5 } } }, other = { { file = 'none.lua' } } } }"
+local lands = "return { areas = { [%q] = { { file = 'land/area.lua', built = { 5 }, flat = { 7 } } }, other = { { file = 'none.lua' } } } }"
 files["mods/looks/land/area.lua"], files["mods/looks/land/h"] = AREA:format("7"), "abcd"
 wrong = pack(lands:format(content.game.id))
 assert(wrong.looks and wrong.looks:find("its meshes are missing", 1, true), tostring(wrong.looks))
 files["mods/looks/land/a"], files["mods/looks/land/b"] = "", ""
 wrong = pack(lands:format(content.game.id))
 assert(not wrong.looks, wrong.looks)
-assert(#content.lands == 1 and content.lands[1].built[5] and content.lands[1].read("h") == "abcd")
+assert(#content.lands == 1 and content.lands[1].built[5] and content.lands[1].flat[7] and content.lands[1].read("h") == "abcd")
 assert(content.lands[1].source("h").path == "mods/looks/land/h" and not content.lands[1].source("none"))
 files["mods/looks/land/area.lua"] = "return { w = 8 }"
 wrong = pack(lands:format(content.game.id))

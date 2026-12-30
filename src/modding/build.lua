@@ -173,7 +173,7 @@ local SHAPES = {
     tilt = { "number", -90, 90 },
     animations = { "table" },
   },
-  area = { file = { "text!" }, built = { "table" }, arrows = { "table" } },
+  area = { file = { "text!" }, built = { "table" }, arrows = { "table" }, flat = { "table" } },
   -- resources.lua
   resources = {
     digimon = { "table" },
@@ -614,7 +614,7 @@ end
 -- not have is passed over, so that one pack can be for all games. Returns how many things of this game it was about.
 --   { digimon = { [name] = { walker, picture, face, model } }, people, portraits = { [game] = { [number] = picture } }, for people also
 --     { model = ... },
---     items = { [name] = { icon, picture } }, areas = { [game] = { { file, built, arrows } } } }
+--     items = { [name] = { icon, picture } }, areas = { [game] = { { file, built, arrows, flat } } } }
 function B:resources(v, where)
   local d, n, content, add = self:read("resources", v, where), 0, self.content, self.add
   local function art(kind, number, file)

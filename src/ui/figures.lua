@@ -138,11 +138,12 @@ local VERTEX = [[
   uniform vec4 turned; // sine and cosine; how much nearer it is, and how flat its depth is
   ONTO
   vec4 position(mat4 all, vec4 v) {
-    vec3 p, n;
-    bend(v, p, n);
+    vec3 p, n, o;
+    bend(v, p, n, o);
+    o = vec3(o.x * turned.y + o.z * turned.x, o.y, o.z * turned.y - o.x * turned.x);
     p = vec3(p.x * turned.y + p.z * turned.x, p.y, p.z * turned.y - p.x * turned.x) * foot.w;
     normal = vec3(n.x * turned.y + n.z * turned.x, n.y, n.z * turned.y - n.x * turned.x);
-    p += normalize(normal + vec3(0.0, 0.0001, 0.0)) * rim;
+    p += normalize(o + vec3(0.0, 0.0001, 0.0)) * rim;
     return onto(all, vec4(foot.x + p.x, foot.y + p.z * 0.5, foot.z + p.y * 0.8660254, 1.0));
   }
 ]]

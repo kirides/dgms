@@ -11,7 +11,7 @@
 --   M.begin(model, detail, seconds)  loads it a little further, one at a time; false: it is no good
 --   M.light()  the function lit of a shader, as the setting "outline" wants it
 --   M.skinned(count, head, vertex, pixel)  a shader for so many bones: vertex and pixel are its functions; there are INPUT and
---     void bend(vec4 v, out vec3 p, out vec3 n)
+--     void bend(vec4 v, out vec3 p, out vec3 n, out vec3 rim): where it is, its normal, and where the line around it goes
 local Glb = require("src.glb")
 local Log = require("src.log")
 local Cache = require("src.cache")
@@ -58,6 +58,7 @@ for i, a in ipairs({
   { "VertexTexCoord", 2, 1 },
   { "VertexBones", 4, 4 },
   { "VertexWeights", 4, 5 },
+  { "VertexRim", 3, 6 }, -- where the line goes from here: M.rims
 }) do
   FORMAT[i] = new and { location = a[3], format = "floatvec" .. a[2] } or { a[1], "float", a[2] }
   if a[3] > 2 then
@@ -73,7 +74,7 @@ end
 -- A vertex and its normal where the bones have moved them
 local BEND = [[
       uniform vec4 bones[%d];
-      void bend(vec4 v, out vec3 p, out vec3 way) {
+      void bend(vec4 v, out vec3 p, out vec3 way, out vec3 line) {
       vec4 a = vec4(0.0), b = vec4(0.0), c = vec4(0.0);
       int n = int(VertexBones.x + 0.5) * 3;
       a += bones[n] * VertexWeights.x; b += bones[n + 1] * VertexWeights.x; c += bones[n + 2] * VertexWeights.x;
@@ -86,6 +87,7 @@ local BEND = [[
       vec4 q = vec4(v.xyz, 1.0);
       p = vec3(dot(a, q), dot(b, q), dot(c, q));
       way = vec3(dot(a.xyz, VertexNormal3), dot(b.xyz, VertexNormal3), dot(c.xyz, VertexNormal3));
+      line = vec3(dot(a.xyz, VertexRim), dot(b.xyz, VertexRim), dot(c.xyz, VertexRim));
     }
 ]]
 -- The graphics chip moves the vertices. count: bones, in steps of eight, since old phones have little room for them. The
@@ -134,11 +136,11 @@ local function shader(count)
       return vec3(p.x, p.y * turn.w - p.z * turn.z, p.y * turn.z + p.z * turn.w);
     }
     vec4 position(mat4 all, vec4 v) {
-      vec3 p, n;
-      bend(v, p, n);
+      vec3 p, n, o;
+      bend(v, p, n, o);
       p = view(p);
       normal = view(n);
-      p.xy += normalize(normal + vec3(0.0, 0.0, 0.0001)).xy * rim.x;
+      p.xy += normalize(view(o) + vec3(0.0, 0.0, 0.0001)).xy * rim.x;
       vec4 s = all * vec4(place.x + p.x * place.z, place.y - p.y * place.z, 0.0, 1.0);
       // the two sides of a cape lie in the same place: the one that looks this way is a little nearer
       s.z = clamp(0.5 - p.z * place.w - normalize(normal).z * 0.002 + rim.y * (normal.z > 0.0 ? 10.0 : 1.0), 0.0, 0.999) * s.w;
@@ -195,6 +197,46 @@ local function measured(m, anim)
   return tall - 0.6 * math.max(0, low), far[math.ceil(#far * 0.8)] or 0
 end
 
+-- At a hard edge a place has several normals. A line that follows them tears there, so all vertices of a place go the same
+-- way: the middle of its normals. Not where front and back of a wing lie in the same place.
+function M.rims(parts)
+  local far = 1e-9
+  for _, p in ipairs(parts) do
+    for _, v in ipairs(p.vertices) do
+      far = math.max(far, math.abs(v[1]), math.abs(v[2]), math.abs(v[3]))
+    end
+  end
+  local fine, sums = 50000 / far, {}
+  local function place(v)
+    local x, y, z = math.floor(v[1] * fine + 0.5), math.floor(v[2] * fine + 0.5), math.floor(v[3] * fine + 0.5)
+    return (x * 131072 + y) * 131072 + z
+  end
+  for _, p in ipairs(parts) do
+    if Glb.pause then Glb.pause() end
+    for _, v in ipairs(p.vertices) do
+      local k = place(v)
+      local s = sums[k]
+      if s then
+        s[1], s[2], s[3] = s[1] + v[4], s[2] + v[5], s[3] + v[6]
+      else
+        sums[k] = { v[4], v[5], v[6] }
+      end
+    end
+  end
+  for _, p in ipairs(parts) do
+    if Glb.pause then Glb.pause() end
+    for _, v in ipairs(p.vertices) do
+      local s = sums[place(v)]
+      local long = math.sqrt(s[1] * s[1] + s[2] * s[2] + s[3] * s[3])
+      if s[1] * v[4] + s[2] * v[5] + s[3] * v[6] > 0.2 * long then
+        v[17], v[18], v[19] = s[1] / long, s[2] / long, s[3] / long
+      else
+        v[17], v[18], v[19] = v[4], v[5], v[6]
+      end
+    end
+  end
+end
+
 -- The meshes of a file: { model = ..., images = { [key] = image }, tall, wide = units, { mesh, colour }, ... }
 local function meshes(model, file)
   local names = {}
@@ -204,6 +246,7 @@ local function meshes(model, file)
   local images = {}
   local out = { model = Glb.read(model.read(file) or "", names), images = images }
   out.tall, out.wide = measured(out.model, model.animations.stand)
+  M.rims(out.model.parts)
   for i, p in ipairs(out.model.parts) do
     if Glb.pause then Glb.pause() end
     local mesh = love.graphics.newMesh(FORMAT, p.vertices, "triangles", "static")

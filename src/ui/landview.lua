@@ -29,6 +29,7 @@ local Figures = require("src.ui.figures")
 local Solid = require("src.solid")
 local Sky = require("src.ui.sky")
 local Fluids = require("src.ui.fluids")
+local Glass = require("src.ui.glass")
 local Perf = require("src.perf")
 local V = {}
 
@@ -349,6 +350,7 @@ function V.leave(index)
   here = nil
   Sky.leave()
   Fluids.leave()
+  Glass.leave()
   if was then was.solid = nil end
   if shown then
     shown.canvas:release()
@@ -565,6 +567,8 @@ local function canvas(w, h, msaa)
   end
   return shown
 end
+
+local function bind(on) love.graphics.setCanvas(on.depth and { on.canvas, depthstencil = on.depth } or { on.canvas, depth = true }) end
 
 -- Free camera ------------------------------------------------------------------------------------------------------------
 
@@ -811,7 +815,7 @@ end
 local function flowing(all, send, seen, dark, t, eye, films)
   local lg, last = love.graphics, nil
   for i, p in ipairs(films and all.area.films or not films and all.area.fluids or {}) do
-    if seen(p) and (not films or Fluids.shader(all.area, p)) then
+    if p.kind ~= "glass" and seen(p) and (not films or Fluids.shader(all.area, p)) then
       local better = Fluids.shader(all.area, p)
       local shader = better or p.fall and fall or sea
       if last ~= shader then
@@ -830,6 +834,21 @@ local function flowing(all, send, seen, dark, t, eye, films)
       lg.draw((films or all.fluids)[i])
     end
   end
+end
+
+-- Glass, when all that can be behind it is there
+local function panes(all, on, send, seen, dark, eye)
+  Glass.draw(all, {
+    send = send,
+    seen = seen,
+    dark = dark,
+    eye = eye,
+    head = HEAD,
+    stand = STAND,
+    colour = COLOUR,
+    canvas = on.canvas,
+    bind = function() bind(on) end,
+  })
 end
 
 local seaMesh
@@ -1269,7 +1288,7 @@ local function paint(field)
   models(field, at)
   local dark = field.events.shades and field.events:shaded("back") or 0
   local clear = area.backs and area.backs[field.index] or area.sea and area.sea.colour or field.back or { 0, 0, 0 }
-  lg.setCanvas(on.depth and { on.canvas, depthstencil = on.depth } or { on.canvas, depth = true })
+  bind(on)
   lg.clear(math.max(0, clear[1] - dark), math.max(0, clear[2] - dark), math.max(0, clear[3] - dark), 1, true, true)
   local sent = {} -- it is the same for all in this picture
   local function send(s)
@@ -1304,6 +1323,7 @@ local function paint(field)
     flowing(here, send, seen, dark, field.t, eye, here.films)
   end
   water(area, eye, send, dark, field.t)
+  panes(here, on, send, seen, dark, eye)
   local t2 = clock()
   everyone(field, eye, mx, my, fine, at, send)
   lg.setDepthMode()
@@ -1370,7 +1390,7 @@ local function still(all, at, cx, cy, w, h, fine, draw)
   local mx, my = w * fine / 2, h * fine / 2
   local on = canvas(math.ceil(w * fine), math.ceil(h * fine), MSAA[all.detail])
   local eye = Land.look(at[1] + cx + w / 2, at[2] + cy + h / 2, 0, false)
-  lg.setCanvas(on.depth and { on.canvas, depthstencil = on.depth } or { on.canvas, depth = true })
+  bind(on)
   lg.clear(0.1, 0.16, 0.14, 1, true, true)
   ground:send("by", 0)
   local function send(s)
@@ -1388,10 +1408,10 @@ local function still(all, at, cx, cy, w, h, fine, draw)
     if not p.spec.sprite and not p.spec.behind and near(p.spec, eye, mx, my, fine, on.w, on.h) then landscape(p, eye, mx, my, fine, on.w, on.h) end
   end
   lg.setMeshCullMode("none")
-  flowing(all, send, function(p)
-    return near(p, eye, mx, my, fine, on.w, on.h)
-  end, 0, love.timer.getTime(), eye)
+  local function seen(p) return near(p, eye, mx, my, fine, on.w, on.h) end
+  flowing(all, send, seen, 0, love.timer.getTime(), eye)
   lg.setBlendMode("alpha")
+  panes(all, on, send, seen, 0, eye)
   local function sprites()
     lg.setShader(people)
     lg.setDepthMode("lequal", false)

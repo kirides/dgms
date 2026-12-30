@@ -19,6 +19,7 @@ local S = {
   walkers = true, -- Digimon and people in those places as 3D models, where a resource pack has them
   outline = "high", -- a dark line around all 3D models, in battle and in those places: "off", "low": only that, "high": also
   -- at arms before the body, and with shadows as in anime (src/model.lua)
+  glass = "refractions", -- of those places: "simple": opaque, "translucent" or "refractions", see src/ui/glass.lua
   landView = "free", -- they are seen in perspective and the player can turn the camera, "deep": he can't, or "straight" as
   -- in the original
   landScale = 1, -- px of the picture in 3D for each px of the screen: fewer are faster. All else stays sharp
@@ -47,8 +48,9 @@ local S = {
 }
 if love ~= nil and love._os == "Android" then
   S.fullscreen, S.fps, S.models, S.lands, S.outline = true, 60, "low", "low", "low"
+  S.glass = "translucent" -- the weak ones have the simple one all the same
 elseif love ~= nil and love._os == "Vita" then
-  S.outline = "low"
+  S.outline, S.glass = "low", "simple"
   S.fullscreen, S.reflections, S.models, S.lands = true, false, "low", "low" -- what we add to the picture costs memory, and there is little
 end
 local FILE = "settings.lua"
@@ -59,7 +61,7 @@ elseif require("src.web").on or love ~= nil and (love._os == "Android" or love._
   S.places = 16
 end
 if require("src.web").on then
-  S.models, S.lands, S.outline = "low", "low", "low"
+  S.models, S.lands, S.outline, S.glass = "low", "low", "low", "simple"
 end
 if love ~= nil and (love._os == "Vita" or love._os == "Android" or love._os == "iOS") then S.compress = true end
 
@@ -130,6 +132,15 @@ S.list = {
     key = "outline",
     label = "setting.outline",
     choices = { { "off", "choice.off" }, { "low", "choice.outline.low" }, { "high", "choice.outline.high" } },
+  },
+  {
+    key = "glass",
+    label = "setting.glass",
+    choices = {
+      { "simple", "choice.glass.simple" },
+      { "translucent", "choice.glass.translucent" },
+      { "refractions", "choice.glass.refractions" },
+    },
   },
   {
     key = "landView",

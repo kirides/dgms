@@ -71,6 +71,10 @@ for i, a in ipairs({
   end
 end
 
+-- And a white: LÖVE's shaders always read a colour, and the driver of old phones copies all vertices in each draw call when a
+-- mesh has none (src/ui/landview.lua)
+if new then FORMAT[#FORMAT + 1] = { location = 2, format = "unorm8vec4" } end
+
 -- A vertex and its normal where the bones have moved them
 local BEND = [[
       uniform vec4 bones[%d];
@@ -233,6 +237,7 @@ function M.rims(parts)
       else
         v[17], v[18], v[19] = v[4], v[5], v[6]
       end
+      v[20], v[21], v[22], v[23] = 1, 1, 1, 1
     end
   end
 end

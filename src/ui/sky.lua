@@ -15,7 +15,8 @@ local LEVELS = {
   lowest = { "lowest", "low", "medium", "high" },
 }
 local new = love and love.getVersion and love.getVersion() >= 12
-local FORMAT = new and { { location = 0, format = "floatvec3" }, { location = 1, format = "floatvec2" } }
+-- With a white: see COLOUR in src/ui/landview.lua
+local FORMAT = new and { { location = 0, format = "floatvec3" }, { location = 1, format = "floatvec2" }, { location = 2, format = "unorm8vec4" } }
   or { { "VertexPosition", "float", 3 }, { "VertexTexCoord", "float", 2 } }
 local mesh, shader, image, of, level
 
@@ -50,7 +51,7 @@ local function ball()
     local up = math.rad(90 * (0.45 * s + 0.55 * s ^ 3))
     for i = 0, SIDES do
       local a, n = (i / SIDES - 0.5) * 2 * math.pi, r * (SIDES + 1) + i + 1
-      list[n] = { math.sin(a) * math.cos(up), -math.cos(a) * math.cos(up), math.sin(up), i / SIDES, r / RINGS }
+      list[n] = { math.sin(a) * math.cos(up), -math.cos(a) * math.cos(up), math.sin(up), i / SIDES, r / RINGS, 1, 1, 1, 1 }
       if r < RINGS and i < SIDES then
         for _, k in ipairs({ n, n + 1, n + SIDES + 1, n + 1, n + SIDES + 2, n + SIDES + 1 }) do
           map[#map + 1] = k

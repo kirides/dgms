@@ -45,7 +45,7 @@ local FORMAT = new
     and {
       { location = 0, format = "floatvec3" },
       { location = 1, format = "unorm16vec2" },
-      { location = 3, format = "unorm8vec4" },
+      { location = 2, format = "unorm8vec4" }, -- the normal in the place of the colour, see COLOUR
     }
   or { { "VertexPosition", "float", 3 }, { "VertexTexCoord", "unorm16", 2 }, { "VertexNormal4", "byte", 4 } }
 -- Of what stands about many times and shares its texture, like trees: with its light instead. Half of it, and an alpha of 0
@@ -56,6 +56,9 @@ local LIT = new
       { location = 2, format = "unorm8vec4" },
     }
   or { { "VertexPosition", "float", 3 }, { "VertexTexCoord", "unorm16", 2 }, { "VertexColor", "byte", 4 } }
+-- LÖVE's shaders always read a colour. For a mesh without one, the driver of old phones (Adreno 306) makes a copy of all
+-- vertices in each draw call: 1.8 ms instead of 0.2. So the normal, with an alpha of 1, is given as the colour and ignored.
+local COLOUR = new and "VaryingColor = VertexColor.a > 0.5 ? ConstantColor : VertexColor * ConstantColor;" or ""
 local BYTES = 20 -- of a vertex: also its normal, for a light of our own one day
 
 -- Free camera: degrees and times. Lower than the first only where there is a sky.
@@ -101,7 +104,7 @@ local ground, holed, sea, fall, people, lying
 local function shaders()
   if ground then return end
   local head = new and "#pragma language glsl3\n" or ""
-  ground = love.graphics.newShader(head .. "#ifdef VERTEX\n" .. STAND:gsub("REST", "") .. [[
+  ground = love.graphics.newShader(head .. "#ifdef VERTEX\n" .. STAND:gsub("REST", COLOUR) .. [[
     #endif
     #ifdef PIXEL
     uniform float by; // as in G.darker
@@ -111,7 +114,7 @@ local function shaders()
     #endif]])
   -- The same with a hole around the player: what stands before him and is higher than his feet is left out there, with a
   -- soft edge of single dots
-  holed = love.graphics.newShader(head .. "varying vec2 before;\n#ifdef VERTEX\nuniform vec2 feet;\n" .. STAND:gsub("REST", "before = vec2(r.y, v.z) - feet;") .. [[
+  holed = love.graphics.newShader(head .. "varying vec2 before;\n#ifdef VERTEX\nuniform vec2 feet;\n" .. STAND:gsub("REST", COLOUR .. "before = vec2(r.y, v.z) - feet;") .. [[
     #endif
     #ifdef PIXEL
     uniform float by;
@@ -133,7 +136,7 @@ local function shaders()
     #endif
     varying FINE vec2 at;
     #ifdef VERTEX
-    ]] .. STAND:gsub("REST", "at = v.xy;") .. [[
+    ]] .. STAND:gsub("REST", COLOUR .. "at = v.xy;") .. [[
     #endif
     #ifdef PIXEL
     uniform float by;
@@ -160,7 +163,7 @@ local function shaders()
     #endif
     varying FINE vec2 at;
     #ifdef VERTEX
-    ]] .. STAND:gsub("REST", "at = VertexTexCoord.xy * 1024.0;") .. [[
+    ]] .. STAND:gsub("REST", COLOUR .. "at = VertexTexCoord.xy * 1024.0;") .. [[
     #endif
     #ifdef PIXEL
     uniform float by;

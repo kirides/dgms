@@ -290,7 +290,7 @@ A `model` takes the place of the `picture` in battles. The `picture` is needed a
 - `animations`: the names in the file for `stand`, `attack`, `hurt` and, if there is one, `special`; without it the first three have just these names. Each takes as long as the same one of the `picture`, however long the animation is: `special` needs both.
   In [areas in 3D](#areas-in-3d) the models also stand in for the map sprites of Digimon. There `walk` (or run) and `cheer` count, too, each at its own speed; without them it stands.
 - `medium`, `low` and `lowest`: the same model with fewer triangles and smaller textures, for weaker devices. A missing one is replaced by another one, also when only its file is missing. As a rule of thumb: up to 8000, 3000, 1000 and
-  500 triangles, and textures of 1024, 512, 256 and 128 px. Players choose with "Battle sprites" in the settings: off (the figures of the game), resource sprites (the `picture`), or 3D low, medium or high. At first it is high, and low on phones, in the browser and on the PS Vita, where low is the `lowest` level. The game draws a dark outline around all 3D models by itself (setting "Outline of 3D figures"), so a model needs none of its own.
+  500 triangles, and textures of 1024, 512, 256 and 128 px. Players choose with "Battle sprites" in the settings: off (the figures of the game), resource sprites (the `picture`), or 3D low, medium or high. At first it is high, and low on phones, in the browser and on the PS Vita, where low is the `lowest` level. The game draws a dark outline around all 3D models by itself (setting "Outline of 3D figures": off, low, or high with shading as in anime), so a model needs none of its own.
 
 ### Areas in 3D
 

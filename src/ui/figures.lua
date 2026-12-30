@@ -158,7 +158,7 @@ local PIXEL = [[
     }
     vec3 n = normalize(normal);
     float light = smoothstep(-0.05, 0.12, dot(n, sun));
-    vec3 k = Texel(t, uv).rgb * colour.rgb * mix(vec3(0.62, 0.66, 0.82), vec3(1.0), light);
+    vec3 k = lit(Texel(t, uv).rgb * colour.rgb, light, vec3(0.62, 0.66, 0.82), facing);
     return vec4(clamp(k + more, vec3(0.0), vec3(1.0)), colour.a);
   }
 ]]
@@ -167,6 +167,7 @@ local PIXEL = [[
 -- of its depth in a slice before the rest
 local DEEP = [[
     float away = -((normal.z * side.x - normal.x * side.y) * side.w + normal.y * side.z);
+    facing = -away;
     if (rim > 0.0 && away < 0.0) s.z += deep.x * 12.0; // a wing seen from its edge would be all black
     s.z = (s.z + deep.x * (0.5 * away - turned.z)) * turned.w - (1.0 - turned.w) * 0.98 * s.w;]]
 local function onto(stand, depth) return (stand:gsub("position", "onto"):gsub("REST", depth)) end
@@ -174,9 +175,10 @@ local function onto(stand, depth) return (stand:gsub("position", "onto"):gsub("R
 -- stand: the function that brings a point of the area into the picture (src/ui/landview.lua)
 local function shader(stand, bones)
   local steps = Model.steps(bones)
-  shaders[steps] = shaders[steps]
-    or Model.skinned(bones, "varying vec3 normal;", (VERTEX:gsub("ONTO", onto(stand, DEEP))), PIXEL)
-  return shaders[steps]
+  local key = steps .. (Settings.outline == "high" and "+" or "")
+  shaders[key] = shaders[key]
+    or Model.skinned(bones, "varying vec3 normal;\nvarying float facing;", (VERTEX:gsub("ONTO", onto(stand, DEEP))), Model.light() .. PIXEL)
+  return shaders[key]
 end
 
 function F.draw(o, all, model, see)
@@ -206,7 +208,7 @@ function F.draw(o, all, model, see)
   on:send("veil", NONE)
   lg.setDepthMode("lequal", true)
   draw()
-  if Settings.outline then
+  if Settings.outline ~= "off" then
     turned[3] = BEFORE - BEHIND
     on:send("turned", turned)
     on:send("rim", RIM)

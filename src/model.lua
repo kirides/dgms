@@ -9,6 +9,7 @@
 --   M.loaded(model, detail) -> { { mesh, colour }, ..., model = of src/glb.lua, tall, wide }
 --   M.has(model, detail)  is it there already?
 --   M.begin(model, detail, seconds)  loads it a little further, one at a time; false: it is no good
+--   M.light()  the function lit of a shader, as the setting "outline" wants it
 --   M.skinned(count, head, vertex, pixel)  a shader for so many bones: vertex and pixel are its functions; there are INPUT and
 --     void bend(vec4 v, out vec3 p, out vec3 n)
 local Glb = require("src.glb")
@@ -28,6 +29,7 @@ local LEVELS = {
 -- that arms before the body get it, too. What looks this way goes far behind it, or a wing seen from its edge would be all
 -- black. The other half is drawn around all of it and closes the gaps at sharp edges
 local RIM, BEHIND = 0.5, 1.5 -- px of the sheet
+local FLAT = 0.75 -- the outline "low" is only drawn around the picture, so wide
 local LARGEST = 1024 -- px of a side of a picture
 -- Pictures: room for six Digimon in three poses each and some more, so that none has to go while a battle begins. In the
 -- emulator of the Vita, what was painted soon after a canvas went was wrong now and then: the wheel lost its ground.
@@ -103,10 +105,26 @@ function M.skinned(count, head, vertex, pixel)
   )
 end
 
+-- The colour in the light, for shaders: lit(colour, light, dark, facing); light: 0 to 1, dark: of the shadow, facing: 1
+-- where it looks at us, 0 at its edge. The outline "high" also shades as anime do: a shadow keeps the hue of what it falls on, a narrow warm
+-- band lies between it and the light, and the edge in the light is bright.
+local PLAIN = "vec3 lit(vec3 c, float light, vec3 dark, float facing) { return c * mix(dark, vec3(1.0), light); }\n"
+local ANIME = [[
+  vec3 lit(vec3 c, float light, vec3 dark, float facing) {
+    vec3 hue = c / max(max(c.r, c.g), max(c.b, 0.05));
+    vec3 k = c * mix(dark * mix(vec3(0.95), hue, 0.4), vec3(1.0), light);
+    k += c * vec3(0.16, 0.03, -0.03) * (light * (1.0 - light) * 4.0);
+    return k + (c * 0.35 + 0.05) * smoothstep(0.6, 0.72, 1.0 - facing) * light;
+  }
+]]
+function M.light() return require("src.settings").outline == "high" and ANIME or PLAIN end
+
 local shaders, edge = {}, nil
 local function shader(count)
   count = M.steps(count)
-  shaders[count] = shaders[count]
+  local light = M.light()
+  local key = count .. (light == ANIME and "+" or "")
+  shaders[key] = shaders[key]
     or M.skinned(count, "varying vec3 normal;", [[
     uniform vec4 place; // px of the feet, px for a unit, and depth for one
     uniform vec4 turn;  // sine and cosine of the direction and of the tilt
@@ -125,14 +143,15 @@ local function shader(count)
       // the two sides of a cape lie in the same place: the one that looks this way is a little nearer
       s.z = clamp(0.5 - p.z * place.w - normalize(normal).z * 0.002 + rim.y * (normal.z > 0.0 ? 10.0 : 1.0), 0.0, 0.999) * s.w;
       return s;
-    }]], [[
+    }]], ([[
     uniform float ink; // 1: the line
+    LIT
     vec4 effect(vec4 colour, Image t, vec2 uv, vec2 at) {
       float light = smoothstep(-0.02, 0.06, dot(normalize(normal), vec3(-0.4216, 0.7027, 0.5731)));
-      vec4 c = Texel(t, uv);
-      return vec4(c.rgb * colour.rgb * mix(vec3(0.66, 0.68, 0.82), vec3(1.0), light) * (1.0 - ink) + vec3(0.09, 0.06, 0.07) * ink, 1.0);
-    }]])
-  return shaders[count]
+      vec3 c = lit(Texel(t, uv).rgb * colour.rgb, light, vec3(0.66, 0.68, 0.82), normalize(normal).z);
+      return vec4(mix(c, vec3(0.09, 0.06, 0.07), ink), 1.0);
+    }]]):gsub("LIT", light))
+  return shaders[key]
 end
 
 -- The dark line around it
@@ -147,6 +166,8 @@ local function outline()
       float u = Texel(t, uv - vec2(0.0, far.y)).a;
       float d = Texel(t, uv + vec2(0.0, far.y)).a;
       float a = max(c.a, max(max(l, r), max(u, d)));
+      vec2 s = far * 0.7; // round corners
+      a = max(a, max(max(Texel(t, uv + s).a, Texel(t, uv - s).a), max(Texel(t, uv + vec2(s.x, -s.y)).a, Texel(t, uv - vec2(s.x, -s.y)).a)));
       return vec4((c.rgb + vec3(0.09, 0.06, 0.07) * (a - c.a)) / max(a, 0.001), a);
     }]])
   return edge
@@ -303,7 +324,7 @@ local function room(w, h, msaa)
   return layer
 end
 
-local function draw(model, all, out, name, back, share, zoom, msaa, lined)
+local function draw(model, all, out, name, back, share, zoom, msaa, line)
   local lg, on = love.graphics, room(out.w, out.h, msaa)
   local anim = model.animations[name] or model.animations.stand
   local a = all.model.anims[anim]
@@ -324,7 +345,7 @@ local function draw(model, all, out, name, back, share, zoom, msaa, lined)
     lg.setColor(p.colour)
     lg.draw(p.mesh)
   end
-  if lined then
+  if line == "high" then
     s:send("rim", { RIM / model.scale, BEHIND * 0.45 / math.max(model.w, model.h) })
     s:send("ink", 1)
     for _, p in ipairs(all) do
@@ -334,7 +355,7 @@ local function draw(model, all, out, name, back, share, zoom, msaa, lined)
   lg.setDepthMode()
   lg.setCanvas(out.canvas)
   lg.clear(0, 0, 0, 0)
-  local e, far = outline(), lined and math.max(1, zoom * RIM) or 0
+  local e, far = outline(), line == "off" and 0 or math.max(1, zoom * (line == "high" and RIM or FLAT))
   e:send("far", { far / on.w, far / on.h })
   lg.setShader(e)
   lg.setColor(1, 1, 1, 1)
@@ -345,7 +366,7 @@ end
 -- nil: the sheet is to be shown. back: seen from behind; wanted: how many px of the screen one of the sheet has; nil: as the last time
 function M.picture(model, name, back, share, ticks, wanted)
   local settings = require("src.settings")
-  local detail, lined = settings.models, settings.outline
+  local detail, line = settings.models, settings.outline
   if detail == "low" and love._os == "Vita" then detail = "lowest" end
   local l = LEVELS[detail]
   if not l or model.broken then return nil end
@@ -355,7 +376,7 @@ function M.picture(model, name, back, share, ticks, wanted)
   local zoom = math.max(1, math.min(l.zoom, math.ceil(wanted - 0.01), fits))
   local steps = math.max(1, math.floor(ticks / l.ticks))
   local step = math.min(steps - 1, math.floor(share * steps))
-  local key = ("%d:%s:%s:%d:%d:%s:%s"):format(numberOf(model), name, tostring(back), step, zoom, detail, tostring(lined))
+  local key = ("%d:%s:%s:%d:%d:%s:%s"):format(numberOf(model), name, tostring(back), step, zoom, detail, line)
   clock = clock + 1
   for _, c in ipairs(pictures) do
     if c.key == key then
@@ -369,7 +390,7 @@ function M.picture(model, name, back, share, ticks, wanted)
     local w, h, all = model.w * zoom, model.h * zoom, loaded(model, l)
     local c = canvas(w, h)
     c.key = nil
-    draw(model, all, c, name, back, step / steps, zoom, l.msaa, lined)
+    draw(model, all, c, name, back, step / steps, zoom, l.msaa, line)
     c.key, c.used = key, clock
     return c.canvas
   end)

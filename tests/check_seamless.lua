@@ -1,8 +1,9 @@
 -- Can one walk through the whole world that the mod "seamless" makes, and does it look like its places? With real ROMs:
---   DWDS_ROM=... DAWN_ROM=... luajit tests/check_seamless.lua
+--   DWDS_ROM=... luajit tests/check_seamless.lua
 package.path = "./?.lua;" .. package.path
 local Walk = require("src.walk")
 local body = require("data.ui.field").body
+local NEAR = 12 -- px: some entrances lie half in a wall, the scripts lead out of there
 
 local function check(id, path)
   local f = assert(io.open(path, "rb"))
@@ -31,40 +32,85 @@ local function check(id, path)
       end
       return not open[math.floor(y / 8) * r.w + math.floor(x / 8)]
     end
-    -- from an entrance of the first place, in steps of 2 px
-    local first, start = places[1], nil
-    for k in pairs(first.info.triggers) do
-      local x, y = maps.arrival(first.p.place, k)
-      if x and not start and Walk.corners(blocked, x + first.p.x, y + first.p.y, body) == 0 then
-        start = { x + first.p.x, y + first.p.y }
-      end
-    end
-    assert(start, "no entrance of the first place is free")
-    local seen, queue, h, ways = { [start[2] * r.w + start[1]] = true }, { start }, 1, {}
-    while queue[h] do
-      local x, y = queue[h][1], queue[h][2]
-      h = h + 1
-      for i, p in ipairs(places) do
-        if not p.map.blocked(x - p.p.x, y - p.p.y) then ways[i] = (ways[i] or 0) + 1 end
-      end
-      for dy = -2, 2, 2 do
-        for dx = -2, 2, 2 do
-          local key = (y + dy) * r.w + x + dx
-          if not seen[key] then
-            seen[key] = true
-            if Walk.corners(blocked, x + dx, y + dy, body) == 0 then queue[#queue + 1] = { x + dx, y + dy } end
+    -- Everything that can be reached from (x, y) in steps of 2 px. Ladders are up to the scripts, so a place may have
+    -- several parts that are not joined on foot.
+    local function reach(x0, y0)
+      local seen, queue, h = { [y0 * r.w + x0] = true }, { { x0, y0 } }, 1
+      while queue[h] do
+        local x, y = queue[h][1], queue[h][2]
+        h = h + 1
+        for dy = -2, 2, 2 do
+          for dx = -2, 2, 2 do
+            local key = (y + dy) * r.w + x + dx
+            if not seen[key] and Walk.corners(blocked, x + dx, y + dy, body) == 0 then
+              seen[key] = true
+              queue[#queue + 1] = { x + dx, y + dy }
+            end
           end
         end
       end
+      return seen, h - 1
     end
-    for i, p in ipairs(places) do
-      assert((ways[i] or 0) > 500, ("%s: %d is out of reach"):format(r.id, p.p.place))
-      print(("%s: %d, %d spots in reach"):format(r.id, p.p.place, ways[i]))
+    local at = {}
+    for _, p in ipairs(places) do
+      at[p.p.place] = p
+    end
+    -- where one comes out of exit k of p, in the world: the next spot there that is free
+    local function arrival(p, k)
+      local e = p.info.exits[k]
+      local x, y = maps.arrival(e.map, e.trigger)
+      x, y = x + at[e.map].p.x, y + at[e.map].p.y
+      local best, bx, by = math.huge, x, y
+      for dy = -NEAR, NEAR do
+        for dx = -NEAR, NEAR do
+          if dx * dx + dy * dy < best and Walk.corners(blocked, x + dx, y + dy, body) == 0 then
+            best, bx, by = dx * dx + dy * dy, x + dx, y + dy
+          end
+        end
+      end
+      return bx, by
+    end
+    -- the exit of `to` that lies closest to where exit k of p comes out: there may be several ways between two places
+    local function back(p, k, to)
+      local e, best, nearest = p.info.exits[k], math.huge, nil
+      local x, y = maps.arrival(e.map, e.trigger)
+      for k2, from in pairs(to.p.joins) do
+        local t = to.info.triggers[k2]
+        if from == p.p.place then
+          local d = math.abs((t.x1 + t.x2 + 1) * 4 - x) + math.abs((t.y1 + t.y2 + 1) * 4 - y)
+          if d < best then
+            best, nearest = d, k2
+          end
+        end
+      end
+      return nearest
+    end
+    local done = {}
+    for _, p in ipairs(places) do
+      for k, to in pairs(p.p.joins) do
+        local home = back(p, k, at[to])
+        assert(home, ("%s: no way back from %d to %d"):format(r.id, to, p.p.place))
+        local x, y = arrival(p, k)
+        local way = ("%d-%d %d,%d"):format(p.p.place, to, x, y)
+        if p.p.place < to and not done[way] then
+          done[way] = true
+          local gx, gy = arrival(at[to], home)
+          local seen, n = reach(x, y)
+          local there = false
+          for dy = -2, 2 do
+            for dx = -2, 2 do
+              there = there or seen[(gy + dy) * r.w + gx + dx]
+            end
+          end
+          assert(there, ("%s: no way on foot between %d and %d"):format(r.id, p.p.place, to))
+          print(("%s: %d - %d, %d spots in reach"):format(r.id, p.p.place, to, n))
+        end
+      end
     end
   end
 end
 
-for id, name in pairs({ dwds = "DWDS_ROM", dawn = "DAWN_ROM" }) do
+for id, name in pairs({ dwds = "DWDS_ROM" }) do
   local path = os.getenv(name)
   if path then
     check(id, path)

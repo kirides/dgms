@@ -11,7 +11,7 @@
 --   world.blocked(x, y)          like map.blocked, for the whole world
 --   world:join(k)                the place that exit k leads to without a break, or nil
 --   world:free(k, x, y)          is this the ground of the place that exit k leads to?
---   world:other(x, y)            a joined place whose ground this is, when it is none of the place one is in; and the exit
+--   world:other(x, y)            a joined place whose ground this is, when it is none of the place one is in; and its exit
 --   world:layers()               { { layer, x, y, below = drawn before the people }, ... } in the order they are drawn
 --   world:arrow(place, o)        is this object an arrow at an exit that is none any more?
 local Ghost = require("src.ghost")
@@ -236,7 +236,29 @@ function W:wall(x, y)
   for _, pair in ipairs(self.ways[cell] or {}) do
     if not self.shut[pair[1]] and not self.shut[pair[2]] then return false end
   end
-  return not self.open[cell]
+  return not self:opened(px, py)
+end
+
+-- Ground that was opened between two places. It is made of cells, so a way that runs across has steps. They are filled up to
+-- the line that such ways follow (2 px to the side for 1 down), or one would get caught on them.
+function W:opened(px, py)
+  local open, w = self.open, self.region.w
+  local cx, cy = floor(px / CELL), floor(py / CELL)
+  local c = cy * w + cx
+  if open[c] then return true end
+  local x, y = px - cx * CELL, py - cy * CELL
+  local down = math.min(open[c - w] and y or CELL, open[c + w] and CELL - 1 - y or CELL)
+  if down == CELL then return false end
+  local side = math.min(
+    open[c - 1] and x or open[c - 2] and x + CELL or 2 * CELL,
+    open[c + 1] and CELL - 1 - x or open[c + 2] and 2 * CELL - 1 - x or 2 * CELL
+  )
+  return side + 2 * down < 2 * CELL
+end
+
+-- How far x, y is from the middle of a rectangle
+local function away(t, x, y)
+  return math.abs((t.x1 + t.x2 + 1) * CELL / 2 - x) + math.abs((t.y1 + t.y2 + 1) * CELL / 2 - y)
 end
 
 function W:join(k)
@@ -251,9 +273,20 @@ end
 
 function W:other(x, y)
   if not self.map.blocked(x, y) then return nil end
+  local place, exit, best = nil, nil, math.huge
   for k, to in pairs(self.place.data.joins) do
-    if not self.shut[to] and self:free(k, x, y) then return to, k end
+    local t = self.map.info.triggers[k]
+    if t and not self.shut[to] and self:free(k, x, y) then
+      -- There may be two ways to it, and the scripts ask which: the one with an end close by, here or there
+      local e, dx, dy = self.map.info.exits[k], self:shift(self.index, to)
+      local there = e and self.at[to].map.info.triggers[e.trigger]
+      local far = math.min(away(t, x, y), there and away(there, x + dx, y + dy) or math.huge)
+      if far < best or far == best and k < exit then
+        place, exit, best = to, k, far
+      end
+    end
   end
+  return place, exit
 end
 
 -- Arrows stand beside the exit they belong to
@@ -267,7 +300,7 @@ function W:arrow(index, o)
   for k in pairs(place.map.info.exits) do
     local t = place.map.info.triggers[k]
     if t and not t.button then
-      local far = math.abs((t.x1 + t.x2 + 1) * CELL / 2 - o.x) + math.abs((t.y1 + t.y2 + 1) * CELL / 2 - o.y)
+      local far = away(t, o.x, o.y)
       if far < best then
         best, joined = far, place.data.joins[k] ~= nil
       end

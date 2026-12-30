@@ -89,6 +89,24 @@ assert(w.map == maps[1] and batches == 2 and #w:layers() == 2)
 assert(not w.blocked(50, 20) and maps[1].blocked(78, 20) and not w.blocked(78, 20), "the wall at the edge is gone")
 assert(w.blocked(78, 5) and w.blocked(140, 20), "other walls stay")
 assert(not w.blocked(1, 20) and w.blocked(1, 27), "ground that was opened")
+
+-- opened ground that runs across, 2 cells to the side for each one down: its edges are lines, not steps
+local open = { open = {}, region = { w = 40 } }
+for y = 0, 9 do
+  for x = 2 * y + 4, 2 * y + 8 do
+    open.open[y * 40 + x] = true
+  end
+end
+for y = 16, 55 do
+  local from, to = nil, nil
+  for x = 0, 319 do
+    if w.opened(open, x, y) then
+      from, to = from or x, x
+    end
+  end
+  assert(math.abs(from - 2 * y - 16) <= 2 and math.abs(to - 2 * y - 72) <= 2, y .. ": " .. from .. " to " .. to)
+end
+assert(not w.opened(open, 0, 20) and not w.opened(open, 300, 20))
 assert(w:join(2) == 2 and not w:join(5))
 assert(not w:free(2, 61, 20) and w:free(2, 66, 20))
 local to, k = w:other(78, 20)

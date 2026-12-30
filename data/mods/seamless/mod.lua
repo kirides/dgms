@@ -2,6 +2,6 @@
 -- game: plan.lua; where everything lies: <game>.lua, written by tools/seamless.lua. What is done with it: src/seamless.lua.
 return {
   id = "seamless",
-  game = { "dwds", "dawn" },
+  game = { "dwds" },
   run = "src.mods.seamless",
 }

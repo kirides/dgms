@@ -23,6 +23,7 @@ local CELL = 8
 local SEARCH = 128 -- px around the place where exit and entrance lie on each other
 local AROUND = { 120, 80 } -- px around the exit that are compared
 local ALIKE = 0.2 -- share of them that has to be the same
+local PLAIN = 0.25 -- what a px in a plain surface counts for: ground and water are the same everywhere
 local SAME = 24 -- so much may the three channels of a px differ together
 local HALF = CELL * CELL / 2 -- a cell with so many px to walk on is ground
 local HALFWAY = CELL / 2
@@ -112,6 +113,10 @@ local function register(e)
   local a, b = e.from, e.to
   local ox, oy = floor((e.x - e.ax) / CELL + 0.5) * CELL, floor((e.y - e.ay) / CELL + 0.5) * CELL
   local best = { 0, ox, oy }
+  local function detail(p, u, v) -- something is drawn there
+    local c = p.px[v * p.w + u]
+    return u + 2 < p.w and p.px[v * p.w + u + 2] ~= c or v + 2 < p.h and p.px[(v + 2) * p.w + u] ~= c
+  end
   for y = oy - SEARCH, oy + SEARCH, CELL do
     for x = ox - SEARCH, ox + SEARCH, CELL do
       local x1, x2 = max(0, x, e.x - AROUND[1]), min(a.w, x + b.w, e.x + AROUND[1])
@@ -119,13 +124,14 @@ local function register(e)
       local n, all = 0, 0
       for py = floor(y1), y2 - 1, 2 do
         for px = floor(x1), x2 - 1, 2 do
-          all = all + 1
+          local counts = (detail(a, px, py) or detail(b, px - x, py - y)) and 1 or PLAIN
+          all = all + counts
           local ca, cb = a.px[py * a.w + px], b.px[(py - y) * b.w + px - x]
-          if ca > 0 and cb > 0 and differ(ca, cb) < SAME then n = n + 1 end
+          if ca > 0 and cb > 0 and differ(ca, cb) < SAME then n = n + counts end
         end
       end
       -- little in common says little
-      local share = all > 0 and n / max(all, AROUND[1] * AROUND[2] / 8) or 0
+      local share = all > 0 and n / max(all, AROUND[1] * AROUND[2] / 16) or 0
       if share > best[1] then best = { share, x, y } end
     end
   end
@@ -192,12 +198,15 @@ local function slant(e, u, v)
   return (u / dx + v / dy) / 2, (u / dx - v / dy) / 2, dx, dy
 end
 
+local AHEAD = 6 -- a way opens that much before and behind the light, too, in the units of slant
+local BEHIND = 2 -- in p.glow: behind the light, not light itself
+
 -- The light of a joined exit: e.light = { x, y = its middle, b1, b2 = from where to where it goes }, and p.glow: cells
 -- that are not to be seen in the world. Behind the light there is a little ground, too, which looks as if it lay outside.
-local function light(e, is)
+local function light(e)
   local p, n, mx, my = e.from, 0, 0, 0
   near(p, e.x, e.y, function(u, v, i, c)
-    if is[p.px[i]] then
+    if p.shine[i] == 1 then
       n, mx, my, p.glow[c] = n + 1, mx + u, my + v, 1
     end
   end)
@@ -206,16 +215,43 @@ local function light(e, is)
   local l = { x = mx, y = my, b1 = 0, b2 = 0 }
   near(p, e.x, e.y, function(u, v, i, c)
     local a, b = slant(e, u - mx, v - my)
-    if is[p.px[i]] then
+    if p.shine[i] == 1 then
       l.b1, l.b2 = min(l.b1, b), max(l.b2, b)
     end
-    if p.walk[c] >= HALF and a > 0 then p.glow[c] = 1 end
+    if p.walk[c] >= HALF and a > 0 and p.glow[c] == 0 then p.glow[c] = BEHIND end
   end)
   e.light = l
 end
 
--- The colours that are only at exits; p.lit: the cells with one of them, at all exits of a place
-local function glow(places, links)
+-- How wide the ground is at an exit, straight across the way: e.gap, like e.light
+local WIDE = 13 -- at most that far to each side, in the units of slant
+local function gap(e)
+  local p, n = e.from, 0
+  local a0, _, dx, dy = slant(e, 0, 0)
+  if not a0 then return end
+  local function free(a, b)
+    local u, v = floor(e.x + dx * (a + b)), floor(e.y + dy * (a - b))
+    return u >= 0 and v >= 0 and u < p.w and v < p.h and p.free[v * p.w + u] == 1
+  end
+  while not free(-n, 0) do
+    n = n + 1
+    if n > GLOW.near[2] then return end
+  end
+  local b1, b2 = 0, 0
+  while b1 > -WIDE and free(-n, b1 - 1) do
+    b1 = b1 - 1
+  end
+  while b2 < WIDE and free(-n, b2 + 1) do
+    b2 = b2 + 1
+  end
+  local b = (b1 + b2) / 2
+  e.gap = { x = e.x + dx * (b - n), y = e.y - dy * (b + n), b1 = b1 - b, b2 = b2 - b }
+end
+
+-- The colours that are only at exits, and those that plan.light names (stripes): they may be elsewhere, too, so only lines
+-- of STRIPE px at an exit count. p.shine: the px of the light, p.lit: the cells with some of it, at all exits of a place
+local STRIPE = 6
+local function glow(places, links, stripes)
   local all, there, is = {}, {}, {}
   for _, p in ipairs(places) do
     local spot = ffi.new("uint8_t[?]", p.w * p.h)
@@ -232,7 +268,7 @@ local function glow(places, links)
       if spot[i] == 1 then there[c] = (there[c] or 0) + 1 end
     end
   end
-  for c, n in pairs(there) do
+  for c, n in pairs(stripes == false and {} or there) do
     if c > 0 and n >= GLOW.least and n / all[c] >= GLOW.share then
       is[c] = true
       note("light of the exits: %06x, %d px", c - 0x1000000, n)
@@ -240,14 +276,38 @@ local function glow(places, links)
   end
   for _, p in ipairs(places) do
     p.glow, p.lit = ffi.new("uint8_t[?]", p.cw * p.ch), ffi.new("uint8_t[?]", p.cw * p.ch)
+    p.shine = ffi.new("uint8_t[?]", p.w * p.h)
+    for i = 0, p.w * p.h - 1 do
+      if is[p.px[i]] then p.shine[i] = 1 end
+    end
+    for k in pairs(p.info.exits) do
+      local t = p.info.triggers[k]
+      if stripes and t and not t.button then
+        local x, y = middle(t)
+        near(p, x, y, function(u, _, i, cell)
+          for _, c in ipairs(p.walk[cell] > 0 and stripes or {}) do
+            local n = 0
+            while u + n < p.w and p.px[i + n] == c + 0x1000000 do
+              n = n + 1
+            end
+            if n >= STRIPE then ffi.fill(p.shine + i, n, 1) end
+          end
+        end)
+      end
+    end
     for y = 0, p.ch * CELL - 1 do
       for x = 0, p.cw * CELL - 1 do
-        if is[p.px[y * p.w + x]] then p.lit[floor(y / CELL) * p.cw + floor(x / CELL)] = 1 end
+        if p.shine[y * p.w + x] == 1 then p.lit[floor(y / CELL) * p.cw + floor(x / CELL)] = 1 end
       end
     end
   end
   for _, e in ipairs(links) do
-    light(e, is)
+    gap(e)
+    if stripes == false then
+      e.light = e.gap
+    else
+      light(e)
+    end
   end
 end
 
@@ -280,6 +340,7 @@ local function world(places)
     lane = ffi.new("uint8_t[?]", w * h),
     dear = ffi.new("uint8_t[?]", w * h),
     id = ffi.new("int32_t[?]", w * h),
+    over = {},
   }, W)
 end
 
@@ -328,6 +389,15 @@ function W:learn()
     self.right[i], self.right[i * N], self.down[i], self.down[i * N] = 0, 0, 0, 0
   end
   note("%d different tiles", n)
+end
+
+-- self.over[tile] = true: it is behind the light of an exit, but also where one walks elsewhere, so it can stay
+function W:beyond()
+  for _, p in ipairs(self.places) do
+    for c = 0, p.cw * p.ch - 1 do
+      if p.walk[c] >= HALF and p.glow[c] == 0 then self.over[p.id[c]] = true end
+    end
+  end
 end
 
 -- Minimum cut between nodes that have to stay with the old picture (-1) and those that take the new one (1).
@@ -427,34 +497,78 @@ function W:sight()
   self.walk, self.seen = walk, seen
 end
 
--- Where the light of an exit and that of the entrance behind it do not lie on each other, the way between them opens:
--- self.open = { x, y, w, h, ... } in cells
-function W:way(links)
-  self.open = {}
-  for _, e in ipairs(links) do
-    local back
-    for _, o in ipairs(links) do
-      if o.from == e.to and o.to == e.from and o.light then back = back or o end
+-- The exit of the place behind e that leads back to where e starts: there may be several ways between two places
+local function home(links, e, what)
+  local back, off
+  for _, o in ipairs(e[what] and links or {}) do
+    if o.from == e.to and o.to == e.from and o[what] then
+      local d = abs(o.x - e.ax) + abs(o.y - e.ay)
+      if not off or d < off then
+        back, off = o, d
+      end
     end
-    if e.light and back and e.from.nr < e.to.nr then
-      local x, y = e.from.x + e.light.x, e.from.y + e.light.y
-      local all, side = slant(e, back.from.x + back.light.x - x, back.from.y + back.light.y - y)
-      for cy = 0, all > 2 and self.h - 1 or -1 do
-        local from
-        for cx = 0, self.w do
+  end
+  return back
+end
+
+-- f(x, y, c) for the cells between two exits that belong together, from `ahead` before the first to `ahead` behind the
+-- second, `wider` than what lies there: the light or the ground
+local function between(w, links, what, ahead, wider, f)
+  for _, e in ipairs(links) do
+    local back = home(links, e, what)
+    if back and e.from.nr < e.to.nr then
+      local here, there = e[what], back[what]
+      local x, y = e.from.x + here.x, e.from.y + here.y
+      local all, side = slant(e, back.from.x + there.x - x, back.from.y + there.y - y)
+      local b1, b2, s0, s1 = here.b1, here.b2, 0, side
+      if what == "gap" then -- as wide as the narrower one of them, the other one may lie in a clearing
+        local more = here.b2 - there.b2
+        if more > 0 then
+          b1, b2, s0 = there.b1, there.b2, max(-more, min(more, side))
+        else
+          s1 = side - max(more, min(-more, side))
+        end
+      end
+      for cy = 0, w.h - 1 do
+        for cx = 0, w.w - 1 do
           local a, b = slant(e, cx * CELL + HALFWAY - x, cy * CELL + HALFWAY - y)
-          local b0 = b - side * a / all
-          local c = cy * self.w + cx
-          if cx < self.w and a > -2 and a < all + 2 and b0 >= e.light.b1 and b0 <= e.light.b2 then
-            from = from or cx
-            self.walk[c], self.lane[c] = CELL * CELL, 1
-          elseif from then
-            for _, v in ipairs({ from, cy, cx - from, 1 }) do
-              self.open[#self.open + 1] = v
-            end
-            from = nil
+          if a > min(0, all) - ahead and a < max(0, all) + ahead then
+            local far = all == 0 and 0 or max(0, min(1, a / all))
+            local b0 = b - s0 - (s1 - s0) * far
+            if b0 >= b1 - wider and b0 <= b2 + wider then f(cx, cy, cy * w.w + cx, e, all) end
           end
         end
+      end
+    end
+  end
+end
+
+-- Where the light of an exit and that of the entrance behind it do not lie on each other, there has to be ground between
+-- them. over: where one of the two pictures goes on, it is ground without this.
+-- self.open = { x, y, w, h, ... } in cells: from the ground of one exit to that of the other, where one can walk now
+function W:way(links, over)
+  between(self, links, "light", 2, 0, function(x, y, c, e, all)
+    for _, p in ipairs(over and { e.from, e.to } or {}) do
+      if x >= p.cx and y >= p.cy and x < p.cx + p.cw and y < p.cy + p.ch then return end
+    end
+    if all > 2 then
+      self.walk[c], self.lane[c] = CELL * CELL, 1
+    end
+  end)
+  local open = ffi.new("uint8_t[?]", self.w * self.h + 1)
+  between(self, links, "gap", AHEAD, 1.5, function(_, _, c) open[c] = 1 end)
+  self.open = {}
+  for y = 0, self.h - 1 do
+    local from
+    for x = 0, self.w do
+      local is = x < self.w and open[y * self.w + x] == 1
+      if is then
+        from = from or x
+      elseif from then
+        for _, v in ipairs({ from, y, x - from, 1 }) do
+          self.open[#self.open + 1] = v
+        end
+        from = nil
       end
     end
   end
@@ -526,7 +640,9 @@ end
 -- May the picture of p show its cell `at` in cell c of the world? own: it is at the place's own spot
 function W:may(c, p, at, own)
   if self.lock[c] > 0 then return own and self.lock[c] == p.nr end
-  if p.glow[at] == 1 or p.lit[at] == 1 and not own then return false end
+  if p.glow[at] > 0 or p.lit[at] == 1 and not own then
+    if p.glow[at] ~= BEHIND or not self.over[p.id[at]] or p.lit[at] == 1 then return false end
+  end
   -- ground looks like ground, and what one can't walk on does not
   local walk = self.walk[c]
   if walk >= HALF then return p.walk[at] >= HALF end
@@ -534,7 +650,18 @@ function W:may(c, p, at, own)
 end
 
 -- All places, each on its own ground, which stays as it is. Elsewhere the first one that has a picture
-function W:build(keep, runs)
+function W:build(keep, runs, whole)
+  for _, r in ipairs(whole) do
+    for nr, p in ipairs(self.places) do
+      for y = p.index == r.place and r.y or r.y + r.h, r.y + r.h - 1 do
+        for x = r.x, r.x + r.w - 1 do
+          local c = (p.cy + y) * self.w + p.cx + x
+          self.from[c], self.sx[c], self.sy[c], self.id[c] = nr, x, y, p.id[y * p.cw + x]
+          self.lock[c] = nr
+        end
+      end
+    end
+  end
   local near = ffi.new("uint8_t[?]", self.w * self.h) -- at a join the ground of both may be mixed
   local function mark(x, y)
     for v = max(0, y - MIX), min(self.h - 1, y + MIX) do
@@ -550,7 +677,7 @@ function W:build(keep, runs)
   for _, p in ipairs(self.places) do
     for sy = 0, p.ch - 1 do
       for sx = 0, p.cw - 1 do
-        if p.glow[sy * p.cw + sx] == 1 then mark(p.cx + sx, p.cy + sy) end
+        if p.glow[sy * p.cw + sx] > 0 then mark(p.cx + sx, p.cy + sy) end
       end
     end
   end
@@ -937,20 +1064,31 @@ local function region(maps, plan)
   end
   local links = exits(maps, places, byNumber)
   arrange(places, byNumber, links, plan.at)
-  glow(places, links)
+  for i = #links, 1, -1 do -- a way round may come back somewhere else: that exit stays as it is
+    local e = links[i]
+    local x, y = e.from.x + e.x - e.to.x - e.ax, e.from.y + e.y - e.to.y - e.ay
+    local along, beside = slant(e, -x, -y)
+    local longer = along and along > 0 and along < 2 * SEARCH and abs(beside) < 2 * CELL -- plan.at may stretch a way
+    if max(abs(x), abs(y)) > SEARCH and not longer then
+      note("exit %d of %d to %d is not joined: %d, %d px apart", e.k, e.from.index, e.to.index, x, y)
+      table.remove(links, i)
+    end
+  end
+  glow(places, links, plan.light)
   local w = world(places)
   seed = tonumber(os.getenv("SEED")) or plan.seed or seed
   w:learn()
+  if plan.over then w:beyond() end
   w:sight()
-  w:way(links)
+  w:way(links, plan.over)
   local keep = {}
   for _, p in ipairs(places) do
     for _, o in ipairs(maps.objects and maps.objects(p.index) or {}) do
       keep[#keep + 1] = { p = p, x = p.x + o.x, y = p.y + o.y }
     end
   end
-  w:build(keep, plan.runs or {})
-  w:mend(ROUNDS, tonumber(os.getenv("TURNS")) or TURNS)
+  w:build(keep, plan.runs or {}, plan.whole or {})
+  w:mend(ROUNDS, tonumber(os.getenv("TURNS")) or plan.turns or TURNS)
   local out = {}
   local function put(...) out[#out + 1] = string.format(...) end
   put("  {")
@@ -988,8 +1126,10 @@ local content = require("src.games").load(f:read("*a"))
 f:close()
 local out = {}
 for _, plan in ipairs(assert(require("data.mods.seamless.plan")[content.game.id], "nothing planned for this game")) do
-  note("%s", plan.id)
-  out[#out + 1] = region(content.maps, plan)
+  if not os.getenv("ONLY") or os.getenv("ONLY") == plan.id then
+    note("%s", plan.id)
+    out[#out + 1] = region(content.maps, plan)
+  end
 end
 print(([[
 -- Written by tools/seamless.lua out of the ROM of %s, see there; what is joined says plan.lua. Numbers only.

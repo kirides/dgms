@@ -3,6 +3,9 @@
 -- farm, so this says whether a story can be played to its end, not how hard it is.
 --   --story=seed=1,fast=8,steps=500     fast: updates for one picture; ends after so many things done, or the credits
 --   wild=0      random encounters: 0 none, 3 at most three in each place, -1 as many as in the game
+--   favour=12   World DS: only this favour, from the farm to its reward, with a save that is there (without --fresh). What
+--               it asks for of story, rank and points is given. 59, the last one, comes from the story: it is only played.
+--   with=71     this Digimon (its number) is in the team during the favour, for those who ask to see one
 --   film=60,frames=600     so many pictures of the game from second 60 on, one per update, with the way as dots
 -- Clock and random numbers are fixed, so the same options give the same run. It gets about by walking only: every step
 -- goes through the collision of the game, and the end says how far that was and whether the player ever moved without
@@ -67,12 +70,13 @@ end
 
 -- A list of directions, one for each step of the field, that ends where goal(x, y, vx, vy, trigger, inside) is true.
 -- loose: other rectangles may be entered on the way
-local function route(field, goal, loose)
+local function route(field, goal, loose, stride)
   local solid = {}
   for _, o in ipairs(field.objects) do
     if o.block and not o.hidden and not o.behind then solid[#solid + 1] = o end
   end
-  local wall, px, py = field.map.blocked, field.p.x, field.p.y
+  local world = field.world -- several places as one, see src/seamless.lua
+  local wall, px, py = (world or field.map).blocked, field.p.x, field.p.y
   local free = Walk.solid(wall, solid, px, py, U.body, U.speed)
   local function blocked(x, y)
     if wall(x, y) then return true end
@@ -83,7 +87,8 @@ local function route(field, goal, loose)
     return false
   end
   -- Most steps touch nothing: walls to the upper left of each px, and the cells of 8 px with a rectangle
-  local W, H, sum, body = field.map.w, field.map.h, {}, U.body
+  local X, Y, W, H = field:bounds()
+  local sum, body = {}, U.body
   for x = 0, W do
     sum[x] = 0
   end
@@ -91,13 +96,13 @@ local function route(field, goal, loose)
     local row, here = 0, y * (W + 1)
     sum[here] = 0
     for x = 1, W do
-      if blocked(x - 1, y - 1) then row = row + 1 end
+      if blocked(X + x - 1, Y + y - 1) then row = row + 1 end
       sum[here + x] = sum[here - W - 1 + x] + row
     end
   end
   local function step(p, vx, vy)
     local x, y = p.x + vx, p.y + vy
-    local x1, y2 = math.floor(x) - body.w, math.floor(y)
+    local x1, y2 = math.floor(x) - X - body.w, math.floor(y) - Y
     local x2, y1 = x1 + 2 * body.w, y2 - 2 * body.h
     if x1 >= 0 and y1 >= 0 and x2 <= W and y2 <= H then
       local low, high = y2 * (W + 1), y1 * (W + 1)
@@ -116,6 +121,16 @@ local function route(field, goal, loose)
       end
     end
   end
+  -- The rectangle that is entered. At a join it is none until the other place has ground there, and the ground alone leads
+  -- over, too (Field:step); second answer: is this a join?
+  local function entered(p, k)
+    if not world then return k end
+    local to = k and world:join(k)
+    if to then return world:free(k, p.x, p.y) and k or nil, true end
+    if k then return k end
+    to, k = world:other(p.x, p.y)
+    return k, to ~= nil
+  end
   local queue, seen, at = { { x = px, y = py, inside = field.inside } }, {}, 1
   while queue[at] do
     local n = queue[at]
@@ -123,7 +138,7 @@ local function route(field, goal, loose)
     for _, d in ipairs(WAYS) do
       local vx, vy = Walk.velocity(d[1], d[2], U.speed)
       local p, inside, steps, fine = { x = n.x, y = n.y }, n.inside, 0, true
-      for _ = 1, STRIDE do
+      for _ = 1, stride or STRIDE do
         local moved = step(p, vx, vy)
         steps = steps + 1
         local k
@@ -132,6 +147,8 @@ local function route(field, goal, loose)
         else
           inside = nil
         end
+        local join
+        k, join = entered(p, k)
         if goal(p.x, p.y, vx, vy, k, inside) then
           local list = {}
           for _ = 1, steps do
@@ -154,11 +171,11 @@ local function route(field, goal, loose)
           end
           return list, dots
         end
-        if k and not loose then fine = false end
+        if k and (join or not loose) then fine = false end -- beyond a join everything counts from another place
         if not moved or not fine then break end
       end
       if fine and (p.x ~= n.x or p.y ~= n.y) then
-        local id = math.floor(p.y / 2) * 4096 + math.floor(p.x / 2) + (inside and 0 or 0.5)
+        local id = math.floor((p.y - Y) / 2) * 8192 + math.floor((p.x - X) / 2) + (inside and 0 or 0.5)
         if not seen[id] then
           seen[id] = true
           queue[#queue + 1] = { x = p.x, y = p.y, inside = inside, d = d, from = n, steps = steps }
@@ -259,6 +276,36 @@ function M.install(text)
     end
   end
 
+  -- Only one favour: all that has to be before it is given
+  local function begin()
+    local content, st, id = App.content, App.state, o.favour
+    local Quests, cfg, q = require("src.quests"), App.content.game.quests, App.content.quests[id]
+    for i = 0, cfg.count - 1 do
+      if i ~= id then skip[i] = true end
+      for _, kind in ipairs({ "accepted", "known", "done" }) do
+        st.flags[cfg.flags[kind] + i] = nil
+      end
+    end
+    for i = 0, cfg.count - 1 do
+      if i ~= id and Quests.count(st, content) < q.needs.done then st.flags[cfg.flags.done + i] = true end
+    end
+    for f, wanted in pairs(q.needs.flags) do
+      st.flags[f] = wanted or nil
+    end
+    if o.with then table.insert(st.party, require("src.state").newMon(content, o.with, 50)) end
+    st.rank, st.points = math.max(st.rank or 0, q.needs.rank), math.max(st.points or 0, q.needs.points)
+    if q.ready then
+      st.flags[q.ready] = nil
+    else -- nobody on the farm asks for it, the story does, when the others are done
+      Plan.helper(content, st, q)
+      for i = 0, cfg.count - 1 do
+        st.flags[cfg.flags.done + i] = i ~= id or nil
+      end
+      st.flags[cfg.flags.accepted + id] = true
+    end
+    note()
+  end
+
   local entry, entered -- how things were when the player came into this place, and the field of it
   local function came(field)
     if entered == field.map then return end
@@ -275,10 +322,28 @@ function M.install(text)
 
   local function think(field)
     local st = App.state
-    local here = { map = field.index, trigger = -1, x = field.p.x, y = field.p.y, state = st, entry = entry }
+    local x, y = field.p.x, field.p.y
+    if field.world then -- on ground that this place alone does not have: as a save would have it
+      field:remember()
+      x, y = st.pos[1], st.pos[2]
+    end
+    local here = { map = field.index, trigger = -1, x = x, y = y, state = st, entry = entry }
     local function better(run, before, new) return #new > 0 or (run.state.rank or 0) > (before.rank or 0) end
+    if o.favour and App.content.quests[o.favour].ready then
+      local did, on = plan:favour(st, App.content, skip)
+      if did then
+        tell(did)
+        note()
+        if did:find("done$") then over = "favour done" end
+        return
+      end
+      if not on then
+        over = "favour not to be had"
+        return
+      end
+    end
     local list, looked = plan:search(here, better)
-    if not list then
+    if not list and not o.favour then
       local unions = App.content.union and not App.content.game.union.rules
       local did, on = plan:favour(st, App.content, skip, unions)
       if did and unions then -- to the counter
@@ -358,6 +423,11 @@ function M.install(text)
     return Walk.trigger(field.triggers, x, y) == at.event and not facing(field, x, y, face)
   end
 
+  -- Two rectangles of the same way out, and not of two ways to the same place
+  local function beside(a, b)
+    return a and math.abs(a.x1 + a.x2 - b.x1 - b.x2) + math.abs(a.y1 + a.y2 - b.y1 - b.y2) < 16
+  end
+
   -- Nobody speaks and nothing happens: on to the next thing
   local function idle(field)
     strong()
@@ -371,12 +441,16 @@ function M.install(text)
         if spoiled[name].till <= news then plan.bad[name] = nil end
       end
       tell("flags", table.concat(new, " "))
+      if o.favour and require("src.quests").has(App.state, App.content, "done", o.favour) then over = "favour done" end
     end
     local name = field.map.info.name
     if name and name ~= named then
       named = name
       tell("place", field.index, name)
       picture(name)
+    end
+    if at and at.join and field.index == at.join then -- over a join, without a break, by whichever of its rectangles
+      at.fired, happened = true, at.event
     end
     if at and at.fired then -- it is over
       done, at, answers = done + 1, nil, nil
@@ -400,7 +474,7 @@ function M.install(text)
       end
       if not steps then return end
       at = table.remove(steps, 1)
-      ways = nil
+      at.join, ways = at.rect and field.world and field.world:join(at.event), nil
       if at.map ~= field.index then -- something else happened
         at, steps = nil, nil
         return
@@ -427,11 +501,14 @@ function M.install(text)
       if look and field.direction(vx, vy, true) ~= look then return false end
       if at.slot then return facing(field, x, y, faces(vx, vy)) == at.slot end
       if at.rect.button then return usable(field, x, y, faces(vx, vy)) end
-      return k == at.event
+      return k == at.event or at.join and k and field.world:join(k) == at.join and beside(field.triggers[k], at.rect)
     end
     ways, dots = route(field, goal)
     if not ways then
       ways, dots = route(field, goal, true)
+    end
+    if not ways then -- narrow ways that the strides miss
+      ways, dots = route(field, goal, false, 1)
     end
     if not ways then
       if not at.failed then
@@ -484,8 +561,12 @@ function M.install(text)
 
   -- How far the player walks, and whether it ever gets somewhere without
   function Field:step()
-    local own, x, y = self == Scenes.top() and not self.events.busy, self.p.x, self.p.y
+    local own, x, y, index = self == Scenes.top() and not self.events.busy, self.p.x, self.p.y, self.index
     local over = step(self)
+    if self.index ~= index and self.world and self.world.at[index] then -- from which place it counts now
+      local dx, dy = self.world:shift(index, self.index)
+      x, y, ways = x + dx, y + dy, nil
+    end
     if own then
       local far = math.max(math.abs(self.p.x - x), math.abs(self.p.y - y))
       if far > 0 and not self.events.busy then
@@ -539,7 +620,10 @@ function M.install(text)
       last, quiet = name, 0
     end
     if name == "field" and top.events then
-      plan = plan or Plan.new(App.content, ever)
+      if not plan then
+        plan = Plan.new(App.content, ever)
+        if o.favour then begin() end
+      end
       if credits then
         over = "credits"
       elseif top.events.busy then

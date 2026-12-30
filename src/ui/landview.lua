@@ -548,7 +548,7 @@ function V.free(field) return field.land ~= nil and not field.pane and Settings.
 
 -- Behind the player: the eye is so many px of space away from his shoulders and looks along the ground, with a wide lens.
 -- A wall in between brings it nearer. It turns after him by itself while he walks and nobody turns it.
-local BY_HIM = { away = 150, up = 23, lens = 0.95, low = 0.58, near = 5, farthest = 7000, tilt = { -8, 60 }, usual = 14, zoom = { 0.6, 2 } }
+local BY_HIM = { away = 150, up = 23, lens = 0.95, low = 0.58, near = 5, farthest = 12000, tilt = { -8, 60 }, usual = 14, zoom = { 0.6, 2 } }
 local WALL = { skin = 5, least = 16, beside = 7, back = 3 } -- px: before a wall, at least, to each side; how soon it goes back
 local AFTER, WAITS = 55, 1.2 -- degrees a second, and seconds after the last turn by hand
 local rest, distance = 0, nil
@@ -635,7 +635,7 @@ end
 local by_him = {} -- what Land.look gets
 local function behind(field, x, y, h)
   local t = V.turn
-  h = h + BY_HIM.up
+  y, h = y - BY_HIM.up, h + BY_HIM.up -- above the same spot of the ground
   local want = BY_HIM.away / t.zoom
   local free = room(t, x, y, h, want, field.index)
   -- at once to it, and slowly back

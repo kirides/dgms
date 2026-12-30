@@ -490,6 +490,17 @@ local function spent()
   }
 end
 
+-- With the camera behind him he looks into the place he comes to: away from the way out, or to the middle if that is none
+function Field:into(t)
+  local dirs = t and t.dirs or {}
+  local dx, dy = (dirs.left and 1 or 0) - (dirs.right and 1 or 0), (dirs.up and 1 or 0) - (dirs.down and 1 or 0)
+  if dx == 0 and dy == 0 then dx, dy = self.map.w / 2 - self.p.x, self.map.h / 2 - self.p.y end
+  if dx == 0 and dy == 0 then return end
+  self.dir = Field.direction(dx, dy, true)
+  self.way, self.wayDir = math.deg(math.atan2(dx, 2 * dy)), self.dir
+  LandView.close = nil -- starts behind him
+end
+
 function Field:arrive(index, trigger)
   local before = spent()
   Disk.slowest, Disk.slowSize = 0, 0
@@ -513,6 +524,7 @@ function Field:arrive(index, trigger)
   if not (self.events and self.events.busy) then Rest.mark(self, { map = index, trigger = trigger }) end
   self:load(index, x, y, trigger)
   self.face, self.dir = "down", 7 -- everybody arrives facing the viewer, in all three games (0x021EEC76, 0x02176A8A)
+  if LandView.behind(self) then self:into(self.triggers[trigger]) end
   self.events:go()
   local d = spent()
   for i, v in ipairs(before) do

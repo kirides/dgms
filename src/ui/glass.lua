@@ -47,9 +47,8 @@ local CLEAR = [[
     float band = fract(s / 96.0) * 96.0;
     float shine = smoothstep(px, -px, abs(band - 30.0) - 9.0) + smoothstep(px, -px, abs(band - 47.0) - 2.5);
     over(k, light, shine * 0.42 * max(0.0, n.z) * min(1.0, 12.0 / px));
-    // where the edges are cut
-    vec3 most = abs(n);
-    over(k, light, 0.75 * smoothstep(0.02, 0.2, 1.0 - max(most.x, max(most.y, most.z))));
+    // where the edges are cut: they slant. Panes lie or stand upright, whichever way they are turned
+    over(k, light, 0.75 * smoothstep(0.02, 0.2, 1.0 - max(abs(n.z), length(n.xy))));
     if (skies > 0.0) over(k, mirrored(reflect(look, n)), 0.05 + 0.45 * flat_ * flat_);
     k.rgb = max(k.rgb - by * k.a, vec3(0.0));
     REST

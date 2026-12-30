@@ -333,6 +333,17 @@ do
   near(Solid.free(solid, -900, 200, 20, -700, 210, 30, 1), 1, "walls: outside")
 end
 
+-- "Very low": levels without textures, those far away simpler. Without them the simplest there is, and nobody else gets them
+do
+  local a = made()
+  local function part(name) return { { file = name, texture = "x.png", vertices = 3, corners = 3, box = { 0, 0, 100, 100 } } } end
+  a.high, a.medium, a.low, a.lowest, a.plain, a.plainer = nil, nil, part("low"), part("lowest"), part("plain"), part("plainer")
+  assert(Land.wanted(a, 1, "plain", 50, 50) == "plain" and Land.wanted(a, 1, "plain", 900, 50) == "plainer")
+  assert(Land.wanted(a, 1, "high", 50, 50) == "low" and Land.wanted(a, 1, "low", 5000, 50) == "lowest")
+  a.plain, a.plainer = nil, nil
+  assert(Land.wanted(a, 1, "plain", 900, 50) == "lowest")
+end
+
 -- A closed room: 2 is one, and its outside is not seen from there. In 3 the story changed the ground, and 4 has only a sign
 do
   local a = made()

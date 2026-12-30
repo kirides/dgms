@@ -24,7 +24,7 @@ local POSES = { [16] = { 0 }, [17] = { 0, "cheer" }, [18] = { 135 }, [19] = { 45
 local TURNING = 14
 local HALT = 0.08 -- seconds without a step until it stands
 local CHANGE = 0.14 -- seconds from one animation to the next
-local STEPS = { high = 1, medium = 1, low = 2 } -- frames for which the bones stay as they are
+local STEPS = { high = 1, medium = 1, low = 2, plain = 2 } -- frames for which the bones stay as they are
 local WIDEST = 0.85 -- how far it may reach to a side, for its height as a sprite
 local SUN = { -0.517, 0.776, 0.362 } -- where the light of the landscapes comes from: east, up, south
 local NONE = { 0, 0, 0, 0 }
@@ -61,7 +61,7 @@ local SLICE = 0.003 -- seconds of a frame for loading while somebody walks
 local turn -- the frame in which something was loaded already
 function F.ready(model, frame, atOnce)
   local detail = Settings.lands
-  if detail == "low" and love._os == "Vita" then detail = "lowest" end
+  if detail == "plain" or detail == "low" and love._os == "Vita" then detail = "lowest" end
   if not Model.has(model, detail) then
     if turn == frame and not atOnce then return nil end
     turn = frame

@@ -25,7 +25,7 @@ local Log = require("src.log")
 local floor, max, min = math.floor, math.max, math.min
 local L = {}
 
-L.LEVELS = { "high", "medium", "low", "lowest" }
+L.LEVELS = { "high", "medium", "low", "lowest", "plain", "plainer" } -- the last two have a colour for each face and no texture
 -- The pictures show the world from 30 degrees above, without perspective: a step to the north is half as long as one to
 -- the side
 local LIFT = 2 / math.sqrt(3) -- a px of height in the picture is so many in space
@@ -116,10 +116,12 @@ function L.fail(area, why)
 end
 
 local ORDER = {
-  high = { "high", "medium", "low", "lowest" },
-  medium = { "medium", "low", "high", "lowest" },
-  low = { "low", "lowest", "medium", "high" },
-  lowest = { "lowest", "low", "medium", "high" },
+  high = { "high", "medium", "low", "lowest", "plain", "plainer" },
+  medium = { "medium", "low", "high", "lowest", "plain", "plainer" },
+  low = { "low", "lowest", "medium", "high", "plain", "plainer" },
+  lowest = { "lowest", "low", "medium", "high", "plainer", "plain" },
+  plain = { "plain", "plainer", "lowest", "low", "medium", "high" },
+  plainer = { "plainer", "plain", "lowest", "low", "medium", "high" },
 }
 -- The files of a level of detail: that one, or the next one there is
 function L.files(area, detail)
@@ -136,9 +138,9 @@ end
 
 -- Only what is near the player is as fine as the setting says; from the first of these distances on it is one level
 -- simpler, from the second on two. In px of the picture, those to the north and south count twice as they are half as long.
-local RINGS = { high = { 700, 2000 }, medium = { 500, 1500 }, low = { 150 }, lowest = {} }
+local RINGS = { high = { 700, 2000 }, medium = { 500, 1500 }, low = { 150 }, lowest = {}, plain = { 150 }, plainer = {} }
 local SLACK = 120 -- further than that until it gets simpler again: who walks along such a line does not load all the time
-local AT = { high = 1, medium = 2, low = 3, lowest = 4 }
+local AT = { high = 1, medium = 2, low = 3, lowest = 4, plain = 5, plainer = 6 }
 function L.far(box, x, y)
   local dx, dy = max(box[1] - x, x - box[3], 0), max(box[2] - y, y - box[4], 0) * 2
   return math.sqrt(dx * dx + dy * dy)

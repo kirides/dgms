@@ -1056,6 +1056,7 @@ choice.figures.sprites = Ressourcen-Sprites
 choice.figures.low = 3D niedrig
 choice.figures.medium = 3D mittel
 choice.figures.high = 3D hoch
+choice.lands.plain = 3D sehr niedrig, ohne Texturen
 setting.farm = Farm oben rechts
 setting.partyCards = Team oben links
 setting.uiScale = Größe von Team und Tasten

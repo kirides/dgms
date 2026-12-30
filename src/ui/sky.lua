@@ -15,6 +15,7 @@ local LEVELS = {
   medium = { "medium", "low", "lowest", "high" },
   low = { "low", "lowest", "medium", "high" },
   lowest = { "lowest", "low", "medium", "high" },
+  plain = { "lowest", "low", "medium", "high" },
 }
 -- The picture for "high" has 16 MB. The Vita needed five seconds for it, each time, until there was no room for it any more
 local LARGEST = ({ Vita = "low", Android = "medium", iOS = "medium" })[love and love._os or ""]

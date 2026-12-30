@@ -4,7 +4,7 @@ import sys
 import re
 import numpy as np
 
-SIZE = {"high": 1024, "medium": 768, "low": 384, "lowest": 256}  # triangles of a piece, at most
+SIZE = {"high": 1024, "medium": 768, "low": 384, "lowest": 256, "plain": 512, "plainer": 256}  # triangles of a piece, at most
 BYTES = 20
 SPACE = (1, 2, 2 / 3 ** .5)  # px of a vertex -> px in space, see from() in src/land.lua
 
@@ -60,7 +60,7 @@ def main(area):
         open(file, "wb").write(v[way].tobytes() + new[t].astype("<u2").tobytes())
         before += 1; after += len(counts)
         return line[:line.rindex("}")].rstrip() + ", pieces = {" + ",".join(map(str, pieces)) + "} }" + line[line.rindex("}") + 1:]
-    text = re.sub(r'^ *\{ file = "(high|medium|low|lowest)_\d+\.bin".*$', part, text, flags=re.M)
+    text = re.sub(r'^ *\{ file = "(high|medium|low|lowest|plain|plainer)_\d+\.bin".*$', part, text, flags=re.M)
     open(path, "w", encoding="utf8", newline="").write(text); print(f"{area}: {before} parts, {after} pieces", flush=True)
 
 

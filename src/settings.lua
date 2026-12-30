@@ -123,6 +123,7 @@ S.list = {
     label = "setting.lands",
     choices = {
       { "off", "choice.off" },
+      { "plain", "choice.lands.plain" },
       { "low", "choice.figures.low" },
       { "medium", "choice.figures.medium" },
       { "high", "choice.figures.high" },

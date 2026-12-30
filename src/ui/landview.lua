@@ -38,7 +38,7 @@ local V = {}
 -- Px of the canvas for one of the view. The player can have fewer of them for the 3D picture alone: it is a canvas of its
 -- own anyway, and only drawn larger then.
 local function density() return View.density() * Settings.landScale end
-local MSAA = { high = 4, medium = 2, low = 0 }
+local MSAA = { high = 4, medium = 2, low = 0, plain = 0 }
 -- Px that everyone is nearer to the eye than the ground at their feet: what of them lies on the ground, like their shadow,
 -- would be in it otherwise. They stand less upright than they are, so that what is low and before them hides their feet, and
 -- a wall behind them does not take their heads
@@ -110,7 +110,7 @@ local STAND = [[
   }
 ]]
 local HEAD = new and "#pragma language glsl3\n" or ""
-local ground, holed, sea, fall, people, lying
+local ground, bare, holed, sea, fall, people, lying
 local function shaders()
   if ground then return end
   local head = HEAD
@@ -120,6 +120,15 @@ local function shaders()
     uniform float by; // as in G.darker
     vec4 effect(vec4 c, Image t, vec2 uv, vec2 p) {
       return vec4(max(Texel(t, uv).rgb * c.rgb * (2.0 - c.a) - by, vec3(0.0)), 1.0);
+    }
+    #endif]])
+  -- For parts whose faces have their colour in the vertices
+  bare = love.graphics.newShader(head .. "#ifdef VERTEX\n" .. STAND:gsub("REST", COLOUR) .. [[
+    #endif
+    #ifdef PIXEL
+    uniform float by;
+    vec4 effect(vec4 c, Image t, vec2 uv, vec2 p) {
+      return vec4(max(c.rgb * (2.0 - c.a) - by, vec3(0.0)), 1.0);
     }
     #endif]])
   -- The same with a hole around the player: what stands before him and is higher than his feet is left out there, with a
@@ -365,7 +374,7 @@ function V.leave(index)
 end
 
 local function meshOf(p, vertices, corners)
-  local mesh = love.graphics.newMesh(p.lit and LIT or FORMAT, p.vertices, "triangles", "static")
+  local mesh = love.graphics.newMesh((p.lit or p.plain) and LIT or FORMAT, p.vertices, "triangles", "static")
   mesh:setVertices(vertices)
   mesh:setVertexMap(corners, "uint16")
   vertices:release()
@@ -494,7 +503,7 @@ local function arrive(all, x, y)
     local p = Land.level(all.area, i, all.detail)
     local near = Land.far(p.box, x, y)
     if (not part.mesh or near == 0) and not needless(p) then
-      local level = near < CLOSE and all.detail or "lowest"
+      local level = near < CLOSE and all.detail or all.detail == "plain" and "plainer" or "lowest"
       level = select(2, Land.level(all.area, i, level))
       if part.level ~= level then load(all, i, level) end
     end
@@ -1307,10 +1316,14 @@ local function paint(field)
   scene.bloom, scene.mx, scene.my, scene.fine = true, mx, my, fine -- there is a Glow.bloom
   local under = Undersea.on(area)
   water_ = under and scene or nil
-  local land = hole(field, eye, mx, my, fine, at, scene) or Undersea.land(scene, area) or ground
-  send(land)
-  lg.setShader(land)
-  land:send("by", dark)
+  local land, now = hole(field, eye, mx, my, fine, at, scene) or Undersea.land(scene, area) or ground, nil
+  local function use(shader)
+    if shader == now then return end
+    now = shader
+    send(shader)
+    lg.setShader(shader)
+    shader:send("by", dark)
+  end
   lg.setDepthMode("less", true)
   lg.setBlendMode("replace", "premultiplied")
   lg.setColor(1, 1, 1)
@@ -1318,6 +1331,7 @@ local function paint(field)
     -- a wall right before the eye is not in the way; leaves have only one side
     if eye.free then lg.setMeshCullMode(p.spec.lit and "none" or "back") end
     if p.mesh and (p.stands or not p.spec.sprite) and (eye.behind or not p.spec.behind) and near(p.spec, eye, mx, my, fine, on.w, on.h, field.index) then
+      use(land == ground and p.spec.plain and bare or land)
       landscape(p, eye, mx, my, fine, on.w, on.h)
     end
   end

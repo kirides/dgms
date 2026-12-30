@@ -8,7 +8,7 @@ local Manifest = require("src.modding.manifest")
 local T = require("src.lang").text
 local P = { FOLDER = "mods" }
 local ABOUT = "mod" .. ".lua" -- what each of them has
-local FILES, LARGEST, ALL = 10000, 32 * 2 ^ 20, 1024 * 2 ^ 20 -- how many, bytes of one and of all together
+local FILES, LARGEST, ALL = 10000, 32 * 2 ^ 20, 2048 * 2 ^ 20 -- how many, bytes of one and of all together
 local packed = {} -- [id] = { path, size, time, files = { [path] = file }, file: the open one }
 
 local function fs() return love ~= nil and love.filesystem or nil end

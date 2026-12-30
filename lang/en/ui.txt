@@ -1032,6 +1032,7 @@ setting.reflections = Reflections in water
 setting.models = Battle sprites
 setting.lands = Places in 3D
 setting.walkers = Figures there in 3D
+setting.outline = Outline of 3D figures
 setting.landView = View in 3D
 choice.land.straight = as in the original
 choice.land.deep = with perspective

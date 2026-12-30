@@ -28,6 +28,9 @@ local WIDEST = 0.85 -- how far it may reach to a side, for its height as a sprit
 local SUN = { -0.517, 0.776, 0.362 } -- where the light of the landscapes comes from: east, up, south
 local NONE = { 0, 0, 0, 0 }
 local BEFORE = 3 -- px nearer than they are: no toes in the snow
+-- The dark line around them is the model once more, so many px in space larger and farther away: arms before the body get it, too
+local RIM, BEHIND = 0.6, 2
+local INK = { 0.09, 0.06, 0.07, 2 }
 
 -- Which model ----------------------------------------------------------------------------------------------------------
 
@@ -131,6 +134,7 @@ end
 local shaders, spot, disc = {}, nil, nil
 local VERTEX = [[
   uniform vec4 foot; // on the ground: x, y, height; px in space for a unit
+  uniform float rim; // px in space it is larger: the line
   uniform vec4 turned; // sine and cosine; how much nearer it is, and how flat its depth is
   ONTO
   vec4 position(mat4 all, vec4 v) {
@@ -138,14 +142,16 @@ local VERTEX = [[
     bend(v, p, n);
     p = vec3(p.x * turned.y + p.z * turned.x, p.y, p.z * turned.y - p.x * turned.x) * foot.w;
     normal = vec3(n.x * turned.y + n.z * turned.x, n.y, n.z * turned.y - n.x * turned.x);
+    p += normalize(normal + vec3(0.0, 0.0001, 0.0)) * rim;
     return onto(all, vec4(foot.x + p.x, foot.y + p.z * 0.5, foot.z + p.y * 0.8660254, 1.0));
   }
 ]]
 local PIXEL = [[
   uniform vec3 sun;
   uniform vec3 more;
-  uniform vec4 veil; // every other px in this colour: a figure lies over itself, so it can't be mixed in
+  uniform vec4 veil; // every other px in this colour: a figure lies over itself, so it can't be mixed in. a > 1: all in it
   vec4 effect(vec4 colour, Image t, vec2 uv, vec2 at) {
+    if (veil.a > 1.0) return vec4(veil.rgb, colour.a);
     if (veil.a > 0.0) {
       if (mod(floor(at.x) + floor(at.y), 2.0) < 0.5) discard;
       return vec4(veil.rgb, 1.0);
@@ -179,7 +185,9 @@ function F.draw(o, all, model, see)
   see.send(on)
   on:send("bones", unpack(s.bones))
   on:send("foot", { see.x, see.y, see.h, k })
-  on:send("turned", { math.sin(a), math.cos(a), BEFORE, see.over and 0.1 or 1 })
+  local turned = { math.sin(a), math.cos(a), BEFORE, see.over and 0.1 or 1 }
+  on:send("turned", turned)
+  on:send("rim", 0)
   on:send("sun", SUN)
   on:send("more", see.more)
   lg.setShader(on)
@@ -197,6 +205,13 @@ function F.draw(o, all, model, see)
   on:send("veil", NONE)
   lg.setDepthMode("lequal", true)
   draw()
+  if Settings.outline then
+    turned[3] = BEFORE - BEHIND
+    on:send("turned", turned)
+    on:send("rim", RIM)
+    on:send("veil", INK)
+    draw()
+  end
 end
 
 local new = love and love.getVersion and love.getVersion() >= 12

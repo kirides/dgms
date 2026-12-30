@@ -24,6 +24,9 @@ local LEVELS = {
   medium = { files = { "medium", "high", "low", "lowest" }, zoom = 3, ticks = 2, msaa = 2 },
   high = { files = { "high", "medium", "low", "lowest" }, zoom = 6, ticks = 1, msaa = 4 },
 }
+-- The dark line around a model: half a px of the sheet from the model itself, blown up and a little behind it, so that arms before the
+-- body get it, too, and half around all of it, which closes the gaps at sharp edges
+local RIM, BEHIND = 0.5, 1.5 -- px of the sheet
 local LARGEST = 1024 -- px of a side of a picture
 -- Pictures: room for six Digimon in three poses each and some more, so that none has to go while a battle begins. In the
 -- emulator of the Vita, what was painted soon after a canvas went was wrong now and then: the wheel lost its ground.
@@ -106,6 +109,7 @@ local function shader(count)
     or M.skinned(count, "varying vec3 normal;", [[
     uniform vec4 place; // px of the feet, px for a unit, and depth for one
     uniform vec4 turn;  // sine and cosine of the direction and of the tilt
+    uniform vec2 rim;   // for the line: how much larger, in units, and how much farther, in depth
     vec3 view(vec3 p) {
       p = vec3(p.x * turn.y + p.z * turn.x, p.y, p.z * turn.y - p.x * turn.x);
       return vec3(p.x, p.y * turn.w - p.z * turn.z, p.y * turn.z + p.z * turn.w);
@@ -115,15 +119,17 @@ local function shader(count)
       bend(v, p, n);
       p = view(p);
       normal = view(n);
+      p.xy += normalize(normal + vec3(0.0, 0.0, 0.0001)).xy * rim.x;
       vec4 s = all * vec4(place.x + p.x * place.z, place.y - p.y * place.z, 0.0, 1.0);
       // the two sides of a cape lie in the same place: the one that looks this way is a little nearer
-      s.z = clamp(0.5 - p.z * place.w - normalize(normal).z * 0.002, 0.0, 1.0) * s.w;
+      s.z = clamp(0.5 - p.z * place.w - normalize(normal).z * 0.002 + rim.y, 0.0, 1.0) * s.w;
       return s;
     }]], [[
+    uniform float ink; // 1: the line
     vec4 effect(vec4 colour, Image t, vec2 uv, vec2 at) {
       float light = smoothstep(-0.02, 0.06, dot(normalize(normal), vec3(-0.4216, 0.7027, 0.5731)));
       vec4 c = Texel(t, uv);
-      return vec4(c.rgb * colour.rgb * mix(vec3(0.66, 0.68, 0.82), vec3(1.0), light), 1.0);
+      return vec4(c.rgb * colour.rgb * mix(vec3(0.66, 0.68, 0.82), vec3(1.0), light) * (1.0 - ink) + vec3(0.09, 0.06, 0.07) * ink, 1.0);
     }]])
   return shaders[count]
 end
@@ -296,7 +302,7 @@ local function room(w, h, msaa)
   return layer
 end
 
-local function draw(model, all, out, name, back, share, zoom, msaa)
+local function draw(model, all, out, name, back, share, zoom, msaa, lined)
   local lg, on = love.graphics, room(out.w, out.h, msaa)
   local anim = model.animations[name] or model.animations.stand
   local a = all.model.anims[anim]
@@ -308,6 +314,8 @@ local function draw(model, all, out, name, back, share, zoom, msaa)
   s:send("turn", { math.sin(turn), math.cos(turn), math.sin(model.tilt), math.cos(model.tilt) })
   lg.setCanvas(on.depth and { on.canvas, depthstencil = on.depth } or { on.canvas, depth = true })
   lg.clear(0, 0, 0, 0, true, true)
+  s:send("rim", { 0, 0 })
+  s:send("ink", 0)
   lg.setShader(s)
   lg.setDepthMode("less", true)
   lg.setBlendMode("replace", "premultiplied")
@@ -315,10 +323,17 @@ local function draw(model, all, out, name, back, share, zoom, msaa)
     lg.setColor(p.colour)
     lg.draw(p.mesh)
   end
+  if lined then
+    s:send("rim", { RIM / model.scale, BEHIND * 0.45 / math.max(model.w, model.h) })
+    s:send("ink", 1)
+    for _, p in ipairs(all) do
+      lg.draw(p.mesh)
+    end
+  end
   lg.setDepthMode()
   lg.setCanvas(out.canvas)
   lg.clear(0, 0, 0, 0)
-  local e, far = outline(), math.max(1, zoom / 2) -- half a px of the sheet wide, at least one of the picture
+  local e, far = outline(), lined and math.max(1, zoom * RIM) or 0
   e:send("far", { far / on.w, far / on.h })
   lg.setShader(e)
   lg.setColor(1, 1, 1, 1)
@@ -328,7 +343,8 @@ end
 -- The picture of a model `share` (0 to 1) through a pose that lasts so many ticks, and px of it for one of the sheet;
 -- nil: the sheet is to be shown. back: seen from behind; wanted: how many px of the screen one of the sheet has; nil: as the last time
 function M.picture(model, name, back, share, ticks, wanted)
-  local detail = require("src.settings").models
+  local settings = require("src.settings")
+  local detail, lined = settings.models, settings.outline
   if detail == "low" and love._os == "Vita" then detail = "lowest" end
   local l = LEVELS[detail]
   if not l or model.broken then return nil end
@@ -338,7 +354,7 @@ function M.picture(model, name, back, share, ticks, wanted)
   local zoom = math.max(1, math.min(l.zoom, math.ceil(wanted - 0.01), fits))
   local steps = math.max(1, math.floor(ticks / l.ticks))
   local step = math.min(steps - 1, math.floor(share * steps))
-  local key = ("%d:%s:%s:%d:%d:%s"):format(numberOf(model), name, tostring(back), step, zoom, detail)
+  local key = ("%d:%s:%s:%d:%d:%s:%s"):format(numberOf(model), name, tostring(back), step, zoom, detail, tostring(lined))
   clock = clock + 1
   for _, c in ipairs(pictures) do
     if c.key == key then
@@ -352,7 +368,7 @@ function M.picture(model, name, back, share, ticks, wanted)
     local w, h, all = model.w * zoom, model.h * zoom, loaded(model, l)
     local c = canvas(w, h)
     c.key = nil
-    draw(model, all, c, name, back, step / steps, zoom, l.msaa)
+    draw(model, all, c, name, back, step / steps, zoom, l.msaa, lined)
     c.key, c.used = key, clock
     return c.canvas
   end)

@@ -17,6 +17,7 @@ local S = {
   lands = "high", -- places in 3D, where a resource pack has them: "off", or how fine (src/land.lua)
   landsOn = "high", -- what it was before it was switched off, see S.flat
   walkers = true, -- Digimon and people in those places as 3D models, where a resource pack has them
+  outline = true, -- a dark line around all 3D models, in battle and in those places
   landView = "free", -- they are seen in perspective and the player can turn the camera, "deep": he can't, or "straight" as
   -- in the original
   partyCards = false,
@@ -122,6 +123,7 @@ S.list = {
     },
   },
   { key = "walkers", label = "setting.walkers", choices = SWITCH },
+  { key = "outline", label = "setting.outline", choices = SWITCH },
   {
     key = "landView",
     label = "setting.landView",

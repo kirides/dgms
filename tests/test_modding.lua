@@ -455,6 +455,11 @@ assert(not apply("packed").packed and Packs.isPacked("packed"))
 put("packed", 'mod.item { id = "b", name = "B" }')
 assert(not apply("packed").packed and content.items[number("items", "packed:b")] and not Packs.isPacked("packed"))
 files["mods/half.zip"], files["mods/no_mod.zip"] = nil, nil
+-- One with a name that is not allowed is shown, does not stop the others, and can be deleted
+files["mods/bad 2.zip"] = Archive.zip({ { "mod.lua", 'return { id = "bad_2", api = 1, version = "1" }' } })
+assert(not apply("packed").packed and Mods.find("bad 2.zip").broken:find("a to z"))
+assert(Packs.remove("bad 2.zip") and not files["mods/bad 2.zip"])
+assert(not pcall(function() assert(Packs.open(Archive.zip({ { "mod.lua", 'return { id = "bad_2" }' } }), Mods.own)) end))
 p = assert(Packs.open(pack("packed-main/"), Mods.own))
 p.bytes = nil
 assert(Packs.install(p) and files["mods/packed/main.lua"] and not folders["mods/packed.new"])

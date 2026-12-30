@@ -30,6 +30,7 @@ local Solid = require("src.solid")
 local Sky = require("src.ui.sky")
 local Fluids = require("src.ui.fluids")
 local Glass = require("src.ui.glass")
+local Glow = require("src.ui.glow")
 local Perf = require("src.perf")
 local V = {}
 
@@ -349,6 +350,7 @@ function V.leave(index)
   Sky.leave()
   Fluids.leave()
   Glass.leave()
+  Glow.leave()
   if was then was.solid = nil end
   if shown then
     shown.canvas:release()
@@ -797,7 +799,7 @@ end
 local function flowing(all, send, seen, dark, t, eye, films)
   local lg, last = love.graphics, nil
   for i, p in ipairs(films and all.area.films or not films and all.area.fluids or {}) do
-    if p.kind ~= "glass" and seen(p) and (not films or Fluids.shader(all.area, p)) then
+    if not Fluids.apart(p) and seen(p) and (not films or Fluids.shader(all.area, p)) then
       local better = Fluids.shader(all.area, p)
       local shader = better or p.fall and fall or sea
       if last ~= shader then
@@ -818,19 +820,24 @@ local function flowing(all, send, seen, dark, t, eye, films)
   end
 end
 
--- Glass, when all that can be behind it is there
-local function panes(all, on, send, seen, dark, eye)
-  Glass.draw(all, {
+-- What shines, and glass when all that can be behind it is there. bloom: is there a Glow.bloom afterwards?
+local function panes(all, on, send, seen, dark, eye, t, bloom)
+  local scene = {
     send = send,
     seen = seen,
     dark = dark,
     eye = eye,
+    t = t,
     head = HEAD,
     stand = STAND,
     colour = COLOUR,
     canvas = on.canvas,
     bind = function() bind(on) end,
-  })
+    bloom = bloom,
+  }
+  Glow.draw(all, scene)
+  Glass.draw(all, scene)
+  return scene
 end
 
 local seaMesh
@@ -1282,9 +1289,10 @@ local function paint(field)
     flowing(here, send, seen, dark, field.t, eye, here.films)
   end
   water(area, eye, send, dark, field.t)
-  panes(here, on, send, seen, dark, eye)
+  local scene = panes(here, on, send, seen, dark, eye, field.t, true)
   local t2 = clock()
   everyone(field, eye, mx, my, fine, at, send)
+  Glow.bloom(scene)
   lg.setDepthMode()
   if Perf.on() then
     Perf.also("camera", t1 - t0)
@@ -1370,7 +1378,7 @@ local function still(all, at, cx, cy, w, h, fine, draw)
   local function seen(p) return near(p, eye, mx, my, fine, on.w, on.h) end
   flowing(all, send, seen, 0, love.timer.getTime(), eye)
   lg.setBlendMode("alpha")
-  panes(all, on, send, seen, 0, eye)
+  panes(all, on, send, seen, 0, eye, love.timer.getTime())
   local function sprites()
     lg.setShader(people)
     lg.setDepthMode("lequal", false)

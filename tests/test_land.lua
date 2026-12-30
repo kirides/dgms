@@ -332,4 +332,34 @@ do
   near(Solid.free(solid, 0, 200, 120, 200, 210, 130, 1), 1, "walls: above it")
   near(Solid.free(solid, -900, 200, 20, -700, 210, 30, 1), 1, "walls: outside")
 end
+
+-- What the better water needs, see src/ui/fluids.lua
+do
+  local a = made()
+  local film = { file = "film_1.bin", vertices = 3, corners = 3, box = { 0, 0, 9, 9 }, colour = { 0, 0, 1 }, bright = { 1, 1, 1 } }
+  a.films, a.shores = { film }, { file = "shores.png", cell = 4, reach = 64 }
+  assert(not Land.check(a))
+  film.colour = nil
+  assert(Land.check(a):find("^films:"))
+  a.films, a.shores = nil, { file = "shores.png" }
+  assert(Land.check(a):find("^shores:"))
+
+  -- Only strong devices have it, and only the two finer levels
+  local before, has, version = love, {}, 12
+  local function wanted(os, detail)
+    package.loaded["src.ui.fluids"], package.loaded["src.ui.sky"] = nil, nil
+    love = { _os = os, getVersion = function() return version end, graphics = { getSupported = function() return has end } }
+    return require("src.ui.fluids").wanted(detail)
+  end
+  has = { glsl3 = true, glsl4 = true }
+  assert(wanted("Windows", "high") and wanted("Android", "medium"))
+  assert(not wanted("Windows", "low") and not wanted("Android", "lowest") and not wanted("Vita", "high") and not wanted("Web", "high"))
+  has = { glsl3 = true, glsl4 = false } -- OpenGL ES 3.0
+  assert(not wanted("Android", "high"))
+  has, version = { glsl3 = true, glsl4 = true }, 11
+  assert(not wanted("Windows", "high"))
+  love = before
+  package.loaded["src.ui.fluids"], package.loaded["src.ui.sky"] = nil, nil
+end
+
 print("levels ok")

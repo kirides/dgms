@@ -327,6 +327,10 @@ It makes several parts at a time, and next time only those that have changed. `-
 - Things that are there only at times, like a rock in the way, belong into the collection "Story", as "sprite 357 21": the number of the map sprite and the place. In `area.lua` each is a part with `sprite = 357` and `at = { x, y }`, the spot of the sprite in px of the area. The game shows it instead of that sprite, as long as that is there.
 - `backs`: `{ [37] = { 0.64, 0, 0.77 } }`, the colour behind everything while the player is in that place. Without it, it is that of the game.
 - `fluids`: water and lava that move. Each has a `file` like the parts, `colour`, `bright` for its waves, and `fall = true` when it runs down; the texture coordinates of a fall are 1/1024 px across it and from its top down. The key `fluids` of `area.json` says which materials they are made of.
+- Water and lava look better with the levels `medium` and `high` on graphics chips with OpenGL ES 3.1 or more (`src/ui/fluids.lua`): foam, waves, the sky in the water, crust and bubbles on lava. Everything else has a simple version. What is red and hardly blue is lava, `kind = "lava"` or `kind = "water"` says it for certain.
+- `shores = { file = "shores.png", cell = 4, reach = 64 }`: where the shores and the feet of falls are and which way it flows, for this better water. `tools/places3d/shores.py` works it out from the finished area, run it last. Without it there is no foam.
+- `films`: like `fluids`, but thin and see-through, for water that is painted on the land. Only the better water has them. `over` is how much of the water's own colour lies over what is painted (0 to 1), `net` how strong the net of light in it is, `foam = 0` leaves the foam out, and `bed = true` is for the ground of the sea, which mirrors no sky.
+  `shores.py --films FILE` makes them: FILE names the height and the colours of that water for each area.
 
 In `resources.lua`, besides `file`:
 

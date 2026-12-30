@@ -4,6 +4,7 @@
 --   S.ready(area, detail)   loads the picture for that level of detail, where the area has one: area.sky = "name" is for
 --                           the files name_high.jpg, name_medium.jpg, name_low.jpg and name_lowest.jpg beside its meshes
 --   S.draw(area, eye, mx, my, fine, dark)   after the land, wherever nothing is
+--   S.picture(area)   the picture itself, nil: there is none. For what mirrors it
 --   S.leave()
 local Log = require("src.log")
 local S = {}
@@ -94,6 +95,8 @@ local function ball()
     vec4 effect(vec4 c, Image t, vec2 uv, vec2 p) { return vec4(max(Texel(t, uv).rgb - by, vec3(0.0)), 1.0); }
     #endif]])
 end
+
+function S.picture(area) return of == area and image or nil end
 
 function S.draw(area, eye, mx, my, fine, dark)
   if not image or of ~= area or not eye.far then return end

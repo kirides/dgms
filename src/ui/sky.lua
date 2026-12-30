@@ -1,0 +1,95 @@
+-- The sky around an area in 3D (src/ui/landview.lua): one picture on the inside of a ball that is endlessly far away. Across it
+-- goes once around, with the north in the middle and the east to the right; down from straight up to straight down, finest
+-- around the horizon: s from 1 to -1 is 90 (0.45 s + 0.55 s^3) degrees above it.
+--   S.ready(area, detail)   loads the picture for that level of detail, where the area has one: area.sky = "name" is for
+--                           the files name_high.jpg, name_medium.jpg, name_low.jpg and name_lowest.jpg beside its meshes
+--   S.draw(area, eye, mx, my, fine, dark)   after the land, wherever nothing is
+--   S.leave()
+local S = {}
+
+local RINGS, SIDES = 28, 48
+local LEVELS = {
+  high = { "high", "medium", "low", "lowest" },
+  medium = { "medium", "low", "lowest", "high" },
+  low = { "low", "lowest", "medium", "high" },
+  lowest = { "lowest", "low", "medium", "high" },
+}
+local new = love and love.getVersion and love.getVersion() >= 12
+local FORMAT = new and { { location = 0, format = "floatvec3" }, { location = 1, format = "floatvec2" } }
+  or { { "VertexPosition", "float", 3 }, { "VertexTexCoord", "float", 2 } }
+local mesh, shader, image, of, level
+
+function S.leave()
+  if image then image:release() end
+  image, of, level = nil, nil, nil
+end
+
+function S.ready(area, detail)
+  if of == area and level == detail then return end
+  S.leave()
+  of, level = area, detail
+  if not area.sky then return end
+  for _, name in ipairs(LEVELS[detail] or LEVELS.high) do
+    name = area.sky .. "_" .. name .. ".jpg"
+    local bytes = area.read(name)
+    if bytes then
+      local data = love.image.newImageData(love.filesystem.newFileData(bytes, name))
+      image = love.graphics.newImage(data, { mipmaps = true })
+      data:release()
+      image:setFilter("linear", "linear")
+      image:setWrap("repeat", "clamp")
+      return
+    end
+  end
+end
+
+local function ball()
+  local list, map = {}, {}
+  for r = 0, RINGS do
+    local s = 1 - 2 * r / RINGS
+    local up = math.rad(90 * (0.45 * s + 0.55 * s ^ 3))
+    for i = 0, SIDES do
+      local a, n = (i / SIDES - 0.5) * 2 * math.pi, r * (SIDES + 1) + i + 1
+      list[n] = { math.sin(a) * math.cos(up), -math.cos(a) * math.cos(up), math.sin(up), i / SIDES, r / RINGS }
+      if r < RINGS and i < SIDES then
+        for _, k in ipairs({ n, n + 1, n + SIDES + 1, n + 1, n + SIDES + 2, n + SIDES + 1 }) do
+          map[#map + 1] = k
+        end
+      end
+    end
+  end
+  mesh = love.graphics.newMesh(FORMAT, list, "triangles", "static")
+  mesh:setVertexMap(map)
+  shader = love.graphics.newShader((new and "#pragma language glsl3\n" or "") .. [[
+    #ifdef VERTEX
+    uniform vec4 page, side; // as in src/ui/landview.lua, page.z for the distance of the eye
+    vec4 position(mat4 all, vec4 v) {
+      vec2 r = vec2(v.x * side.x + v.y * side.y, v.y * side.x - v.x * side.y);
+      float into = -(r.y * side.w + v.z * side.z);
+      vec4 s = all * vec4(page.x * into + r.x * page.z, page.y * into + (r.y * side.z - v.z * side.w) * page.z, 0.0, into);
+      s.z = 0.99999 * s.w;
+      return s;
+    }
+    #endif
+    #ifdef PIXEL
+    uniform float by;
+    vec4 effect(vec4 c, Image t, vec2 uv, vec2 p) { return vec4(max(Texel(t, uv).rgb - by, vec3(0.0)), 1.0); }
+    #endif]])
+end
+
+function S.draw(area, eye, mx, my, fine, dark)
+  if not image or of ~= area or not eye.far then return end
+  if not mesh then ball() end
+  local lg = love.graphics
+  mesh:setTexture(image)
+  shader:send("page", { mx, my, fine * eye.far, 0 })
+  shader:send("side", { eye.cos, eye.sin, eye.down, eye.flat })
+  shader:send("by", dark)
+  lg.setShader(shader)
+  lg.setDepthMode("lequal", false)
+  lg.setColor(1, 1, 1)
+  lg.draw(mesh)
+  lg.setDepthMode("less", true)
+end
+
+return S

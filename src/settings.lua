@@ -133,7 +133,12 @@ S.list = {
   {
     key = "landView",
     label = "setting.landView",
-    choices = { { "straight", "choice.land.straight" }, { "deep", "choice.land.deep" }, { "free", "choice.land.free" } },
+    choices = {
+      { "straight", "choice.land.straight" },
+      { "deep", "choice.land.deep" },
+      { "free", "choice.land.free" },
+      { "behind", "choice.land.behind" },
+    },
   },
   { key = "farm", label = "setting.farm", choices = SWITCH },
   { key = "farmEvents", label = "setting.farmEvents", choices = SWITCH },

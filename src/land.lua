@@ -14,7 +14,9 @@
 --   L.height(area, x, y)    -> how high the ground is that is seen there, px
 --   L.stand(area, was, x, y) -> how high someone stands there, who was at was = { x, y, h } before; nil: nowhere
 --   L.look(x, y, h, deep, turn) -> eye: looks at the ground of height h that is seen at x, y; deep: in perspective;
---                              turn: from another side, { yaw, tilt, zoom }, in degrees and times
+--                              turn: from another side, { yaw, tilt, zoom }, in degrees and times; far: px to the eye instead of
+--                              the usual ones, near and farthest: what is seen, in times of them
+--   L.steer(turn, dx, dy), L.along(turn, dx, dy) -> a step on the screen, or on the ground before the eye, as one of the map
 --   L.spot(eye, x, y, h)    -> x, y from the middle of the view, how many times as large, how far behind the middle
 --   L.under(area, eye, x, y) -> which px of the area is seen there, from the middle of the view
 --   L.depth(eye, into)      -> what the depth buffer says for that, 0 (near) to 1
@@ -188,11 +190,13 @@ end
 
 function L.look(x, y, h, deep, turn)
   local yaw, tilt = math.rad(turn and turn.yaw or 0), math.rad(turn and turn.tilt or 30)
-  local eye = { x = x, y = y + h, h = h, far = deep and FAR / (turn and turn.zoom or 1) or nil, free = turn ~= nil }
+  local eye = { x = x, y = y + h, h = h, far = deep and (turn and turn.far or FAR / (turn and turn.zoom or 1)) or nil, free = turn ~= nil }
+  eye.near = turn and turn.near or NEAREST
   eye.cos, eye.sin, eye.down, eye.flat = math.cos(yaw), math.sin(yaw), math.sin(tilt), math.cos(tilt)
   if deep then
-    local a = FARTHEST / (FARTHEST - NEAREST)
-    eye.a, eye.b = a / eye.far, a - NEAREST * a
+    local farthest = turn and turn.farthest or FARTHEST
+    local a = farthest / (farthest - eye.near)
+    eye.a, eye.b = a / eye.far, a - eye.near * a
   else
     eye.a, eye.b = 1 / (2 * ROOM), 0.5
   end
@@ -214,7 +218,7 @@ function L.outside(eye, space, left, right, up, down)
     local w = eye.far and 1 + into / eye.far or 1
     a, b = a and rx < -left * w, b and rx > right * w
     c, d = c and ry < -up * w, d and ry > down * w
-    e = e and w <= NEAREST
+    e = e and w <= eye.near
   end
   return a or b or c or d or e
 end
@@ -242,7 +246,7 @@ function L.seen(eye, pieces, left, right, up, down, draw)
       and rx - ball * r <= right * w
       and ry + ball * u >= -up * w
       and ry - ball * d <= down * w
-      and (not far or w + ball * per > NEAREST)
+      and (not far or w + ball * per > eye.near)
     then
       if from_ and at - to > BETWEEN then
         draw(from_ + 1, to - from_)
@@ -256,7 +260,7 @@ function L.seen(eye, pieces, left, right, up, down, draw)
 end
 
 -- Is that spot behind the eye?
-function L.behind(eye, into) return eye.far ~= nil and 1 + into / eye.far <= NEAREST end
+function L.behind(eye, into) return eye.far ~= nil and 1 + into / eye.far <= eye.near end
 
 -- From another side: along the line of sight until it meets the ground. The heights only know what the picture shows, so
 -- what lies behind a wall there is passed.
@@ -283,6 +287,14 @@ function L.steer(turn, dx, dy)
   return x / long * was, y / long * was
 end
 
+-- The same on the ground itself, where all ways are as long in space: up is away from the eye
+local PACE = 1.35 -- times as fast as the px of the picture, which are twice as long to the north
+function L.along(turn, dx, dy)
+  local yaw = math.rad(turn.yaw)
+  local cos, sin = math.cos(yaw) * PACE, math.sin(yaw) * PACE
+  return dx * cos - dy * sin, (dx * sin + dy * cos) / 2
+end
+
 -- Who looks that way (Sprites.DIRS) is seen like this
 local ROUND = { 0, 1, 2, 3, 7, 6, 5, 4 } -- clockwise
 local AT = {}
@@ -293,7 +305,7 @@ function L.facing(turn, dir) return AT[dir] and ROUND[(AT[dir] - floor(turn.yaw 
 
 function L.spot(eye, x, y, h)
   local across, down, into = from(eye, x, y, h)
-  local s = eye.far and 1 / max(NEAREST, 1 + into / eye.far) or 1
+  local s = eye.far and 1 / max(eye.near, 1 + into / eye.far) or 1
   return across * s, down * s, s, into
 end
 
@@ -310,7 +322,7 @@ end
 
 function L.depth(eye, into)
   local z = eye.a * into + eye.b
-  return eye.far and z / max(NEAREST, 1 + into / eye.far) or z
+  return eye.far and z / max(eye.near, 1 + into / eye.far) or z
 end
 
 -- Parts that are there only in some places: what the story changes, or what lies elsewhere for one place

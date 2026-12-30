@@ -795,6 +795,7 @@ function Field:step()
   end
   if vx ~= 0 then self.right = vx > 0 end
   self.dir = Field.direction(vx, vy, true)
+  self.way, self.wayDir = math.deg(math.atan2(vx, 2 * vy)), self.dir -- in 3D, see src/ui/figures.lua
   local ox, oy = self.p.x, self.p.y
   self.walking = Walk.step(self:walls(), self.p, vx, vy, U.body)
   local k

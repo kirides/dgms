@@ -10,6 +10,7 @@
 --   V.still(area, detail), V.farm(...), V.release(all)   the picture of a farm, see there
 -- With the setting "free camera" the player can look from all sides:
 --   V.free(field)        is that so now?     V.turn  { yaw, tilt, zoom }, what is seen
+--   V.behind(field)      the same from close behind the player, see "Behind the player"
 --   V.steer(field, dt)   buttons and the right stick; also what is left of the way to where the camera should be
 --   V.swing(yaw, tilt, zoom)   turns it by so much     V.usual()  back to the view of the game
 --   V.heading(field, x, y)     the way on the map for one on the screen
@@ -24,6 +25,8 @@ local U = require("data.ui.field")
 local Reuse = require("src.reuse")
 local Native = require("src.native")
 local Figures = require("src.ui.figures")
+local Solid = require("src.solid")
+local Sky = require("src.ui.sky")
 local V = {}
 
 local MSAA = { high = 4, medium = 2, low = 0 }
@@ -53,7 +56,7 @@ local LIT = new
   or { { "VertexPosition", "float", 3 }, { "VertexTexCoord", "unorm16", 2 }, { "VertexColor", "byte", 4 } }
 local BYTES = 20 -- of a vertex: also its normal, for a light of our own one day
 
--- Free camera: degrees and times. Lower than this there would have to be a sky.
+-- Free camera: degrees and times. Lower than the first only where there is a sky.
 local TILT, ZOOM = { 20, 75 }, { 0.6, 2.5 }
 local SPEED = { yaw = 130, tilt = 60 } -- degrees a second
 local QUICK = 14 -- how soon the camera is where it should be, each second
@@ -322,6 +325,7 @@ function V.leave(index)
   if here and V.STAYS and index and Settings.lands == "off" and here.area.places[index] then return end
   free(here)
   here = nil
+  Sky.leave()
   if shown then
     shown.canvas:release()
     if shown.depth then shown.depth:release() end
@@ -477,6 +481,7 @@ function V.ready(area, index, x, y, on)
       all.parts[i] = all.parts[i] or { spec = p }
     end
     fluids(all)
+    Sky.ready(area, detail)
     arrive(all, x + at[1], y + at[2])
   end)
   if not ok then
@@ -533,15 +538,35 @@ V.turn = { yaw = 0, tilt = 30, zoom = 1 }
 local goal = { yaw = 0, tilt = 30, zoom = 1 }
 local function clamp(v, range) return math.max(range[1], math.min(range[2], v)) end
 
-function V.free(field) return field.land ~= nil and not field.pane and Settings.landView == "free" end
+function V.behind(field) return field.land ~= nil and not field.pane and Settings.landView == "behind" end
+function V.free(field) return field.land ~= nil and not field.pane and Settings.landView == "free" or V.behind(field) end
+
+-- Behind the player: the eye is so many px of space away from his shoulders and looks along the ground, with a wide lens.
+-- A wall in between brings it nearer. It turns after him by itself while he walks and nobody turns it.
+local BY_HIM = { away = 150, up = 23, lens = 0.95, low = 0.58, near = 5, farthest = 7000, tilt = { -8, 60 }, usual = 14, zoom = { 0.6, 2 } }
+local WALL = { skin = 5, least = 16, beside = 7, back = 3 } -- px: before a wall, at least, to each side; how soon it goes back
+local AFTER, WAITS = 55, 1.2 -- degrees a second, and seconds after the last turn by hand
+local rest, distance = 0, nil
+local function limits()
+  if Settings.landView == "behind" then return BY_HIM end
+  return { tilt = here and here.area.sky and { 6, TILT[2] } or TILT, zoom = ZOOM, usual = 30 }
+end
 
 function V.swing(yaw, tilt, zoom)
-  goal.yaw, goal.tilt, goal.zoom = goal.yaw + yaw, clamp(goal.tilt + tilt, TILT), clamp(goal.zoom * (zoom or 1), ZOOM)
+  local l = limits()
+  if yaw ~= 0 or tilt ~= 0 then rest = WAITS end
+  goal.yaw, goal.tilt, goal.zoom = goal.yaw + yaw, clamp(goal.tilt + tilt, l.tilt), clamp(goal.zoom * (zoom or 1), l.zoom)
+end
+
+-- To the back of the player
+local function after(field)
+  local way = field.way or 180
+  goal.yaw = goal.yaw + (180 - way - goal.yaw + 180) % 360 - 180
 end
 
 function V.usual()
   -- the short way round
-  goal.yaw, goal.tilt, goal.zoom = math.floor(goal.yaw / 360 + 0.5) * 360, 30, 1
+  goal.yaw, goal.tilt, goal.zoom = math.floor(goal.yaw / 360 + 0.5) * 360, limits().usual, 1
 end
 
 function V.steer(field, dt)
@@ -549,14 +574,27 @@ function V.steer(field, dt)
   if not V.free(field) then
     goal.yaw, goal.tilt, goal.zoom = 0, 30, 1
     t.yaw, t.tilt, t.zoom = 0, 30, 1
+    V.close = nil
     return
+  end
+  local close = V.behind(field)
+  if close ~= V.close then
+    V.close, distance = close, nil
+    V.usual()
+    if close then after(field) end
+    t.yaw, t.tilt, t.zoom = goal.yaw, goal.tilt, goal.zoom
   end
   local left, right = Input.isDown("tab_prev"), Input.isDown("tab_next")
   local x, y = Input.second()
   if left and right then
     V.usual()
+    if close then after(field) end
   else
     V.swing(((right and 1 or 0) - (left and 1 or 0) + x) * SPEED.yaw * dt, y * SPEED.tilt * dt)
+  end
+  rest = math.max(0, rest - dt)
+  if close and rest == 0 and field.walking and field.way then
+    goal.yaw = goal.yaw + math.sin(math.rad(180 - field.way - goal.yaw)) * AFTER * dt
   end
   local by = 1 - math.exp(-QUICK * dt)
   for k, v in pairs(goal) do
@@ -565,8 +603,48 @@ function V.steer(field, dt)
 end
 
 function V.heading(field, x, y)
+  if V.behind(field) then return Land.along(V.turn, x, y) end
   if not V.free(field) or math.abs(math.sin(math.rad(V.turn.yaw / 2))) < 0.02 then return nil end
   return Land.steer(V.turn, x, y)
+end
+
+-- How near the eye has to be so that nothing is between it and the player: to the middle of the view and to its corners
+local function room(turn, x, y, h, away, place)
+  local area = here.area
+  if area.solid == nil then area.solid = Solid.new(area) or false end
+  if not area.solid then return away end
+  local yaw, tilt = math.rad(turn.yaw), math.rad(turn.tilt)
+  local cos, sin, down, flat = math.cos(yaw), math.sin(yaw), math.sin(tilt), math.cos(tilt)
+  local fx, fy, fz, least = x, 2 * (y + h), Land.LIFT * h, 1
+  local ex, ey, ez = fx - sin * flat * away, fy + cos * flat * away, fz + down * away
+  for i = 0, 4 do
+    local a = i > 0 and (i % 2 * 2 - 1) * WALL.beside or 0
+    local b = i > 0 and (i > 2 and 1 or -1) * WALL.beside * 0.6 or 0
+    -- to the right of the view, and up in it
+    local rx, ry, rz = cos * a + sin * down * b, sin * a - cos * down * b, flat * b
+    least = math.min(least, Solid.free(area.solid, fx, fy, fz, ex + rx, ey + ry, ez + rz, place))
+  end
+  return least >= 1 and away or math.max(WALL.least, least * away - WALL.skin)
+end
+
+local by_him = {} -- what Land.look gets
+local function behind(field, x, y, h)
+  local t = V.turn
+  h = h + BY_HIM.up
+  local want = BY_HIM.away / t.zoom
+  local free = room(t, x, y, h, want, field.index)
+  -- at once to it, and slowly back
+  if not distance or free < distance then
+    distance = free
+  elseif here.back ~= field.t then
+    distance = distance + (free - distance) * math.min(1, WALL.back * math.max(0, field.t - (here.back or field.t)))
+  end
+  here.back = field.t
+  by_him.yaw, by_him.tilt, by_him.far = t.yaw, t.tilt, distance
+  by_him.near, by_him.farthest = BY_HIM.near / distance, BY_HIM.farthest / distance
+  local eye = Land.look(x, y, h, true, by_him)
+  eye.behind = true
+  return eye
 end
 
 -- Where the field looks: the eye, the middle of the canvas, and px of it for one of the area
@@ -586,6 +664,14 @@ local function look(field, coming)
     local down = (coming and field.raise or field.raised) * fine
     local across = w2 * fine
     if field.beside then across = math.max(across, (field.beside + U.upper.clear) * View.density()) end
+    if V.behind(field) then
+      if not (field.look and (field.look.free or field.look ~= field.p)) then -- he himself, not what is before him
+        local r = field.glide
+        mx, my = field.p.x - (r and r.x or 0), field.p.y - (r and r.y or 0)
+      end
+      local eye = behind(field, mx + at[1], my + at[2], h)
+      return eye, w2 * fine, 2 * h2 * fine * BY_HIM.low + down, 2 * h2 * fine * BY_HIM.lens / eye.far, at
+    end
     return Land.look(mx + at[1], my + at[2], h, true, V.turn), across, h2 * fine + down, fine * V.turn.zoom, at
   end
   local deep = Settings.landView ~= "straight"
@@ -803,6 +889,28 @@ local function smooth(field, o)
   return x / (2 * n + 1), y / (2 * n + 1), way
 end
 
+-- From behind the player his team would be in the way: there it goes to both sides of him, where the ground is as high
+local BESIDES = { -30, 30, -46 } -- px of space to the right of the view
+local function aside(field, eye, o, x, y)
+  local want, i = 0, nil
+  for k = 1, 3 do
+    if field.slots[k] == o then i = k end
+  end
+  if not i then return x, y end
+  local h = Land.height(here.area, x, y)
+  for part = 1, 0.25, -0.25 do
+    local by = BESIDES[i] * part
+    if math.abs(Land.height(here.area, x + eye.cos * by, y + eye.sin * by / 2) - h) < 6 then
+      want = by
+      break
+    end
+  end
+  here.aside = here.aside or {}
+  local now = here.fresh and want or here.aside[i] or 0
+  here.aside[i] = now + (want - now) * (math.abs(want) < math.abs(now) and 2 or 0.5) * SMOOTH -- soon away from an edge
+  return x + eye.cos * now, y + eye.sin * now / 2
+end
+
 -- As a model of a resource pack, if there is one; false: as a sprite
 local see = { stand = STAND, more = { 0, 0, 0 } }
 local function figure(field, o, eye, x, y, way, over, dim, send)
@@ -820,6 +928,7 @@ local function figure(field, o, eye, x, y, way, over, dim, send)
   see.x, see.y, see.h, see.way, see.over, see.t, see.send = x, y + h, h, way, over, field.t, send
   see.veil = o == player and eye.free and VEIL or nil
   see.alpha = o.ghost and field.events.alpha or 1
+  if eye.behind and into < -eye.far + 34 then return true end -- the eye would be in it
   if o.behind and not o.away then see.alpha = see.alpha * apart(field, o) end
   if see.alpha <= 0 then return true end
   love.graphics.origin()
@@ -903,6 +1012,11 @@ local function everyone(field, eye, mx, my, fine, at, send)
     local o = e.o
     local who = o == field.p and hero(field, walking) or o
     local x, y, way = smooth(field, o)
+    if o == field.p and eye.behind and field.wayDir == field.dir then way = field.way end
+    if eye.behind and o.behind and not o.away then
+      local ax, ay = aside(field, eye, o, x + at[1], y + at[2])
+      x, y = ax - at[1], ay - at[2]
+    end
     if eye.free and area.flat and area.flat[o.number] then
       local px, py = x + at[1], y + at[2]
       local cx, cy = Sprites.middle(o.sprite, o.dir)
@@ -997,6 +1111,7 @@ local function paint(field)
     end
   end
   lg.setMeshCullMode("none")
+  if eye.free then Sky.draw(area, eye, mx, my, fine, dark) end
   flowing(here, send, function(p)
     return near(p, eye, mx, my, fine, on.w, on.h, field.index)
   end, dark, field.t)

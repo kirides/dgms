@@ -461,9 +461,15 @@ local function tools(content, mod, set)
   --   enemies(state, content, wild, enemies, rng)   a battle begins. `enemies` are fighters (St.newWild), and others may
   --     be put into the list: src/grown.lua makes them. wild: the group or story battle; wild.fixed = of the story,
   --     wild.mod = what a mod gave to Events:battle
+  --   drawn(state, content, wild, enemies, rng)   the same when it is settled who fights. That can be long before the
+  --     battle, or without one: with the mod "roaming" they walk about on the map until then
   --   day(state, content)   a day has passed on the farms
   --   place(state, content, field)   the player can walk about in a place: after arriving, and after each talk or scene
   --   walk(state, content, field)   the player has walked for a step, 60 a second; true: no random encounter comes of it
+  --   tick(state, content, field)   a field step, 60 a second, also while a scene plays (field.events.busy); true: another
+  --     scene has come up, for example a battle (Field:meet)
+  --   seen(state, content, field)   the player walks where wild ones live; true: a mod shows them on the map, so none come
+  --     by chance
   --   areas(state, content, areas)   the travel gate opens; areas[i] = { k, name, ... }, `boss` shows a banner
   function add.hook(name, f)
     local hooks, list = {}, {}

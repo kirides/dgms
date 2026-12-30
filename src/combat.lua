@@ -313,6 +313,31 @@ function C.begin(content, units)
   C.steps(units)
 end
 
+-- One side was taken by surprise: all of the other act once before any of it, however fast it is. Among themselves they
+-- keep their order, and from their next turn on the speed counts as ever. enemies: is it they who begin?
+local GAP = 10 -- between two clocks, see `pay`
+function C.surprise(units, enemies)
+  local list, limit = {}, math.huge
+  for i, m in ipairs(units) do
+    if body(m).hp > 0 then
+      if (m.enemy or false) == enemies then
+        list[#list + 1] = { m = m, i = i }
+      else
+        limit = math.min(limit, m.clock)
+      end
+    end
+  end
+  table.sort(list, function(a, b)
+    if a.m.clock ~= b.m.clock then return a.m.clock < b.m.clock end
+    return a.i < b.i
+  end)
+  for i = #list, 1, -1 do
+    local m = list[i].m
+    m.clock = math.min(m.clock, limit - GAP)
+    limit = m.clock
+  end
+end
+
 function C.clear(units)
   for _, m in ipairs(units) do
     m.clock, m.step, m.status, m.mods, m.guarding, m.protects, m.support, m.lends =

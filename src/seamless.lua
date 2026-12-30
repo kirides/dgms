@@ -143,7 +143,7 @@ local AROUND = 12 -- cells
 -- px to one side and the other
 local BETWEEN = { { 8, 0 }, { 0, 8 }, { 16, 0 }, { 16, 8 }, { 16, -8 }, { 12, 12 }, { 12, -12 } }
 -- Where the landscape has more room between them than that, a path as wide as this is opened from the one to the other.
-local PATH = 14 -- px to each side
+local PATH = 18 -- px to each side
 -- The cells of place p that lie free around x, y (px of the world): { x, y, distance }, only those near the closest
 local function ground(p, x, y)
   local list, best = {}, math.huge
@@ -163,6 +163,20 @@ local function ground(p, x, y)
   return near
 end
 
+function W:strip(a, b)
+  local dx, dy = b[1] - a[1], b[2] - a[2]
+  local long = dx * dx + dy * dy
+  for cy = floor((math.min(a[2], b[2]) - PATH) / CELL), floor((math.max(a[2], b[2]) + PATH) / CELL) do
+    for cx = floor((math.min(a[1], b[1]) - PATH) / CELL), floor((math.max(a[1], b[1]) + PATH) / CELL) do
+      local x, y = cx * CELL + CELL / 2, cy * CELL + CELL / 2
+      local at = long > 0 and math.max(0, math.min(1, ((x - a[1]) * dx + (y - a[2]) * dy) / long)) or 0
+      if (a[1] + dx * at - x) ^ 2 + (a[2] + dy * at - y) ^ 2 < PATH * PATH then
+        self.open[cy * self.region.w + cx] = true
+      end
+    end
+  end
+end
+
 -- The shortest way from the exit of one place to where one arrives in the next
 function W:path(p, x1, y1, q, x2, y2)
   local a, b, least
@@ -176,17 +190,9 @@ function W:path(p, x1, y1, q, x2, y2)
     end
   end
   if not a then return end
-  local dx, dy = b[1] - a[1], b[2] - a[2]
-  local long = dx * dx + dy * dy
-  for cy = floor((math.min(a[2], b[2]) - PATH) / CELL), floor((math.max(a[2], b[2]) + PATH) / CELL) do
-    for cx = floor((math.min(a[1], b[1]) - PATH) / CELL), floor((math.max(a[1], b[1]) + PATH) / CELL) do
-      local x, y = cx * CELL + CELL / 2, cy * CELL + CELL / 2
-      local at = long > 0 and math.max(0, math.min(1, ((x - a[1]) * dx + (y - a[2]) * dy) / long)) or 0
-      if (a[1] + dx * at - x) ^ 2 + (a[2] + dy * at - y) ^ 2 < PATH * PATH then
-        self.open[cy * self.region.w + cx] = true
-      end
-    end
-  end
+  self:strip({ x1, y1 }, a)
+  self:strip(a, b)
+  self:strip(b, { x2, y2 })
 end
 
 function W:bridge()

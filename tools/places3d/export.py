@@ -138,7 +138,7 @@ for group in high:
     for o, _ in group: scene.collection.objects.link(o)
 BUILT = ("crate", "stool", "ladder", "block", "portal", "signal", "totem")  # small parts close to each other
 THIN = ("ladder", "rail", "fence", "gate", "bridge", "pole", "rope")  # nothing would be left of them with few triangles
-BOXES = ("crate", "block")  # with few triangles only their hull is left, their texture shows the rest
+BOXES = ("crate", "block")  # with few triangles only their hull is left, their texture shows the rest; heaps too
 PROPS = ("berg", "cone", "heap", "ball", "flat", "drift", "crate", "stool", "ladder", "block", "portal", "signal", "totem", "foam")
 
 everything = bmesh.new()
@@ -178,8 +178,9 @@ def face_out(o):
     bm = bmesh.new(); bm.from_mesh(o.data)
     if any(len(e.link_faces) == 1 for e in bm.edges):
         bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)  # all of a piece to the same side; which one, most faces say
-        def free(at, n): return any(n.dot(eye) > 0 and SCENE.ray_cast(at + n * .02 + eye * .02, eye)[0] is None for eye in EYES)
+        bm.normal_update()  # faces next to each other that look about the same way are turned together
+        # From how many sides: a ramp without a bottom is seen from below too, but only from a few
+        def free(at, n): return sum(n.dot(eye) > 0 and SCENE.ray_cast(at + n * .02 + eye * .02, eye)[0] is None for eye in EYES)
         left = set(bm.faces); wrong = []
         while left:
             piece = [left.pop()]; votes = 0
@@ -187,7 +188,7 @@ def face_out(o):
                 at = f.calc_center_median(); votes += (free(at, f.normal) - free(at, -f.normal)) * f.calc_area()
                 for e in f.edges:
                     for g in e.link_faces:
-                        if g in left: left.remove(g); piece.append(g)
+                        if g in left and g.normal.dot(f.normal) > .5: left.remove(g); piece.append(g)
             if votes < 0: wrong += piece
         if wrong: bmesh.ops.reverse_faces(bm, faces=wrong)
         bm.to_mesh(o.data)
@@ -243,7 +244,7 @@ def copied(o, kind, l):
     n = len(bm.faces); bm.to_mesh(me); bm.free()
     if n == 0: return None
     small = bpy.data.objects.new("low " + o.name, me); scene.collection.objects.link(small)
-    if l["least"] < 100 and any(b in kind for b in BOXES):
+    if l["least"] < 100 and any(b in kind for b in BOXES) or l["least"] < 300 and ("crate" in kind or "heap" in kind):
         bm = bmesh.new(); bm.from_mesh(me); hull = bmesh.ops.convex_hull(bm, input=bm.verts)
         bmesh.ops.delete(bm, geom=[g for g in bm.faces if g not in set(hull["geom"])], context="FACES")
         bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(5), verts=bm.verts, edges=bm.edges)
@@ -560,7 +561,12 @@ for lname, l in LEVELS.items():
     if ONLY and lname not in ONLY.split(","): continue
     for i in range(COUNT):
         if PARTS and str(i + 1) not in PARTS.split(","): continue
-        if i == len(high): crowd(lname, l, i); continue
+        if i == len(high):
+            for less in (1, .75, .55, .4):
+                try: crowd(lname, dict(l, most=int(l["most"] * less), side=min(l["side"], 1024)), i); break
+                except TooMany as e: print("AGAIN", e, flush=True)
+            else: raise SystemExit(f"{lname} {i + 1}: too many corners")
+            continue
         group = high[i]
         if i not in wholes:
             for x, kind in group:
@@ -569,7 +575,7 @@ for lname, l in LEVELS.items():
                 bmesh.ops.reverse_faces(bm, faces=[f for f in bm.faces if f.normal.z < 0]); bm.to_mesh(x.data); bm.free()
             wholes[i] = joined(group)
         for less in (1, .75, .55, .4):  # a part has room for 65535 corners, and angular things have many
-            try: part(group, wholes[i], lname, dict(l, most=l["most"] * less), i); break
+            try: part(group, wholes[i], lname, dict(l, most=l["most"] * less, side=l["side"] if i < len(parts) else min(l["side"], 1024)), i); break
             except TooMany as e: print("AGAIN", e, flush=True)
         else: raise SystemExit(f"{lname} {i + 1}: too many corners")
 

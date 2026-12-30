@@ -9,8 +9,10 @@
 #   shift: [x, y] px that the middle of the world is away from the middle of the picture
 #   around: collections with what lies around the maps, like trees and rocks up to the horizon. What is near is shown:
 #           large things as parts of their own, things that are there many times share one small mesh each
+#   groups: 8: of what is there many times, so many times 300 are shown, 4 times if nothing is said
 #   floor: [columns, rows]: into so many parts a painted "Water" is cut, which is no water then but the ground
 #   fine: 2.5: so many times the usual triangles, for a room, of which only one is shown at a time
+#   sharp: 2: textures of low and lowest have sides so many times as long, for a small area with fine paint
 #   moved: { number of a part: [place, x, y, w, h, dx, dy] }: while the player is in this place, the part lies dx, dy px away
 #           from where it is else, and so does the ground in that part of the picture. For a place whose halves the landscape
 #           has further apart than the picture
@@ -56,8 +58,10 @@ LEVELS = {
     "low": dict(side=512, ground=1.4, other=3, least=70, most=12000),
     "lowest": dict(side=256, ground=.7, other=1.2, least=24, most=3500),  # what is far away on small devices
 }
+for n in ("low", "lowest"): LEVELS[n]["side"] *= AREA.get("sharp", 1)
 for l in LEVELS.values():
     for k in ("ground", "other", "least", "most"): l[k] = l[k] * AREA.get("fine", 1)
+for n, l in LEVELS.items(): l["packed"] = n in ("low", "lowest")
 TO_EYE = Vector((0, -math.cos(math.radians(30)), math.sin(math.radians(30))))
 
 if "scene" in AREA: bpy.context.window.scene = bpy.data.scenes[AREA["scene"]]
@@ -69,6 +73,14 @@ water = [o for o in bpy.data.objects if any(c.name == "Water" for c in o.users_c
 level = min((o.matrix_world @ v.co).z for o in water for v in o.data.vertices) if water else None
 CX, CY = W / 2 + AREA.get("shift", [0, 0])[0], H / 2 + AREA.get("shift", [0, 0])[1]  # px of the middle of the world
 def ground_at(sx, sy): return Vector(((sx - CX) / 16, (CY - sy) / 8, 0))  # what has no height at this px of the picture
+
+# What one would see through water and glass is missing in what is baked, they would become grey: here they are solid
+for m in bpy.data.materials:
+    if not m.use_nodes or not any(w in m.name.lower() for w in ("water", "glass", "river")): continue
+    for n in [n for n in m.node_tree.nodes if n.type == "MIX_SHADER"]:
+        kinds = {i.links[0].from_node.type: i.links[0].from_socket for i in n.inputs[1:] if i.links}
+        if set(kinds) != {"BSDF_TRANSPARENT", "BSDF_PRINCIPLED"}: continue
+        for to in [l.to_socket for l in n.outputs[0].links]: m.node_tree.links.new(kinds["BSDF_PRINCIPLED"], to)
 
 # Everything as meshes of its own at its place in the world, modifiers applied
 def solid(o, depsgraph):
@@ -138,6 +150,7 @@ for group in high:
     for o, _ in group: scene.collection.objects.link(o)
 BUILT = ("crate", "stool", "ladder", "block", "portal", "signal", "totem")  # small parts close to each other
 THIN = ("ladder", "rail", "fence", "gate", "bridge", "pole", "rope")  # nothing would be left of them with few triangles
+WAYS = ("bridge", "plank")  # all of their boards are shown, as there is nothing under them
 BOXES = ("crate", "block")  # with few triangles only their hull is left, their texture shows the rest; heaps too
 PROPS = ("berg", "cone", "heap", "ball", "flat", "drift", "crate", "stool", "ladder", "block", "portal", "signal", "totem", "foam")
 
@@ -284,28 +297,57 @@ def thinned(o, ratio):
 # A thing built of many simple pieces, like boards and slabs, would fall apart: its pieces stay as they are or, when they are
 # among the smallest, are left out, since the picture on what is behind them shows them too. Gives what is left to thin out
 SIMPLE = 40  # triangles
-def sorted_pieces(small, want):
-    bm = bmesh.new(); bm.from_mesh(small.data); bm.faces.ensure_lookup_table(); seen = set(); pieces = []
-    for f in bm.faces:
-        if f in seen: continue
-        seen.add(f); todo = [f]; faces = []
-        while todo:
-            g = todo.pop(); faces.append(g)
-            for e in g.edges:
-                for h in e.link_faces:
-                    if h not in seen: seen.add(h); todo.append(h)
-        co = [v.co for g in faces for v in g.verts]
-        size = sorted(max(c[k] for c in co) - min(c[k] for c in co) for k in range(3))
-        pieces.append((size[2] * max(size[1], .1), faces))
+LARGE = 12  # length * width from which a floor or a wall always stays: without it one would look into nothing
+def sorted_pieces(small, want, way=False):
+    bm = bmesh.new(); bm.from_mesh(small.data)
     def plain(p): return len(p[1]) <= SIMPLE or sum(f.calc_area() for f in p[1]) > .3 * len(p[1])  # or a floor with many corners
+    def split():
+        bm.faces.ensure_lookup_table(); seen = set(); pieces = []
+        for f in bm.faces:
+            if f in seen: continue
+            seen.add(f); todo = [f]; faces = []
+            while todo:
+                g = todo.pop(); faces.append(g)
+                for e in g.edges:
+                    for h in e.link_faces:
+                        if h not in seen: seen.add(h); todo.append(h)
+            co = [v.co for g in faces for v in g.verts]
+            size = sorted(max(c[k] for c in co) - min(c[k] for c in co) for k in range(3))
+            pieces.append((size[2] * max(size[1], .1), faces))
+        return pieces
+    pieces = split()
+    # A floor of hundreds of tiles in one plane is the same with a few large faces
+    flat = {f for p in pieces if plain(p) for f in p[1]}
+    if flat and len(pieces) >= 8:
+        bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(1), verts=list({v for f in flat for v in f.verts}), edges=list({e for f in flat for e in f.edges}))
+        bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3]); pieces = split()
+    bm.normal_update()
+    def stays(size, faces):  # not a cloud, which is as large but round
+        return size >= LARGE and sum(f.calc_area() for f in faces if not .02 < abs(f.normal.z) < .99) > .7 * sum(f.calc_area() for f in faces)
     simple = sorted((p for p in pieces if plain(p)), key=lambda p: -p[0]); round_ = [p for p in pieces if not plain(p)]
     if len(pieces) < 8: bm.free(); return None
     round_.sort(key=lambda p: -p[0])
     much = sum(p[0] for p in simple) or 1; rest = sum(p[0] for p in round_)
-    room = want * (max(.5, much / (much + rest)) if round_ and simple else 1); gone = []; used_ = 0
-    for size, faces in simple:
-        if used_ + len(faces) > room: gone += faces
-        else: used_ += len(faces)
+    # The leaves of a tree or a bush are many small ones around few round balls, and it is those that make its shape
+    crown = round_ and len(simple) > 20 * len(round_) and round_[0][0] > 4 * simple[0][0]
+    if crown: room = max(want * .25, want - sum(len(p[1]) for p in round_))
+    else: room = want * (max(.5, much / (much + rest)) if round_ and simple else 1)
+    # Of a bridge nothing would be behind the boards that are left out: rather all of them, but only their tops
+    bm.normal_update(); tops = []
+    for _, faces in simple:
+        top = [f for f in faces if f.normal.z > .5]; tops.append(top if top and not crown else faces)
+    gone = []; used_ = sum(map(len, tops)) if not crown else room + 1
+    if used_ <= room or way:
+        for (size, faces), top in zip(simple, tops):
+            if used_ + len(faces) - len(top) > room and not stays(size, faces): top = set(top); gone += [f for f in faces if f not in top]
+            else: used_ += len(faces) - len(top)
+    else:
+        used_ = 0
+        for (size, faces), top in zip(simple, tops):
+            if used_ + len(faces) > room and not stays(size, faces):
+                if used_ + len(top) > room: gone += faces
+                else: used_ += len(top); top = set(top); gone += [f for f in faces if f not in top]
+            else: used_ += len(faces)
     round_ = round_[:max(1, int((want - used_) / 12))]  # less than that is nothing any more
     kept = {f for _, faces in simple for f in faces} - set(gone)
     whole = bm.copy()
@@ -314,11 +356,12 @@ def sorted_pieces(small, want):
     bmesh.ops.delete(whole, geom=[f for f, k in zip(whole.faces, keep) if not k], context="FACES")
     bmesh.ops.delete(bm, geom=[f for f, k in zip(list(bm.faces), roundish) if not k], context="FACES")
     a = bpy.data.meshes.new("pieces"); whole.to_mesh(a); whole.free(); n = len(bm.faces); bm.to_mesh(small.data); bm.free()
-    return a, n, max(want - used_, 12 * len(round_) if round_ else 0)
+    return a, n, max(want - used_, 12 * len(round_) if round_ else 0), crown
 
 def reduced(small, kind, n, want):
-    pieces = sorted_pieces(small, want) if want < n and kind != "ground" else None
-    if pieces: _, n, want = pieces
+    pieces = sorted_pieces(small, want, any(b in kind.lower() for b in WAYS)) if want < n and kind != "ground" else None
+    crown = pieces and pieces[3]
+    if pieces: _, n, want, _ = pieces
     if want < n:
         thinned(small, want / n)
     bm = bmesh.new(); bm.from_mesh(small.data)
@@ -327,7 +370,7 @@ def reduced(small, kind, n, want):
     if kind == "ground": rim(bm)
     # Where the search for the full shape begins: near, but well above the ground, whose rim lies under the edge of a shore
     mark = bm.verts.layers.float.new("reach")
-    for v in bm.verts: v[mark] = -.5 if kind == "ground" else .1 if any(b in kind for b in BUILT) else .25
+    for v in bm.verts: v[mark] = -.5 if kind == "ground" else .1 if any(b in kind for b in BUILT) else .4 if crown else .25
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
     bm.to_mesh(small.data); bm.free()
     return small
@@ -458,7 +501,7 @@ def texture(o, number, full, l, path):
     tint = AREA.get("tint")
     if tint and number + 1 not in tint["but"]: a[..., :3] = np.minimum(1, a[..., :3] * tint["times"] + np.array(tint["plus"], a.dtype))
     a[..., 3] = 1; image.pixels.foreach_set(a.ravel()); image.update()
-    if side <= 512: bc1.write(a[::-1, :, :3] * 255, path[:-4] + ".dds")
+    if side <= 512 or l["packed"]: bc1.write(a[::-1, :, :3] * 255, path[:-4] + ".dds")
     image.filepath_raw = path; image.file_format = "JPEG"; image.save(filepath=path, quality=92)
     for i in way + [image]: bpy.data.images.remove(i)
     bpy.data.objects.remove(cage)
@@ -492,7 +535,7 @@ def finish(o, full, lname, l, i, places=None):
     except TooMany: bpy.data.objects.remove(o); raise
     o.hide_render = True
     texture(o, i, full, l, os.path.join(OUT, f"{lname}_{i + 1}.jpg"))
-    small = f', compressed = "{lname}_{i + 1}.dds"' if l["side"] <= 512 else ""
+    small = f', compressed = "{lname}_{i + 1}.dds"' if l["side"] <= 512 or l["packed"] else ""
     for word in ("only", "except"):
         if str(i + 1) in AREA.get(word, {}): small += f", {word} = {{ {', '.join(f'[{p}] = true' for p in AREA[word][str(i + 1)])} }}"
     def row(file, info, more=""):
@@ -506,9 +549,27 @@ def finish(o, full, lname, l, i, places=None):
     bpy.data.objects.remove(o)
 
 # Things that are there many times: each once, far away from all others, in the light of the sun, and that mesh wherever it is
-# seen. The nearest ones, as many as there is room for
+# seen. The ones nearest to the ground of the maps, in groups of what is close together, each a part of its own
+GROUP, GROUPS = 300, AREA.get("groups", 4)
+def groups():
+    cells = {(round(v.co.x), round(v.co.y)) for g in high[:MAPS] for o, _ in g for v in o.data.vertices}
+    cells = np.array(sorted(cells), np.float32); things = []
+    look = [TO_EYE] + [e for e in EYES if .6 < e.z < .8][::3]
+    for m in sorted(many):
+        for o in many[m]:
+            box = [o.matrix_world @ Vector(c) for c in o.bound_box]; mid = sum(box, Vector()) / 8; top = max(b.z for b in box)
+            spots = [Vector((mid.x, mid.y, top))] + [b.lerp(mid, .3) for b in box]
+            if all(SCENE.ray_cast(q, e)[0] for q in spots for e in look): continue  # under the maps
+            things.append((float(np.min((cells[:, 0] - mid.x) ** 2 + (cells[:, 1] - mid.y) ** 2)), o.name, m, mid.x, mid.y))
+    things = sorted(things)[:GROUP * GROUPS]
+    def halved(t, n):
+        if n == 1: return [t]
+        axis = 3 if np.ptp([x[3] for x in t]) > np.ptp([x[4] for x in t]) else 4
+        t.sort(key=lambda x: x[axis]); a = n // 2; k = len(t) * a // n
+        return halved(t[:k], a) + halved(t[k:], n - a)
+    return [sorted(t) for t in halved(things, -(-len(things) // GROUP))] if things else []
 shown = None
-def crowd(lname, l, i):
+def crowd(lname, l, i, group):
     global shown
     kinds = sorted(many)
     if shown is None:
@@ -518,15 +579,18 @@ def crowd(lname, l, i):
             n = bpy.data.objects.new("full one", me); scene.collection.objects.link(n); full.append((n, "one")); many[m].insert(0, at)
         shown = full, joined(full)
     full, whole = shown
-    spots = sorted((outside(o.matrix_world.translation.x, o.matrix_world.translation.y), m, o.name) for m in kinds for o in many[m][1:])
-    least = 24 if l["side"] < 512 else 60 if l["side"] < 1024 else 90
-    spots = spots[:int(l["most"] // least)]; each = min(l["most"] // len(spots), 500); there = Counter(m for _, m, _ in spots)
+    least = {"high": 60, "medium": 40, "low": 30, "lowest": 16}[lname]
+    spots = [(far, m, n) for far, n, m, _, _ in group][:int(l["most"] // least)]; each = min(l["most"] // len(spots), 500); there = Counter(m for _, m, _ in spots)
     low = []; index = {}
     for m, (o, _) in zip(kinds, full):
         if not there[m]: continue
         got = copied(o, "one", l); small = got[0]; n = got[2]
         if each < n:
-            thinned(small, each / n)
+            pieces = sorted_pieces(small, each)
+            if pieces:
+                if pieces[2] < pieces[1]: thinned(small, pieces[2] / pieces[1])
+                bm = bmesh.new(); bm.from_mesh(small.data); bm.from_mesh(pieces[0]); bm.to_mesh(small.data); bm.free()
+            else: thinned(small, each / n)
         small.data.materials.clear(); small.data.materials.append(bpy.data.materials.new(m)); small.data.polygons.foreach_set("material_index", [0] * len(small.data.polygons))
         mark = small.data.attributes.new("reach", "FLOAT", "POINT"); mark.data.foreach_set("value", [.3] * len(small.data.vertices))
         index[small.data.materials[0].name] = m; low.append(small)
@@ -556,14 +620,16 @@ def part(group, whole, lname, l, i):
     finish(unwrapped([o for o in low if len(o.data.polygons)], l), whole, lname, l, i)
 
 wholes = {}
-COUNT = len(high) + (1 if many else 0)
+crowds = groups() if many else []
+COUNT = len(high) + len(crowds)
 for lname, l in LEVELS.items():
     if ONLY and lname not in ONLY.split(","): continue
     for i in range(COUNT):
         if PARTS and str(i + 1) not in PARTS.split(","): continue
-        if i == len(high):
+        if i >= len(high):
             for less in (1, .75, .55, .4):
-                try: crowd(lname, dict(l, most=int(l["most"] * less), side=min(l["side"], 1024)), i); break
+                room = max(l["most"], 16 * GROUP) * less
+                try: crowd(lname, dict(l, most=int(room), side=min(l["side"], 1024 if lname == "high" else 512)), i, crowds[i - len(high)]); break
                 except TooMany as e: print("AGAIN", e, flush=True)
             else: raise SystemExit(f"{lname} {i + 1}: too many corners")
             continue

@@ -4,6 +4,8 @@
 -- landscape can be drawn there instead of the picture, with everyone standing where they always did.
 -- Here is what can be done without LÖVE; src/ui/landview.lua draws it.
 --   L.find(content, place) -> area, or nil when there is none, the setting is off or it can't be drawn here
+--   L.has(content, n, kind) -> is there one for a place ("places") or a farm ("farms"), also while it is switched off?
+--   L.farm(content, n)     -> the area with picture n of a farm in it, or nil
 --   L.region(content, area) -> its places as one world, for src/seamless.lua
 --   L.level(area, i, name)  -> the files of part i for that level of detail, or for the next one there is, and its name
 --   L.wanted(area, i, detail, x, y, now) -> the level part i should have while the player is at x, y; now: which it has
@@ -29,13 +31,21 @@ local FAR = 600 -- px from the eye to the middle of the view, in perspective
 local NEAREST, FARTHEST = 0.15, 9 -- of that distance
 local ROOM = 4000 -- px before and behind the middle, without perspective
 
-function L.find(content, index)
-  local detail = require("src.settings").lands
-  if detail == "off" or not content then return nil end
+local function having(content, index, kind)
+  if require("src.settings").lands == "off" or not content then return nil end
   for _, area in ipairs(content.lands or {}) do
-    if area.places[index] and not area.broken then return area end
+    if area[kind] and area[kind][index] and not area.broken then return area end
   end
 end
+-- Is there one at all, also while the player has it switched off? For the key that switches
+function L.has(content, index, kind)
+  for _, area in ipairs(content.lands or {}) do
+    if area[kind] and area[kind][index] and not area.broken then return true end
+  end
+  return false
+end
+function L.find(content, index) return having(content, index, "places") end
+function L.farm(content, n) return having(content, n, "farms") end
 
 -- What is wrong with the table of an area, nil: nothing
 function L.check(a)
@@ -46,10 +56,14 @@ function L.check(a)
     return true
   end
   if type(a) ~= "table" or type(a.w) ~= "number" or type(a.h) ~= "number" then return "w and h are missing" end
-  if type(a.places) ~= "table" or not next(a.places) then return "places are missing" end
-  for _, at in pairs(a.places) do
-    if not numbers(at, 2) then return "places: { [number] = { x, y } } expected" end
+  a.places = a.places or {}
+  for _, kind in ipairs({ "places", "farms" }) do
+    if a[kind] and type(a[kind]) ~= "table" then return kind .. ": { [number] = { x, y } } expected" end
+    for _, at in pairs(a[kind] or {}) do
+      if not numbers(at, 2) then return kind .. ": { [number] = { x, y } } expected" end
+    end
   end
+  if not (next(a.places) or a.farms and next(a.farms)) then return "places are missing" end
   local h = a.heights
   if type(h) ~= "table" or type(h.file) ~= "string" or not numbers({ h.cell, h.columns, h.rows, h.zero }, 4) then
     return "heights: file, cell, columns, rows and zero are needed"

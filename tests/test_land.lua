@@ -32,8 +32,17 @@ local content = { lands = { area } }
 Settings.lands = "high"
 assert(Land.find(content, 1) == area and not Land.find(content, 3) and not Land.find({}, 1) and not Land.find(nil, 1))
 Settings.lands = "off"
-assert(not Land.find(content, 1))
+assert(not Land.find(content, 1) and Land.has(content, 1, "places") and not Land.has(content, 3, "places"))
 Settings.lands = "low"
+-- The picture of a farm is no place, though it may have the same number
+local farm = made()
+farm.places, farm.farms = nil, { [1] = { 5, 5 } }
+assert(not Land.check(farm) and Land.farm({ lands = { farm } }, 1) == farm and not Land.find({ lands = { farm } }, 1))
+assert(not Land.farm(content, 1) and Land.has({ lands = { farm } }, 1, "farms"))
+farm.broken = true
+assert(not Land.farm({ lands = { farm } }, 1) and not Land.has({ lands = { farm } }, 1, "farms"))
+farm.farms = { [1] = 5 }
+assert(Land.check(farm), "where it lies")
 assert(not Land.check(area))
 for key, value in pairs({
   w = "x",

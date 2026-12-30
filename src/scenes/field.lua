@@ -164,11 +164,7 @@ end
 -- The same place in 3D or as its picture, also in the middle of a talk
 local REACH = 64 -- px: so far from a wall somebody is put
 function Field:switchLand()
-  local there = false
-  for _, area in ipairs(App.content.lands or {}) do
-    there = there or area.places[self.index] and not area.broken
-  end
-  if not there then
+  if not Land.has(App.content, self.index, "places") then
     self.toast = { text = T("field.no3d"), t = 3 }
     return
   end

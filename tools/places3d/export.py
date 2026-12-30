@@ -10,8 +10,12 @@
 #   around: collections with what lies around the maps, like trees and rocks up to the horizon. What is near is shown:
 #           large things as parts of their own, things that are there many times share one small mesh each
 #   groups: 8: of what is there many times, so many times 300 are shown, 4 times if nothing is said
+#   group: 60: so many instead of 300 in each part, for things that have many corners even when they are simple
 #   floor: [columns, rows]: into so many parts a painted "Water" is cut, which is no water then but the ground
+#   farms: { picture: number }: instead of places, for the picture of a farm
 #   fine: 2.5: so many times the usual triangles, for a room, of which only one is shown at a time
+#         { level: 2.5, ... } for each level
+#   whole: [part of a name, ...]: these keep all of their triangles, except in lowest
 #   sharp: 2: textures of low and lowest have sides so many times as long, for a small area with fine paint
 #   moved: { number of a part: [place, x, y, w, h, dx, dy] }: while the player is in this place, the part lies dx, dy px away
 #           from where it is else, and so does the ground in that part of the picture. For a place whose halves the landscape
@@ -59,8 +63,9 @@ LEVELS = {
     "lowest": dict(side=256, ground=.7, other=1.2, least=24, most=3500),  # what is far away on small devices
 }
 for n in ("low", "lowest"): LEVELS[n]["side"] *= AREA.get("sharp", 1)
-for l in LEVELS.values():
-    for k in ("ground", "other", "least", "most"): l[k] = l[k] * AREA.get("fine", 1)
+for n, l in LEVELS.items():
+    by = AREA.get("fine", 1); by = by.get(n, 1) if isinstance(by, dict) else by
+    for k in ("ground", "other", "least", "most"): l[k] = l[k] * by
 for n, l in LEVELS.items(): l["packed"] = n in ("low", "lowest")
 TO_EYE = Vector((0, -math.cos(math.radians(30)), math.sin(math.radians(30))))
 
@@ -104,7 +109,7 @@ for k, p in enumerate(parts):
     for c in p:
         for o in list(c.all_objects):
             if o.type not in ("MESH", "CURVE") or o.hide_render or o in used or any(w in o.name for w in AREA.get("skip", [])): continue
-            group.append(copy_of(o, o.name[len(c.name):].strip().rstrip("0123456789.").strip())); used.append(o)
+            group.append(copy_of(o, o.name.removeprefix(c.name).strip().rstrip("0123456789.").strip())); used.append(o)
     high.append(group)
 
 # What lies around the maps, as far as one can see it
@@ -510,11 +515,15 @@ for o in water: o.hide_render = True
 prepare_cycles()
 if "--skip-heights" not in args:
     cols, rows, zero, step = heights()
-    lines = [f"  name = {json.dumps(name)},", f"  w = {W},", f"  h = {H},", "  places = {"]
-    for p in AREA["order"]:
-        if str(p) not in AREA["places"]: continue
-        x, y = AREA["pics"][p]; lines.append(f"    [{AREA['places'][p]}] = {{ {x + AREA['margin']}, {y + AREA['margin']} }},")
-    lines += ["  },", f'  heights = {{ file = "heights.bin", cell = {CELL}, columns = {cols}, rows = {rows}, zero = {zero}, step = {step}{chr(44) + " cover = " + chr(34) + "cover.bin" + chr(34) if covered else ""} }},']
+    lines = [f"  name = {json.dumps(name)},", f"  w = {W},", f"  h = {H},"]
+    for kind in ("places", "farms"):
+        if not AREA.get(kind): continue
+        lines.append(f"  {kind} = {{")
+        for p in AREA["order"]:
+            if str(p) not in AREA[kind]: continue
+            x, y = AREA["pics"][p]; lines.append(f"    [{AREA[kind][p]}] = {{ {x + AREA['margin']}, {y + AREA['margin']} }},")
+        lines.append("  },")
+    lines += [f'  heights = {{ file = "heights.bin", cell = {CELL}, columns = {cols}, rows = {rows}, zero = {zero}, step = {step}{chr(44) + " cover = " + chr(34) + "cover.bin" + chr(34) if covered else ""} }},']
     if level is not None and not FLOOR: lines.append(f"  sea = {{ height = {level * ZK:.2f}, colour = {{ {option('sea', '0.267, 0.220, 0.816')} }} }},")
     open(os.path.join(OUT, "head.txt"), "w").write("\n".join(lines) + "\n")
 def unwrapped(low, l):
@@ -550,7 +559,7 @@ def finish(o, full, lname, l, i, places=None):
 
 # Things that are there many times: each once, far away from all others, in the light of the sun, and that mesh wherever it is
 # seen. The ones nearest to the ground of the maps, in groups of what is close together, each a part of its own
-GROUP, GROUPS = 300, AREA.get("groups", 4)
+GROUP, GROUPS = AREA.get("group", 300), AREA.get("groups", 4)
 def groups():
     cells = {(round(v.co.x), round(v.co.y)) for g in high[:MAPS] for o, _ in g for v in o.data.vertices}
     cells = np.array(sorted(cells), np.float32); things = []
@@ -616,7 +625,8 @@ def part(group, whole, lname, l, i):
     large = shared(large, max(l["most"] * .7, l["most"] - wanted)); room = l["most"] - sum(x[3] for x in large)
     small.sort(key=lambda x: -x[0].dimensions.length * (4 if any(b in x[1].lower() for b in THIN + BUILT + ("terminal", "tree")) else 1)); most = int(room / min(24, l["least"]))
     for x in small[most:]: bpy.data.objects.remove(x[0])
-    low = [reduced(*x) for x in large + shared(small[:most], room)]
+    whole_ = AREA.get("whole", []) if lname != "lowest" else []
+    low = [reduced(o, k, n, n if any(w in k for w in whole_) else want) for o, k, n, want in large + shared(small[:most], room)]
     finish(unwrapped([o for o in low if len(o.data.polygons)], l), whole, lname, l, i)
 
 wholes = {}

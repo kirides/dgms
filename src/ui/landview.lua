@@ -7,6 +7,7 @@
 --   V.show(field)        draws it over the whole view      V.leave()  frees everything
 --   V.under(field, x, y) which px of the place is seen at x, y of the view
 --   V.at(field, o)       the other way round for someone, and how large the px are; as it is once a balloon is there
+--   V.still(area, detail), V.farm(...), V.release(all)   the picture of a farm, see there
 -- With the setting "free camera" the player can look from all sides:
 --   V.free(field)        is that so now?     V.turn  { yaw, tilt, zoom }, what is seen
 --   V.steer(field, dt)   buttons and the right stick; also what is left of the way to where the camera should be
@@ -21,6 +22,7 @@ local View = require("src.core.view")
 local Input = require("src.core.input")
 local U = require("data.ui.field")
 local Reuse = require("src.reuse")
+local Native = require("src.native")
 local Figures = require("src.ui.figures")
 local V = {}
 
@@ -234,10 +236,10 @@ local function free(all)
   end
 end
 
-local STAYS = not ({ Vita = true, Android = true, iOS = true, Web = true })[love and love._os or ""]
+V.STAYS = not ({ Vita = true, Android = true, iOS = true, Web = true })[love and love._os or ""]
 -- index: the place one is in now. While the player has 3D switched off there, a PC keeps it: it is back at once then
 function V.leave(index)
-  if here and STAYS and index and Settings.lands == "off" and here.area.places[index] then return end
+  if here and V.STAYS and index and Settings.lands == "off" and here.area.places[index] then return end
   free(here)
   here = nil
   if shown then
@@ -793,6 +795,102 @@ function V.show()
   love.graphics.draw(shown.canvas, 0, 0, 0, k, k)
   love.graphics.setBlendMode("alpha")
   return true
+end
+
+-- Farms -----------------------------------------------------------------------------------------------------------------
+
+-- A farm is one picture without anybody walking through, seen as in the original. It is shown beside the place one is in,
+-- so it has its own parts and its own canvas.
+local farm
+-- Its parts, all of them loaded; nil: it can't be shown
+function V.still(area, detail)
+  if not (love.graphics and love.graphics.newMesh) then return nil end
+  local all = { area = area, detail = detail, parts = {} }
+  local ok, why = pcall(function()
+    shaders()
+    for i, p in ipairs(Land.files(area, detail)) do
+      all.parts[i] = { spec = p }
+      load(all, i, select(2, Land.level(area, i, detail)))
+      Native.pause()
+    end
+  end)
+  if ok then return all end
+  free(all)
+  Land.fail(area, why)
+end
+V.release = free
+
+local function still(all, at, cx, cy, w, h, fine, draw)
+  local lg = love.graphics
+  local mx, my = w * fine / 2, h * fine / 2
+  local on = canvas(math.ceil(w * fine), math.ceil(h * fine), MSAA[all.detail])
+  local eye = Land.look(at[1] + cx + w / 2, at[2] + cy + h / 2, 0, false)
+  lg.setCanvas(on.depth and { on.canvas, depthstencil = on.depth } or { on.canvas, depth = true })
+  lg.clear(0.1, 0.16, 0.14, 1, true, true)
+  ground:send("by", 0)
+  local function send(s)
+    s:send("eye", { eye.x, eye.y, eye.h, 0 })
+    s:send("page", { mx, my, fine, 0 })
+    s:send("deep", { eye.a, eye.b })
+    s:send("side", { eye.cos, eye.sin, eye.down, eye.flat })
+  end
+  send(ground)
+  lg.setShader(ground)
+  lg.setDepthMode("less", true)
+  lg.setBlendMode("replace", "premultiplied")
+  for _, p in ipairs(all.parts) do
+    if near(p.spec, eye, mx, my, fine, on.w, on.h) then lg.draw(p.mesh) end
+  end
+  lg.setMeshCullMode("none")
+  lg.setBlendMode("alpha")
+  local function sprites()
+    lg.setShader(people)
+    lg.setDepthMode("lequal", false)
+    lg.setColor(1, 1, 1)
+    lg.origin()
+    lg.scale(fine)
+  end
+  sprites()
+  people:send("more", { 0, 0, 0 })
+  people:send("veil", { 0, 0, 0, 0 })
+  G.through = people
+  -- What is drawn next stands there, in px of the picture from the corner of the view; nothing: it lies over everything
+  draw(function(x, y)
+    if not x then return people:send("stand", { 0, 0, 1, 0 }) end
+    local _, sy, _, into = Land.spot(eye, eye.x - w / 2 + x, eye.y - h / 2 + y, 0)
+    local _, ty, _, up = Land.spot(eye, eye.x - w / 2 + x, eye.y - h / 2 + y - TALL, TALL)
+    local a, b = Land.depth(eye, into - BEFORE), Land.depth(eye, up - BEFORE)
+    people:send("stand", { my + sy * fine, a, my + ty * fine, b })
+  end, function(o, x, y, t)
+    local model = Figures.of(require("src.app").content, o.number, o.dir)
+    local parts = model and Figures.ready(model, t)
+    if not parts then return false end
+    local glow = o.glow and G.glow(o.glow) or { 0, 0, 0 }
+    local view = { stand = STAND, more = { glow[1], glow[2], glow[3] }, h = 0, t = t, send = send, alpha = 1 }
+    view.x, view.y = eye.x - w / 2 + x, eye.y - h / 2 + y
+    lg.origin()
+    Figures.shade(o, parts, view)
+    Figures.draw(o, parts, model, view)
+    sprites()
+    return true
+  end)
+end
+
+-- What is seen of it from cx, cy on, w x h px of its picture, fine px for each of them. draw(stand, model) draws who is
+-- there; model(o, x, y, t) does it for one with a model in a resource pack: o = { number, sprite, dir, walking }, t in
+-- seconds, false: there is none.
+-- Returns the canvas, nil: the picture is to be shown.
+function V.farm(all, at, cx, cy, w, h, fine, draw)
+  local lg, before = love.graphics, shown
+  shown = farm
+  lg.push("all")
+  lg.reset()
+  local ok, why = pcall(still, all, at, cx, cy, w, h, fine, draw)
+  G.through = nil
+  lg.pop()
+  farm, shown = shown, before
+  if ok then return farm.canvas end
+  Land.fail(all.area, why)
 end
 
 function V.under(field, x, y)

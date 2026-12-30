@@ -3,7 +3,7 @@
 # Every config FOLDER/<area>.json says with "file" which Blender file it is for. For each area one run looks at the whole of
 # it (export.py --plan). Then the parts whose fingerprint is another one than last time are made, the largest first, several
 # in one run, and as many runs at a time as there is memory for. What broke off is tried again, then part for part.
-# --draft: only the level high, with less light: to look at it.
+# --draft: only the level high, with less light: to look at it. --only low,lowest: after a change that only matters to these.
 import argparse
 import ctypes
 import json
@@ -17,9 +17,9 @@ LEVELS = ("high", "medium", "low", "lowest")
 p = argparse.ArgumentParser()
 p.add_argument("--blender", default="blender"); p.add_argument("--blends", required=True); p.add_argument("--configs", required=True)
 p.add_argument("--out", required=True); p.add_argument("--draft", action="store_true"); p.add_argument("--jobs", type=int, default=5)
-p.add_argument("--samples", type=int); p.add_argument("--dry", action="store_true", help="only say what would be made"); p.add_argument("areas", nargs="*")
+p.add_argument("--only", help="low,lowest: the others stay as they are in --out"); p.add_argument("--samples", type=int); p.add_argument("--dry", action="store_true", help="only say what would be made"); p.add_argument("areas", nargs="*")
 a = p.parse_args()
-levels = LEVELS[:1] if a.draft else LEVELS
+levels = LEVELS[:1] if a.draft else tuple(a.only.split(",")) if a.only else LEVELS
 samples = a.samples or (8 if a.draft else 24)
 began = time.time()
 lock = threading.Lock()
@@ -132,7 +132,7 @@ def make(job):
 
 def finished(area):  # area.lua
     head = os.path.join(folder(area), "head.txt"); n = len(read(os.path.join(folder(area), "plan.json"))["parts"]); text = "return {\n" + open(head).read()
-    for l in levels:
+    for l in levels if a.draft else LEVELS:
         rows = [open(os.path.join(folder(area), f"{l}_{i + 1}.txt")).read() for i in range(n)]
         text += f"  {l} = {{\n" + "".join(f"    {r},\n" for r in rows) + "  },\n"
     open(os.path.join(folder(area), "area.lua"), "w").write(text + "}\n")

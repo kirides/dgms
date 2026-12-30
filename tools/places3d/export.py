@@ -1032,7 +1032,7 @@ def part(group, whole, lname, l, i):
     finish(unwrapped([o for o in low if len(o.data.polygons)], l), whole, lname, l, i)
 
 # It is large and far away, and its own light is all it gets
-FEW = {"high": 14000, "medium": 8000, "low": 5000, "lowest": 2600}
+FEW = {"high": 14000, "medium": 8000, "low": 10000, "lowest": 5000}
 def behind_part(lname, l, i, b):
     for x in scene.objects:
         if x.type in ("MESH", "CURVE"): x.hide_render = True
@@ -1245,7 +1245,7 @@ def made_plan():
             key=digest(usual, every, of, sprite, sorted(placed(c) for c in things), sorted(shape(o) for o in near), sorted([mesh(c.base, "high"), placed(c)] for c in beside(box)))))
     for b in behinds:
         faces = sum(len(o.data.polygons) for o in b.objects)
-        out.append(dict(kind="behind", place=b.place, box=None, faces=faces, near=faces, key=digest(usual, "behind 2", b.place, sorted(shape(o) for o in b.objects))))
+        out.append(dict(kind="behind", place=b.place, box=None, faces=faces, near=faces, key=digest(usual, "behind 3", b.place, sorted(shape(o) for o in b.objects))))
     json.dump(dict(area=name, parts=out, shared=bases, shared_key=every if bases else None), open(os.path.join(OUT, "plan.json"), "w"), indent=1)
     print("PLAN", len(out), "parts"); print("DONE")
 if PLAN: made_plan(); sys.exit(0)

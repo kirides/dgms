@@ -13,7 +13,8 @@ local CODE = { [0] = 1, 3, 2, 0 } -- from the first colour of the line to the la
 local R, G, B = {}, {}, {} -- of the 16 px of a block
 
 -- vitaGL must not get the smaller pictures of a compressed texture: it moves the memory of the texture for each of them while
--- the graphics chip still copies the one before, which then lands in something else. The game crashed from that.
+-- the graphics chip still copies the one before, which then lands in something else. The game crashed from that. An engine
+-- with mipmaps = true in vita.power has room for all of them from the start (tools/vita/gl.patch).
 function Bc1.first(file)
   local function u32(at)
     local a, b, c, d = file:byte(at + 1, at + 4)

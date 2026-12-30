@@ -249,7 +249,11 @@ while true do
   over:push(ok and { true, a, b, c } or { false, tostring(a) })
 end
 ]]
-local FIRST = love ~= nil and love._os == "Vita" -- see Bc1.first
+local FIRST = false -- see Bc1.first
+if love ~= nil and love._os == "Vita" then
+  local ok, power = pcall(require, "vita.power")
+  FIRST = not (ok and type(power) == "table" and power.mipmaps)
+end
 local worker, todo, over -- worker: false where there are no threads
 local job -- the one that is on its way: { area, i, level, got }
 

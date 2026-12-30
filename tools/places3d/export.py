@@ -682,6 +682,15 @@ def tamed(o):  # A sliver got a huge or no place at all from the scaling, and wi
             size = usual * max(1e-3, min(1, math.sqrt(f.calc_area()))); wild += 1
             for k, loop in enumerate(f.loops): loop[uv].uv = (size * math.cos(k * math.tau / len(f.loops)), size * math.sin(k * math.tau / len(f.loops)))
     if wild: print("TAMED", wild, flush=True); bmesh.update_edit_mesh(o.data)
+def singly(o):  # each selected face lies flat on its own
+    bm = bmesh.from_edit_mesh(o.data); uv = bm.loops.layers.uv.active
+    rest = sorted((l_[uv].uv - l_.link_loop_next[uv].uv).length / l_.edge.calc_length() for f in bm.faces if not f.select for l_ in f.loops if l_.edge.calc_length() > 1e-6)
+    size = rest[len(rest) // 2] if rest else 1  # as large as with the others
+    for k, f in enumerate(x for x in bm.faces if x.select):
+        a = f.verts[0].co; side = max(((e.verts[1].co - e.verts[0].co) for e in f.edges), key=lambda e: e.length); side = side.normalized() if side.length > 1e-9 else Vector((1, 0, 0))
+        up = f.normal.cross(side) if f.normal.length > .5 else side.orthogonal().normalized()
+        for loop in f.loops: d = loop.vert.co - a; loop[uv].uv = (size * d.dot(side) + 7 * (k % 100), size * d.dot(up) + 7 * (k // 100))
+    bmesh.update_edit_mesh(o.data)
 def unwrapped(low, l):
     select(low, low[0]); bpy.ops.object.join(); o = bpy.context.view_layer.objects.active
     while o.data.uv_layers: o.data.uv_layers.remove(o.data.uv_layers[0])
@@ -698,6 +707,7 @@ def unwrapped(low, l):
         print(f"OVERLAP {n} of {len(o.data.polygons)}", flush=True)
         if not limit or not n and limit == 1: break
         if not n: continue
+        if limit == 1: singly(o); continue  # smart_project never ends with an angle this small and a face without a normal
         bpy.ops.uv.smart_project(angle_limit=math.radians(limit), island_margin=0, area_weight=0, scale_to_bounds=False)
     bpy.ops.mesh.select_all(action="SELECT"); tools.use_uv_select_sync = False
     bpy.ops.object.mode_set(mode="OBJECT")

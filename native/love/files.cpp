@@ -1,10 +1,14 @@
 // love.filesystem: the folder of the game, and the one it may write to. What is in the second counts first.
 #include "love/api.h"
+#include <SDL3/SDL.h>
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <set>
 #include <sys/stat.h>
+#ifdef __ANDROID__
+#include <unistd.h>
+#endif
 
 namespace fs = std::filesystem;
 namespace dgms::love {
@@ -50,6 +54,26 @@ FILE *open(const fs::path &p, const char *how)
 	return fopen(p.c_str(), how);
 #endif
 }
+// What the file dialog of Android gives is no path but an address, content://..., which only SDL can open (through Java)
+FILE *openAddress([[maybe_unused]] const std::string &name, [[maybe_unused]] const char *how)
+{
+#ifdef __ANDROID__
+	SDL_IOStream *s = SDL_IOFromFile(name.c_str(), how);
+	if (!s) return nullptr;
+	SDL_PropertiesID p = SDL_GetIOProperties(s);
+	auto *theirs = static_cast<FILE *>(SDL_GetPointerProperty(p, SDL_PROP_IOSTREAM_STDIO_FILE_POINTER, nullptr));
+	int fd = theirs ? fileno(theirs) : int(SDL_GetNumberProperty(p, SDL_PROP_IOSTREAM_FILE_DESCRIPTOR_NUMBER, -1));
+	fd = fd < 0 ? -1 : dup(fd); // SDL closes its own
+	SDL_CloseIO(s);
+	if (fd < 0) return nullptr;
+	if (*how == 'w' && ftruncate(fd, 0)) {} // Android leaves the old end of a longer file; not every address can be cut
+	FILE *f = fdopen(fd, how);
+	if (!f) ::close(fd);
+	return f;
+#else
+	return nullptr;
+#endif
+}
 bool load(const fs::path &p, std::string &out)
 {
 	std::error_code e;
@@ -82,7 +106,8 @@ struct File : Thing {
 	bool open(const std::string &m)
 	{
 		close();
-		if (m == "r") {
+		if (outside && name.starts_with("content://")) f = openAddress(name, m == "r" ? "rb" : m == "a" ? "ab" : "wb");
+		else if (m == "r") {
 			if (!outside && !find(name, at)) return false;
 			f = love::open(at, "rb");
 		} else {
@@ -100,6 +125,10 @@ struct File : Thing {
 	size_t size()
 	{
 		if (f && mode != "r") fflush(f);
+#ifndef _WIN32
+		struct stat s;
+		if (f) return fstat(fileno(f), &s) == 0 ? size_t(s.st_size) : 0; // an address has no other
+#endif
 		std::error_code e;
 		fs::path p = at;
 		if (!f && !outside && !find(name, p)) return 0;
@@ -297,11 +326,19 @@ int fRead(lua_State *L)
 	File *f = file(L);
 	bool own = !f->f;
 	if (own && !f->open("r")) return missing(L, f->name);
-	size_t n = f->size();
-	if (lua_type(L, 2) == LUA_TNUMBER) n = size_t(std::max(0.0, lua_tonumber(L, 2)));
-	else n -= std::min(n, size_t(ftell(f->f)));
-	std::string s(n, 0);
-	s.resize(fread(s.data(), 1, n, f->f));
+	std::string s;
+	if (lua_type(L, 2) == LUA_TNUMBER) {
+		s.resize(size_t(std::max(0.0, lua_tonumber(L, 2))));
+		s.resize(fread(s.data(), 1, s.size(), f->f));
+	} else { // to the end, also where nobody knows how long it is
+		size_t have = 0, size = f->size(), at = size_t(std::max<long>(0, ftell(f->f)));
+		s.resize((size > at ? size - at : 0) + 1);
+		while (size_t n = fread(s.data() + have, 1, s.size() - have, f->f)) {
+			have += n;
+			if (have == s.size()) s.resize(have * 2 + 65536);
+		}
+		s.resize(have);
+	}
 	if (own) f->close();
 	push(L, s);
 	lua_pushnumber(L, double(s.size()));

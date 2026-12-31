@@ -8,8 +8,8 @@
 //   --no-libraries         without the parts in C++ that LÖVE can have, too: then the game loads everything at once
 //   --mute                 sound is made and played, but nobody hears it
 //   --counts=FILE          of a script: which functions in C++ it called, and how often
-// On Android there is no command: the game is in the folder game/ of the app's own folder on the storage, saves in save/, further words and
-// NAME=VALUE for the environment in args.txt, one in a line, and what it says goes to log.txt.
+// On Android there is no command. The game is in the app (android/apk.py), or for tests in game/ of the app's own folder on the storage. There are
+// also save/, further words and NAME=VALUE for the environment in args.txt, one in a line, and what it says, in log.txt.
 //   --lua-rules            the rules in Lua instead of those in C++, to compare both
 #include "love/api.h"
 #include "lua/store.h"
@@ -99,14 +99,66 @@ static int game(const char *program, const std::vector<const char *> &args, bool
 }
 
 #ifdef __ANDROID__
+// The game out of the app into its own folder, once for each version: files are read faster there than out of the APK. game.pack: for each file its
+// name, a line; its size, a line; its bytes. The first line of it all says which version it is.
+static std::string unpackGame()
+{
+	namespace fs = std::filesystem;
+	const char *own = SDL_GetAndroidInternalStoragePath();
+	SDL_IOStream *in = own ? SDL_IOFromFile("game.pack", "rb") : nullptr;
+	if (!in) {
+		fprintf(stderr, "no game in the app: %s\n", SDL_GetError());
+		return "";
+	}
+	auto line = [&] {
+		std::string s;
+		for (char c; SDL_ReadIO(in, &c, 1) == 1 && c != '\n';) s += c;
+		return s;
+	};
+	auto bytes = [](const std::string &name) {
+		std::string s;
+		size_t n = 0;
+		if (void *p = SDL_LoadFile(name.c_str(), &n)) s.assign(static_cast<char *>(p), n), SDL_free(p);
+		return s;
+	};
+	std::error_code e;
+	std::string version = line(), to = std::string(own) + "/game", fresh = to + ".new", mark = std::string(own) + "/game.version";
+	if (version.empty()) to.clear();
+	else if (bytes(mark) != version || !fs::exists(to + "/main.lua", e)) {
+		fs::remove(mark, e); // written last: a start that was cut off unpacks again
+		fs::remove_all(fresh, e);
+		bool ok = true;
+		for (std::string name = line(); ok && !name.empty(); name = line()) {
+			std::string data(size_t(strtoul(line().c_str(), nullptr, 10)), 0);
+			fs::path at = fs::path(fresh) / name;
+			fs::create_directories(at.parent_path(), e);
+			ok = SDL_ReadIO(in, data.data(), data.size()) == data.size() && SDL_SaveFile(at.c_str(), data.data(), data.size());
+		}
+		if (ok) {
+			fs::remove_all(to, e);
+			fs::rename(fresh, to, e);
+			ok = !e && SDL_SaveFile(mark.c_str(), version.data(), version.size());
+		}
+		if (!ok) {
+			fprintf(stderr, "the game was not unpacked: %s\n", e ? e.message().c_str() : SDL_GetError());
+			fs::remove_all(fresh, e);
+		}
+	}
+	SDL_CloseIO(in);
+	return to;
+}
 static std::vector<char *> androidWords()
 {
 	const char *p = SDL_GetAndroidExternalStoragePath();
 	static std::vector<std::string> kept;
+	if (!p) p = SDL_GetAndroidInternalStoragePath();
 	std::string home = p ? p : ".";
 	freopen((home + "/log.txt").c_str(), "w", stderr);
 	dup2(fileno(stderr), fileno(stdout));
-	kept = {"dgms", "--gles", "--game-folder=" + home + "/game", "--save-folder=" + home + "/save"};
+	std::error_code e;
+	std::string game = home + "/game";
+	if (!std::filesystem::exists(game + "/main.lua", e)) game = unpackGame();
+	kept = {"dgms", "--gles", "--game-folder=" + game, "--save-folder=" + home + "/save"};
 	if (FILE *f = fopen((home + "/args.txt").c_str(), "r")) {
 		char line[1024];
 		while (fgets(line, sizeof line, f)) {

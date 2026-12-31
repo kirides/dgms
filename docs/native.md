@@ -118,6 +118,16 @@ in the 3D area.
   quests for each picture and each Digimon, 48,000 reads. See "What reading the state costs".
 - The Lua heap shrinks little (27 to 24 MB): most of it is pictures, code and the ROM, not the state.
 
+### The app for Android
+
+`native/android/apk.py` makes an app that is installed beside the usual one: it has its own id (`io.github.kirides.digitalnativ`) and so its own saves
+and ROMs. It is the app of LÖVE with this engine as its library and the game of this checkout inside, which it unpacks at the first start of each
+version. It has no loader, so it does not update itself; a newer APK with the same key goes over it and keeps the saves. A folder `game/` in the app's own
+folder on the storage counts instead of the one inside, `args.txt` there holds words for the command line.
+
+The file dialog of Android gives addresses (`content://...`); `love.filesystem.openNativeFile` opens them through SDL. The dialog for saving proposes no
+name.
+
 ### On a weak phone, and at 20x
 
 Moto G3 (four Cortex-A53, Adreno 306, 32 bits), World DS, 1280x720, 60 pictures a second in both, LÖVE 12 in the same app shell, without sound output. Cycles of the

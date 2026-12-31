@@ -55,6 +55,7 @@ file(GLOB LOVE CONFIGURE_DEPENDS love/*.cpp)
 if(ANDROID) # a library that the Java part of SDL loads and calls
   add_library(dgms SHARED main.cpp ${LOVE})
   target_link_libraries(dgms PRIVATE log)
+  add_library(dgms_stub SHARED android/stub.c) # see android/apk.py
 else()
   add_executable(dgms main.cpp ${LOVE})
 endif()

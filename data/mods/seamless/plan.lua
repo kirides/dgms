@@ -63,12 +63,15 @@ return {
     },
     {
       id = "sky_palace",
-      seed = 7,
+      seed = 53,
       turns = 700,
       places = { 106, 107, 108, 109, 110, 111, 112, 113, 114 },
       arrows = { 459 },
       light = false,
       over = true, -- the covered bridges
+      -- as drawn, 111 lies on the platform of the boss in 114, which only a teleporter leads to: the ways 111 - 112 and
+      -- 112 - 113 get longer
+      at = { [112] = { 752, -648 }, [113] = { 320, -432 }, [114] = { 768, -304 } },
     },
     {
       id = "sheer_valley",

@@ -11,7 +11,7 @@
 set -eu
 COMMIT=cc946c6d2d212d504e5e14942128d06c7dc9293e            # of https://github.com/L0Wigh/love-vita (LÖVE 11.5)
 VITAGL=a226645aa83088ec6824b3e2c695c9bdf5b51217            # of https://github.com/Rinnegatamante/vitaGL, as in VitaSDK's package
-VITAGX=0e883c2bbe6b1d334fc95fa5566c51ec7e4ea500            # of https://github.com/Code-Grub/VitaGX
+VITAGX=44a10c847cbc2d04a3c518852f4972e636547d25            # of https://github.com/Code-Grub/VitaGX
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=$HERE/../../build/vita
 : "${VITASDK:?is not set}"

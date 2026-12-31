@@ -21,7 +21,7 @@ The workflow "Release" builds the VPK for every release (`.github/workflows/engi
 
    Shaders are compiled by vcg of [VitaGX](https://github.com/Code-Grub/VitaGX) (zlib licence), so the console needs no `libshacccg.suprx` of Sony.
    Those of LÖVE and the game come compiled with the engine (`shaders.bin`, made by `tools/vita/shaders.py`). When one of them has
-   changed, the console compiles it once. The log says "shaders: vcg, 11 compiled before, 0 others"; more than 0 others in a bug report: make
+   changed, the console compiles it once. The log says "shaders: vcg, 14 compiled before, 0 others"; more than 0 others in a bug report: make
    `shaders.bin` anew. With `SHADERS=sony` in front it is built with Sony's compiler, to compare; the console and Vita3K then need that file.
 
    This makes `build/vita/eboot.bin`. It is needed again only when LÖVE, `love.patch`, `gl.patch`, a `.cpp` file or the libraries change.

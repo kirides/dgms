@@ -211,7 +211,11 @@ return {
   },
   spriteSize = 96, -- enemies of up to half of it are shown twice as large, the others pixel by pixel
   besideWalkers = 48, -- the same for enemies without a walking sprite, when the others are shown with theirs
-  enemyWidth = 140, -- room of an enemy beside others, for each place it takes; larger ones are made smaller
+  -- Several enemies: where they are too wide for enemyLine it begins further to the left, up to `left` of the view, and
+  -- `lower` of it further down; what is still too large is made smaller, all of them alike and at most to `least`.
+  -- overlap: how much wider than the way to its neighbour one may be, since few pictures are full up to their edges.
+  -- Px: at the top with the HP over them, the same where the message is, and what stays free at the left
+  crowd = { left = 0.36, lower = 0.04, overlap = 1.4, least = 0.4, top = 18, message = 46, edge = 150 },
   lowest = 0.64, -- how far down the feet of the only enemy may be when it is tall
   -- The only enemy of a story battle in its battle art: zoom times as large as others, as far as there is room between
   -- top (px, below its bar) and lowest (its feet, like the one above: the taller, the nearer to the team). In whole px

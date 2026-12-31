@@ -156,6 +156,9 @@ return function(add)
     for i, l in ipairs(content.lands or {}) do
       list[i] = l
     end
+    -- Thousands of numbers that never change and are read for each frame: they are no state, so the native engine leaves a
+    -- table with this in Lua (docs/native.md)
+    setmetatable(area, { constant = true })
     table.insert(list, 1, area) -- the later mod counts
     set(content, "lands", list)
   end

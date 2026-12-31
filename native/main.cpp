@@ -5,6 +5,7 @@
 //   --gles                 OpenGL ES instead of OpenGL
 //   --hidden               no window on the screen
 //   --no-libraries         without the parts in C++ that LÖVE can have, too: then the game loads everything at once
+//   --counts=FILE          of a script: which functions in C++ it called, and how often
 //   --lua-rules            the rules in Lua instead of those in C++, to compare both
 #include "love/api.h"
 #include "lua/store.h"
@@ -28,6 +29,7 @@ static bool option(const char *a, const char *name, std::string &out)
 	out = a + n;
 	return true;
 }
+static std::string countFile;
 static int report(lua_State *L)
 {
 	fprintf(stderr, "%s\n", lua_tostring(L, -1));
@@ -54,7 +56,9 @@ static int script(int argc, char **argv, int at, bool rules)
 	lua_setglobal(L, "arg");
 	lua_getglobal(L, "debug");
 	lua_getfield(L, -1, "traceback");
-	return luaL_loadfile(L, argv[at]) || lua_pcall(L, 0, 0, -2) ? report(L) : 0;
+	int code = luaL_loadfile(L, argv[at]) || lua_pcall(L, 0, 0, -2) ? report(L) : 0;
+	if (!countFile.empty()) writeCounts(countFile.c_str());
+	return code;
 }
 
 static int game(const char *program, const std::vector<const char *> &args, bool rules)
@@ -92,7 +96,7 @@ int main(int argc, char **argv)
 	int i = 1;
 	std::string v;
 	for (; i < argc; i++) {
-		if (option(argv[i], "--game-folder=", love::gameFolder) || option(argv[i], "--save-folder=", love::saveFolder)) continue;
+		if (option(argv[i], "--game-folder=", love::gameFolder) || option(argv[i], "--save-folder=", love::saveFolder) || option(argv[i], "--counts=", countFile)) continue;
 		if (!strcmp(argv[i], "--gles")) love::screen.es = true;
 		else if (!strcmp(argv[i], "--hidden")) love::screen.hidden = true;
 		else if (!strcmp(argv[i], "--no-libraries")) love::libraries = false;

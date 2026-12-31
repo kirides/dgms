@@ -86,7 +86,8 @@ const char *const COMPARES[] = {"always", "less", "lequal", "equal", "gequal", "
 struct State {
 	float colour[4] = {1, 1, 1, 1}, ground[4] = {0, 0, 0, 1};
 	Mode mode = Mode::alpha;
-	bool premultiplied = false;
+	bool premultiplied = false, blends = false; // blends: `blend` counts instead of the mode
+	Blend blend;
 	uint8_t mask = 15;
 	float width = 1;
 	bool smooth = true;
@@ -269,8 +270,9 @@ Ref<Picture> white, notThere;
 // ---- drawing
 Blend blendOf(const State &s)
 {
-	Blend b;
+	Blend b = s.blends ? s.blend : Blend{};
 	b.mask = s.mask;
+	if (s.blends) return b;
 	b.srcRgb = b.srcA = Factor::one;
 	switch (s.mode) {
 	case Mode::alpha: b.dstRgb = b.dstA = Factor::oneMinusSrcAlpha; break;
@@ -1349,10 +1351,30 @@ int setBlendMode(lua_State *L)
 	static const char *const how[] = {"alphamultiply", "premultiplied", nullptr};
 	bool p = luaL_checkoption(L, 2, "alphamultiply", how);
 	if (!p && (m == Mode::multiply || m == Mode::lighten || m == Mode::darken)) fail("The '%s' blend mode must be used with premultiplied alpha.", lua_tostring(L, 1));
-	if (m == st().mode && p == st().premultiplied) return 0;
+	if (m == st().mode && p == st().premultiplied && !st().blends) return 0;
 	flush();
+	st().blends = false;
 	st().mode = m;
 	st().premultiplied = p;
+	return 0;
+}
+int setBlendState(lua_State *L) // operation, source and what is there; or each of them for the colour and for alpha
+{
+	static const char *const ops[] = {"add", "reversesubtract", "min", "max", nullptr};
+	static const char *const factors[] = {"zero", "one", "srcalpha", "oneminussrcalpha", "dstcolor", "oneminussrccolor", nullptr};
+	bool two = lua_gettop(L) >= 6;
+	auto op = [&](int i) { return Op(luaL_checkoption(L, i, nullptr, ops)); };
+	auto factor = [&](int i) { return Factor(luaL_checkoption(L, i, nullptr, factors)); };
+	Blend b;
+	b.rgb = op(1);
+	b.a = op(two ? 2 : 1);
+	b.srcRgb = factor(two ? 3 : 2);
+	b.srcA = factor(two ? 4 : 2);
+	b.dstRgb = factor(two ? 5 : 3);
+	b.dstA = factor(two ? 6 : 3);
+	flush();
+	st().blends = true;
+	st().blend = b;
 	return 0;
 }
 int getBlendMode(lua_State *L) { return lua_pushstring(L, MODES[int(st().mode)]), lua_pushstring(L, st().premultiplied ? "premultiplied" : "alphamultiply"), 2; }
@@ -1833,7 +1855,7 @@ void openGraphics(lua_State *L)
 		F("rectangle", rectangle) F("circle", circle) F("ellipse", ellipse) F("arc", arc) F("polygon", polygon) F("line", line) F("points", points)
 		F("newImage", newImage) F("newTexture", newImage) F("newCanvas", newCanvas) F("newQuad", newQuad) F("newMesh", newMesh) F("newSpriteBatch", newSpriteBatch) F("newShader", newShader)
 		F("draw", draw) F("drawInstanced", drawInstanced) F("setColor", setColour) F("getColor", getColour) F("setBackgroundColor", setGround) F("getBackgroundColor", getGround)
-		F("setBlendMode", setBlendMode) F("getBlendMode", getBlendMode) F("setLineWidth", setLineWidth) F("getLineWidth", getLineWidth) F("setLineStyle", setLineStyle)
+		F("setBlendMode", setBlendMode) F("setBlendState", setBlendState) F("getBlendMode", getBlendMode) F("setLineWidth", setLineWidth) F("getLineWidth", getLineWidth) F("setLineStyle", setLineStyle)
 		F("getLineStyle", getLineStyle) F("setLineJoin", setLineJoin) F("getLineJoin", getLineJoin) F("setPointSize", setPointSize) F("setShader", setShader) F("getShader", getShader)
 		F("setScissor", setScissor) F("intersectScissor", intersectScissor) F("getScissor", getScissor) F("setDepthMode", setDepthMode) F("getDepthMode", getDepthMode)
 		F("setMeshCullMode", setCull) F("setFrontFaceWinding", setWinding) F("setColorMask", setColourMask) F("setCanvas", setCanvas) F("getCanvas", getCanvas) F("clear", clear)

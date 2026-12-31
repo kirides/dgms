@@ -28,9 +28,11 @@ def play(o, name, native):
     os.makedirs(save)
     open(os.path.join(save, "throwaway"), "w").close()
     with open(os.path.join(save, "settings.lua"), "w") as f:
-        f.write("return { %s }\n" % ", ".join(f"{k} = {shots.lua(v)}" for k, v in settings.items()))
+        f.write("return { %s }\n" % (", ".join(f"{k} = {shots.lua(v)}" for k, v in settings.items()) + (", " + o.set if o.set else "")))
     if o.game:
         shutil.copytree(os.path.join(o.library, "library"), os.path.join(save, "library"))
+    if o.mods:
+        shutil.copytree(o.mods, os.path.join(save, "mods"))
     keep = ";".join(map(str, range(1, o.presses + 1)))
     log = os.path.join(home, "log.txt")
     command = ([o.program, f"--game-folder={code}", f"--save-folder={save}", "--no-libraries"] + (["--gles"] if o.gles else [])) if native else [o.love, code]
@@ -106,6 +108,8 @@ def main():
     p.add_argument("--few", type=float, default=5)
     p.add_argument("--game")
     p.add_argument("--library")
+    p.add_argument("--mods", help="a folder with mods, for example the areas in 3D")
+    p.add_argument("--set", help='more settings, as Lua: lands = "medium", mods = { world_ds = true }')
     p.add_argument("--known", default=os.path.join(tempfile.gettempdir(), "pictures-love"))
     p.add_argument("--out", default=os.path.join(tempfile.gettempdir(), "pictures-native"))
     o = p.parse_args()

@@ -1,4 +1,6 @@
+#define DGMS_VIEWS_HERE
 #include "store.h"
+#include "views.h"
 #include <algorithm>
 
 namespace dgms {
@@ -607,16 +609,23 @@ end
 // Parts ---------------------------------------------------------------------------
 int callNative(lua_State *L)
 {
-	auto f = (Native) lua_touserdata(L, lua_upvalueindex(1));
+	auto f = (Part::Function *) lua_touserdata(L, lua_upvalueindex(1));
 	counts.calls++;
+	f->calls++;
 	return guard(L, [&] {
 		Call c { L, {}, 0, 0 };
 		c.n = std::min(lua_gettop(L), 10);
 		for (int i = 0; i < c.n; i++) c.v[i] = toValue(L, i + 1);
 		luaL_checkstack(L, 20, "results");
-		f(c);
+		f->f(c);
 		return c.returned;
 	});
+}
+
+Object *keeper() // what the parts refer to
+{
+	static Object *o = (heap.roots.push_back(record()), heap.roots.back());
+	return o;
 }
 
 // Something is put into a part: whether a hook has to know
@@ -638,23 +647,71 @@ int partSet(lua_State *L)
 				h->f = own || !lua_isfunction(L, 3) ? Value() : toValue(L, 3);
 				static std::vector<Hook *> kept;
 				if (std::find(kept.begin(), kept.end(), h) == kept.end()) kept.push_back(h);
-				Object *keep = heap.roots.empty() ? (heap.roots.push_back(record()), heap.roots[0]) : heap.roots[0];
-				keep->set(Value(std::string(p->name) + "." + h->name), h->f);
+				keeper()->set(Value(std::string(p->name) + "." + h->name), h->f);
 			}
 	return 0;
+}
+
+int adoptFirst(lua_State *L)
+{
+	return guard(L, [&] {
+		if (lua_istable(L, 1)) toValue(L, 1);
+		return lua_gettop(L);
+	});
+}
+// in Lua, as the function may be one of a coroutine that rests in between
+const char ADOPTS[] = "local f, adopt = ... return function(...) return adopt(f(...)) end";
+
+// The file of Lua, with some of its functions in C++
+int overLua(lua_State *L, Part &p)
+{
+	lua_settop(L, 0);
+	lua_getglobal(L, "package");
+	lua_getfield(L, 1, "loaders");
+	for (int i = 2;; i++) { // the first is that of the parts
+		lua_rawgeti(L, 2, i);
+		if (lua_isnil(L, -1)) return luaL_error(L, "%s: its file is missing", p.name);
+		lua_pushstring(L, p.name);
+		lua_call(L, 1, 1);
+		if (lua_isfunction(L, -1)) break;
+		lua_pop(L, 1);
+	}
+	lua_pushstring(L, p.name);
+	lua_call(L, 1, 1);
+	int own = lua_gettop(L);
+	for (auto &f : p.functions) {
+		lua_getfield(L, own, f.name);
+		guard(L, [&] {
+			keeper()->set(Value(std::string(p.name) + ":" + f.name), toValue(L, -1));
+			return 0;
+		});
+		lua_pop(L, 1);
+		lua_pushlightuserdata(L, (void *) &f);
+		lua_pushcclosure(L, callNative, 1);
+		lua_setfield(L, own, f.name);
+	}
+	for (auto *name : p.adopts) {
+		if (luaL_loadstring(L, ADOPTS)) lua_error(L);
+		lua_getfield(L, own, name);
+		lua_pushcfunction(L, adoptFirst);
+		lua_call(L, 2, 1);
+		lua_setfield(L, own, name);
+	}
+	return 1;
 }
 
 int partOpen(lua_State *L)
 {
 	int i = (int) lua_tointeger(L, lua_upvalueindex(1));
 	Part &p = parts()[(size_t) i];
+	if (!p.adopts.empty()) return overLua(L, p);
 	lua_newtable(L); // what others see: empty, so that nothing is set without partSet
 	lua_newtable(L);
 	int own = lua_gettop(L);
 	for (auto &f : p.functions) {
-		lua_pushlightuserdata(L, (void *) f.second);
+		lua_pushlightuserdata(L, (void *) &f);
 		lua_pushcclosure(L, callNative, 1);
-		lua_setfield(L, own, f.first);
+		lua_setfield(L, own, f.name);
 	}
 	if (p.parent || p.state) {
 		if (p.parent) {
@@ -663,7 +720,13 @@ int partOpen(lua_State *L)
 			lua_call(L, 1, 1);
 		} else
 			pushObject(L, p.state());
-		if (p.parent && p.state) luaL_error(L, "%s: its own numbers or those of another", p.name);
+		if (p.parent && p.state) { // first its own, then those of the other
+			if (luaL_loadstring(L, "local own, parent = ... return function(_, k) local v = own[k] if v ~= nil then return v end return parent[k] end")) lua_error(L);
+			lua_insert(L, -2);
+			pushObject(L, p.state());
+			lua_insert(L, -2);
+			lua_call(L, 2, 1);
+		}
 		lua_newtable(L);
 		lua_insert(L, -2);
 		lua_setfield(L, -2, "__index");
@@ -695,6 +758,61 @@ int partOpen(lua_State *L)
 } // namespace
 
 lua_State *running() { return current; }
+
+void writeCounts(const char *file)
+{
+	FILE *f = nullptr;
+#ifdef _WIN32
+	fopen_s(&f, file, "w");
+#else
+	f = fopen(file, "w");
+#endif
+	if (!f) return;
+	for (auto &p : parts())
+		for (auto &x : p.functions)
+			if (x.calls) fprintf(f, "%s.%s %u\n", p.name, x.name, x.calls);
+	fprintf(f, "adopted %zu\nreads %zu\nwrites %zu\n", counts.adopted, counts.reads, counts.writes);
+	fclose(f);
+}
+
+Value original(const char *module, const char *function) { return keeper()->get(Value(std::string(module) + ":" + function)); }
+
+Value lua(const char *module, const char *function)
+{
+	lua_State *L = current;
+	luaL_checkstack(L, 4, "module");
+	int top = lua_gettop(L);
+	lua_getglobal(L, "require");
+	lua_pushstring(L, module);
+	if (lua_pcall(L, 1, 1, 0)) {
+		std::string why = lua_tostring(L, -1) ? lua_tostring(L, -1) : "?";
+		lua_settop(L, top);
+		throw Error(why);
+	}
+	lua_getfield(L, -1, function);
+	Value f = toValue(L, -1);
+	lua_settop(L, top);
+	return f;
+}
+
+Rng chance()
+{
+	lua_State *L = current;
+	luaL_checkstack(L, 4, "random");
+	int top = lua_gettop(L);
+	lua_getglobal(L, "love");
+	if (lua_istable(L, -1)) {
+		lua_getfield(L, -1, "math");
+		if (lua_istable(L, -1)) lua_getfield(L, -1, "random");
+	}
+	if (!lua_isfunction(L, -1)) {
+		lua_getglobal(L, "math");
+		lua_getfield(L, -1, "random");
+	}
+	Rng r { toValue(L, -1) };
+	lua_settop(L, top);
+	return r;
+}
 
 std::vector<Part> &parts()
 {
@@ -854,3 +972,31 @@ void openStore(lua_State *L)
 }
 
 } // namespace dgms
+
+extern "C" size_t dgms_objlen(lua_State *L, int at)
+{
+	size_t n = lua_objlen(L, at);
+	if (n || !lua_istable(L, at)) return n;
+	auto *o = dgms::viewed(L, at);
+	return o ? o->size() : 0;
+}
+extern "C" void dgms_rawgeti(lua_State *L, int at, int i)
+{
+	lua_rawgeti(L, at, i);
+	if (at == LUA_REGISTRYINDEX || !lua_isnil(L, -1)) return;
+	if (auto *o = dgms::viewed(L, at < 0 ? at - 1 : at)) {
+		lua_pop(L, 1);
+		dgms::push(L, o->get(dgms::Value(i)));
+	}
+}
+extern "C" int dgms_next(lua_State *L, int at)
+{
+	auto *o = dgms::viewed(L, at);
+	if (!o) return lua_next(L, at);
+	dgms::Value k = dgms::toValue(L, -1), v;
+	lua_pop(L, 1);
+	if (!o->next(k, v)) return 0;
+	dgms::push(L, k);
+	dgms::push(L, v);
+	return 1;
+}

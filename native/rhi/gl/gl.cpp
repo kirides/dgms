@@ -200,7 +200,7 @@ public:
 		gl.GetIntegerv(GL_MAX_SAMPLES, &n);
 		caps_.maxSamples = n;
 		gl.GetIntegerv(GL_NUM_EXTENSIONS, &n);
-		bool s3tc = false, bptc = false, astc = false, etc = es, floats = !es;
+		bool s3tc = false, bptc = false, astc = false, etc = es, floats = !es, writes = !es;
 		for (GLint i = 0; i < n; i++) {
 			const char *e = reinterpret_cast<const char *>(gl.GetStringi(GL_EXTENSIONS, GLuint(i)));
 			s3tc |= strstr(e, "texture_compression_s3tc") || strstr(e, "texture_compression_dxt1");
@@ -208,6 +208,7 @@ public:
 			astc |= strstr(e, "texture_compression_astc_ldr") != nullptr;
 			etc |= strstr(e, "ES3_compatibility") != nullptr;
 			floats |= strstr(e, "EXT_color_buffer_float") != nullptr;
+			writes |= strstr(e, "sRGB_write_control") != nullptr;
 		}
 		for (Format f : {Format::r8, Format::rg8, Format::rgba8, Format::rgb5a1, Format::rgb10a2, Format::rg11b10f, Format::rgba16f, Format::depth16, Format::depth24, Format::depth24s8, Format::depth32f})
 			caps_.sampled[size_t(f)] = caps_.target[size_t(f)] = true;
@@ -221,6 +222,7 @@ public:
 		gl.PixelStorei(GL_UNPACK_ALIGNMENT, 1);
 		gl.PixelStorei(GL_PACK_ALIGNMENT, 1);
 		gl.Disable(GL_DITHER);
+		if (writes) gl.Disable(0x8DB9); // GL_FRAMEBUFFER_SRGB: ES else turns the colours lighter where the window has such a surface
 		if (!es) gl.Enable(GL_MULTISAMPLE);
 		gl.Enable(GL_BLEND);
 		gl.DepthFunc(GL_ALWAYS);

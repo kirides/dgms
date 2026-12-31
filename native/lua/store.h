@@ -55,10 +55,18 @@ using Native = void (*)(Call &);
 struct Hook;
 struct Part {
 	const char *name;
-	std::vector<std::pair<const char *, Native>> functions;
+	struct Function {
+		const char *name;
+		Native f;
+		uint32_t calls = 0; // from Lua
+	};
+	std::vector<Function> functions;
 	std::vector<Hook *> hooks;
 	Object *(*state)() = nullptr;  // its numbers: Lua reads and sets them as fields of the part
 	const char *parent = nullptr;  // another part, where the rest is found
+	// Not empty: the file of Lua with this name is there as well, and only the functions above take the place of its own. What these return
+	// belongs to C++ from then on
+	std::vector<const char *> adopts {};
 };
 std::vector<Part> &parts();
 struct Register {
@@ -69,7 +77,13 @@ struct Hook {
 	Value f; // nil: the engine's own
 	explicit operator bool() const { return !f.nil(); }
 };
+Value lua(const char *module, const char *function);      // of a file that stays in Lua
+Value original(const char *module, const char *function); // the one of Lua that a function in C++ took the place of
+Rng chance();                                             // love.math.random, or that of Lua
 void openParts(lua_State *L); // package.preload of all of them
+
+// Writes how often which function in C++ was called, and what the state was used for
+void writeCounts(const char *file);
 
 struct Counts {
 	size_t adopted = 0, views = 0, calls = 0, reads = 0, writes = 0;

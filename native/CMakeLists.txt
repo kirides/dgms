@@ -47,11 +47,13 @@ add_library(dgms_media STATIC ${VITA}/pictures.cpp ${VITA}/convert.cpp ${VITA}/m
 target_include_directories(dgms_media PUBLIC ${LZ4_DIR}/.. PRIVATE ${VITA} cmake/include)
 target_include_directories(dgms_media PRIVATE ${CMAKE_BINARY_DIR}/include)
 target_link_libraries(dgms_media PUBLIC luajit_static)
-target_compile_options(dgms_media PRIVATE -ffp-contract=off)
+# lua/views.h: they are handed views of the state as well as tables
+set(VIEWS "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/lua/views.h>")
+target_compile_options(dgms_media PRIVATE -ffp-contract=off ${VIEWS})
 
 file(GLOB LOVE CONFIGURE_DEPENDS love/*.cpp)
 add_executable(dgms main.cpp ${LOVE})
-target_compile_options(dgms PRIVATE -Wall -Wextra)
+target_compile_options(dgms PRIVATE -Wall -Wextra ${VIEWS})
 target_include_directories(dgms PRIVATE ${STB_DIR} ${LZ4_DIR})
 target_link_libraries(dgms PRIVATE dgms_core dgms_rhi dgms_media SDL3::SDL3-static freetype zlib_static)
 if(WIN32)

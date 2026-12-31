@@ -86,6 +86,7 @@ Played on two devices in between? You choose which save goes on, and the other o
 - [Playing](docs/playing.md): importing, saves, controls, bug reports
 - [Cross-save](docs/crosssave.md): the same saves on several devices
 - [Updates](docs/updates.md): update channel, publishing a release
+- [The native engine](docs/native.md): a prototype in C++ beside the game for LÖVE
 - [Reproducible builds](docs/reproducible.md): build a release again and compare it with the download
 - Platforms: [Android](docs/android.md), [PS Vita](docs/vita.md), [browser](docs/web.md)
 - [Development](docs/development.md): code layout, command line switches, tests

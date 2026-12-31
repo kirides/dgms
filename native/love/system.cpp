@@ -92,6 +92,20 @@ int setRandomSeed(lua_State *L)
 	else seed(uint64_t(uint32_t(luaL_checknumber(L, 1))) | uint64_t(uint32_t(luaL_checknumber(L, 2))) << 32);
 	return 0;
 }
+int getRandomState(lua_State *L)
+{
+	char t[24];
+	snprintf(t, sizeof t, "0x%016llx", (unsigned long long) dice);
+	return lua_pushstring(L, t), 1;
+}
+int setRandomState(lua_State *L)
+{
+	char *end;
+	unsigned long long v = strtoull(luaL_checkstring(L, 1), &end, 16);
+	if (*end || !v) return luaL_error(L, "this is no state of random numbers");
+	dice = v;
+	return 0;
+}
 int newTransform(lua_State *L)
 {
 	Ref<Transform> t(new Transform);
@@ -468,17 +482,20 @@ int setMode(lua_State *L) // w, h, options
 	bool full = option(L, 3, "fullscreen", 0);
 	if (!window) {
 		SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, screen.es ? SDL_GL_CONTEXT_PROFILE_ES : SDL_GL_CONTEXT_PROFILE_CORE);
-		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, screen.es ? 0 : 3);
 		SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 		SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
 		SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 0);
 		SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 0);
+		SDL_GL_SetAttribute(SDL_GL_FRAMEBUFFER_SRGB_CAPABLE, 0);
 		SDL_WindowFlags f = SDL_WINDOW_OPENGL | SDL_WINDOW_HIGH_PIXEL_DENSITY | (full ? SDL_WINDOW_FULLSCREEN : 0) | (screen.hidden ? SDL_WINDOW_HIDDEN : 0);
 		if (option(L, 3, "resizable", 0)) f |= SDL_WINDOW_RESIZABLE;
 		window = SDL_CreateWindow("dgms", w, h, f);
 		if (!window) fail("Could not create window: %s", SDL_GetError());
-		context = SDL_GL_CreateContext(window);
+		for (int v : screen.es ? std::initializer_list<int>{32, 31, 30} : std::initializer_list<int>{46, 43, 33}) { // the newest there is
+			SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, v / 10);
+			SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, v % 10);
+			if ((context = SDL_GL_CreateContext(window))) break;
+		}
 		if (!context) fail("Could not create a context for OpenGL%s: %s", screen.es ? " ES 3.0" : " 3.3", SDL_GetError());
 		rhi::Window native;
 		native.load = [](const char *n) { return reinterpret_cast<void *>(SDL_GL_GetProcAddress(n)); };
@@ -627,7 +644,7 @@ void openSystem(lua_State *L)
 #define END {nullptr, nullptr}
 	static const luaL_Reg timer[] = {F("getTime", getTime) F("step", step) F("getDelta", getDelta) F("getFPS", getFPS) F("sleep", love::sleep) END};
 	part(L, "timer", timer);
-	static const luaL_Reg math[] = {F("random", random) F("setRandomSeed", setRandomSeed) F("newTransform", newTransform) F("triangulate", triangulate) END};
+	static const luaL_Reg math[] = {F("random", random) F("setRandomSeed", setRandomSeed) F("getRandomState", getRandomState) F("setRandomState", setRandomState) F("newTransform", newTransform) F("triangulate", triangulate) END};
 	part(L, "math", math);
 	static const luaL_Reg t[] = {F("setTransformation", tSet) F("reset", tReset) F("setMatrix", tSetMatrix) END};
 	methods(L, "Transform", t);

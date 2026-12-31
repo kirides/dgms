@@ -5,7 +5,9 @@
 --   F.draw(o, all, model, see)  o = who: { dir, walking, pose, ghost, glow, sprite }; see = { eye, page (as the shaders get
 --     them), x, y, h = the feet, over, more = { r, g, b } to add, alpha, veil =
 --     colour behind walls, t = seconds, way = where it goes, in degrees to the left of the south, nil: as its sprite }
---   F.shade(all, k, see)   the shadow under it
+--   F.shade(o, all, see, k)   the shadow under it; k: px in space for a unit, nil: as high as its sprite
+--   F.thing(content, number)  what a resource pack has for a thing of the map, like a chest: { model, turns, open, lies, glows, ... }
+--   F.place(o, all, thing, see)  draws that; see also has slope = { x, y }, how much the ground rises for each px of the picture
 local Glb = require("src.glb")
 local Land = require("src.land")
 local Model = require("src.model")
@@ -55,6 +57,12 @@ function F.of(content, number, anim)
   if anim and anim >= 16 and bodies and bodies[number] then return nil end -- what people do in scenes only their sprites can
   local model = by[number]
   return model and not model.broken and model or nil
+end
+
+function F.thing(content, number)
+  local things = content.modArt and content.modArt.things
+  local thing = things and number and things[number]
+  return thing and not thing.model.broken and thing or nil
 end
 
 local SLICE = 0.003 -- seconds of a frame for loading while somebody walks
@@ -137,6 +145,7 @@ local VERTEX = [[
   uniform vec4 foot; // on the ground: x, y, height; px in space for a unit
   uniform float rim; // px in space it is larger: the line
   uniform vec4 turned; // sine and cosine; how much nearer it is, and how flat its depth is
+  uniform float hold; // how much of what is behind its spot is brought to it: the lid of a chest that stands at a wall
   ONTO
   vec4 position(mat4 all, vec4 v) {
     vec3 p, n, o;
@@ -172,6 +181,8 @@ local DEEP = [[
     float away = -((normal.z * side.x - normal.x * side.y) * side.w + normal.y * side.z);
     facing = -away;
     float by = turned.z - 0.5 * away - (rim > 0.0 && away < 0.0 ? 12.0 : 0.0); // a wing seen from its edge would be all black
+    vec3 home = foot.xyz - eye.xyz;
+    by += hold * max(0.0, into + (2.0 * home.y * side.x - home.x * side.y) * side.w + 1.1547005 * home.z * side.z);
     ]] .. NEARER:gsub("BY", "by") .. [[
     s.z = s.z * turned.w - (1.0 - turned.w) * 0.98 * s.w;]]
 local function onto(stand, depth) return (stand:gsub("position", "onto"):gsub("REST", depth)) end
@@ -185,16 +196,18 @@ local function shader(stand, bones)
   return shaders[key]
 end
 
-function F.draw(o, all, model, see)
-  local lg, s = love.graphics, state(o, all, model, see.t, see.way)
-  local on, k = shader(see.stand, #all.model.joints), F.size(o, all)
-  local a = math.rad(s.round)
+-- k: px in space for a unit, a: where it looks
+local function drawn(all, see, bones, k, a)
+  local lg = love.graphics
+  local on = shader(see.stand, #all.model.joints)
   see.send(on)
-  on:send("bones", unpack(s.bones))
+  on:send("bones", unpack(bones))
   on:send("foot", { see.x, see.y, see.h, k })
-  local turned = { math.sin(a), math.cos(a), BEFORE, see.over and 0.1 or 1 }
+  local before = see.before or BEFORE
+  local turned = { math.sin(a), math.cos(a), before, see.over and 0.1 or 1 }
   on:send("turned", turned)
   on:send("rim", 0)
+  on:send("hold", see.hold or 0)
   on:send("sun", SUN)
   on:send("more", see.more)
   if see.wet then see.wet(on) end
@@ -212,9 +225,11 @@ function F.draw(o, all, model, see)
   end
   on:send("veil", NONE)
   lg.setDepthMode("lequal", true)
+  if see.closed then lg.setMeshCullMode(see.closed) end
   draw()
+  if see.closed then lg.setMeshCullMode("none") end
   if Settings.outline ~= "off" then
-    turned[3] = BEFORE - BEHIND
+    turned[3] = before - BEHIND
     on:send("turned", turned)
     on:send("rim", RIM)
     on:send("veil", INK)
@@ -222,8 +237,13 @@ function F.draw(o, all, model, see)
   end
 end
 
+function F.draw(o, all, model, see)
+  local s = state(o, all, model, see.t, see.way)
+  drawn(all, see, s.bones, F.size(o, all), math.rad(s.round))
+end
+
 local new = love and love.getVersion and love.getVersion() >= 12
-function F.shade(o, all, see)
+function F.shade(o, all, see, k)
   local lg = love.graphics
   spot = spot
     or lg.newShader((new and "#pragma language glsl3\n" or "") .. "varying vec2 far;\n#ifdef VERTEX\nuniform vec4 foot;\n" .. onto(see.stand, (NEARER:gsub("BY", "6.0"))) .. [[
@@ -240,11 +260,98 @@ function F.shade(o, all, see)
       { -1, -1, 0 }, { 1, -1, 0 }, { 1, 1, 0 }, { -1, 1, 0 },
     }, "fan", "static")
   see.send(spot)
-  spot:send("foot", { see.x, see.y, see.h, all.wide * F.size(o, all) * 1.05 })
+  spot:send("foot", { see.x, see.y, see.h, all.wide * (k or F.size(o, all)) * 1.05 })
   lg.setShader(spot)
   lg.setColor(0.05, 0.07, 0.2, 0.42 * see.alpha)
   lg.setDepthMode("lequal", false)
   lg.draw(disc)
+end
+
+-- Things ----------------------------------------------------------------------------------------------------------------
+
+-- What glows needs no light and no shadow. The rows of its picture are the time, so light wanders over it and it comes and
+-- goes, though the mesh stays as it is
+local GLOW = [[
+  uniform vec4 foot;
+  uniform vec4 turned;
+  uniform vec2 slope;
+  ONTO
+  vec4 position(mat4 all, vec4 v) {
+    vec3 p, n, o;
+    bend(v, p, n, o);
+    p = vec3(p.x * turned.y + p.z * turned.x, p.y, p.z * turned.y - p.x * turned.x) * foot.w;
+    float rise = (slope.x * p.x + slope.y * p.z * 0.5) / (1.0 + slope.y);
+    return onto(all, vec4(foot.x + p.x, foot.y + p.z * 0.5, foot.z + p.y * 0.8660254 + rise, 1.0));
+  }
+]]
+local GLOWS = [[
+  uniform vec2 flow;
+  uniform vec4 more; // to add; how much of it is there
+  vec4 effect(vec4 colour, Image t, vec2 uv, vec2 at) {
+    vec4 k = Texel(t, uv + flow);
+    vec2 px = mod(floor(at), 2.0); // half of it there: every other px
+    if (k.a * more.a < 0.125 + 0.25 * (px.x * 2.0 + px.y * 3.0 - px.x * px.y * 4.0)) discard;
+    return vec4(wet(clamp(k.rgb * colour.rgb + more.rgb, vec3(0.0), vec3(1.0)), at), 1.0);
+  }
+]]
+local glows = {}
+local function glowing(stand, bones)
+  local steps = Model.steps(bones)
+  if not glows[steps] then
+    local vertex = GLOW:gsub("ONTO", onto(stand, (NEARER:gsub("BY", "turned.z"))))
+    glows[steps] = Model.skinned(bones, "", vertex, Undersea.wets() .. GLOWS)
+  end
+  return glows[steps]
+end
+
+local things = setmetatable({}, { __mode = "k" }) -- { model, open, since, bones, name, at }
+local FLAT = { 0, 0 }
+
+-- What it does now. Who comes to a place finds a chest open that has been opened before; else he sees how it opens
+local function pose(o, all, thing, t)
+  local open, s = thing.open[o.dir] or false, things[o]
+  if not s then
+    s = { open = open, since = -math.huge }
+    things[o] = s
+  end
+  if s.model ~= all.model then
+    s.model, s.bones, s.name = all.model, Glb.bones(all.model), nil
+  end
+  if s.open ~= open then
+    s.open, s.since = open, t + (thing.wait[o.dir] or 0)
+  end
+  local name = thing.model.animations[open and "open" or "stand"]
+  local length = (all.model.anims[name] or {}).length or 0
+  local at = open and math.max(0, math.min(t - s.since, length)) or length > 0.05 and t % length or 0
+  if s.name ~= name or s.at ~= at then
+    s.name, s.at = name, at
+    Glb.pose(all.model, name, at, { bones = s.bones, share = 0 })
+  end
+  return s.bones
+end
+
+function F.place(o, all, thing, see)
+  local bones, k = pose(o, all, thing, see.t), thing.model.scale
+  local a = math.rad(thing.turns[o.dir] or ROUND[o.dir % 8])
+  if not thing.glows then
+    if not thing.bare then F.shade(o, all, see, k) end
+    return drawn(all, see, bones, k, a)
+  end
+  local lg, on = love.graphics, glowing(see.stand, #all.model.joints)
+  see.send(on)
+  on:send("bones", unpack(bones))
+  on:send("foot", { see.x, see.y, see.h, k })
+  on:send("turned", { math.sin(a), math.cos(a), see.before or BEFORE, 1 })
+  on:send("slope", see.slope or FLAT)
+  on:send("flow", { (thing.across or 0) * (o.dir % 8), thing.flow and see.t / thing.flow % 1 or 0 })
+  on:send("more", { see.more[1], see.more[2], see.more[3], see.alpha })
+  if see.wet then see.wet(on) end
+  lg.setShader(on)
+  lg.setDepthMode("lequal", true)
+  for _, p in ipairs(all) do
+    lg.setColor(p.colour[1], p.colour[2], p.colour[3], 1)
+    lg.draw(p.mesh)
+  end
 end
 
 return F

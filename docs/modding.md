@@ -343,6 +343,21 @@ In `resources.lua`, besides `file`:
 - `flat = { 457, 459 }`: map sprites, by number, that lie on the ground, like arrows and teleporters. Seen from another side they turn with it.
 - `arrows = { 459 }`: map sprites that are arrows at the exits. They are gone where the way goes on without loading.
 
+### Things in 3D
+
+Other sprites of the map, like chests, get a model of their own with `things`. It is shown in the areas in 3D instead of the sprite, wherever that is, and wins over `flat` and over parts of the area with `sprite`:
+
+    things = { dwds = { [461] = {
+      model = { file = "chest.glb", low = "chest_low.glb", scale = 1, animations = { stand = "stand", open = "open" } },
+      at = { 0, -7 }, turns = { [0] = 315, [3] = 45 }, open = { 11, 14 } } } }
+
+- `model`: as in [3D models](#3d-models), with an animation `open` more. `scale`: px of the map for a unit.
+- `turns`: where it looks for each direction of the sprite, in degrees to the left of the south.
+- `open`: the directions in which it is open, or broken. When it changes to one of them, `open` is played once and it stays as at the end of it; who comes later finds it so. `wait = { [7] = 2 }`: so many seconds after it changed to direction 7.
+- `at`: px on the map from the spot of the sprite to the middle of the model. `bare = true`: without a round shadow, for a door.
+- `lies = true`: it lies on the ground, around the middle of its sprite, and seen from another side it follows a slope.
+- `glows = true`: without light, shadow and outline. `flow = 1.4` moves the texture down once in so many seconds: let its columns be colours and its rows the time, and light wanders over the model. `across = 0.25` moves it to the side for each direction. Alpha says how much of the model is there.
+
 ## Battle effects
 
 ```lua

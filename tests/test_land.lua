@@ -262,6 +262,23 @@ do
         assert(drawn[k] or not there, ("piece %d is in the view, %d degrees"):format(k, yaw))
       end
       assert(all > 0 and all < 700, all)
+      -- the same pieces with a hole, and each it may cut is marked
+      local cut, some = {}, 0
+      local hole = { x = 10, y = -16, reach = 40, row = 4, h = 10 }
+      Land.seen(eye, pieces, 200, 200, 100, 100, function(first, n, at_hole)
+        for k = (first - 1) / 300 + 1, (first - 1 + n) / 300 do
+          assert(cut[k] == nil and drawn[k], "the same ones, once")
+          cut[k], all, some = at_hole, all - 1, some + (at_hole and 1 or 0)
+        end
+      end, hole)
+      assert(all == 0 and some > 0 and some < 60, some)
+      local cos, sin = math.cos(math.rad(yaw)), math.sin(math.rad(yaw))
+      for k, p in ipairs(at) do
+        local x, y = Land.spot(eye, p[1], p[2] - p[3], p[3])
+        local row = 2 * (p[2] - 250) * cos - (p[1] - 500) * sin
+        local inside = (x - 10) ^ 2 + (y + 16) ^ 2 < 40 ^ 2 and row > 4 and p[3] > 10
+        assert(cut[k] or cut[k] == nil or not inside, ("piece %d is at the hole, %d degrees"):format(k, yaw))
+      end
     end
   end
 end

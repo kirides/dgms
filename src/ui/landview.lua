@@ -110,7 +110,7 @@ local STAND = [[
   }
 ]]
 local HEAD = new and "#pragma language glsl3\n" or ""
-local ground, bare, holed, sea, fall, people, lying
+local ground, bare, holed, lid, sea, fall, people, lying
 local function shaders()
   if ground then return end
   local head = HEAD
@@ -145,6 +145,19 @@ local function shaders()
       }
       return vec4(max(Texel(t, uv).rgb * c.rgb * (2.0 - c.a) - by, vec3(0.0)), 1.0);
     }
+    #endif]])
+  -- Only a depth, the same everywhere
+  lid = love.graphics.newShader(head .. [[
+    #ifdef VERTEX
+    uniform float z;
+    vec4 position(mat4 all, vec4 v) {
+      vec4 s = all * v;
+      s.z = z * s.w;
+      return s;
+    }
+    #endif
+    #ifdef PIXEL
+    vec4 effect(vec4 c, Image t, vec2 uv, vec2 p) { return c; }
     #endif]])
   -- Short bright lines that come and go, as in the pictures of the game
   sea = love.graphics.newShader(head .. [[
@@ -809,19 +822,24 @@ local function near(p, eye, mx, my, fine, w, h, place)
   return box[1] < x + w and box[3] > x - w and box[2] < y + h and box[4] > y - h
 end
 
--- Draws a part, or of one with pieces those that are in the view
+-- Draws a part, or of one with pieces those that are in the view. With a hole (see Land.seen) they are only put into `later`:
+-- mesh, first corner, how many, shader, may the hole cut it?, again and again
 local corners = 0 -- drawn in this picture
-local function landscape(part, eye, mx, my, fine, w, h)
+local later = {}
+local function landscape(part, eye, mx, my, fine, w, h, hole, shader)
   local lg, mesh, pieces = love.graphics, part.mesh, part.spec.pieces
-  if not pieces then
-    corners = corners + part.spec.corners
-    return lg.draw(mesh)
-  end
-  Land.seen(eye, pieces, mx / fine, (w - mx) / fine, my / fine, (h - my) / fine, function(first, n)
+  local function draw(first, n, cut)
     corners = corners + n
-    mesh:setDrawRange(first, n)
+    if hole then
+      local k = #later
+      later[k + 1], later[k + 2], later[k + 3], later[k + 4], later[k + 5] = mesh, first, n, shader, cut
+      return
+    end
+    if pieces then mesh:setDrawRange(first, n) end
     lg.draw(mesh)
-  end)
+  end
+  if not pieces then return draw(1, part.spec.corners, true) end
+  Land.seen(eye, pieces, mx / fine, (w - mx) / fine, my / fine, (h - my) / fine, draw, hole)
 end
 
 -- Everything that flows, but the sea. seen(p): is it in the view? films: what lies on water that is part of the land,
@@ -1272,9 +1290,12 @@ local function everyone(field, eye, mx, my, fine, at, send)
 end
 
 -- Rooms that stand beside each other in 3D may hide a part of each other, which none of the pictures did. How wide the hole
--- is there now: it opens and closes
+-- is there now: it opens and closes. With "discard" in a shader the graphics chip of a PS Vita works out every px of all that
+-- lies behind one another, 50 to 75 ms for a whole landscape instead of 10. So only the square around the hole is drawn like
+-- that, and in it only what the hole may cut, see through().
 local HOLE, OPENS = 46, 0.15 -- px, and how much of the way in each frame
 local open = 0
+local cuts = {} -- for Land.seen
 local function hole(field, eye, mx, my, fine, at, scene)
   local x, y = field.p.x + at[1], field.p.y + at[2]
   local want = not eye.free and not field.p.hidden and Land.covered(here.area, x, y) and 1 or 0
@@ -1284,9 +1305,56 @@ local function hole(field, eye, mx, my, fine, at, scene)
   local sx, sy = Land.spot(eye, x, y, h)
   local dx, dy = x - eye.x, y + h - eye.y
   local holed = Undersea.land(scene, here.area, true) or holed
-  holed:send("feet", { 2 * dy * eye.cos - dx * eye.sin, h })
+  local row = 2 * dy * eye.cos - dx * eye.sin
+  holed:send("feet", { row, h })
   holed:send("hole", { mx + sx * fine, my + (sy - 16) * fine, HOLE * open * fine })
-  return holed
+  -- the numbers of the shader; the hole is a little higher than wide
+  cuts.x, cuts.y, cuts.reach, cuts.row, cuts.h = sx, sy - 16, HOLE * open / 0.8, row + 4, h + 10
+  return holed, cuts
+end
+
+-- Draws what is in `later`. The square is closed first, with the least depth there is, while what the hole may cut is drawn
+-- around it; then it is empty again for the same with the hole; all others are drawn as always.
+local function through(mx, my, fine, w, h, use, holed, cut)
+  local lg = love.graphics
+  local x, y = mx + cut.x * fine, my + cut.y * fine
+  local left, right = math.max(0, math.floor(x - cut.reach * 0.8 * fine) - 1), math.min(w, math.ceil(x + cut.reach * 0.8 * fine) + 1)
+  local top, low = math.max(0, math.floor(y - cut.reach * fine) - 1), math.min(h, math.ceil(y + cut.reach * fine) + 1)
+  local function draw(which, shader)
+    for i = 1, #later, 5 do
+      if later[i + 4] == which then
+        use(shader or later[i + 3])
+        later[i]:setDrawRange(later[i + 1], later[i + 2])
+        lg.draw(later[i])
+      end
+    end
+  end
+  local square = right > left and low > top
+  -- lg.clear() would be simpler, but LÖVE 12 clears all then, whatever the scissor says
+  local function fill(z)
+    use(lid)
+    lid:send("z", z)
+    lg.setDepthMode("always", true)
+    lg.setColorMask(false, false, false, false)
+    lg.rectangle("fill", left, top, right - left, low - top)
+    lg.setColorMask()
+    lg.setDepthMode("less", true)
+  end
+  if square then fill(-1) end
+  draw(true)
+  if square then
+    fill(1)
+    -- on the PS Vita a scissor on a canvas is upside down in part (vitaGL), so this one is the same from both sides. Below and
+    -- above the square nothing changes: all of this is there already.
+    local first = math.min(top, h - low)
+    lg.setScissor(left, first, right - left, h - 2 * first)
+    draw(true, holed)
+    lg.setScissor()
+  end
+  draw(false)
+  for i = #later, 1, -1 do
+    later[i] = nil
+  end
 end
 
 local function paint(field)
@@ -1318,12 +1386,14 @@ local function paint(field)
   scene.bloom, scene.mx, scene.my, scene.fine = true, mx, my, fine -- there is a Glow.bloom
   local under = Undersea.on(area)
   water_ = under and scene or nil
-  local land, now = hole(field, eye, mx, my, fine, at, scene) or Undersea.land(scene, area) or ground, nil
+  local holed, cut = hole(field, eye, mx, my, fine, at, scene)
+  local land, now = Undersea.land(scene, area) or ground, nil
   local function use(shader)
     if shader == now then return end
     now = shader
-    send(shader)
     lg.setShader(shader)
+    if shader == lid then return end
+    send(shader)
     shader:send("by", dark)
   end
   lg.setDepthMode("less", true)
@@ -1333,10 +1403,12 @@ local function paint(field)
     -- a wall right before the eye is not in the way; leaves have only one side
     if eye.free then lg.setMeshCullMode(p.spec.lit and "none" or "back") end
     if p.mesh and (p.stands or not p.spec.sprite) and (eye.behind or not p.spec.behind) and near(p.spec, eye, mx, my, fine, on.w, on.h, field.index) then
-      use(land == ground and p.spec.plain and bare or land)
-      landscape(p, eye, mx, my, fine, on.w, on.h)
+      local shader = land == ground and p.spec.plain and bare or land
+      if not cut then use(shader) end
+      landscape(p, eye, mx, my, fine, on.w, on.h, cut, shader)
     end
   end
+  if cut then through(mx, my, fine, on.w, on.h, use, holed, cut) end
   lg.setMeshCullMode("none")
   if eye.free then Sky.draw(area, eye, mx, my, fine, dark) end
   flowing(here, send, seen, dark, field.t, eye)

@@ -10,7 +10,8 @@
 --   L.level(area, i, name)  -> the files of part i for that level of detail, or for the next one there is, and its name
 --   L.wanted(area, i, detail, x, y, now) -> the level part i should have while the player is at x, y; now: which it has
 --   L.outside(eye, space, left, right, up, down) -> nothing of a box can be seen, in px from the middle of the view
---   L.seen(eye, pieces, left, right, up, down, draw) -> draw(first corner, how many) for the pieces of a part in the view
+--   L.seen(eye, pieces, left, right, up, down, draw, hole) -> draw(first corner, how many, at the hole?) for the pieces of a
+--                                                   part in the view
 --   L.height(area, x, y)    -> how high the ground is that is seen there, px
 --   L.stand(area, was, x, y) -> how high someone stands there, who was at was = { x, y, h } before; nil: nowhere
 --   L.look(x, y, h, deep, turn) -> eye: looks at the ground of height h that is seen at x, y; deep: in perspective;
@@ -238,20 +239,23 @@ end
 
 -- A piece is five numbers: its corners, and a ball around it in px of space: x, 2 y, LIFT h, radius. One call costs as much
 -- as a few hundred corners, so what lies between two pieces in the view is drawn with them when it is less than that.
+-- hole = { x, y, reach, row, h }: a hole in the picture, x, y and reach as L.spot has them, through what is nearer than the
+-- row (turned as in from()) and higher than h. Pieces that may be cut there are drawn on their own.
 local PIECE, BETWEEN = 5, 600
-function L.seen(eye, pieces, left, right, up, down, draw)
+function L.seen(eye, pieces, left, right, up, down, draw, hole)
   local cos, sin, low, flat, far = eye.cos, eye.sin, eye.down, eye.flat, eye.far
   local ex, ey, eh = eye.x, 2 * eye.y, LIFT * eye.h
   local per = far and 1 / far or 0
   -- the sides of the view lean outwards, and with them the ball reaches further
   local l, r = math.sqrt(1 + (left * per) ^ 2), math.sqrt(1 + (right * per) ^ 2)
   local u, d = math.sqrt(1 + (up * per) ^ 2), math.sqrt(1 + (down * per) ^ 2)
-  local at, from_, to = 0, nil, nil
+  local at, from_, to, cut = 0, nil, nil, false
+  local wide = hole and math.max(l, r, u, d)
   for i = 1, #pieces, PIECE do
     local n, dx, dy, dh, ball = pieces[i], pieces[i + 1] - ex, pieces[i + 2] - ey, pieces[i + 3] - eh, pieces[i + 4]
     -- height moves the ground of a point up in the picture, and from() adds it again: see there
     local ry = dy * cos - dx * sin
-    local rx, into = dx * cos + dy * sin, -(ry * flat + dh * low)
+    local row, rx, into = ry, dx * cos + dy * sin, -(ry * flat + dh * low)
     ry = ry * low - dh * flat
     local w = 1 + into * per
     if
@@ -261,15 +265,21 @@ function L.seen(eye, pieces, left, right, up, down, draw)
       and ry - ball * d <= down * w
       and (not far or w + ball * per > eye.near)
     then
-      if from_ and at - to > BETWEEN then
-        draw(from_ + 1, to - from_)
+      local cuts = false
+      if hole and row + ball > hole.row and eye.h + (dh + ball) / LIFT > hole.h then
+        local ax, ay, reach = rx - hole.x * w, ry - hole.y * w, ball * wide + hole.reach * (w + ball * per)
+        cuts = ax * ax + ay * ay < reach * reach
+      end
+      if from_ and (cuts ~= cut or at - to > BETWEEN) then
+        draw(from_ + 1, to - from_, cut)
         from_ = nil
       end
+      cut = cuts
       from_, to = from_ or at, at + n
     end
     at = at + n
   end
-  if from_ then draw(from_ + 1, to - from_) end
+  if from_ then draw(from_ + 1, to - from_, cut) end
 end
 
 -- Is that spot behind the eye?

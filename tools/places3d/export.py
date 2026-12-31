@@ -23,6 +23,7 @@
 #   fine: 2.5: so many times the usual triangles, for a room, of which only one is shown at a time
 #         { level: 2.5, ... } for each level
 #   whole: [part of a name, ...]: these keep all of their triangles
+#   boxes: [part of a name, ...]: for low and lowest the stones on these walls become boxes, and thin ribs go
 #   sharp: 2: textures of low and lowest have sides so many times as long, for a small area with fine paint
 #   moved: { number of a part: [place, x, y, w, h, dx, dy] }: while the player is in this place, the part lies dx, dy px away
 #           from where it is else, and so does the ground in that part of the picture. For a place whose halves the landscape
@@ -476,6 +477,31 @@ def unseen(o):
                 if not any(seen(t, f.normal) or seen(t, -f.normal) for t in parts_): out.add(f.index)
         hidden[o.name] = out
     return hidden[o.name]
+# The stones on a wall become boxes, and thin ribs on it go: in the texture they are there anyway
+def boxed(bm):
+    left = set(bm.faces); gone = []
+    while left:
+        piece = [left.pop()]
+        for f in piece:
+            for e in f.edges:
+                for g in e.link_faces:
+                    if g in left: left.remove(g); piece.append(g)
+        co = [v.co.copy() for f in piece for v in f.verts]; z0, z1 = min(c.z for c in co), max(c.z for c in co)
+        best = None
+        for e in {e for f in piece for e in f.edges}:  # the narrowest box along one of its edges
+            d = (e.verts[1].co - e.verts[0].co).to_2d()
+            if d.length < .1: continue
+            d.normalize(); u = [c.x * d.x + c.y * d.y for c in co]; v = [c.y * d.x - c.x * d.y for c in co]
+            box = (max(u) - min(u)) * (max(v) - min(v))
+            if best is None or box < best[0] - 1e-6: best = box, d, min(u), max(u), min(v), max(v)
+        if best is None: gone += piece; continue
+        _, d, u0, u1, v0, v1 = best; size = sorted((u1 - u0, v1 - v0, z1 - z0))
+        if size[1] < .3: gone += piece
+        elif len(piece) > 12 and size[2] < 3:
+            gone += piece; c = [bm.verts.new((u * d.x - v * d.y, u * d.y + v * d.x, z)) for z in (z0, z1) for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]
+            for q in ((4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)): bm.faces.new([c[k] for k in q])
+    bmesh.ops.delete(bm, geom=gone, context="FACES"); bm.normal_update()
+
 def copied(o, kind, l):  # l["flat"]: how far what is painted on may lie before the rest, in units
     me = o.data.copy(); bm = bmesh.new(); bm.from_mesh(me)
     gone = set(left_out.get(l["flat"], {}).get(o.name, ())) | (unseen(o) if kind != "ground" and l["least"] < 300 else set())
@@ -483,6 +509,8 @@ def copied(o, kind, l):  # l["flat"]: how far what is painted on may lie before 
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
     if level is not None:  # deep under water
         bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(v.co.z < level - .35 for v in f.verts)], context="FACES")
+    stones = l["least"] < 100 and any(b in kind for b in AREA.get("boxes", []))
+    if stones: boxed(bm)
     bmesh.ops.triangulate(bm, faces=bm.faces)
     area = sum(f.calc_area() for f in bm.faces)
     n = len(bm.faces); bm.to_mesh(me); bm.free()
@@ -494,6 +522,7 @@ def copied(o, kind, l):  # l["flat"]: how far what is painted on may lie before 
         bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(5), verts=bm.verts, edges=bm.edges)
         bmesh.ops.triangulate(bm, faces=bm.faces); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         n = len(bm.faces); bm.to_mesh(me); bm.free(); return small, kind, n, n
+    if stones: return small, kind, n, n
     want = area * l["ground"] if kind == "ground" else max(l["least"], 260 if any(b in kind for b in BUILT) else 0, l["least"] * 6 if any(b in kind.lower() for b in THIN) else 0, area * l["other"] * (3 if "foam" in kind else 1))
     return small, kind, n, min(n, want)
 

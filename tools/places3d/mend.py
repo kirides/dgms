@@ -14,7 +14,7 @@ from scipy.spatial import cKDTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bc1
 
-BLACK, BRIGHT, HALF = 24, 50, 150  # of 255
+BLACK, DIM, BRIGHT, HALF = 24, 80, 50, 150  # of 255; DIM: the shadow of something that this level has lost
 SHARE = .01  # of a face that has to be black before it is looked at
 OVER = (0, 3, 6, 9, 12, 15, 18, 21, 24, 28)  # px before a face where that may lie
 NARROW = 1.5  # px
@@ -78,7 +78,7 @@ def mend(folder, level):
         number = name[len(level) + 1:]
         if number not in high: continue
         T, Q, g, a, im = mesh(folder, name, picture, n)
-        k, _, c = spots(T, Q, g, a, im, 6, rng); black = np.bincount(k, grey(c) < BLACK, len(a)); had = np.bincount(k, minlength=len(a))
+        k, here, c = spots(T, Q, g, a, im, 6, rng); black = np.bincount(k, grey(c) < np.where(g[k, 2] > .5, DIM, BLACK), len(a)); had = np.bincount(k, minlength=len(a))
         long = np.linalg.norm(T - np.roll(T, 1, 1), axis=2).max(1); thin = 2 * a < NARROW * long
         look = np.nonzero(thin & (a > 0) | (black > SHARE * had) & (g[:, 2] > -.5))[0]
         if not len(look): continue
@@ -86,7 +86,7 @@ def mend(folder, level):
             m = mesh(folder, *high[number]); k, at, c = near(*m, 5, rng, beside(T[look]))
             if len(k) < 16: continue
             trees[number] = cKDTree(np.hstack([at, m[2][k] * TURNED])), cKDTree(at), c
-        tree, around, colours = trees[number]; h, w = im.shape[:2]; changed = False
+        own = cKDTree(here); tree, around, colours = trees[number]; h, w = im.shape[:2]; changed = False
         for f in look:
             t = Q[f] * (w, h); x0, y0 = np.maximum(np.floor(t.min(0)).astype(int) - 1, 0); x1, y1 = np.minimum(np.ceil(t.max(0)).astype(int) + 2, (w, h))
             gy, gx = np.mgrid[y0:y1, x0:x1] + .5; e, d = t[1] - t[0], t[2] - t[0]; D = e[0] * d[1] - e[1] * d[0]
@@ -106,7 +106,7 @@ def mend(folder, level):
                 bad = (far[:, 3] < 2 * AWAY) & (grey(im[y + y0, x + x0]) < .6 * grey(new))
                 if bad.any(): im[y[bad] + y0, x[bad] + x0] = new[bad]; changed = True; faces += 1; px += int(bad.sum())
                 continue
-            old = im[y + y0, x + x0].astype(float); new = np.zeros_like(old); sure = np.zeros(len(at), bool); rest = np.nonzero(grey(old) < HALF)[0]
+            old = im[y + y0, x + x0].astype(float); new = np.zeros_like(old); sure = np.zeros(len(at), bool); gone = sure.copy(); rest = np.nonzero(grey(old) < HALF)[0]
             for d in OVER if g[f, 2] > .5 else OVER[:1]:  # what is there itself, else the brightest of what lies on it
                 if d == OVER[1]: rest = rest[~sure[rest]]
                 if not len(rest): break
@@ -114,12 +114,18 @@ def mend(folder, level):
                 got = colours[those].mean(1); ok = (far[:, 1] < AWAY + d / 4) & (grey(got) > np.maximum(BRIGHT, grey(new[rest])))
                 new[rest[ok]] = got[ok]; sure[rest[ok]] = True
             rest = rest[~sure[rest]]
+            if g[f, 2] > .5:  # what the finest level has lying on it and this one has not
+                dim = np.nonzero(grey(old) < DIM)[0]
+                for d in OVER[1:]:
+                    if not len(dim): break
+                    up = at[dim] + (0, 0, d); far, those = around.query(up, k=3); got = colours[those].mean(1)
+                    ok = (far[:, 1] < AWAY) & (own.query(up)[0] > 1.5 * AWAY + 2) & (grey(got) > BRIGHT)
+                    gone[dim[ok]] = True; better = ok & (grey(got) > grey(new[dim])); new[dim[better]] = got[better]; sure[dim[better]] = True
             lost = grey(old) < BLACK; found = sure & lost
             if found.sum() > .3 * lost.sum() and len(rest):  # the gaps between two stones as well
                 those = cKDTree(at[found]).query(at[rest], k=min(8, int(found.sum())))[1].reshape(len(rest), -1)
                 new[rest] = new[found][those].mean(1); sure[rest] = True
-            bad = sure & (grey(old) < BLACK)
-            if not bad.any(): continue
+            if not (sure & ((grey(old) < BLACK) | gone)).any(): continue
             bad = sure & (grey(old) < .6 * grey(new))  # with the half dark ones next to them
             im[y[bad] + y0, x[bad] + x0] = new[bad]; changed = True; faces += 1; px += int(bad.sum())
         if changed:

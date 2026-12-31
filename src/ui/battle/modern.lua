@@ -17,6 +17,7 @@ local Scan = require("src.ui.battle.scan")
 local Wheel = require("src.ui.battle.wheel")
 local Pieces = require("src.ui.battle.pieces")
 local Change = require("src.ui.battle.change")
+local Summary = require("src.ui.battle.summary")
 local Gauge = require("src.ui.battle.gauge")
 local Theme = require("src.ui.theme")
 local L = require("data.ui.battle")
@@ -99,7 +100,7 @@ function M.pressed(self, a)
 end
 
 function M.pointer(self, x, y)
-  if self.phase == "cast" then
+  if self.phase == "cast" or self.phase == "results" then
     self:pressed("primary")
   elseif self.phase == "command" then
     local cx, cy = anchor(L.wheel)
@@ -424,15 +425,18 @@ function M.drawAim(self, places)
   end
 end
 
-function M.drawBackdrop(self)
+-- alpha: how much of it shows over what was drawn before, usually all
+function M.drawBackdrop(self, alpha)
   local W, H = View.w, View.h
+  alpha = alpha or 1
   local picture = self.background and App.content.battlefield and App.content.battlefield(self.background)
   if picture then -- fills the screen; what is too much goes at the sides or above
     local s = math.max(W / picture.w, H / picture.h, L.backdropZoom)
-    lg.setColor(1, 1, 1)
+    lg.setColor(1, 1, 1, alpha)
     -- without the things in front: the party stands there
     return G.battlefield(picture, (W - picture.w * s) / 2, H - picture.h * s, s, self.t * 60)
   end
+  if alpha < 0.5 then return end
   local horizon = H * 0.36
   for i = 0, 23 do
     local k = i / 23
@@ -805,8 +809,26 @@ local function rehearse(self)
   lg.pop()
 end
 
+-- The end of a won battle: until all else is gone the battle is still drawn below its own background
+M.news = true -- tells on the map who can digivolve since the battle
+function M.results(gain) return Summary.new(gain) end
+
+local shown
+local function backdrop(alpha) M.drawBackdrop(shown, alpha) end
+function M.drawSummary(self)
+  local pages = self.pages
+  if pages.t < L.summary.out then
+    self.pages = nil
+    M.draw(self)
+    self.pages = pages
+  end
+  shown = self
+  Summary.draw(pages, backdrop)
+end
+
 function M.draw(self)
   Skin.dress() -- the colours of the game that runs
+  if self.pages then return M.drawSummary(self) end
   M.layoutUnits(self)
   M.drawBackdrop(self)
   if self.phase == "cast" then

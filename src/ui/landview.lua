@@ -755,6 +755,22 @@ local function same(...)
   return all
 end
 
+-- He comes through a door, with the wall it is in right behind him: then the eye starts at his side, where there is more room.
+-- When he walks on it goes behind him as always
+local ASIDE = { by = { 25, -25, 50, -50, 75, -75 }, enough = 0.45, better = 1.3 }
+local function aside(t, x, y, h, want, place)
+  local usual = t.yaw
+  local most, best = room(t, risen, x, y, h, want, place), usual
+  if most >= want * ASIDE.enough then return end
+  for _, by in ipairs(ASIDE.by) do
+    t.yaw = usual + by
+    local free = room(t, risen, x, y, h, want, place)
+    if free > most * ASIDE.better then most, best = free, t.yaw end
+    if most >= want * ASIDE.enough then break end
+  end
+  t.yaw, goal.yaw = best, best
+end
+
 local by_him = {} -- what Land.look gets
 local function behind(field, x, y, h)
   local t = V.turn
@@ -772,6 +788,7 @@ local function behind(field, x, y, h)
   elseif risen ~= rises then
     risen = math.abs(rises - risen) < 0.1 and rises or risen + (rises - risen) * math.min(1, RISE.soon * dt)
   end
+  if not distance then aside(t, x, y, h, want, field.index) end
   local free = was.free or room(t, risen, x, y, h, want, field.index, false, not still and not here.fresh and distance ~= nil)
   was.free = still and risen == rises and free or nil
   -- at once to it, and slowly back

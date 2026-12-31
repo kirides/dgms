@@ -256,6 +256,33 @@ local FALL = NOISE
   }
 ]]
 
+-- Thin water that falls freely, as from a fountain: one sees through it. at: as for FALL
+local STREAM = NOISE
+  .. [[
+  uniform float by;
+  uniform float time;
+  uniform vec3 bright;
+  uniform vec3 white;
+  uniform vec2 ends;
+  CLOSE
+  vec4 effect(vec4 c, Image t, vec2 uv, vec2 dot_) {
+    CLOSER
+    vec2 p = at.xy;
+    float px = max(length(dFdx(p)), length(dFdy(p))), soft = 0.05 + px / 20.0;
+    // it gets faster on its way down, so what it carries gets longer
+    float down = sqrt(p.y + 4.0) * 9.0 - time * ends.y * 0.62;
+    float wide = noise(vec2(p.x / 4.2 + 3.0, down / 15.0)), thin = noise(vec2(p.x / 1.7 + 11.0, down / 8.0));
+    vec4 k = vec4(c.rgb, 0.34);
+    k = mix(k, vec4(mix(c.rgb, bright, 0.5), 0.62), edge(0.46, wide, soft));
+    k = mix(k, vec4(bright, 0.88), edge(0.66, thin, soft));
+    // drops where it arrives
+    float up = at.z - ends.x;
+    float froth = noise(vec2(p.x / 2.2, up / 3.0 + time * 3.0)) * 0.55 + noise(vec2(p.x / 4.0 + 20.0, up / 5.0 - time * 4.0)) * 0.45;
+    k = mix(k, vec4(white, 0.85), edge(0.12 + up / 9.0, froth, 0.14 + px / 20.0));
+    return vec4(max(k.rgb - by, vec3(0.0)), k.a);
+  }
+]]
+
 local FINE = "\n#ifdef GL_ES\nprecision highp float;\n#endif\n"
 -- Noise, and how far it is to the edges of cells like those of a net, in 64 and 16 cells that repeat: once worked out as a
 -- picture, for many of them in each px would be too much
@@ -345,6 +372,7 @@ local function compile(head, stand, colour)
     water = make("at = v.xyz;", WATER),
     lava = make("at = v.xyz;", LAVA),
     fall = make("at = vec3(VertexTexCoord.xy * 1024.0, v.z);", FALL),
+    stream = make("at = vec3(VertexTexCoord.xy * 1024.0, v.z);", STREAM),
   }
 end
 
@@ -424,13 +452,16 @@ function F.ready(area, detail, head, stand, colour)
   if ok then map = image end
 end
 
+-- Is it drawn when all the rest is there, since one sees through it?
+function F.thin(area, p) return p.kind == "stream" and F.shader(area, p) ~= nil end
+
 function F.apart(p) return p.kind == "glass" or p.kind == "glow" end
 
 local function lava(p) return p.kind == "lava" or not p.kind and p.colour[1] > 0.6 and p.colour[3] < 0.35 end
 
 function F.shader(area, p)
   if not shaders or of ~= area or F.apart(p) then return nil end
-  return p.fall and shaders.fall or lava(p) and shaders.lava or shaders.water
+  return p.kind == "stream" and shaders.stream or p.fall and shaders.fall or lava(p) and shaders.lava or shaders.water
 end
 
 -- Where the eye is, in px of space, and a 1; without perspective the way it looks, and a 0
@@ -445,7 +476,7 @@ end
 function F.send(shader, area, p, eye, t, picture, room)
   shader:send("time", t % 1000)
   if shader ~= shaders.water then shader:send("bright", p.bright or { 1, 0.4, 0 }) end
-  if shader == shaders.fall then
+  if shader == shaders.fall or shader == shaders.stream then
     local b, hot = p.bright, lava(p)
     shader:send("white", hot and { 1, 0.86, 0.35 } or { 0.4 + 0.6 * b[1], 0.4 + 0.6 * b[2], 0.4 + 0.6 * b[3] })
     return shader:send("ends", { p.space and p.space[3] or -1e6, hot and 34 or 95 })

@@ -825,11 +825,11 @@ local function landscape(part, eye, mx, my, fine, w, h)
 end
 
 -- Everything that flows, but the sea. seen(p): is it in the view? films: what lies on water that is part of the land,
--- picture, room: what is drawn already
-local function flowing(all, send, seen, dark, t, eye, films, picture, room)
+-- picture, room: what is drawn already; thin: only what one sees through, or only all others
+local function flowing(all, send, seen, dark, t, eye, films, picture, room, thin)
   local lg, last = love.graphics, nil
   for i, p in ipairs(films and all.area.films or not films and all.area.fluids or {}) do
-    if not Fluids.apart(p) and seen(p) and (not films or Fluids.shader(all.area, p)) then
+    if not Fluids.apart(p) and Fluids.thin(all.area, p) == (thin or false) and seen(p) and (not films or Fluids.shader(all.area, p)) then
       local better = Fluids.shader(all.area, p)
       local shader = better or p.fall and fall or sea
       if last ~= shader then
@@ -845,7 +845,9 @@ local function flowing(all, send, seen, dark, t, eye, films, picture, room)
         shader:send("bright", p.bright)
       end
       lg.setColor(p.colour[1], p.colour[2], p.colour[3], 1)
+      if thin then lg.setMeshCullMode("back") end -- a tube of water: only the side one looks at
       lg.draw((films or all.fluids)[i])
+      if thin then lg.setMeshCullMode("none") end
     end
   end
 end
@@ -1351,6 +1353,8 @@ local function paint(field)
   water(area, eye, send, dark, field.t)
   Glow.draw(here, scene)
   Glass.draw(here, scene)
+  lg.setDepthMode("lequal", false)
+  flowing(here, send, seen, dark, field.t, eye, nil, nil, nil, true)
   local t2 = clock()
   everyone(field, eye, mx, my, fine, at, send)
   Undersea.over(scene, area)
@@ -1446,6 +1450,8 @@ local function still(all, at, cx, cy, w, h, fine, draw)
   local scene = sceneOf(on, send, seen, 0, eye, love.timer.getTime())
   Glow.draw(all, scene)
   Glass.draw(all, scene)
+  lg.setDepthMode("lequal", false)
+  flowing(all, send, seen, 0, love.timer.getTime(), eye, nil, nil, nil, true)
   Undersea.wet(people)
   local function sprites()
     lg.setShader(people)

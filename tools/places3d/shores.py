@@ -133,7 +133,7 @@ def main(area, films={}):
     lines = [m[0] for m in re.finditer(r'^ *\{ file = "high_\d+\.bin".*$', text, flags=re.M)]
     land = np.concatenate([mesh(area, x) for x in lines if "sprite = " not in x and "behind = " not in x])
     lo, hi = land[..., 2].min(1), land[..., 2].max(1)
-    pools, falls, level = [], [], {}  # (height, triangles), triangles; what is at the same height is one
+    pools, falls, streams, level = [], [], [], {}  # (height, triangles), triangles; what is at the same height is one
     if sea: pools.append((number(sea[0], "height")[0], None))
     rows = [film(area, n + 1, about, land) for n, about in enumerate(films)]
     for about, (_, t) in zip(films, rows):
@@ -142,7 +142,7 @@ def main(area, films={}):
         t = mesh(area, line); piece = together(t)
         for k in np.unique(piece):
             q = t[piece == k]
-            if "fall = true" in line: falls.append(q); continue
+            if "fall = true" in line: (streams if 'kind = "stream"' in line else falls).append(q); continue
             middle = q[..., 2].mean(1)
             for z in np.unique(np.round(middle)): level.setdefault(z, []).append(q[np.abs(middle - z) <= .5])
     pools += [(np.concatenate(some)[..., 2].mean(), np.concatenate(some)) for some in level.values()]
@@ -152,7 +152,9 @@ def main(area, films={}):
         near = land[(lo < z + 2.5) & (hi > z - 2.5)]
         painted = any(abs(z - about["height"]) < .2 for about in films); z0 = z + .3 if painted else z - .5
         flat = near[(near[..., 2].min(1) > z0) & (near[..., 2].max(1) < z + 2.5)]  # the foam that is part of the land
-        shore = Sheet(w, h).lines(crossing(near, z + .3 if painted else z)).faces(flat).there(); foot, top = Sheet(w, h), Sheet(w, h)
+        shore = Sheet(w, h).lines(crossing(near, z + .3 if painted else z)).faces(flat).there(); foot, top, drops = Sheet(w, h), Sheet(w, h), Sheet(w, h)
+        for f in streams:
+            if -3 < f[..., 2].min() - z < 12: drops.lines([e for e in rim(f) if max(e[0][2], e[1][2]) < f[..., 2].min() + 3], 1)
         for f in falls:
             a, b = f[..., 2].min(), f[..., 2].max()
             if -3 < a - z < 12: foot.lines([e for e in rim(f) if max(e[0][2], e[1][2]) < a + 3], 3)
@@ -162,8 +164,9 @@ def main(area, films={}):
             wet = Sheet(w, h).faces(t).there()
             shore = shore | wet & ~ndimage.binary_erosion(wet) & (distance(top) > 6)  # over the edge of a fall it goes on
         here = smaller(ndimage.binary_dilation(wet, iterations=CELL) * 1.) > 0
-        for k, there in ((0, shore), (1, foot)):
-            out[..., k][here] = np.clip(smaller(np.minimum(distance(there), REACH)) / REACH * 255 + .5, 0, 255).astype(np.uint8)[here]
+        # what is thin splashes less
+        for k, far in ((0, distance(shore)), (1, np.minimum(distance(foot), 2.6 * distance(drops.there())))):
+            out[..., k][here] = np.clip(smaller(np.minimum(far, REACH)) / REACH * 255 + .5, 0, 255).astype(np.uint8)[here]
         if t is None or not top.any(): continue
         def small(a): return a[: h // FLOW * FLOW, : w // FLOW * FLOW].reshape(h // FLOW, FLOW, -1, FLOW).max((1, 3))
         for k, v in enumerate(flowing(small(wet), small(top)) or ()):

@@ -7,7 +7,8 @@
 --                             a shader, where it puts a corner, and which colour that has
 --   F.shader(area, p)         the one for a fluid or the sea of the area; nil: the simple one
 --   F.send(shader, area, p, eye, t)   its colours and all it needs but `by` and what STAND does
---   F.leave()
+--   F.copy(scene)             the picture so far, for a shader; and one through its size. scene: see src/ui/glass.lua
+--   F.leave(), F.left()       the area, all views
 --   F.apart(p)                is this one drawn later, by others? Like glass
 -- For them: F.strong(), F.pfx(), F.grain(head), F.build(...), F.from(eye), F.MIRROR
 -- shores.png of an area, made by tools/places3d/shores.py, says how far away the shore is. Without it there is no foam.
@@ -60,7 +61,12 @@ local SURFACE = [[
   uniform float time;
   uniform Image shores;
   uniform vec4 sheet; // one through its size in px of the area, how far it reaches, 1: there is one
+  uniform vec3 basin; // the middle and radius of a round one with a spring in it, or 0
   vec4 shore(vec2 p) {
+    if (basin.z > 0.0) {
+      float away = length((p - basin.xy) * vec2(1.0, 2.0));
+      return vec4(max(0.0, basin.z - away), 2.0 * away + 2.0, 0.0, 0.0);
+    }
     vec2 uv = p * sheet.xy;
     vec4 s = Texel(shores, uv);
     vec2 q = abs(uv - 0.5);
@@ -88,6 +94,8 @@ local WATER = NOISE
   uniform vec4 from;   // where the eye is, w: 1 in perspective, else the way it looks
   uniform vec3 film;   // how much one sees of the water itself, of the net of light in it, and of the foam
   uniform float skies; // how much of the sky is seen in it
+  uniform Image picture; // for water that is painted on the land: the picture so far, one through its size, 1: there is one
+  uniform vec3 room;
 ]]
   .. F.MIRROR
   .. [[
@@ -158,6 +166,12 @@ local WATER = NOISE
     foam *= film.z;
     k = mix(k, white, foam * mix(0.35, 0.95, near));
     float all_ = max(max(foam * 0.9, sky), max(web, g * 0.9));
+    if (room.z > 0.5) {
+      // of what is painted only the shadows stay: its lines would stand still under those that move
+      const vec3 eyes = vec3(0.3, 0.6, 0.1);
+      k *= clamp(dot(Texel(picture, dot_ * room.xy).rgb + by, eyes) / dot(c.rgb, eyes), 0.35, 1.0);
+      return vec4(max(k - by, vec3(0.0)), 1.0);
+    }
     return vec4(max(k - by, vec3(0.0)), mix(film.x, 1.0, all_));
   }
 ]]
@@ -239,6 +253,33 @@ local FALL = NOISE
     k = mix(k, white, edge(at.y / 9.0, froth, 0.08 + px / 20.0) * 0.8);
     k = mix(k, white, edge((at.z - ends.x) / 22.0, froth, 0.08 + px / 20.0));
     return vec4(max(k - by, vec3(0.0)), 1.0);
+  }
+]]
+
+-- Thin water that falls freely, as from a fountain: one sees through it. at: as for FALL
+local STREAM = NOISE
+  .. [[
+  uniform float by;
+  uniform float time;
+  uniform vec3 bright;
+  uniform vec3 white;
+  uniform vec2 ends;
+  CLOSE
+  vec4 effect(vec4 c, Image t, vec2 uv, vec2 dot_) {
+    CLOSER
+    vec2 p = at.xy;
+    float px = max(length(dFdx(p)), length(dFdy(p))), soft = 0.05 + px / 20.0;
+    // it gets faster on its way down, so what it carries gets longer
+    float down = sqrt(p.y + 4.0) * 9.0 - time * ends.y * 0.62;
+    float wide = noise(vec2(p.x / 4.2 + 3.0, down / 15.0)), thin = noise(vec2(p.x / 1.7 + 11.0, down / 8.0));
+    vec4 k = vec4(c.rgb, 0.34);
+    k = mix(k, vec4(mix(c.rgb, bright, 0.5), 0.62), edge(0.46, wide, soft));
+    k = mix(k, vec4(bright, 0.88), edge(0.66, thin, soft));
+    // drops where it arrives
+    float up = at.z - ends.x;
+    float froth = noise(vec2(p.x / 2.2, up / 3.0 + time * 3.0)) * 0.55 + noise(vec2(p.x / 4.0 + 20.0, up / 5.0 - time * 4.0)) * 0.45;
+    k = mix(k, vec4(white, 0.85), edge(0.12 + up / 9.0, froth, 0.14 + px / 20.0));
+    return vec4(max(k.rgb - by, vec3(0.0)), k.a);
   }
 ]]
 
@@ -331,7 +372,44 @@ local function compile(head, stand, colour)
     water = make("at = v.xyz;", WATER),
     lava = make("at = v.xyz;", LAVA),
     fall = make("at = vec3(VertexTexCoord.xy * 1024.0, v.z);", FALL),
+    stream = make("at = vec3(VertexTexCoord.xy * 1024.0, v.z);", STREAM),
   }
+end
+
+-- Does one of the films need the picture so far?
+function F.covers(area)
+  for _, p in ipairs(area.films or {}) do
+    if p.over == 1 then return true end
+  end
+  return false
+end
+
+-- What is drawn so far, to look it up while drawing on: the picture, and one through its size
+local behind
+function F.copy(scene)
+  local lg = love.graphics
+  local w, h = scene.canvas:getDimensions()
+  if not behind or behind:getWidth() ~= w or behind:getHeight() ~= h then
+    if behind then behind:release() end
+    behind = lg.newCanvas(w, h, { dpiscale = 1 })
+    behind:setFilter("linear", "linear")
+    behind:setWrap("clamp", "clamp")
+  end
+  lg.setCanvas(behind)
+  lg.setShader()
+  lg.setDepthMode()
+  lg.setBlendMode("replace", "premultiplied")
+  lg.setColor(1, 1, 1)
+  lg.draw(scene.canvas)
+  scene.bind()
+  return behind, { 1 / w, 1 / h }
+end
+
+-- The view is left
+function F.left()
+  F.leave()
+  if behind then behind:release() end
+  behind = nil
 end
 
 function F.leave()
@@ -374,13 +452,16 @@ function F.ready(area, detail, head, stand, colour)
   if ok then map = image end
 end
 
+-- Is it drawn when all the rest is there, since one sees through it?
+function F.thin(area, p) return p.kind == "stream" and F.shader(area, p) ~= nil end
+
 function F.apart(p) return p.kind == "glass" or p.kind == "glow" end
 
 local function lava(p) return p.kind == "lava" or not p.kind and p.colour[1] > 0.6 and p.colour[3] < 0.35 end
 
 function F.shader(area, p)
   if not shaders or of ~= area or F.apart(p) then return nil end
-  return p.fall and shaders.fall or lava(p) and shaders.lava or shaders.water
+  return p.kind == "stream" and shaders.stream or p.fall and shaders.fall or lava(p) and shaders.lava or shaders.water
 end
 
 -- Where the eye is, in px of space, and a 1; without perspective the way it looks, and a 0
@@ -391,10 +472,11 @@ function F.from(eye)
   return { eye.x - x * eye.far, 2 * eye.y - y * eye.far, eye.h * 1.1547005 - z * eye.far, 1 }
 end
 
-function F.send(shader, area, p, eye, t)
+-- picture, room: see F.copy, for what covers painted water (over = 1)
+function F.send(shader, area, p, eye, t, picture, room)
   shader:send("time", t % 1000)
   if shader ~= shaders.water then shader:send("bright", p.bright or { 1, 0.4, 0 }) end
-  if shader == shaders.fall then
+  if shader == shaders.fall or shader == shaders.stream then
     local b, hot = p.bright, lava(p)
     shader:send("white", hot and { 1, 0.86, 0.35 } or { 0.4 + 0.6 * b[1], 0.4 + 0.6 * b[2], 0.4 + 0.6 * b[3] })
     return shader:send("ends", { p.space and p.space[3] or -1e6, hot and 34 or 95 })
@@ -407,6 +489,7 @@ function F.send(shader, area, p, eye, t)
   else
     shader:send("sheet", { 0, 0, 0, 0 })
   end
+  shader:send("basin", p.round or { 0, 0, 0 })
   if shader ~= shaders.water then return end
   shader:send("from", F.from(eye))
   -- in some areas the waves of the game are darker than the water, then what is light comes from the water itself
@@ -414,7 +497,13 @@ function F.send(shader, area, p, eye, t)
   local dark = b[1] + 2 * b[2] + b[3] < c[1] + 2 * c[2] + c[3]
   local function mixed(x, y, k) return { x[1] + (y[1] - x[1]) * k, x[2] + (y[2] - x[2]) * k, x[3] + (y[3] - x[3]) * k } end
   shader:send("light", dark and mixed(c, { 1, 1, 1 }, 0.5) or b)
-  shader:send("shade", dark and mixed(c, b, 0.4) or mixed(c, { 0, 0, 0 }, 0.1))
+  local painted = picture and p.over == 1
+  shader:send(
+    "shade",
+    dark and mixed(c, b, 0.4) or painted and { c[1] * 0.86, c[2] * 0.95, c[3] * 0.99 } or mixed(c, { 0, 0, 0 }, 0.1)
+  )
+  shader:send("picture", painted and picture or blank)
+  shader:send("room", painted and { room[1], room[2], 1 } or { 0, 0, 0 })
   shader:send("film", { p.over or p.alpha or p == area.sea and 0.86 or 1, p.net or 0, p.foam or 1 })
   local sky = Settings.reflections and eye.far and not p.bed and Sky.picture(area)
   shader:send("heaven", sky or blank)

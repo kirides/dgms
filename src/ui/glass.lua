@@ -4,7 +4,6 @@
 -- never compiles the others.
 --   Glass.draw(all, scene)   all panes in the view. scene: { send, seen, dark, eye, head, stand, colour, canvas, bind }, see there;
 --                            canvas: the picture so far, bind(): goes on drawing in it
---   Glass.leave()
 local Settings = require("src.settings")
 local Log = require("src.log")
 local Fluids = require("src.ui.fluids")
@@ -12,7 +11,6 @@ local Sky = require("src.ui.sky")
 local Glass = {}
 
 local shaders = {} -- by the setting; false: this device can't
-local behind -- a copy of the picture, for "refractions"
 local blank
 
 -- One tone for each side of it, and nothing else: also for the weakest devices
@@ -102,30 +100,6 @@ local function shader(kind, scene)
   return shader("simple", scene)
 end
 
-local function copy(scene)
-  local lg = love.graphics
-  local w, h = scene.canvas:getDimensions()
-  if not behind or behind:getWidth() ~= w or behind:getHeight() ~= h then
-    if behind then behind:release() end
-    behind = lg.newCanvas(w, h, { dpiscale = 1 })
-    behind:setFilter("linear", "linear")
-    behind:setWrap("clamp", "clamp")
-  end
-  lg.setCanvas(behind)
-  lg.setShader()
-  lg.setDepthMode()
-  lg.setBlendMode("replace", "premultiplied")
-  lg.setColor(1, 1, 1)
-  lg.draw(scene.canvas)
-  scene.bind()
-  return behind, { 1 / w, 1 / h }
-end
-
-function Glass.leave()
-  if behind then behind:release() end
-  behind = nil
-end
-
 -- The colour of an area is the one of the surface, with all the light on it. Within the glass it is the same one, but fuller; one
 -- that is full already stays. The palest gets as full as the slabs of Digi-Central
 local FULL, MOST = math.log(0.223), 5.03
@@ -145,7 +119,7 @@ function Glass.draw(all, scene)
         use, kind = shader(Settings.glass, scene)
         if not use then return end
         if kind == "refractions" then
-          local picture, room = copy(scene)
+          local picture, room = Fluids.copy(scene)
           use:send("picture", picture)
           use:send("room", room)
         end

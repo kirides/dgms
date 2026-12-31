@@ -343,22 +343,23 @@ end
 function F.pass(state, content, n, rng)
   if not (content.farm and state.farms and #state.farms > 0) then return false end
   local c, before, d = cfg(content), state.dayTime or 0, nil
-  local ev = c.events
-  state.dayTime = before + n
+  local ev, now = c.events, before + n -- in each step of the game, so it asks the state only once
   if ev then
     local next_ = (math.floor(before / ev.period) + 1) * ev.period
-    if state.dayTime >= next_ then
-      state.dayTime = next_
+    if now >= next_ then
+      now = next_
+      state.dayTime = now
       if next_ < c.day then
         d = F.turn(state, content, clamp(state.shown or 1, 1, #state.farms), rng or love.math.random)
       end
     end
   end
+  state.dayTime = now
   if d then
     state.deeds = state.deeds or {}
     state.deeds[#state.deeds + 1] = d
   end
-  return state.dayTime >= c.day, d
+  return now >= c.day, d
 end
 
 -- The values of a Digimon as they are now, for the report

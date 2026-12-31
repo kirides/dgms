@@ -53,4 +53,53 @@ k, last = W.fire(T, 20, 10, 2, 0, 2)
 assert(not k and last == 2, "silent after arriving")
 k, last = W.fire(T, 99, 10, 2, 0, 2)
 assert(not k and not last, "leaving arms it again")
+-- Boxes at once: the same as px for px, for walls of World DS and Lost Evolution, outlines and boxes of people
+local roll = math.random
+math.randomseed(5)
+local Maps, Le, Sprites = require("src.rom.maps"), require("src.rom.lemaps"), require("src.rom.fieldsprites")
+local function u32(n) return string.char(n % 256, math.floor(n / 256) % 256, 0, 0) end
+local function mess(n, full) -- bytes, some of them empty as open ground is
+  local out = {}
+  for i = 1, n do
+    out[i] = string.char(roll() < full and roll(0, 255) or 0)
+  end
+  return table.concat(out)
+end
+local function each(f, x1, y1, x2, y2)
+  for y = y1, y2 do
+    for x = x1, x2 do
+      if f(x, y) then return true end
+    end
+  end
+  return false
+end
+local seen = { [true] = 0, [false] = 0 }
+for _ = 1, 60 do
+  local w, h, full = roll(20, 90), roll(20, 60), roll() ^ 3
+  local many = math.ceil(w * h / 8)
+  local x, y, bw, bh = roll(0, w) + roll(0, 3) / 4, roll(0, h) + roll(0, 3) / 4, roll(1, 20) / 2, roll(1, 20)
+  local person = function(px, py) return px >= x - bw and px < x + bw and py >= y - bh and py < y end
+  W.whole[person] = function(...) return W.box(x - bw, y - bh, x + bw, y, ...) end
+  local wall = Maps.mask(u32(w) .. u32(h) .. mess(many, full))
+  local all = {
+    wall,
+    Le.mask(u32(64) .. u32(h) .. u32(0) .. u32(0) .. mess(8 * h, full)),
+    Sprites.outline(u32(w) .. u32(h) .. mess(many, full)),
+    person,
+    W.join(wall, { { block = person } }),
+  }
+  for i, f in ipairs(all) do
+    local whole = assert(W.whole[f], i)
+    for _ = 1, 60 do
+      local x1, y1 = roll(-12, w + 4), roll(-12, h + 4)
+      local x2, y2 = x1 + roll(0, 20), y1 + roll(0, 12)
+      local want = each(f, x1, y1, x2, y2)
+      seen[want] = seen[want] + 1
+      assert(whole(x1, y1, x2, y2) == want, ("%d: %d,%d to %d,%d"):format(i, x1, y1, x2, y2))
+      assert(W.corners(f, x1, y1, body) == W.corners(function(...) return f(...) end, x1, y1, body), i)
+    end
+  end
+end
+assert(seen[true] > 3000 and seen[false] > 3000, "both happen")
+assert(not W.whole[W.join(wall, { { block = function() return false end } })], "a wall that cannot answer for a box is asked for each px")
 print("walk tests passed")

@@ -52,9 +52,11 @@ public:
 		memcpy(&b, &n, 8);
 	}
 	Value(int n) : Value((double) n) {}
-	Value(uint32_t n) : Value((double) n) {}
-	Value(int64_t n) : Value((double) n) {}
-	Value(size_t n) : Value((double) n) {}
+	Value(unsigned n) : Value((double) n) {} // each kind there is: which of them size_t and int64_t are differs
+	Value(long n) : Value((double) n) {}
+	Value(unsigned long n) : Value((double) n) {}
+	Value(long long n) : Value((double) n) {}
+	Value(unsigned long long n) : Value((double) n) {}
 	Value(bool v) : Value(BOOL, v) {}
 	Value(Object *o) : Value()
 	{

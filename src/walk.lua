@@ -2,6 +2,72 @@
 -- A port of the original (Digimon World DS, 0x020C6228, 0x020C6314, 0x022011CC and 0x022008C8).
 local W = {}
 local floor = math.floor
+local band = require("bit").band
+
+-- A step looks at each px of the body, 120 of them, and fast forward does 20 steps for a picture: that took a phone 30 ms. Who makes such a
+-- function (x, y) -> blocked can therefore say here how to ask for all px of a box at once: W.whole[blocked] = function(x1, y1, x2, y2), with
+-- the same answer as asking for each of them. Without it they are asked for one by one, as for the walls of a mod.
+W.whole = setmetatable({}, { __mode = "k" })
+
+-- That function for a mask in s, from byte `head` on, w x h px with one bit for each. outside: the answer for px beyond it.
+-- turned: words of 32 bits, their highest bit first, and w a multiple of 32; else bytes, their lowest bit first
+function W.bits(s, head, w, h, outside, turned)
+  return function(x1, y1, x2, y2)
+    x1, y1, x2, y2 = floor(x1), floor(y1), floor(x2), floor(y2)
+    if x2 < x1 or y2 < y1 then return false end
+    if x1 < 0 or y1 < 0 or x2 >= w or y2 >= h then
+      if outside then return true end
+      x1, y1, x2, y2 = math.max(x1, 0), math.max(y1, 0), math.min(x2, w - 1), math.min(y2, h - 1)
+      if x2 < x1 or y2 < y1 then return false end
+    end
+    for y = y1, y2 do
+      local from, to = y * w + x1, y * w + x2
+      local first, last = floor(from / 8), floor(to / 8)
+      for i = first, last do
+        local a, b = i == first and from % 8 or 0, i == last and to % 8 or 7
+        local v
+        if turned then
+          v, a, b = s:byte(head + i - i % 4 + 4 - i % 4), 7 - b, 7 - a
+        else
+          v = s:byte(head + i + 1)
+        end
+        if v ~= 0 and band(v, 2 ^ (b + 1) - 2 ^ a) ~= 0 then return true end
+      end
+    end
+    return false
+  end
+end
+
+-- The same for a box from x1, y1 on and before x2, y2
+function W.box(x1, y1, x2, y2, ax, ay, bx, by)
+  local x, y = math.max(math.ceil(x1), ax), math.max(math.ceil(y1), ay)
+  return x <= bx and x < x2 and y <= by and y < y2
+end
+
+-- The same for several: wall, and .block of each in `list`
+function W.join(wall, list)
+  local function blocked(x, y)
+    if wall(x, y) then return true end
+    for i = 1, #list do
+      if list[i].block(x, y) then return true end
+    end
+    return false
+  end
+  local whole = W.whole[wall]
+  for i = 1, #list do
+    whole = whole and W.whole[list[i].block] and whole
+  end
+  if whole then
+    W.whole[blocked] = function(x1, y1, x2, y2)
+      if whole(x1, y1, x2, y2) then return true end
+      for i = 1, #list do
+        if W.whole[list[i].block](x1, y1, x2, y2) then return true end
+      end
+      return false
+    end
+  end
+  return blocked
+end
 
 -- Corners of the body that push it back out: { horizontal, vertical } direction of the push.
 -- bits 1 upper left, 2 lower left, 4 upper right, 8 lower right
@@ -12,6 +78,14 @@ local STUCK = { [6] = true, [9] = true, [15] = true } -- opposite corners: the s
 -- Which corners of a body standing at x, y (its lower middle) touch a wall. body = { w, h }, half its size.
 local function corners(blocked, x, y, body)
   local w, h, cy = body.w, body.h, y - body.h
+  local whole = W.whole[blocked]
+  if whole then
+    if not whole(x - w, cy - h, x + w - 1, cy + h - 1) then return 0 end
+    return (whole(x - w, cy - h, x - 1, cy - 1) and 1 or 0)
+      + (whole(x - w, cy, x - 1, cy + h - 1) and 2 or 0)
+      + (whole(x, cy - h, x + w - 1, cy - 1) and 4 or 0)
+      + (whole(x, cy, x + w - 1, cy + h - 1) and 8 or 0)
+  end
   local function hit(x1, y1, x2, y2)
     for py = y1, y2 do
       for px = x1, x2 do
@@ -76,13 +150,7 @@ function W.solid(wall, list, x, y, body, speed)
     if corners(o.block, floor(x), floor(y), body) == 0 then free[#free + 1] = o end
   end
   if #free == #all then return all end
-  local function blocked(px, py)
-    if wall(px, py) then return true end
-    for i = 1, #all do
-      if all[i].block(px, py) then return true end
-    end
-    return false
-  end
+  local blocked = W.join(wall, all)
   for dx = -1, 1 do
     for dy = -1, 1 do
       local vx, vy = W.velocity(dx, dy, speed)

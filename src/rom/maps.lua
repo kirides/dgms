@@ -32,6 +32,7 @@ local lz = require("src.rom.lz")
 local mapscript = require("src.rom.mapscript")
 local Words = require("src.rom.words")
 local Native = require("src.native")
+local Walk = require("src.walk")
 local band, rshift = bit.band, bit.rshift
 local char, floor = string.char, math.floor
 
@@ -220,14 +221,14 @@ end
 function M.mask(s)
   local r = Bytes.new(s)
   local w, h = r:u32(0), r:u32(4)
-  return function(x, y)
+  local function blocked(x, y)
     x, y = floor(x), floor(y)
     if x < 0 or y < 0 or x >= w or y >= h then return true end
     local i = y * w + x
     return floor(r:u8(8 + floor(i / 8)) / 2 ^ (i % 8)) % 2 == 1
-  end,
-    w,
-    h
+  end
+  Walk.whole[blocked] = Walk.bits(s, 8, w, h, true)
+  return blocked, w, h
 end
 
 -- Zone grid -> function(x, y) in pixels, 0..15, or nil outside the map.

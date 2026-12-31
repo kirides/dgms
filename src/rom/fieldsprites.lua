@@ -13,6 +13,7 @@ local Cache = require("src.cache")
 local Native = require("src.native")
 local band, rshift = bit.band, bit.rshift
 local Maps = require("src.rom.maps")
+local Walk = require("src.walk")
 local char, floor = string.char, math.floor
 local M = {}
 
@@ -101,11 +102,13 @@ function M.outline(h)
   if not h then return nil end
   local H = Bytes.new(h)
   local w, hh = H:u32(0), H:u32(4)
-  return function(x, y)
+  local function blocked(x, y)
     if x < 0 or y < 0 or x >= w or y >= hh then return false end
     local i = y * w + x
     return floor(H:u8(8 + floor(i / 8)) / 2 ^ (i % 8)) % 2 == 1
   end
+  Walk.whole[blocked] = Walk.bits(h, 8, w, hh, false)
+  return blocked
 end
 
 -- What picture n of a large sprite is made of (.pieces, .cells of M.animated in src/rom/nitro.lua): one after the other

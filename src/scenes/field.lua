@@ -297,6 +297,15 @@ function Field:put(slot, o)
   e.block = sp.outline and function(x, y) return sp.outline(x - math.floor(e.x) + f.ax, y - math.floor(e.y) + f.ay) end
     or e.h > 0 and not o.open and function(x, y) return x >= e.x - e.w and x < e.x + e.w and y >= e.y - e.h and y < e.y end
     or nil
+  local outline = sp.outline and Walk.whole[sp.outline]
+  if outline then
+    Walk.whole[e.block] = function(x1, y1, x2, y2)
+      local x, y = f.ax - math.floor(e.x), f.ay - math.floor(e.y)
+      return outline(x1 + x, y1 + y, x2 + x, y2 + y)
+    end
+  elseif e.block and not sp.outline then
+    Walk.whole[e.block] = function(x1, y1, x2, y2) return Walk.box(e.x - e.w, e.y - e.h, e.x + e.w, e.y, x1, y1, x2, y2) end
+  end
   self.objects[#self.objects + 1] = e
   if slot then self.slots[slot] = e end
 end
@@ -451,13 +460,7 @@ function Field:walls(at)
     if o.block and not o.hidden and math.abs(o.x - p.x) < 80 and math.abs(o.y - p.y) < 80 then near[#near + 1] = o end
   end
   local solid = Walk.solid(wall, near, p.x, p.y, U.body, U.speed)
-  return function(x, y)
-    if wall(x, y) then return true end
-    for i = 1, #solid do
-      if solid[i].block(x, y) then return true end
-    end
-    return false
-  end
+  return #solid == 0 and wall or Walk.join(wall, solid)
 end
 
 -- Slot of the person the player looks at, or nil: the first one whose box with U.reach around it holds the player, and

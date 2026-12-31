@@ -20,9 +20,14 @@ The libraries (LuaJIT, SDL 3, FreeType, zlib, LZ4, stb) are fetched at the commi
 |---|---|
 | `dgms --game-folder=. --save-folder=FOLDER` | the game; further words go to it, for example `--demo` |
 | `--gles` | OpenGL ES 3 instead of OpenGL 3.3 |
+| `--no-graphics` | draws nothing and needs no driver or screen: for measuring |
 | `--lua-rules` | rules and state stay in Lua, for comparing |
 | `--no-libraries` | without the C++ libraries the LÖVE game can load |
 | `dgms tests/test_combat.lua` | runs a Lua file without a window |
+
+For another processor, `DGMS_HOST_CC` is a compiler for this computer, which builds the two programs LuaJIT makes itself with; for a target with 32 bits
+it has to make programs with 32 bits, too (`cmake/luajit.cmake`). Tried with Zig as the compiler: Linux on 32-bit ARM, linked statically, `-DDGMS_GL=OFF` and
+`-DSDL_UNIX_CONSOLE_BUILD=ON`. That program runs in the shell of an Android phone, without graphics.
 
 ## How it is made
 
@@ -54,7 +59,8 @@ Measured with one loop for each, on the PC below:
 | `mon.hp = x` | 1 ns | 7 ns |
 
 These go through the FFI of LuaJIT, so its compiler can work with the code around them. `pairs`, `table.insert` and the like, and everything where LuaJIT
-has no compiler (Vita, iOS), go through the slower C API: there one read was 50 to 180 ns on this PC.
+has no compiler (Vita, iOS), go through the slower C API: there one read was 50 to 180 ns on this PC. While the compiler is turned off (`jit.off()`) views change
+to the C API as well, because interpreted calls through the FFI take longer still.
 
 For the game and for mods alike: a few thousand reads in a frame do not matter, tens of thousands do. What is needed often belongs into a local
 (`local flags = state.flags`), and what is found by a long search is worth keeping, as `src/scenes/farm.lua` does with the signs over the Digimon.
@@ -70,7 +76,8 @@ the readers of the ROMs and all screens.
 ### Backends
 
 What draws knows only `rhi/rhi.h`. Blending belongs to the pipeline and clearing to the beginning of a pass, because GXM and Direct3D 11 want it so.
-There is one backend, for OpenGL and OpenGL ES. Another is a class in a folder of its own and a line in `rhi/device.cpp`. The shaders of the game are GLSL as
+There is one backend that draws, for OpenGL and OpenGL ES, and one that does nothing (`rhi/none/`). `rhi/gather.cpp` lies between the game and OpenGL: it
+keeps the draws of a pass and sends their corners in one piece, instead of mapping two buffers for each draw. Another is a class in a folder of its own and a line in `rhi/device.cpp`. The shaders of the game are GLSL as
 LÖVE has it: a backend that does not speak it needs a translator, which is not there.
 
 ## Tests
@@ -81,6 +88,7 @@ LÖVE has it: a backend that does not speak it needs a translator, which is not 
 | `native/tests/same.py PROGRAM ROMS` | The rules in C++ against those in Lua, with real data: every line the same? |
 | `native/tests/pictures.py PROGRAM` | The same game in LÖVE and here, picture by picture |
 | `native/tests/speed.py PROGRAM` | Time for a frame and memory of both |
+| `native/tests/efficiency.py PROGRAM` | A long session at normal speed and at 20x: time, slowest frames, files written, memory |
 | `native/tests/screens.py PROGRAM --lines` | The same for each screen, and which lines read the state most |
 
 All 157 tests pass. For 38 of them rules in C++ do the work. The other 119 are *hosted*: screens, readers, tools. The engine runs their Lua, so
@@ -105,9 +113,28 @@ in the 3D area.
   quests for each picture and each Digimon, 48,000 reads. See "What reading the state costs".
 - The Lua heap shrinks little (27 to 24 MB): most of it is pictures, code and the ROM, not the state.
 
+### On a weak phone, and at 20x
+
+Moto G3 (four Cortex-A53, 32 bits), World DS, all but the graphics driver and the sound card, with the C++ libraries of the game:
+
+| | ms of the processor a frame |
+|---|---|
+| Normal speed | about 2 |
+| 20x | about 3 |
+
+- The program needs about 55 MB there, without what the graphics driver would take.
+- A save takes 0.1 to 0.3 ms.
+- Walls answer for a whole box of px at once (`W.whole` in `src/walk.lua`). While walking at 20x the rules took 17.9 ms in the slowest hundredth of the frames
+  before, 6.7 ms now with the compiler off, as in LÖVE on Android and on the Vita; with it on the difference is small (14.3 and 13.8 ms).
+- LuaJIT's compiler stays on there, unlike in LÖVE (`src/compiler.lua`): 13 to 19 % less time for the rules over 5000 frames. More room for compiled code brought
+  nothing.
+- The first battle still stops the game once for about 0.1 s.
+- Over 40,000 frames at 20x (Lost Evolution, on the PC) the memory stays the same.
+
 ## What is not there
 
-- Built and tried on Windows only. Linux, Android, the Vita and browsers are not, and fetching the libraries was not tried either.
+- Built and tried on Windows, and without graphics on 32-bit ARM. An app for Android, Linux, the Vita and browsers are not there, and what the graphics chip
+  of a phone needs is not measured. Fetching the libraries was not tried either.
 - No backend for GXM or Direct3D 11.
 - Sound plays, but nobody has compared it by ear.
 - One area in 3D was compared, Data Forest, with people as sprites.

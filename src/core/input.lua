@@ -168,6 +168,7 @@ local function digital(action)
 end
 
 local function analog(action)
+  if next(axes) == nil then return 0 end -- no controller; asked for in each step
   local best = 0
   for _, b in ipairs(I.bindings[action] or NONE) do
     local axis, sign = b:match("^axis:(%a+)([+-])$")

@@ -601,8 +601,8 @@ if compiled and jit and jit.status() then
   local gotText, gotLength = cast("DgmsText", views.gotText), cast("DgmsNumber", views.gotLength)
   local field, item, size = cast("DgmsField", views.field), cast("DgmsItem", views.item), cast("DgmsSize", views.size)
   local setField, setItem = cast("DgmsSetField", views.setField), cast("DgmsSetItem", views.setItem)
-  local index, newindex = META.__index, META.__newindex
-  function META.__index(t, k)
+  local index, newindex, len = META.__index, META.__newindex, META.__len
+  local function fastIndex(t, k)
     local kind, v = type(k), nil
     if kind == "string" then
       v = field(cast(link, rawget(t, LINK)), k, #k)
@@ -626,7 +626,7 @@ if compiled and jit and jit.status() then
     end
     return index(t, k)
   end
-  function META.__newindex(t, k, v)
+  local function fastNewindex(t, k, v)
     local kind, of, n = 0, type(v), 0
     if of == "number" then
       kind, n = 1, v
@@ -643,7 +643,25 @@ if compiled and jit and jit.status() then
     end
     return newindex(t, k, v)
   end
-  function META.__len(t) return size(cast(link, rawget(t, LINK))) end
+  local function fastLen(t) return size(cast(link, rawget(t, LINK))) end
+  -- Interpreted, a call through the FFI takes much longer than one of a lua_CFunction, and the game turns the compiler off while one plays on
+  -- Android (src/compiler.lua)
+  local function choose(on)
+    META.__index, META.__newindex, META.__len = on and fastIndex or index, on and fastNewindex or newindex, on and fastLen or len
+  end
+  local on, off = jit.on, jit.off
+  function jit.on(f, ...)
+    if f ~= nil then return on(f, ...) end
+    on()
+    choose(true)
+  end
+  function jit.off(f, ...)
+    if f ~= nil then return off(f, ...) end
+    off()
+    jit.flush() -- what was compiled has the other ones in it
+    choose(false)
+  end
+  choose(true)
 end
 local insert, remove, concat, sort, unpack, next = table.insert, table.remove, table.concat, table.sort, unpack, next
 local rget, rset, setmeta = rawget, rawset, setmetatable

@@ -1764,7 +1764,12 @@ void flush()
 	}
 	ready(shaderNow(), flatLayout(), Shape::triangles, gathered, Mat(), WHITE);
 	size_t v = 0, i = 0;
-	rhi::Buffer a = dev->stream(Kind::vertex, corners.data(), corners.size() * sizeof(Vertex), 4, v); // before its place is asked for
+	rhi::Buffer a = dev->stream(Kind::vertex, corners.data(), corners.size() * sizeof(Vertex), sizeof(Vertex), v); // before its place is asked for
+	// The corners always begin at the same place, as moving it costs three calls for each draw: rather the order says where these are
+	if (size_t before = v / sizeof(Vertex); before + corners.size() <= 65535) {
+		for (uint16_t &o : order) o = uint16_t(o + before);
+		v = 0;
+	}
 	dev->vertices(0, a, v);
 	rhi::Buffer b = dev->stream(Kind::index, order.data(), order.size() * 2, 4, i);
 	dev->indices(b, i, false);

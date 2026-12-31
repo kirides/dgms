@@ -179,7 +179,7 @@ struct Window {
 	void *of = nullptr;
 	int w = 0, h = 0;
 };
-enum class Api { gl, gles, gxm, d3d11 };
+enum class Api { none, gl, gles, gxm, d3d11 };
 std::unique_ptr<Device> open(Api api, const Window &w, std::string &error); // nullptr: not in this build, or it failed
 
 } // namespace dgms::rhi

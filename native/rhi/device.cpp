@@ -2,6 +2,8 @@
 
 namespace dgms::rhi {
 
+std::unique_ptr<Device> gather(std::unique_ptr<Device> d); // gather.cpp
+std::unique_ptr<Device> openNone(); // draws nothing
 #ifdef DGMS_GL
 std::unique_ptr<Device> openGl(bool es, const Window &w, std::string &error);
 #endif
@@ -19,12 +21,13 @@ size_t bytesOf(Format f, int w, int h)
 	return size_t((w + i.block - 1) / i.block) * size_t((h + i.block - 1) / i.block) * i.bytes;
 }
 
-std::unique_ptr<Device> open(Api api, const Window &w, std::string &error)
+std::unique_ptr<Device> open(Api api, [[maybe_unused]] const Window &w, std::string &error)
 {
 	switch (api) {
+	case Api::none: return openNone();
 #ifdef DGMS_GL
-	case Api::gl: return openGl(false, w, error);
-	case Api::gles: return openGl(true, w, error);
+	case Api::gl: return gather(openGl(false, w, error));
+	case Api::gles: return gather(openGl(true, w, error));
 #endif
 	default: error = "this build has no such backend"; return nullptr;
 	}

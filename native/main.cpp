@@ -4,6 +4,7 @@
 //   --save-folder=FOLDER   where it writes. Else a folder of its own, never that of LÖVE
 //   --gles                 OpenGL ES instead of OpenGL
 //   --hidden               no window on the screen
+//   --no-graphics          nothing is drawn, and no driver is needed: what the processor has to do for a picture
 //   --no-libraries         without the parts in C++ that LÖVE can have, too: then the game loads everything at once
 //   --counts=FILE          of a script: which functions in C++ it called, and how often
 //   --lua-rules            the rules in Lua instead of those in C++, to compare both
@@ -98,6 +99,7 @@ int main(int argc, char **argv)
 	for (; i < argc; i++) {
 		if (option(argv[i], "--game-folder=", love::gameFolder) || option(argv[i], "--save-folder=", love::saveFolder) || option(argv[i], "--counts=", countFile)) continue;
 		if (!strcmp(argv[i], "--gles")) love::screen.es = true;
+		else if (!strcmp(argv[i], "--no-graphics")) love::screen.none = love::screen.hidden = true;
 		else if (!strcmp(argv[i], "--hidden")) love::screen.hidden = true;
 		else if (!strcmp(argv[i], "--no-libraries")) love::libraries = false;
 		else if (!strcmp(argv[i], "--lua-rules")) rules = false;
@@ -117,6 +119,7 @@ int main(int argc, char **argv)
 	}
 	love::saveFolder = whole(love::saveFolder);
 	while (love::saveFolder.size() > 1 && love::saveFolder.back() == '/') love::saveFolder.pop_back();
+	if (love::screen.none) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
 	if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
 		fprintf(stderr, "SDL: %s\n", SDL_GetError());
 		return 1;

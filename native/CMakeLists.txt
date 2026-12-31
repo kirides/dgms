@@ -31,7 +31,7 @@ target_link_libraries(dgms_core PUBLIC luajit_static)
 target_compile_options(dgms_core PRIVATE -Wall -Wextra -ffp-contract=off)
 
 # Drawing: the thin layer over the graphics API, and what is drawn with it
-file(GLOB RHI CONFIGURE_DEPENDS rhi/*.cpp)
+file(GLOB RHI CONFIGURE_DEPENDS rhi/*.cpp rhi/none/*.cpp)
 if(DGMS_GL)
   file(GLOB RHI_GL CONFIGURE_DEPENDS rhi/gl/*.cpp)
 endif()

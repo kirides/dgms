@@ -20,6 +20,7 @@ local lescript = require("src.rom.lescript")
 local nitro = require("src.rom.nitro")
 local Maps = require("src.rom.maps")
 local Native = require("src.native")
+local Walk = require("src.walk")
 local Words = require("src.rom.words")
 local band, rshift = bit.band, bit.rshift
 local char, floor = string.char, math.floor
@@ -160,14 +161,14 @@ end
 function M.mask(s)
   local r = Bytes.new(s)
   local w, h = r:u32(0), r:u32(4)
-  return function(x, y)
+  local function blocked(x, y)
     x, y = floor(x), floor(y)
     if x < 0 or y < 0 or x >= w or y >= h then return true end
     local at, n = 16 + 4 * floor((y * w + x) / 32), 31 - x % 32
     return floor(r:u8(at + floor(n / 8)) / 2 ^ (n % 8)) % 2 == 1
-  end,
-    w,
-    h
+  end
+  if w % 32 == 0 then Walk.whole[blocked] = Walk.bits(s, 16, w, h, true, true) end
+  return blocked, w, h
 end
 
 -- What moves and what stands on a map, and how its two layers lie (0x020A942C): turned = the first one in front,

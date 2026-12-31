@@ -487,16 +487,16 @@ int setMode(lua_State *L) // w, h, options
 		SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 0);
 		SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 0);
 		SDL_GL_SetAttribute(SDL_GL_FRAMEBUFFER_SRGB_CAPABLE, 0);
-		SDL_WindowFlags f = SDL_WINDOW_OPENGL | SDL_WINDOW_HIGH_PIXEL_DENSITY | (full ? SDL_WINDOW_FULLSCREEN : 0) | (screen.hidden ? SDL_WINDOW_HIDDEN : 0);
+		SDL_WindowFlags f = (screen.none ? 0 : SDL_WINDOW_OPENGL) | SDL_WINDOW_HIGH_PIXEL_DENSITY | (full ? SDL_WINDOW_FULLSCREEN : 0) | (screen.hidden ? SDL_WINDOW_HIDDEN : 0);
 		if (option(L, 3, "resizable", 0)) f |= SDL_WINDOW_RESIZABLE;
 		window = SDL_CreateWindow("dgms", w, h, f);
 		if (!window) fail("Could not create window: %s", SDL_GetError());
-		for (int v : screen.es ? std::initializer_list<int>{32, 31, 30} : std::initializer_list<int>{46, 43, 33}) { // the newest there is
+		if (!screen.none) for (int v : screen.es ? std::initializer_list<int>{32, 31, 30} : std::initializer_list<int>{46, 43, 33}) { // the newest there is
 			SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, v / 10);
 			SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, v % 10);
 			if ((context = SDL_GL_CreateContext(window))) break;
 		}
-		if (!context) fail("Could not create a context for OpenGL%s: %s", screen.es ? " ES 3.0" : " 3.3", SDL_GetError());
+		if (!context && !screen.none) fail("Could not create a context for OpenGL%s: %s", screen.es ? " ES 3.0" : " 3.3", SDL_GetError());
 		rhi::Window native;
 		native.load = [](const char *n) { return reinterpret_cast<void *>(SDL_GL_GetProcAddress(n)); };
 		native.swap = [](void *of) { SDL_GL_SwapWindow(static_cast<SDL_Window *>(of)); };
@@ -505,7 +505,7 @@ int setMode(lua_State *L) // w, h, options
 		screen.w = native.w;
 		screen.h = native.h;
 		std::string error;
-		auto d = rhi::open(screen.es ? rhi::Api::gles : rhi::Api::gl, native, error);
+		auto d = rhi::open(screen.none ? rhi::Api::none : screen.es ? rhi::Api::gles : rhi::Api::gl, native, error);
 		if (!d) fail("%s", error.c_str());
 		startGraphics(std::move(d));
 	} else {
@@ -516,7 +516,7 @@ int setMode(lua_State *L) // w, h, options
 	}
 	int mw = option(L, 3, "minwidth", 1), mh = option(L, 3, "minheight", 1);
 	SDL_SetWindowMinimumSize(window, std::min(mw, w), std::min(mh, h));
-	SDL_GL_SetSwapInterval(option(L, 3, "vsync", 1));
+	if (context) SDL_GL_SetSwapInterval(option(L, 3, "vsync", 1));
 	measure();
 	return lua_pushboolean(L, 1), 1;
 }

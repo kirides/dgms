@@ -137,7 +137,7 @@ void saveScreenshot(lua_State *L); // after the picture was drawn, before it is 
 
 // ---- the window
 struct Screen {
-	bool es = false, hidden = false;
+	bool es = false, hidden = false, none = false; // none: nothing is drawn
 	void *window = nullptr;
 	int w = 0, h = 0; // px
 	float scale = 1;

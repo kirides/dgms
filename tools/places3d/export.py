@@ -23,6 +23,7 @@
 #   fine: 2.5: so many times the usual triangles, for a room, of which only one is shown at a time
 #         { level: 2.5, ... } for each level
 #   whole: [part of a name, ...]: these keep all of their triangles
+#   drums: [part of a name, ...]: these upright columns keep each drum on all levels but high, with fewer sides
 #   boxes: [part of a name, ...]: for low and lowest the stones on these walls become boxes, and thin ribs go
 #   sharp: 2: textures of low and lowest have sides so many times as long, for a small area with fine paint
 #   moved: { number of a part: [place, x, y, w, h, dx, dy] }: while the player is in this place, the part lies dx, dy px away
@@ -502,15 +503,35 @@ def boxed(bm):
             for q in ((4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)): bm.faces.new([c[k] for k in q])
     bmesh.ops.delete(bm, geom=gone, context="FACES"); bm.normal_update()
 
+# The drums of a column would each shrink by themselves when it is thinned out, with gaps between them: they become prisms
+def drummed(bm, sides):
+    left = set(bm.faces); gone = []
+    while left:
+        piece = [left.pop()]
+        for f in piece:
+            for e in f.edges:
+                for g in e.link_faces:
+                    if g in left: left.remove(g); piece.append(g)
+        if len(piece) <= 6: continue  # a slab
+        co = [v.co for f in piece for v in f.verts]; lo, hi = ([m(c[k] for c in co) for k in range(3)] for m in (min, max))
+        x, y = (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2; w, d = ((hi[k] - lo[k]) / 2 * 1.03 for k in (0, 1))
+        a = [(x + w * math.cos((k + .5) * math.tau / sides), y + d * math.sin((k + .5) * math.tau / sides)) for k in range(sides)]
+        low, top = ([bm.verts.new((*c, z)) for c in a] for z in (lo[2] - .02, hi[2])); gone += piece
+        bm.faces.new(top)
+        for k in range(sides): n = (k + 1) % sides; bm.faces.new((low[k], low[n], top[n], top[k]))
+    bmesh.ops.delete(bm, geom=gone, context="FACES"); bm.normal_update()
+
 def copied(o, kind, l):  # l["flat"]: how far what is painted on may lie before the rest, in units
     me = o.data.copy(); bm = bmesh.new(); bm.from_mesh(me)
     gone = set(left_out.get(l["flat"], {}).get(o.name, ())) | (unseen(o) if kind != "ground" and l["least"] < 300 else set())
-    if gone: bm.faces.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[bm.faces[k] for k in gone], context="FACES")
+    drums = l["least"] < 300 and any(b in o.name for b in AREA.get("drums", []))
+    if gone and not drums: bm.faces.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[bm.faces[k] for k in gone], context="FACES")
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
     if level is not None:  # deep under water
         bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(v.co.z < level - .35 for v in f.verts)], context="FACES")
     stones = l["least"] < 100 and any(b in kind for b in AREA.get("boxes", []))
     if stones: boxed(bm)
+    if drums: drummed(bm, 12 if l["least"] > 100 else 8 if l["least"] > 40 else 5)
     bmesh.ops.triangulate(bm, faces=bm.faces)
     area = sum(f.calc_area() for f in bm.faces)
     n = len(bm.faces); bm.to_mesh(me); bm.free()
@@ -522,7 +543,8 @@ def copied(o, kind, l):  # l["flat"]: how far what is painted on may lie before 
         bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(5), verts=bm.verts, edges=bm.edges)
         bmesh.ops.triangulate(bm, faces=bm.faces); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         n = len(bm.faces); bm.to_mesh(me); bm.free(); return small, kind, n, n
-    if stones: return small, kind, n, n
+    if drums: small["whole"] = True  # not thinned out, and sort_out() would take their sides for hidden: they lie a little inside of the full shape
+    if stones or drums: return small, kind, n, n
     want = area * l["ground"] if kind == "ground" else max(l["least"], 260 if any(b in kind for b in BUILT) else 0, l["least"] * 6 if any(b in kind.lower() for b in THIN) else 0, area * l["other"] * (3 if "foam" in kind else 1))
     return small, kind, n, min(n, want)
 
@@ -628,7 +650,7 @@ def reduced(small, kind, n, want):
         thinned(small, want / n)
     bm = bmesh.new(); bm.from_mesh(small.data)
     if pieces: bm.from_mesh(pieces[0])
-    sort_out(bm, kind == "ground")
+    if not small.get("whole"): sort_out(bm, kind == "ground")
     if kind == "ground": rim(bm)
     # Where the search for the full shape begins: near, but well above the ground, whose rim lies under the edge of a shore
     mark = bm.verts.layers.float.new("reach")  # before the vertices are looked at: it makes them anew
@@ -1090,7 +1112,7 @@ def part(group, whole, lname, l, i):
     small.sort(key=lambda x: -x[0].dimensions.length * (4 if any(b in x[1].lower() for b in THIN + BUILT + ("terminal", "tree")) else 1)); most = int(room / min(24, l["least"]))
     for x in small[most:]: bpy.data.objects.remove(x[0])
     whole_ = AREA.get("whole", [])
-    low = reduced_well([(o, k, n, n if any(w in k for w in whole_) else want) for o, k, n, want in large + shared(small[:most], room)], l)
+    low = reduced_well([(o, k, n, n if o.get("whole") or any(w in k for w in whole_) else want) for o, k, n, want in large + shared(small[:most], room)], l)
     finish(unwrapped([o for o in low if len(o.data.polygons)], l), whole, lname, l, i)
 
 # It is large and far away, and its own light is all it gets

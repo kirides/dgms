@@ -164,10 +164,20 @@ return function(add)
       set(
         content,
         "modArt",
-        { figures = {}, walkers = {}, faces = {}, icons = {}, pictures = {}, looks = {}, items = {}, bodies = {} }
+        {
+          figures = {},
+          walkers = {},
+          faces = {},
+          icons = {},
+          pictures = {},
+          looks = {},
+          items = {},
+          bodies = {},
+          things = {},
+        }
       )
     end
-    if type(art) == "table" and (art.file or kind == "bodies") then
+    if type(art) == "table" and (art.file or kind == "bodies" or kind == "things") then
       if art.file and not Packs.has(id, art.file) then error("there is no file " .. art.file, 0) end
       art.read = function(name) return Packs.read(id, name) end
       local levels, there = { "high", "medium", "low", "lowest" }, false

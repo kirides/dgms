@@ -653,6 +653,18 @@ assert(content.lands[1].source("h").path == "mods/looks/land/h" and not content.
 files["mods/looks/land/area.lua"] = "return { w = 8 }"
 wrong = pack(lands:format(content.game.id))
 assert(wrong.looks and wrong.looks:find("w and h are missing", 1, true), tostring(wrong.looks))
+-- Things of the map with a model of their own, like a chest that opens
+local function chest(more)
+  local one = "return { things = { [%q] = { [5] = { model = { file = 'robot.glb', scale = 1, animations = { stand = 'idle'%s } }, other = { [6] = {} } } }"
+  return one:format(content.game.id, more)
+end
+wrong = pack(chest(", open = 'idle' } }, at = { 0, -7 }, turns = { [0] = 315 }, open = { 11, 14 }, wait = { [14] = 2 }"))
+assert(not wrong.looks, wrong.looks)
+local thing = content.modArt.things[5]
+assert(thing.open[11] and thing.open[14] and not thing.open[0] and thing.turns[0] == 315 and thing.wait[14] == 2 and thing.at[2] == -7)
+assert(thing.model.animations.open == "idle" and not content.modArt.things[6])
+wrong = pack(chest(" } }, open = { 1 }"))
+assert(wrong.looks and wrong.looks:find("animations.open is missing", 1, true), tostring(wrong.looks))
 -- With only one of the levels of a model the others are left out
 wrong, said = pack(
   (look("robot.glb", "idle"):gsub('file = "robot.glb"', 'file = "big.glb", medium = "mid.glb", low = "robot.glb"'))

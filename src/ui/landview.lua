@@ -996,22 +996,27 @@ local function foot(x, y, h)
   return found[1], found[2], found[3]
 end
 
--- draw() on the ground, which may rise there: seen from another side it is turned like the ground
+-- How much the ground rises at a spot h px high, for each px of the picture to the right and down
 local AWAY = 8 -- px
+local function rises(x, y, h)
+  local function rise(dx, dy)
+    local up, down = Land.height(here.area, x + dx, y + dy) - h, h - Land.height(here.area, x - dx, y - dy)
+    return math.abs(up - down) <= 4 and math.abs(up + down) <= 2 * AWAY and (up + down) / (2 * AWAY) or 0 -- else an edge
+  end
+  return rise(AWAY, 0), rise(0, AWAY)
+end
+
+-- draw() on the ground, which may rise there: seen from another side it is turned like the ground
 -- cx, cy: the middle of the picture, from the spot on
 local function lie(eye, x, y, cx, cy, draw, send)
   x, y = x + cx, y + cy
   local h
   x, y, h = foot(x, y, Land.height(here.area, x, y))
   if Land.behind(eye, select(4, Land.spot(eye, x, y, h))) then return end
-  local function rise(dx, dy)
-    local up, down = Land.height(here.area, x + dx, y + dy) - h, h - Land.height(here.area, x - dx, y - dy)
-    return math.abs(up - down) <= 4 and math.abs(up + down) <= 2 * AWAY and (up + down) / (2 * AWAY) or 0 -- else an edge
-  end
   love.graphics.setShader(lying)
   G.through = lying
   send(lying)
-  local sx, sy = rise(AWAY, 0), rise(0, AWAY)
+  local sx, sy = rises(x, y, h)
   lying:send("spot", { x - cx, y - cy, h - sx * cx - sy * cy })
   lying:send("slope", { sx, sy })
   love.graphics.origin()
@@ -1135,6 +1140,39 @@ local function figure(field, o, eye, x, y, way, over, dim, send)
   return true
 end
 
+-- A thing with a model of its own, like a chest; false: as a sprite
+local put = { stand = STAND, more = { 0, 0, 0 }, hold = 0.8, before = 13, closed = "back" }
+local function thing(field, o, eye, x, y, dim, send)
+  local one = not o.pose and Figures.thing(require("src.app").content, o.number)
+  local all = one and Figures.ready(one.model, field.t, here.fresh)
+  if not all then return false end
+  if one.at then
+    x, y = x + one.at[1], y + one.at[2]
+  elseif one.lies then
+    local cx, cy = Sprites.middle(o.sprite, o.dir)
+    x, y = x + cx, y + cy
+  end
+  local h = Land.height(here.area, x, y)
+  if one.lies and eye.free then
+    x, y, h = foot(x, y, h)
+  end
+  local into = select(4, Land.spot(eye, x, y, h))
+  if Land.behind(eye, into) then return true end
+  local glow = o.glow and G.glow(o.glow)
+  for i = 1, 3 do
+    put.more[i] = (glow and glow[i] or 0) - dim
+  end
+  put.x, put.y, put.h, put.t, put.send = x, y + h, h, field.t, send
+  put.slope = one.lies and eye.free and { rises(x, y, h) } or nil -- else as flat as its picture
+  put.alpha = o.ghost and field.events.alpha or 1
+  put.wet = water_ and function(on) wet(on, eye, into, shown.h / 200) end or function(on) Undersea.wet(on) end
+  love.graphics.origin()
+  Figures.place(o, all, one, put)
+  love.graphics.setShader(people)
+  love.graphics.setDepthMode("lequal", false)
+  return true
+end
+
 -- Does someone stand in a closed room the player is not in, or outside of the one he is in?
 local function elsewhere(field, o)
   return o.beyond and Land.apart(here.area, o.beyond, field.index) or false
@@ -1152,8 +1190,9 @@ local function models(field, at)
   for _, p in ipairs(parts) do
     p.stands = nil
   end
+  local content = require("src.app").content
   for _, o in ipairs(field.objects) do
-    if not o.hidden and not o.pose and not elsewhere(field, o) then
+    if not o.hidden and not o.pose and not elsewhere(field, o) and not Figures.thing(content, o.number) then
       local best, far = nil, BY
       for _, p in ipairs(parts) do
         if p.spec.sprite and p.spec.sprite == o.number then
@@ -1235,8 +1274,9 @@ local function everyone(field, eye, mx, my, fine, at, send)
     end)
   end
   local walking, turn = field.walking or field.p.walking, eye.free and V.turn or nil
-  for _, e in ipairs(list) do
+  local function show(e)
     local o = e.o
+    if o ~= field.p and thing(field, o, eye, o.x + at[1], o.y + at[2], dim, send) then return end
     local who = o == field.p and hero(field, walking) or o
     local x, y, way = smooth(field, o)
     if o == field.p and eye.behind and field.wayDir == field.dir then way = field.way end
@@ -1262,6 +1302,9 @@ local function everyone(field, eye, mx, my, fine, at, send)
         end
       end)
     end
+  end
+  for _, e in ipairs(list) do
+    show(e)
   end
   here.fresh = false
   G.darker()

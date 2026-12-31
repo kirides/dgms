@@ -181,6 +181,19 @@ local SHAPES = {
     portraits = { "table" },
     items = { "table" },
     areas = { "table" },
+    things = { "table" },
+  },
+  thing = {
+    model = { "table!" },
+    at = { "table" },
+    turns = { "table" },
+    open = { "table" },
+    wait = { "table" },
+    bare = { "flag" },
+    lies = { "flag" },
+    glows = { "flag" },
+    flow = { "number", 0.05, 60 },
+    across = { "number", 0, 1 },
   },
   looks = { walker = { "any" }, picture = { "any" }, face = { "any" }, model = { "table" } },
   icons = { icon = { "any" }, picture = { "any" } },
@@ -595,13 +608,14 @@ end
 -- The 3D model of a battle figure, for src/model.lua
 local TURNS = math.pi / 180
 local POSES = { stand = true, attack = true, hurt = true, special = true, walk = true, cheer = true }
-function B:model(v, where)
+-- more: animations it may have besides those
+function B:model(v, where, more)
   local d = self:read("model", v, where)
   local out = { high = d.file, medium = d.medium, low = d.low, lowest = d.lowest, scale = d.scale, animations = {} }
   if not (d.file or d.medium or d.low or d.lowest) then self:fail(where, "file is missing") end
   out.turn, out.tilt = (d.turn or 0) * TURNS, (d.tilt or 0) * TURNS
   for pose, name in pairs(d.animations or { stand = "stand", attack = "attack", hurt = "hurt" }) do
-    if not POSES[pose] or type(name) ~= "string" then
+    if not (POSES[pose] or more and more[pose]) or type(name) ~= "string" then
       self:fail(where, "animations has the names of stand, attack, hurt, special, walk and cheer")
     end
     out.animations[pose] = name
@@ -610,11 +624,37 @@ function B:model(v, where)
   return out
 end
 
+-- A thing on the map, see "Things" in docs/modding.md; src/ui/figures.lua draws it
+function B:thing(v, where)
+  local d = self:read("thing", v, where)
+  local out = { model = self:model(d.model, where .. ".model", { open = true }), turns = {}, open = {}, wait = {} }
+  for dir, turn in pairs(d.turns or {}) do
+    dir = self:value(dir, "whole", 0, 99, where .. ".turns")
+    out.turns[dir] = self:value(turn, "number", -360, 360, where .. ".turns")
+  end
+  for _, dir in ipairs(d.open or {}) do
+    out.open[self:value(dir, "whole", 0, 99, where .. ".open")] = true
+  end
+  for dir, seconds in pairs(d.wait or {}) do
+    out.wait[self:value(dir, "whole", 0, 99, where .. ".wait")] = self:value(seconds, "number", 0, 60, where .. ".wait")
+  end
+  if next(out.open) and not out.model.animations.open then self:fail(where, "model.animations.open is missing") end
+  if d.at then
+    out.at = {}
+    for i = 1, 2 do
+      out.at[i] = self:value(d.at[i], "number", -999, 999, where .. ".at")
+    end
+  end
+  out.lies, out.glows, out.bare, out.flow, out.across = d.lies, d.glows, d.bare, d.flow, d.across
+  return out
+end
+
 -- Pictures that take the place of those of the game: resources.lua of a resource pack, or mod.resources. What a game does
 -- not have is passed over, so that one pack can be for all games. Returns how many things of this game it was about.
 --   { digimon = { [name] = { walker, picture, face, model } }, people, portraits = { [game] = { [number] = picture } }, for people also
 --     { model = ... },
---     items = { [name] = { icon, picture } }, areas = { [game] = { { file, built, arrows, flat } } } }
+--     items = { [name] = { icon, picture } }, areas = { [game] = { { file, built, arrows, flat } } },
+--     things = { [game] = { [number] = { model, ... } } } }
 -- A pack replaces a Digimon, a person or an item as a whole: what an earlier pack had for it goes, also where this one
 -- has nothing. Else the portrait or the 3D model of one pack would be seen with the sprites of another.
 function B:resources(v, where)
@@ -740,6 +780,18 @@ function B:resources(v, where)
         end
         n = n + 1
       end
+    end
+  end
+  for game, list in pairs(d.things or {}) do
+    local at = ("%s.things.%s"):format(where, tostring(game))
+    if type(list) ~= "table" then self:fail(at, "a list for each game expected: { dwds = { [461] = ... } }") end
+    local own = game == self.game.id and list or {}
+    drop("things", own)
+    for number, one in pairs(own) do
+      local here = ("%s[%s]"):format(at, tostring(number))
+      number = self:value(number, "whole", 0, 9999, at)
+      art("things", number, "things", number, self:thing(one, here))
+      n = n + 1
     end
   end
   for game, list in pairs(d.areas or {}) do

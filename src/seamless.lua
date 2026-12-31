@@ -92,6 +92,7 @@ function S.enter(content, region, index)
   end
   here.shut = {}
   here.index, here.place = index, here.at[index]
+  here.near = region.land and here:joined(index) or here.list
   here.map = region.land and Places.load(content, index) or here.place.map
   local world = here
   world.blocked = function(x, y) return world:wall(x, y) end
@@ -225,16 +226,32 @@ function W:bridge()
   end
 end
 
+-- The places that an exit joins to this one, on whichever side it is. In 3D the places lie where the landscape has them, and
+-- some of them touch without an exit, like the platform of a boss that only a teleporter leads to: one must not walk over.
+-- (Of the 2D worlds tests/check_seamless.lua makes sure that no two places touch so.)
+function W:joined(index)
+  local list = {}
+  for _, p in ipairs(self.list) do
+    for _, pair in ipairs({ { self.at[index], p.data.place }, { p, index } }) do
+      for _, to in pairs(pair[1].data.joins) do
+        if to == pair[2] and p.data.place ~= index and list[#list] ~= p then list[#list + 1] = p end
+      end
+    end
+  end
+  return list
+end
+
 -- One may walk where any of the places lets one: the walls of a place that lie on the ground of the next are none
 function W:wall(x, y)
   if not self.map.blocked(x, y) then return false end
   local px, py = x + self.place.x, y + self.place.y
-  for _, p in ipairs(self.list) do
+  for _, p in ipairs(self.near) do
     if p ~= self.place and not self.shut[p.data.place] and not p.map.blocked(px - p.x, py - p.y) then return false end
   end
   local cell = floor(py / CELL) * self.region.w + floor(px / CELL)
   for _, pair in ipairs(self.ways[cell] or {}) do
-    if not self.shut[pair[1]] and not self.shut[pair[2]] then return false end
+    local ours = pair[1] == self.index or pair[2] == self.index
+    if ours and not self.shut[pair[1]] and not self.shut[pair[2]] then return false end
   end
   return not self:opened(px, py)
 end

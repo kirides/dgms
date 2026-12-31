@@ -7,12 +7,17 @@
 //   --no-graphics          nothing is drawn, and no driver is needed: what the processor has to do for a picture
 //   --no-libraries         without the parts in C++ that LÖVE can have, too: then the game loads everything at once
 //   --counts=FILE          of a script: which functions in C++ it called, and how often
+// On Android there is no command: the game is in the folder game/ of the app's own folder on the storage, saves in save/, further words and
+// NAME=VALUE for the environment in args.txt, one in a line, and what it says goes to log.txt.
 //   --lua-rules            the rules in Lua instead of those in C++, to compare both
 #include "love/api.h"
 #include "lua/store.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <filesystem>
+#ifdef __ANDROID__
+#include <unistd.h>
+#endif
 
 namespace dgms::love {
 extern bool libraries;
@@ -91,8 +96,41 @@ static int game(const char *program, const std::vector<const char *> &args, bool
 	return code;
 }
 
+#ifdef __ANDROID__
+static std::vector<char *> androidWords()
+{
+	const char *p = SDL_GetAndroidExternalStoragePath();
+	static std::vector<std::string> kept;
+	std::string home = p ? p : ".";
+	freopen((home + "/log.txt").c_str(), "w", stderr);
+	dup2(fileno(stderr), fileno(stdout));
+	kept = {"dgms", "--gles", "--game-folder=" + home + "/game", "--save-folder=" + home + "/save"};
+	if (FILE *f = fopen((home + "/args.txt").c_str(), "r")) {
+		char line[1024];
+		while (fgets(line, sizeof line, f)) {
+			line[strcspn(line, "\r\n")] = 0;
+			char *value = *line == '-' ? nullptr : strchr(line, '=');
+			if (value) { // NAME=VALUE for the environment
+				*value++ = 0;
+				setenv(line, value, 1);
+				SDL_SetHint(line, value);
+			} else if (*line) kept.push_back(line);
+		}
+		fclose(f);
+	}
+	std::vector<char *> words;
+	for (auto &s : kept) words.push_back(s.data());
+	return words;
+}
+#endif
+
 int main(int argc, char **argv)
 {
+#ifdef __ANDROID__
+	auto words = androidWords();
+	argc = int(words.size());
+	argv = words.data();
+#endif
 	bool rules = true;
 	int i = 1;
 	std::string v;

@@ -1,7 +1,5 @@
 -- LuaJIT on the Vita and on Android, on in the launcher and by the setting in a game:  luajit tests/test_compiler.lua
 package.path = "./?.lua;" .. package.path
-local native = engine -- the native one has a rule of its own, see below
-engine = nil
 local on, flushed, said = true, 0, {}
 local real = jit
 jit = {
@@ -38,10 +36,5 @@ for _, os in ipairs({ "Android", "Vita", "Windows", "Linux" }) do
   love._os = os
   assert((dofile("src/compiler.lua").available() == true) == (os == "Android" or os == "Vita"), os)
 end
-engine = {}
-for _, os in ipairs({ "Android", "Vita", "Windows" }) do
-  love._os = os
-  assert((dofile("src/compiler.lua").available() == true) == (os == "Vita"), "the native engine keeps it on Android")
-end
-jit, engine = real, native
+jit = real
 print("ok")

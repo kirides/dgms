@@ -29,6 +29,10 @@ For another processor, `DGMS_HOST_CC` is a compiler for this computer, which bui
 it has to make programs with 32 bits, too (`cmake/luajit.cmake`). Tried with Zig as the compiler: Linux on 32-bit ARM, linked statically, `-DDGMS_GL=OFF` and
 `-DSDL_UNIX_CONSOLE_BUILD=ON`. That program runs in the shell of an Android phone, without graphics.
 
+For Android, CMake with the toolchain file of the NDK (r27c) makes a library for the app: `-DANDROID_ABI=armeabi-v7a -DANDROID_PLATFORM=android-21
+-DANDROID_STL=c++_static`, `DGMS_HOST_CC` as above, and `-DDGMS_SDL_SO=` the `libSDL3.so` of the app it goes into, as SDL's Java part and library have to be of one
+version. It takes the game from `game/` in the app's folder on the storage, see `main.cpp`. A script that makes the whole app is not there yet.
+
 ## How it is made
 
 | Folder | Content |
@@ -115,26 +119,30 @@ in the 3D area.
 
 ### On a weak phone, and at 20x
 
-Moto G3 (four Cortex-A53, 32 bits), World DS, all but the graphics driver and the sound card, with the C++ libraries of the game:
+Moto G3 (four Cortex-A53, Adreno 306, 32 bits), World DS, 1280x720, 60 pictures a second in both, LÖVE 12 in the same app shell, without sound output. Cycles of the
+processor for a picture, two runs each with the Lua compiler on in the native engine, counted with simpleperf over 10 s:
 
-| | ms of the processor a frame |
-|---|---|
-| Normal speed | about 2 |
-| 20x | about 3 |
+| | LÖVE | native |
+|---|---|---|
+| Normal speed | 8.3 million | 5.2 million |
+| 20x | 11.6 million | 9.0 million |
 
-- The program needs about 55 MB there, without what the graphics driver would take.
-- A save takes 0.1 to 0.3 ms.
+- Part of that is that LÖVE draws into a canvas first there, as its window counts in units of 2 px, and the native engine straight into the window.
+- The time for a picture says little on a phone: it lowers its clocks until the work just fits. Count cycles at a fixed rate (`vsync=1` in
+  `native/tests/efficiency.lua`).
+- Vertex data goes into a new piece of memory each time on OpenGL ES. With mapped buffers the driver waited in `glUnmapBuffer` for the chip, 14 ms a picture.
+- On ARM the code that LuaJIT compiles has room within the library (`lua/mcode.c`). Else the libraries of the system leave it none nearby: it was thrown away 262
+  times in 1200 frames.
+- The compiler is off while a game is played, as with LÖVE on Android (`src/compiler.lua`): on, it took about 5 % more in the app.
 - Walls answer for a whole box of px at once (`W.whole` in `src/walk.lua`). While walking at 20x the rules took 17.9 ms in the slowest hundredth of the frames
-  before, 6.7 ms now with the compiler off, as in LÖVE on Android and on the Vita; with it on the difference is small (14.3 and 13.8 ms).
-- LuaJIT's compiler stays on there, unlike in LÖVE (`src/compiler.lua`): 13 to 19 % less time for the rules over 5000 frames. More room for compiled code brought
-  nothing.
-- The first battle still stops the game once for about 0.1 s.
+  before, 6.7 ms now.
+- A save takes 0.1 to 0.3 ms. The first battle still stops the game once for about 0.1 s.
 - Over 40,000 frames at 20x (Lost Evolution, on the PC) the memory stays the same.
 
 ## What is not there
 
-- Built and tried on Windows, and without graphics on 32-bit ARM. An app for Android, Linux, the Vita and browsers are not there, and what the graphics chip
-  of a phone needs is not measured. Fetching the libraries was not tried either.
+- Built and tried on Windows, and on Android as a test app on one 32-bit phone: World DS, without sound, without touching the screen, and it cannot start
+  itself anew there, as after choosing a game. Linux, the Vita and browsers are not tried. Fetching the libraries was not tried either.
 - No backend for GXM or Direct3D 11.
 - Sound plays, but nobody has compared it by ear.
 - One area in 3D was compared, Data Forest, with people as sprites.

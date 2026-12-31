@@ -1,13 +1,16 @@
 -- Put behind main.lua (native/tests/speed.py does that, or by hand for a phone): what a long session costs. The same player fights and walks at
 -- normal speed and at 20 times as fast. Says for each kind of scene the ms of a frame, what is drawn, garbage, saves, and memory; in efficiency.txt.
--- The environment can say EFFICIENCY="frames=1500,jit=off": how long it plays, and without the compiler, as on Android.
+-- The environment, or efficiency.opt in the save folder, can say EFFICIENCY="frames=1500,jit=off": how long it plays, and without the compiler, as on Android.
 -- "opt=maxtrace=4000;maxmcode=4096" (last) are options for the compiler. "walk=1" only walks around at 20x where the game begins, without battles; "walk=px" asks for each px of a wall as before, to compare.
+-- "halves=1" draws only every second frame. "only=20" plays one session at that speed. "vsync=1" shows 60 pictures a second instead of as many as there can be: what a phone does while
+-- somebody plays; it lowers its clocks when there is less to do, so count the cycles of the processor from outside then (simpleperf stat).
 -- With "long=100000" it goes on for so many more frames at 20x and says now and then what the memory does.
+-- With "traces=1" it counts what the compiler of LuaJIT does.
 -- With "profile=1" also which functions take most of the time, by themselves and with all they call.
 local clock, cpu = SPEED_CLOCK, os.clock
 local Scenes, App, Input, Speed = require("src.core.scenes"), require("src.app"), require("src.core.input"), require("src.speed")
 local FRAME = 1 / 60
-local options = os.getenv("EFFICIENCY") or ""
+local options = os.getenv("EFFICIENCY") or love.filesystem.read("efficiency.opt") or ""
 local FRAMES = tonumber(options:match("frames=(%d+)")) or 1500
 local out, now = {}, 0
 local function say(...) out[#out + 1] = (...):format(select(2, ...)) end
@@ -48,12 +51,20 @@ local function scene()
   return "?"
 end
 
+local halves, drawn, NOTHING = options:match("halves=1"), true, { drawcalls = 0 } -- draws only every second frame
 local function frame()
   love.event.pump()
+  for name, x, y in love.event.poll() do -- Android makes the window larger at first
+    if name == "resize" and love.resize then love.resize(x, y) end
+  end
   now = now + FRAME
   local a = clock()
   love.update(FRAME)
   local b = clock()
+  if halves then
+    drawn = not drawn
+    if not drawn then return b - a, 0, 0, NOTHING end
+  end
   love.graphics.origin()
   love.graphics.clear(love.graphics.getBackgroundColor())
   love.draw()
@@ -91,7 +102,31 @@ local function profile()
   end
 end
 
+-- What the compiler of LuaJIT does: how many pieces it starts, finishes, gives up and throws away, and why
+local function watch()
+  local n, why = {}, {}
+  local ok, util = pcall(require, "jit.vmdef")
+  local function note(what, _, func, pc, code, reason)
+    n[what] = (n[what] or 0) + 1
+    if what == "abort" then
+      local text = ok and util.traceerr[code] or tostring(code)
+      if type(reason) ~= "table" and reason then text = text .. " " .. tostring(reason) end
+      why[text] = (why[text] or 0) + 1
+    end
+  end
+  jit.attach(note, "trace")
+  return function()
+    jit.attach(note)
+    say("  compiler: %d started, %d finished, %d given up, %d times all thrown away", n.start or 0, n.stop or 0, n.abort or 0, n.flush or 0)
+    local list = {}
+    for k, v in pairs(why) do list[#list + 1] = { v, k } end
+    table.sort(list, function(x, y) return x[1] > y[1] end)
+    for i = 1, math.min(8, #list) do say("    %d %s", list[i][1], list[i][2]) end
+  end
+end
+
 local function session(speed)
+  local seen = options:match("traces=1") and watch()
   local stop = options:match("profile=1") and profile()
   love.math.setRandomSeed(speed) -- the same fights everywhere
   math.randomseed(speed)
@@ -115,6 +150,7 @@ local function session(speed)
     count = count + 1
   end
   if stop then stop() end
+  if seen then seen() end
   say("session %dx: %.3f ms wall, %.3f ms processor a frame; %d writes, %.0f KB, %.1f ms in them", speed, (clock() - began) * 1000 / count, (cpu() - used) * 1000 / count, files - saves, (written - bytes) / 1024, (spent - time) * 1000)
   table.sort(worst)
   say("  middle %.3f, 99 of 100 %.2f, longest %.1f ms", worst[math.ceil(count / 2)] * 1000, worst[math.floor(count * 0.99)] * 1000, worst[count] * 1000)
@@ -168,7 +204,7 @@ function love.run()
   if options:match("walk=px") then require("src.walk").whole = setmetatable({}, { __newindex = function() end }) end
   local a = clock()
   love.load(love.arg.parseGameArguments(arg))
-  love.window.setVSync(0)
+  love.window.setVSync(options:match("vsync=1") and 1 or 0)
   if options:match("jit=off") then jit.off() end
   if options:match("opt=(%S+)") then require("jit.opt").start(unpack((function(l) for o in options:match("opt=(%S+)"):gmatch("[^;]+") do l[#l + 1] = o end return l end)({}))) end
   local loaded = clock() - a
@@ -177,6 +213,7 @@ function love.run()
       for _ = 1, 60 do frame() end
       say("start %.2f s to the first pictures, %.2f of them loading", clock() - a, loaded)
       if options:match("walk=") then return walk() end
+      if options:match("only=(%d+)") then return session(tonumber(options:match("only=(%d+)"))) end
       session(1)
       session(20)
       session(1)

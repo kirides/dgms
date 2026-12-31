@@ -20,6 +20,12 @@ dgms_source(sdl https://github.com/libsdl-org/SDL.git release-3.4.12)
 dgms_source(freetype https://github.com/freetype/freetype.git VER-2-15-0)
 dgms_source(zlib https://github.com/madler/zlib.git v1.4)
 
+# On Android the Java part of SDL and the library have to be of the same version: DGMS_SDL_SO is the libSDL3.so of the app it goes into
+set(DGMS_SDL_SO "" CACHE FILEPATH "A finished libSDL3.so instead of building SDL")
+if(DGMS_SDL_SO)
+  add_library(dgms_sdl SHARED IMPORTED)
+  set_target_properties(dgms_sdl PROPERTIES IMPORTED_LOCATION ${DGMS_SDL_SO} INTERFACE_INCLUDE_DIRECTORIES ${sdl_SOURCE_DIR}/include)
+else()
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
 set(SDL_STATIC ON CACHE BOOL "" FORCE)
 set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
@@ -30,6 +36,8 @@ set(SDL_GPU OFF CACHE BOOL "" FORCE)    # drawing goes through rhi/
 set(SDL_RENDER OFF CACHE BOOL "" FORCE)
 set(SDL_CAMERA OFF CACHE BOOL "" FORCE)
 add_subdirectory(${sdl_SOURCE_DIR} ${CMAKE_BINARY_DIR}/sdl EXCLUDE_FROM_ALL)
+add_library(dgms_sdl ALIAS SDL3-static)
+endif()
 
 foreach(off ZLIB BZIP2 PNG HARFBUZZ BROTLI)
   set(FT_DISABLE_${off} ON CACHE BOOL "" FORCE)

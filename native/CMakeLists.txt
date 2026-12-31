@@ -39,7 +39,7 @@ add_library(dgms_rhi STATIC ${RHI} ${RHI_GL})
 target_include_directories(dgms_rhi PUBLIC .)
 target_compile_definitions(dgms_rhi PRIVATE $<$<BOOL:${DGMS_GL}>:DGMS_GL>)
 target_compile_options(dgms_rhi PRIVATE -Wall -Wextra)
-target_link_libraries(dgms_rhi PRIVATE SDL3::SDL3-static) # only for the headers of OpenGL and to load its functions
+target_link_libraries(dgms_rhi PRIVATE dgms_sdl) # only for the headers of OpenGL and to load its functions
 
 # Pictures and sound: the C++ that LÖVE's versions of the game use as well
 set(VITA ${CMAKE_CURRENT_SOURCE_DIR}/../tools/vita)
@@ -52,10 +52,15 @@ set(VIEWS "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/
 target_compile_options(dgms_media PRIVATE -ffp-contract=off ${VIEWS})
 
 file(GLOB LOVE CONFIGURE_DEPENDS love/*.cpp)
-add_executable(dgms main.cpp ${LOVE})
+if(ANDROID) # a library that the Java part of SDL loads and calls
+  add_library(dgms SHARED main.cpp ${LOVE})
+  target_link_libraries(dgms PRIVATE log)
+else()
+  add_executable(dgms main.cpp ${LOVE})
+endif()
 target_compile_options(dgms PRIVATE -Wall -Wextra ${VIEWS})
 target_include_directories(dgms PRIVATE ${STB_DIR} ${LZ4_DIR})
-target_link_libraries(dgms PRIVATE dgms_core dgms_rhi dgms_media SDL3::SDL3-static freetype zlib_static)
+target_link_libraries(dgms PRIVATE dgms_core dgms_rhi dgms_media dgms_sdl freetype zlib_static)
 if(WIN32)
   target_compile_definitions(dgms PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS _USE_MATH_DEFINES)
   target_link_libraries(dgms PRIVATE bcrypt)

@@ -2,10 +2,9 @@
 -- there: drawing is calls of LÖVE, and many small functions are made on the way. Giving up is an error inside LuaJIT,
 -- which is slow on Android: on a tablet a picture of a battle took 5.8 ms with it and 4.5 ms without. In the emulator
 -- of the Vita the pauses at new places and in battles are shorter without it. The launcher keeps it, for importing
--- and preparing pictures. The native engine (native/) leaves it on: over a longer session on a Moto G3 the
--- rules took 13 to 19 % less with it. The setting "compiler" is for comparing both on a real device.
+-- and preparing pictures. The setting "compiler" is for comparing both on a real device.
 local C = { playing = false }
-local there = love ~= nil and (love._os == "Vita" or love._os == "Android" and not engine) and jit ~= nil and jit.status()
+local there = love ~= nil and (love._os == "Vita" or love._os == "Android") and jit ~= nil and jit.status()
 
 function C.available() return there end
 function C.on() return jit ~= nil and jit.status() == true end

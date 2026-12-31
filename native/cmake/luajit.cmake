@@ -19,8 +19,14 @@ elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64|ARM64")
 elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^arm") # 7, with its numbers in registers for them
   set(LJ_DASC vm_arm.dasc)
   set(LJ_TARGET LUAJIT_ARCH_ARM)
-  list(APPEND LJ_DASM -D DUALNUM -D HFABI -D VER=70)
-  list(APPEND LJ_HOST_DEFS LJ_ARCH_HASFPU=1 LJ_ABI_SOFTFP=0 __ARM_ARCH=7 LUAJIT_OS=LUAJIT_OS_LINUX)
+  list(APPEND LJ_DASM -D DUALNUM -D VER=70)
+  list(APPEND LJ_HOST_DEFS LJ_ARCH_HASFPU=1 __ARM_ARCH=7 LUAJIT_OS=LUAJIT_OS_LINUX)
+  if(ANDROID) # hands numbers to functions in the registers for integers
+    list(APPEND LJ_HOST_DEFS LJ_ABI_SOFTFP=1)
+  else()
+    list(APPEND LJ_DASM -D HFABI)
+    list(APPEND LJ_HOST_DEFS LJ_ABI_SOFTFP=0)
+  endif()
 else()
   message(FATAL_ERROR "LuaJIT for ${CMAKE_SYSTEM_PROCESSOR} is not set up yet")
 endif()
@@ -82,6 +88,10 @@ add_custom_command(OUTPUT ${LJB}/lj_folddef.h COMMAND ${BUILDVM} -m folddef -o $
 add_custom_command(OUTPUT ${LJ_VM} COMMAND ${BUILDVM} -m ${LJ_MODE} -o ${LJ_VM} DEPENDS ${BUILDVM} VERBATIM)
 
 file(GLOB LJ_CORE ${LJ}/lj_*.c)
+if(UNIX AND NOT APPLE AND CMAKE_SYSTEM_PROCESSOR MATCHES "^arm|aarch64") # with room of its own for compiled code
+  list(FILTER LJ_CORE EXCLUDE REGEX "/lj_mcode\\.c$")
+  list(APPEND LJ_CORE ${CMAKE_CURRENT_SOURCE_DIR}/lua/mcode.c)
+endif()
 add_library(luajit_static STATIC ${LJ_CORE} ${LJ_LIB} ${LJ}/lib_aux.c ${LJ}/lib_init.c ${LJ_VM} ${LJ_MADE} ${LJB}/lj_folddef.h ${LJB}/luajit.h)
 if(NOT WIN32)
   enable_language(ASM)

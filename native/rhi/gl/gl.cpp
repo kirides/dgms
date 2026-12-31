@@ -179,6 +179,8 @@ class GlDevice final : public Device {
 		size_t size = 0, at = 0;
 		int turn = 0;
 	} rings[2];
+	static constexpr int FRESH = 8;
+	Buffer fresh[2][FRESH];
 
 public:
 	const char *open(bool es, const Window &w)
@@ -393,6 +395,16 @@ public:
 	Buffer stream(Kind kind, const void *data, size_t bytes, size_t align, size_t &at) override
 	{
 		Ring &r = rings[size_t(kind)];
+		if (caps_.es) { // a new piece of memory each time: with a mapped one the Adreno 306 waits in UnmapBuffer until the chip is done, 14 ms a picture
+			Buffer &b = fresh[size_t(kind)][r.turn = (r.turn + 1) % FRESH];
+			if (!b) b = buffer(kind, Usage::stream, bytes, nullptr);
+			Buf &to = buffers[b.n];
+			bufferBytes += bytes - to.bytes;
+			to.bytes = bytes;
+			gl.BufferData(take(to), GLsizeiptr(bytes), data, GL_STREAM_DRAW);
+			at = 0;
+			return b;
+		}
 		r.at = (r.at + align - 1) / align * align;
 		if (r.at + bytes > r.size) { // full: the next one, which the chip has long read
 			if (bytes > r.size || r.size == 0) {

@@ -6,6 +6,7 @@
 //   --hidden               no window on the screen
 //   --no-graphics          nothing is drawn, and no driver is needed: what the processor has to do for a picture
 //   --no-libraries         without the parts in C++ that LÖVE can have, too: then the game loads everything at once
+//   --mute                 sound is made and played, but nobody hears it
 //   --counts=FILE          of a script: which functions in C++ it called, and how often
 // On Android there is no command: the game is in the folder game/ of the app's own folder on the storage, saves in save/, further words and
 // NAME=VALUE for the environment in args.txt, one in a line, and what it says goes to log.txt.
@@ -16,11 +17,12 @@
 #include <SDL3/SDL_main.h>
 #include <filesystem>
 #ifdef __ANDROID__
+#include <jni.h>
 #include <unistd.h>
 #endif
 
 namespace dgms::love {
-extern bool libraries;
+extern bool libraries, mute;
 void useRandom(lua_State *L);
 void openLibraries(lua_State *L);
 void closeAudio();
@@ -122,6 +124,24 @@ static std::vector<char *> androidWords()
 	for (auto &s : kept) words.push_back(s.data());
 	return words;
 }
+// The system opens the app once more, and gives it a new process as this one ends
+static bool openAnew()
+{
+	JNIEnv *j = static_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
+	jobject app = static_cast<jobject>(SDL_GetAndroidActivity());
+	if (!j || !app) return false;
+	jclass c = j->GetObjectClass(app);
+	auto call = [&](jobject of, const char *name, const char *as, auto... with) -> jobject {
+		return of ? j->CallObjectMethod(of, j->GetMethodID(j->GetObjectClass(of), name, as), with...) : nullptr;
+	};
+	jobject packages = call(app, "getPackageManager", "()Landroid/content/pm/PackageManager;");
+	jobject intent = call(packages, "getLaunchIntentForPackage", "(Ljava/lang/String;)Landroid/content/Intent;", call(app, "getPackageName", "()Ljava/lang/String;"));
+	call(intent, "addFlags", "(I)Landroid/content/Intent;", jint(0x10008000)); // NEW_TASK, CLEAR_TASK
+	if (intent) j->CallVoidMethod(app, j->GetMethodID(c, "startActivity", "(Landroid/content/Intent;)V"), intent);
+	bool failed = !intent || j->ExceptionCheck();
+	j->ExceptionClear();
+	return !failed;
+}
 #endif
 
 int main(int argc, char **argv)
@@ -140,6 +160,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(argv[i], "--no-graphics")) love::screen.none = love::screen.hidden = true;
 		else if (!strcmp(argv[i], "--hidden")) love::screen.hidden = true;
 		else if (!strcmp(argv[i], "--no-libraries")) love::libraries = false;
+		else if (!strcmp(argv[i], "--mute")) love::mute = true;
 		else if (!strcmp(argv[i], "--lua-rules")) rules = false;
 		else break;
 	}
@@ -165,6 +186,10 @@ int main(int argc, char **argv)
 	int code = game(argv[0], std::vector<const char *>(argv + i, argv + argc), rules);
 	fflush(stdout);
 	fflush(stderr);
+#ifdef __ANDROID__
+	if (love::restart) openAnew();
+	std::_Exit(code);
+#endif
 	if (love::restart) { // a fresh program: threads and the state begin anew
 		SDL_Quit();
 		std::vector<const char *> again(argv, argv + argc);

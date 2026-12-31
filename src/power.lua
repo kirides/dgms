@@ -30,9 +30,10 @@ function P.used() since = 0 end
 
 local function saves() return P.on and Settings.saving and Compiler.playing end
 
--- Pictures per second, from what the setting "fps" says
+-- Pictures per second, from what the setting "fps" says. In fast forward the setting "fastPictures" makes do with fewer: the game gets just as
+-- far, but the graphics chip has half as much to draw.
 function P.limit(fps)
-  if not saves() then return fps end
+  if not saves() and not (Settings.fastPictures and Speed.now > 1) then return fps end
   return fps > 0 and math.min(fps, P.RATE) or P.RATE
 end
 

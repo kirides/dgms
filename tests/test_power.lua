@@ -68,6 +68,18 @@ P.update(1 / 30)
 assert(full == true and P.limit(60) == 60, "so does the launcher")
 assert(P.battery() == 80)
 
+-- Fewer pictures in fast forward, on any system
+for _, on in ipairs({ true, false }) do
+  P.on, Settings.saving, Settings.fastPictures = on, false, true
+  Speed.now = 1
+  assert(P.limit(0) == 0 and P.limit(60) == 60, "not at normal speed")
+  Speed.now = 20
+  assert(P.limit(0) == 30 and P.limit(60) == 30 and P.limit(20) == 20)
+  Settings.fastPictures = false
+  assert(P.limit(0) == 0 and P.limit(60) == 60, "off, nothing changes")
+end
+Settings.saving, Speed.now = true, 1
+
 -- Engines without it, and other systems
 P.on = false
 assert(P.limit(60) == 60 and P.battery() == nil)

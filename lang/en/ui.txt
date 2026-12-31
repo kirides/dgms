@@ -1066,6 +1066,7 @@ setting.farmScale = Size of the farm view
 setting.farmEvents = Show what happens there
 setting.fullscreen = Full screen
 setting.fps = Frames per second
+setting.fastPictures = Fast forward with only 30 FPS
 setting.places = Graphics memory for past places
 setting.diskCache = Keep pictures on disk
 setting.compress = Compress menu backgrounds

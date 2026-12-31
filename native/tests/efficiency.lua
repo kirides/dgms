@@ -2,15 +2,27 @@
 -- normal speed and at 20 times as fast. Says for each kind of scene the ms of a frame, what is drawn, garbage, saves, and memory; in efficiency.txt.
 -- The environment, or efficiency.opt in the save folder, can say EFFICIENCY="frames=1500,jit=off": how long it plays, and without the compiler, as on Android.
 -- "opt=maxtrace=4000;maxmcode=4096" (last) are options for the compiler. "walk=1" only walks around at 20x where the game begins, without battles; "walk=px" asks for each px of a wall as before, to compare.
--- "halves=1" draws only every second frame. "only=20" plays one session at that speed. "vsync=1" shows 60 pictures a second instead of as many as there can be: what a phone does while
+-- "pictures=30" are half as many of twice the length, as with the setting "fastPictures". "only=20" plays one session at that speed. "vsync=1" shows 60 pictures a second instead of as many as there can be: what a phone does while
 -- somebody plays; it lowers its clocks when there is less to do, so count the cycles of the processor from outside then (simpleperf stat).
 -- With "long=100000" it goes on for so many more frames at 20x and says now and then what the memory does.
+-- "play=1" measures nothing, "restart=1" tries whether the program can begin anew.
 -- With "traces=1" it counts what the compiler of LuaJIT does.
 -- With "profile=1" also which functions take most of the time, by themselves and with all they call.
 local clock, cpu = SPEED_CLOCK, os.clock
 local Scenes, App, Input, Speed = require("src.core.scenes"), require("src.app"), require("src.core.input"), require("src.speed")
-local FRAME = 1 / 60
 local options = os.getenv("EFFICIENCY") or love.filesystem.read("efficiency.opt") or ""
+if options:match("play=1") then return end -- the game as it is
+if options:match("restart=1") then -- begins anew once and says so
+  function love.run()
+    local again = love.filesystem.getInfo("began")
+    love.filesystem.write(again and "efficiency.txt" or "began", again and "began anew\n" or "")
+    if again then love.filesystem.remove("began") end
+    return function() return again and 0 or "restart" end
+  end
+  return
+end
+local FRAME = 1 / (options:match("pictures=30") and 30 or 60)
+local sleep, due = love.timer.sleep, 0
 local FRAMES = tonumber(options:match("frames=(%d+)")) or 1500
 local out, now = {}, 0
 local function say(...) out[#out + 1] = (...):format(select(2, ...)) end
@@ -51,7 +63,6 @@ local function scene()
   return "?"
 end
 
-local halves, drawn, NOTHING = options:match("halves=1"), true, { drawcalls = 0 } -- draws only every second frame
 local function frame()
   love.event.pump()
   for name, x, y in love.event.poll() do -- Android makes the window larger at first
@@ -61,16 +72,16 @@ local function frame()
   local a = clock()
   love.update(FRAME)
   local b = clock()
-  if halves then
-    drawn = not drawn
-    if not drawn then return b - a, 0, 0, NOTHING end
-  end
   love.graphics.origin()
   love.graphics.clear(love.graphics.getBackgroundColor())
   love.draw()
   local c = clock()
   local s = love.graphics.getStats()
   love.graphics.present()
+  if FRAME > 1 / 50 and options:match("vsync=1") then -- as src/pace.lua does it
+    if due - clock() > 0 then sleep(due - clock()) end
+    due = math.max(due, clock() - FRAME) + FRAME
+  end
   return b - a, c - b, clock() - c, s
 end
 

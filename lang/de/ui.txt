@@ -1066,6 +1066,7 @@ setting.farmScale = Größe der Farmansicht
 setting.farmEvents = Ereignisse dort zeigen
 setting.fullscreen = Vollbild
 setting.fps = Bilder pro Sekunde
+setting.fastPictures = Vorspulen mit nur 30 FPS
 setting.places = Grafikspeicher für frühere Orte
 setting.diskCache = Bilder auf der Platte behalten
 setting.compress = Menühintergründe komprimieren

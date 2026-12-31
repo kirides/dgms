@@ -5,6 +5,7 @@
 #include <cmath>
 
 namespace dgms::love {
+bool mute = false;
 namespace {
 
 struct Source : Thing {
@@ -23,6 +24,7 @@ struct Source : Thing {
 		SDL_AudioSpec s{bits == 8 ? SDL_AUDIO_U8 : SDL_AUDIO_S16, channels, rate};
 		stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &s, nullptr, nullptr);
 		if (!stream) fail("no sound: %s", SDL_GetError());
+		if (mute) SDL_SetAudioDeviceGain(SDL_GetAudioStreamDevice(stream), 0);
 	}
 	size_t left() const { return stream ? size_t(std::max(0, SDL_GetAudioStreamQueued(stream))) : 0; }
 	int freeBlocks()

@@ -52,7 +52,7 @@ local VIDEO = {
   { "system.onmap", "partyCards", "minimap", "mapScale", "farm", "farmScale", "farmEvents", "reflections", "lands", "walkers", "glass", "pfx", "landView", "landScale" },
 }
 local PERFORMANCE = {
-  { "system.pace", "fps", "saving", "sleep", "perf" },
+  { "system.pace", "fps", "fastPictures", "saving", "sleep", "perf" },
   { "system.memory", "places", "diskCache", "compress", "direct" },
 }
 local NAMES = { -- the name of each part, and what stands in it

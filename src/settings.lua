@@ -36,6 +36,7 @@ local S = {
   mapScale = 1,
   farmScale = 1,
   fps = 0,
+  fastPictures = false, -- only 30 pictures per second while fast forward is on, see src/power.lua
   diskCache = not require("src.web").on, -- see src/diskcache.lua
   direct = false, -- large boxes of the menus are drawn anew in each frame, see P.box in src/ui/paint.lua
   compress = false, -- menu backgrounds as BC1, see P.ground in src/ui/paint.lua
@@ -192,6 +193,7 @@ if not require("src.web").on then
     rates[i + 1] = { n, name = tostring(n) }
   end
   S.list[#S.list + 1] = { key = "fps", label = "setting.fps", choices = rates }
+  S.list[#S.list + 1] = { key = "fastPictures", label = "setting.fastPictures", choices = SWITCH }
   S.list[#S.list + 1] = { key = "diskCache", label = "setting.diskCache", choices = SWITCH }
   S.list[#S.list + 1] = { key = "compress", label = "setting.compress", choices = SWITCH }
   S.list[#S.list + 1] = { key = "direct", label = "setting.direct", choices = SWITCH }

@@ -21,6 +21,7 @@ The libraries (LuaJIT, SDL 3, FreeType, zlib, LZ4, stb) are fetched at the commi
 | `dgms --game-folder=. --save-folder=FOLDER` | the game; further words go to it, for example `--demo` |
 | `--gles` | OpenGL ES 3 instead of OpenGL 3.3 |
 | `--no-graphics` | draws nothing and needs no driver or screen: for measuring |
+| `--mute` | sound is made and played, but nobody hears it |
 | `--lua-rules` | rules and state stay in Lua, for comparing |
 | `--no-libraries` | without the C++ libraries the LÖVE game can load |
 | `dgms tests/test_combat.lua` | runs a Lua file without a window |
@@ -128,6 +129,11 @@ processor for a picture, two runs each with the Lua compiler on in the native en
 | 20x | 11.6 million | 9.0 million |
 
 - Part of that is that LÖVE draws into a canvas first there, as its window counts in units of 2 px, and the native engine straight into the window.
+- The setting "Fast forward with only 30 FPS" (`fastPictures`, off by default, in LÖVE as well) took 35 % fewer cycles at 20x for the same progress, and
+  the graphics chip went from 465 to 310 MHz or less.
+- Without a limit a picture took 7 to 9 ms in battles of Dawn, Dusk and Lost Evolution, and 17 ms in the one area in 3D that was tried (Data Forest, "low"),
+  where LÖVE took 23. Single runs.
+- Sound through the output of the phone is about 7 % of the work.
 - The time for a picture says little on a phone: it lowers its clocks until the work just fits. Count cycles at a fixed rate (`vsync=1` in
   `native/tests/efficiency.lua`).
 - Vertex data goes into a new piece of memory each time on OpenGL ES. With mapped buffers the driver waited in `glUnmapBuffer` for the chip, 14 ms a picture.
@@ -141,8 +147,8 @@ processor for a picture, two runs each with the Lua compiler on in the native en
 
 ## What is not there
 
-- Built and tried on Windows, and on Android as a test app on one 32-bit phone: World DS, without sound, without touching the screen, and it cannot start
-  itself anew there, as after choosing a game. Linux, the Vita and browsers are not tried. Fetching the libraries was not tried either.
+- Built and tried on Windows, and on Android as a test app on one 32-bit phone. There only the first minutes of each game were played, and the sound only
+  muted. Linux, the Vita and browsers are not tried. Fetching the libraries was not tried either.
 - No backend for GXM or Direct3D 11.
 - Sound plays, but nobody has compared it by ear.
 - One area in 3D was compared, Data Forest, with people as sprites.

@@ -19,6 +19,7 @@ SHARE = .01  # of a face that has to be black before it is looked at
 OVER = (0, 3, 6, 9, 12, 15, 18, 21, 24, 28)  # px before a face where that may lie
 NARROW = 1.5  # px
 AWAY = 4  # px the two shapes may lie apart
+CELL = 48  # px
 TURNED = 8  # px that a face looking the other way counts as farther
 
 
@@ -48,6 +49,28 @@ def spots(T, Q, g, a, im, step, rng):
     return k, mix(T), im[np.minimum((q[:, 1] * h).astype(int), h - 1), np.minimum((q[:, 0] * w).astype(int), w - 1)]
 
 
+def cells(p): return ((np.floor(p / CELL).astype(np.int64) + 512) @ np.array((1 << 40, 1 << 20, 1)))
+
+
+def beside(T):
+    """the cells of space in which these faces lie, and those around them"""
+    out = []
+    for t in T:
+        n = int(np.linalg.norm(t - np.roll(t, 1, 0), axis=1).max() / CELL * 2) + 1; i, j = np.mgrid[0:n + 1, 0:n + 1]; keep = i + j <= n; i, j = i[keep, None] / n, j[keep, None] / n
+        out.append(np.unique(np.floor((t[0] + i * (t[1] - t[0]) + j * (t[2] - t[0])) / CELL), axis=0))
+    p = np.unique(np.concatenate(out), axis=0) * CELL + CELL / 2; round_ = np.stack(np.mgrid[-1:2, -1:2, -1:2], -1).reshape(-1, 3) * CELL
+    return np.unique(cells((p[:, None] + round_).reshape(-1, 3)))
+
+
+def near(T, Q, g, a, im, step, rng, where):
+    """spots, but only those in these cells, and never all at once: an area can have hundreds of millions of px"""
+    out = []; ends = np.cumsum(a); block = (ends / (step * 2e6)).astype(int)
+    for b in np.unique(block):
+        f = np.nonzero(block == b)[0]; k, at, c = spots(T[f], Q[f], g[f], a[f], im, step, rng)
+        on = np.isin(cells(at), where); out.append((f[k[on]], at[on].astype(np.float32), c[on]))
+    return [np.concatenate(x) for x in zip(*out)]
+
+
 def mend(folder, level):
     text = open(folder + "/area.lua", encoding="utf8").read(); high = {n[5:]: (n, t, v) for n, t, v in parts(text, "high")}
     trees = {}; rng = np.random.default_rng(1); faces = px = 0
@@ -60,7 +83,9 @@ def mend(folder, level):
         look = np.nonzero(thin & (a > 0) | (black > SHARE * had) & (g[:, 2] > -.5))[0]
         if not len(look): continue
         if number not in trees:
-            m = mesh(folder, *high[number]); k, at, c = spots(*m, 5, rng); trees[number] = cKDTree(np.hstack([at, m[2][k] * TURNED])), cKDTree(at), c
+            m = mesh(folder, *high[number]); k, at, c = near(*m, 5, rng, beside(T[look]))
+            if len(k) < 16: continue
+            trees[number] = cKDTree(np.hstack([at, m[2][k] * TURNED])), cKDTree(at), c
         tree, around, colours = trees[number]; h, w = im.shape[:2]; changed = False
         for f in look:
             t = Q[f] * (w, h); x0, y0 = np.maximum(np.floor(t.min(0)).astype(int) - 1, 0); x1, y1 = np.minimum(np.ceil(t.max(0)).astype(int) + 2, (w, h))
@@ -77,7 +102,7 @@ def mend(folder, level):
             y, x, uu, vv = y[on], x[on], uu[on], vv[on]
             at = T[f, 0] + uu[:, None] * (T[f, 1] - T[f, 0]) + vv[:, None] * (T[f, 2] - T[f, 0])
             if thin[f]:
-                far, near = around.query(at, k=16); new = np.median(colours[near], axis=1)
+                far, those = around.query(at, k=16); new = np.median(colours[those], axis=1)
                 bad = (far[:, 3] < 2 * AWAY) & (grey(im[y + y0, x + x0]) < .6 * grey(new))
                 if bad.any(): im[y[bad] + y0, x[bad] + x0] = new[bad]; changed = True; faces += 1; px += int(bad.sum())
                 continue
@@ -85,14 +110,14 @@ def mend(folder, level):
             for d in OVER if g[f, 2] > .5 else OVER[:1]:  # what is there itself, else the brightest of what lies on it
                 if d == OVER[1]: rest = rest[~sure[rest]]
                 if not len(rest): break
-                far, near = tree.query(np.hstack([at[rest] + g[f] * d, np.broadcast_to(g[f] * TURNED, (len(rest), 3))]), k=3)
-                got = colours[near].mean(1); ok = (far[:, 1] < AWAY + d / 4) & (grey(got) > np.maximum(BRIGHT, grey(new[rest])))
+                far, those = tree.query(np.hstack([at[rest] + g[f] * d, np.broadcast_to(g[f] * TURNED, (len(rest), 3))]), k=3)
+                got = colours[those].mean(1); ok = (far[:, 1] < AWAY + d / 4) & (grey(got) > np.maximum(BRIGHT, grey(new[rest])))
                 new[rest[ok]] = got[ok]; sure[rest[ok]] = True
             rest = rest[~sure[rest]]
-            lost = grey(old) < BLACK; beside = sure & lost
-            if beside.sum() > .3 * lost.sum() and len(rest):  # the gaps between two stones as well
-                near = cKDTree(at[beside]).query(at[rest], k=min(8, int(beside.sum())))[1].reshape(len(rest), -1)
-                new[rest] = new[beside][near].mean(1); sure[rest] = True
+            lost = grey(old) < BLACK; found = sure & lost
+            if found.sum() > .3 * lost.sum() and len(rest):  # the gaps between two stones as well
+                those = cKDTree(at[found]).query(at[rest], k=min(8, int(found.sum())))[1].reshape(len(rest), -1)
+                new[rest] = new[found][those].mean(1); sure[rest] = True
             bad = sure & (grey(old) < BLACK)
             if not bad.any(): continue
             bad = sure & (grey(old) < .6 * grey(new))  # with the half dark ones next to them
@@ -107,5 +132,5 @@ def one(what): return mend(*what)
 
 
 if __name__ == "__main__":
-    with Pool(6) as pool:
+    with Pool(int(os.environ.get('JOBS', 6))) as pool:
         for line in pool.imap(one, [(f, l) for f in sys.argv[1:] for l in ("medium", "low", "lowest")]): print(line, flush=True)

@@ -145,13 +145,13 @@ local function compile(s)
       vec4 k = Texel(t, uv);
       return vec4(k.rgb * k.rgb * (1.0 - k.a), 1.0);
     }]])
+  -- 1 2 1 around each px of the smaller picture, 1 3 3 1 of the larger one: four lookups between its px, see `over`
   made.soft = love.graphics.newShader([[
     uniform vec2 step_;
     vec4 effect(vec4 c, Image t, vec2 uv, vec2 p) {
-      vec3 k = 4.0 * Texel(t, uv).rgb;
-      k += 2.0 * (Texel(t, uv + vec2(step_.x, 0.0)).rgb + Texel(t, uv - vec2(step_.x, 0.0)).rgb + Texel(t, uv + vec2(0.0, step_.y)).rgb + Texel(t, uv - vec2(0.0, step_.y)).rgb);
-      k += Texel(t, uv + step_).rgb + Texel(t, uv - step_).rgb + Texel(t, uv + vec2(step_.x, -step_.y)).rgb + Texel(t, uv + vec2(-step_.x, step_.y)).rgb;
-      return vec4(k / 16.0 * c.rgb, 1.0);
+      vec3 k = Texel(t, uv + step_).rgb + Texel(t, uv - step_).rgb;
+      k += Texel(t, uv + vec2(step_.x, -step_.y)).rgb + Texel(t, uv + vec2(-step_.x, step_.y)).rgb;
+      return vec4(k * 0.25 * c.rgb, 1.0);
     }]])
   return made
 end
@@ -375,7 +375,10 @@ function Glow.bloom(scene)
   local function over(from, to, shader, k)
     local w, h = from:getDimensions()
     lg.setShader(shader)
-    if shader == shaders.soft then shader:send("step_", { 1 / w, 1 / h }) end
+    if shader == shaders.soft then
+      local far = to[1] < w and 0.75 or 0.5
+      shader:send("step_", { far / w, far / h })
+    end
     lg.setColor(k or 1, k or 1, k or 1)
     lg.draw(from, 0, 0, 0, to[1] / w, to[2] / h)
   end
@@ -391,13 +394,9 @@ function Glow.bloom(scene)
     over(small[i + 1], { small[i]:getDimensions() }, shaders.soft, 0.85)
   end
   scene.bind()
+  -- added to the picture; its alpha has said what shines, now it is 1 again
+  lg.setBlendState("add", "add", "one", "one", "one", "zero")
   over(small[1], { W, H }, shaders.soft, 0.6)
-  -- the alpha has said what shines, now it is 1 again
-  lg.setShader()
-  lg.setColorMask(false, false, false, true)
-  lg.setBlendMode("replace", "premultiplied")
-  lg.setColor(1, 1, 1, 1)
-  lg.rectangle("fill", 0, 0, W, H)
   lg.pop()
   scene.bind()
 end

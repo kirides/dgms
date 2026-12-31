@@ -7,7 +7,6 @@
 local Settings = require("src.settings")
 local Log = require("src.log")
 local Fluids = require("src.ui.fluids")
-local Sky = require("src.ui.sky")
 local Glass = {}
 
 local shaders = {} -- by the setting; false: this device can't
@@ -134,7 +133,7 @@ function Glass.draw(all, scene)
           lg.setDepthMode("lequal", false)
           lg.setBlendMode("alpha", "premultiplied")
           use:send("from", Fluids.from(eye))
-          local sky = eye.far and Sky.picture(area)
+          local sky = eye.far and Fluids.heaven(area)
           if not blank then blank = lg.newImage(love.image.newImageData(1, 1)) end
           use:send("heaven", sky or blank)
           use:send("skies", sky and 1 or 0)

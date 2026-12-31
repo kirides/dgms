@@ -27,7 +27,7 @@ local WATER = [[
   uniform float time;
   // the net of light at q, in px of space
   float rays(vec2 q) {
-    vec2 bend = vec2(Texel(grain, q / 2300.0 + time * 0.0021).r, Texel(grain, q / 2300.0 + 0.37 - time * 0.0017).r) - 0.5;
+    vec2 bend = Texel(grain, q / 2300.0 + time * vec2(0.0021, -0.0017)).rb - 0.5;
     float a = Texel(grain, (q + bend * 60.0 + vec2(time * 5.0, time * 2.0)) / 560.0).g;
     float b = Texel(grain, (q - bend * 70.0 - vec2(time * 3.0, time * 4.5)) / 760.0 + 0.41).g;
     return smoothstep(0.17, 0.0, a) * 0.65 + smoothstep(0.15, 0.0, b) * 0.5;
@@ -277,7 +277,7 @@ function Undersea.over(scene, area)
     use:send("middle", { scene.mx, scene.my })
     use:send("room", { w, h })
     lg.setColor(0.55, 0.9, 1)
-    lg.rectangle("fill", 0, 0, w, h)
+    lg.rectangle("fill", 0, 0, w, 0.95 * h) -- further down there are none
     lg.setBlendMode("alpha")
     lg.setColor(1, 1, 1)
   end

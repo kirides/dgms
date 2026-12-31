@@ -172,7 +172,7 @@ def needed(o):
 # What shares a mesh with others: where it is, and in which part. (In a collection that is switched off, matrix_world is not set)
 class Copy:
     def __init__(c, o, part):
-        c.o, c.name, c.part, c.base = o, o.name, part, o.data.name.split(" high")[0]
+        c.o, c.name, c.part, c.base = o, o.name, part, o.data.name.rsplit(" high", 1)[0]
         c.sprite = int(o.name.split()[1]) if o.name.startswith("sprite ") and within(o, "Story") else None
         c.at = o.matrix_world.copy() if o.parent else o.matrix_basis.copy()
         co = [c.at @ Vector(q) for q in o.bound_box]; c.box = [f(q[j] for q in co) for f in (min, max) for j in (0, 1, 2)]

@@ -1337,6 +1337,11 @@ local function everyone(field, eye, mx, my, fine, at, send)
   for _, e in ipairs(list) do
     if not e.lies then show(e) end
   end
+  lg.origin()
+  if Figures.panes() then
+    lg.setShader(people)
+    lg.setDepthMode("lequal", false)
+  end
   here.fresh = false
   G.darker()
   local bubbles = require("src.app").content.emotes

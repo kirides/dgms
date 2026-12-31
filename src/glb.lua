@@ -237,7 +237,11 @@ local function mesh(f, m, node)
       end
     end
     local part = { vertices = list, map = map }
-    part.colour, part.picture, part.key = picture(f, p.material and j.materials[p.material + 1])
+    local material = p.material and j.materials[p.material + 1]
+    part.colour, part.picture, part.key = picture(f, material)
+    -- what shines by itself, and what one sees through; only the things of the map care (src/ui/figures.lua)
+    local shines = material and material.emissiveFactor
+    part.kind = shines and math.max(shines[1], shines[2], shines[3]) > 0 and "light" or material and material.alphaMode == "BLEND" and "glass" or nil
     m.parts[#m.parts + 1], m.triangles = part, m.triangles + floor(#map / 3)
   end
 end

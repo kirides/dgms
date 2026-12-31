@@ -266,7 +266,7 @@ local function meshes(model, file)
       end
       mesh:setTexture(images[p.key])
     end
-    out[i] = { mesh = mesh, colour = p.colour }
+    out[i] = { mesh = mesh, colour = p.colour, kind = p.kind }
     p.vertices, p.map, p.picture = nil, nil, nil
   end
   return out

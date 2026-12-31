@@ -637,9 +637,130 @@ function W:alike(fits, one, other)
   end
 end
 
+-- Waterfalls, plan.falls: what they are made of is only seen where it is in its own picture or straight below or above
+-- (p.fall), so that none comes up elsewhere and none is cut to a strip. plan.without: cells that are not used at all.
+function W:water(falls, without)
+  local byNumber, is = {}, {}
+  for _, p in ipairs(self.places) do
+    byNumber[p.index], p.fall = p, ffi.new("uint8_t[?]", p.cw * p.ch)
+  end
+  local function each(r, f)
+    local p = assert(byNumber[r.place], "plan.lua: no such place in this area")
+    for y = r.y, r.y + r.h - 1 do
+      for x = r.x, r.x + r.w - 1 do
+        f(p, y * p.cw + x)
+      end
+    end
+  end
+  for _, r in ipairs(falls) do
+    each(r, function(p, at) is[p.id[at]] = true end)
+  end
+  for _, p in ipairs(self.places) do
+    for at = 0, p.cw * p.ch - 1 do
+      if is[p.id[at]] then p.fall[at] = 1 end
+    end
+  end
+  self.behind, self.ends = {}, {}
+  self.sky = {} -- true: a tile without a picture, false: some px of it are free
+  for id, where in ipairs(self.where) do
+    local p, sx, sy = unpack(where, 1, 3)
+    local none, some = true, false
+    for y = sy * CELL, sy * CELL + CELL - 1 do
+      for x = sx * CELL, sx * CELL + CELL - 1 do
+        local free = p.px[y * p.w + x] == 0
+        none, some = none and free, some or free
+      end
+    end
+    if some then self.sky[id] = none end
+  end
+  for _, r in ipairs(without) do
+    each(r, function(p, at) p.glow[at] = 1 end)
+  end
+end
+
+-- A waterfall goes on where the picture of its place ends, over and over the same, down to what lies in its way. Where the
+-- edge of that leaves some px of a cell free, the water is seen behind them:
+-- self.behind[nr of its place] = { x, y, 1, 1, sx, sy, ... }
+function W:fall(p, r)
+  local again -- after so many rows it looks the same, but for some px at its sides
+  for n = r.h - 1, 1, -1 do
+    local same, all = 0, (r.h - n) * r.w
+    for y = r.y, r.y + r.h - 1 - n do
+      for x = r.x, r.x + r.w - 1 do
+        if p.id[y * p.cw + x] == p.id[(y + n) * p.cw + x] then same = same + 1 end
+      end
+    end
+    if same > all / 2 then again = n end
+  end
+  if not again then return end
+  local function empty(x, y) -- nothing but sky and the waterfall itself, in the picture of any place
+    local c = y * self.w + x
+    if self.lock[c] > 0 or self.walk[c] > 0 then return false end
+    for _, q in ipairs(self.places) do
+      local sx, sy = x - q.cx, y - q.cy
+      if sx >= 0 and sy >= 0 and sx < q.cw and sy < q.ch then
+        local at = sy * q.cw + sx
+        if q.glow[at] == 0 and q.fall[at] == 0 and not self.sky[q.id[at]] then return false end
+      end
+    end
+    return true
+  end
+  for x = p.cx + r.x, p.cx + r.x + r.w - 1 do
+    local from = p.cy + r.y + r.h
+    local to = from
+    while to < self.h and empty(x, to) do
+      to = to + 1
+    end
+    local sx = x - p.cx
+    local function row(y) return r.y + r.h - again + (y - from) % again end
+    for y = from, to - 1 do
+      local c, sy = y * self.w + x, row(y)
+      self.from[c], self.sx[c], self.sy[c], self.id[c] = p.nr, sx, sy, p.id[sy * p.cw + sx]
+      self.lock[c] = FIXED
+    end
+    while to > from and to < self.h do
+      local c, q, id = to * self.w + x, nil, nil
+      for nr, o in ipairs(self.places) do
+        local u, v = x - o.cx, to - o.cy
+        if u >= 0 and v >= 0 and u < o.cw and v < o.ch and (self.lock[c] == 0 or self.lock[c] == nr) then
+          local at = v * o.cw + u
+          if not q and o.glow[at] == 0 and o.fall[at] == 0 and self.sky[o.id[at]] ~= true then
+            q, id = nr, o.id[at]
+          end
+        end
+      end
+      if not q or self.sky[id] == nil then break end -- nothing can be seen through it
+      self.lock[c] = q
+      self:hide(p, x, to, sx, row(to))
+      to = to + 1
+    end
+    if to > from then self.ends[#self.ends + 1] = { p = p, x = x, y = to, sx = sx, row = row } end
+  end
+end
+
+function W:hide(p, x, y, sx, sy)
+  local list = self.behind[p.nr] or {}
+  self.behind[p.nr] = list
+  for _, v in ipairs({ x, y, 1, 1, sx, sy }) do
+    list[#list + 1] = v
+  end
+end
+
+-- When all cells have their picture: the waterfalls go on through what is still free, such as the sky beside a bridge
+function W:fallOn()
+  for _, e in ipairs(self.ends) do
+    local y = e.y
+    while y < self.h and self.sky[self.id[y * self.w + e.x]] ~= nil do
+      self:hide(e.p, e.x, y, e.sx, e.row(y))
+      y = y + 1
+    end
+  end
+end
+
 -- May the picture of p show its cell `at` in cell c of the world? own: it is at the place's own spot
 function W:may(c, p, at, own)
   if self.lock[c] > 0 then return own and self.lock[c] == p.nr end
+  if p.fall[at] == 1 and c % self.w ~= p.cx + at % p.cw then return false end
   if p.glow[at] > 0 or p.lit[at] == 1 and not own then
     if p.glow[at] ~= BEHIND or not self.over[p.id[at]] or p.lit[at] == 1 then return false end
   end
@@ -650,7 +771,7 @@ function W:may(c, p, at, own)
 end
 
 -- All places, each on its own ground, which stays as it is. Elsewhere the first one that has a picture
-function W:build(keep, runs, whole)
+function W:build(keep, runs, whole, falls)
   for _, r in ipairs(whole) do
     for nr, p in ipairs(self.places) do
       for y = p.index == r.place and r.y or r.y + r.h, r.y + r.h - 1 do
@@ -690,6 +811,17 @@ function W:build(keep, runs, whole)
           self.lock[c] = nr
         end
       end
+    end
+  end
+  for _, r in ipairs(falls) do -- as wide as they are, unless ground lies before them
+    for nr, p in ipairs(self.places) do
+      for y = p.index == r.place and r.y or r.y + r.h, r.y + r.h - 1 do
+        for x = r.x, r.x + r.w - 1 do
+          local c = (p.cy + y) * self.w + p.cx + x
+          if self.lock[c] == 0 and self.walk[c] == 0 then self.lock[c] = nr end
+        end
+      end
+      if p.index == r.place then self:fall(p, r) end
     end
   end
   for _, o in ipairs(keep) do -- what stands there needs its ground
@@ -1087,8 +1219,10 @@ local function region(maps, plan)
       keep[#keep + 1] = { p = p, x = p.x + o.x, y = p.y + o.y }
     end
   end
-  w:build(keep, plan.runs or {}, plan.whole or {})
+  w:water(plan.falls or {}, plan.without or {})
+  w:build(keep, plan.runs or {}, plan.whole or {}, plan.falls or {})
   w:mend(ROUNDS, tonumber(os.getenv("TURNS")) or plan.turns or TURNS)
+  w:fallOn()
   local out = {}
   local function put(...) out[#out + 1] = string.format(...) end
   put("  {")
@@ -1114,6 +1248,11 @@ local function region(maps, plan)
     put("        parts = {")
     put("%s", lines(parts[nr] or {}, "          "))
     put("        },")
+    if w.behind[nr] then
+      put("        behind = {")
+      put("%s", lines(w.behind[nr], "          "))
+      put("        },")
+    end
     put("      },")
   end
   put("    },")
@@ -1138,6 +1277,7 @@ print(([[
 --   places    x, y: where the picture of the place lies in the world, px;   joins: { [its exit] = the place it leads to }
 --   parts     x, y, w, h, sx, sy, ... in cells of 8 px: this rectangle of the world shows the picture of the place from
 --             (sx, sy) on. Those that are not at the place's own spot are the bridges.
+--   behind    the same, but drawn before all others: waterfalls behind an edge
 return {]]):format(content.game.id))
 print(table.concat(out, "\n"))
 print("}")

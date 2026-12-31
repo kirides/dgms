@@ -1303,8 +1303,15 @@ local function everyone(field, eye, mx, my, fine, at, send)
       end)
     end
   end
+  -- First what lies on the ground, everyone else stands on it
+  local content = require("src.app").content
   for _, e in ipairs(list) do
-    show(e)
+    local one = e.o ~= field.p and Figures.thing(content, e.o.number)
+    e.lies = one and one.lies or false
+    if e.lies then show(e) end
+  end
+  for _, e in ipairs(list) do
+    if not e.lies then show(e) end
   end
   here.fresh = false
   G.darker()

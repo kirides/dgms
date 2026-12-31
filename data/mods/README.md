@@ -155,6 +155,8 @@ pictures do not overlap).
 - Places that lie in a ring do not always close in the originals. Then `at` in `plan.lua` makes some ways a little longer.
   The same helps where two places that no exit joins would lie on each other, like the last two of Sky Palace: one could walk
   over to a boss that only a teleporter leads to. `tests/check_seamless.lua` finds such shortcuts.
+- Waterfalls are named in `plan.lua` (`falls`): they keep their width and go on down until something lies before them. What a
+  picture shows of a neighbour that lies elsewhere now is left out with `without`.
 - Exits have a strip of light, which goes at a join. Its colour is found where it is nowhere else, `light` names it where it
   is. `over` is for bridges: what the picture shows behind the light stays.
 - To the game the player is in one place as ever, with its script, enemies and saves (`src/seamless.lua`). At a join the

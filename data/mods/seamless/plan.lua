@@ -9,6 +9,9 @@
 --   runs     only for what the picture cuts off and nothing in it ends, like a river: a strip that goes on as it is, 2 cells
 --            across for 1 down. { place, x, y (its upper left cell), w, h (cells, h at each column), to = 1: right and down,
 --            -1: left and up, times }
+--   falls    waterfalls: { place, x, y, w, h } in cells where only water is seen. They stay as wide as they are there and go
+--            on down to whatever lies in their way; nothing of them comes up elsewhere
+--   without  { place, x, y, w, h } in cells: is not used, like the edge of a neighbour that lies elsewhere now (at)
 --   turns    how often a part is made anew, 1000 if nothing is said
 --   seed     the start of the random numbers; another one gives another landscape around the ways
 return {
@@ -63,7 +66,7 @@ return {
     },
     {
       id = "sky_palace",
-      seed = 53,
+      seed = 97,
       turns = 700,
       places = { 106, 107, 108, 109, 110, 111, 112, 113, 114 },
       arrows = { 459 },
@@ -72,6 +75,31 @@ return {
       -- as drawn, 111 lies on the platform of the boss in 114, which only a teleporter leads to: the ways 111 - 112 and
       -- 112 - 113 get longer
       at = { [112] = { 752, -648 }, [113] = { 320, -432 }, [114] = { 768, -304 } },
+      falls = {
+        { place = 106, x = 60, y = 36, w = 5, h = 5 },
+        { place = 106, x = 22, y = 39, w = 5, h = 6 },
+        { place = 107, x = 19, y = 32, w = 5, h = 10 },
+        { place = 108, x = 27, y = 34, w = 5, h = 11 },
+        { place = 109, x = 75, y = 34, w = 3, h = 12 },
+        { place = 110, x = 29, y = 36, w = 3, h = 2 },
+        { place = 111, x = 60, y = 37, w = 5, h = 3 },
+        { place = 111, x = 68, y = 38, w = 6, h = 6 },
+        { place = 112, x = 17, y = 31, w = 5, h = 5 },
+        { place = 112, x = 62, y = 37, w = 5, h = 8 },
+        { place = 113, x = 31, y = 41, w = 5, h = 6 },
+        { place = 113, x = 31, y = 34, w = 1, h = 7 },
+        { place = 113, x = 64, y = 33, w = 1, h = 5 },
+        { place = 114, x = 56, y = 30, w = 3, h = 13 },
+        { place = 114, x = 30, y = 53, w = 4, h = 6 },
+        { place = 114, x = 56, y = 55, w = 3, h = 4 },
+      },
+      without = { -- 113 as seen in 112, and 112 with its waterfall as seen in 113
+        { place = 112, x = 0, y = 31, w = 17, h = 17 },
+        { place = 112, x = 17, y = 36, w = 12, h = 12 },
+        { place = 113, x = 56, y = 0, w = 40, h = 11 },
+        { place = 113, x = 63, y = 11, w = 6, h = 6 },
+        { place = 113, x = 69, y = 11, w = 7, h = 5 },
+      },
     },
     {
       id = "sheer_valley",

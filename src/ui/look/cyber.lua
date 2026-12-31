@@ -537,6 +537,8 @@ function B.railRoom(n)
   return R.width + 40, 45 + n * (R.height + math.max(0, R.gap))
 end
 
+function B.railWidth() return U.rail.width + 14 end
+
 -- Tiles at the right edge that rise to the right and touch each other, the first one larger; enemies stand out to the
 -- left, with a red tab
 function B.rail(order)

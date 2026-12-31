@@ -139,6 +139,47 @@ return {
   -- The bars run to the new HP and MP, in every look (src/ui/battle/gauge.lua): in how many seconds, and after which
   -- share of them they are fastest: `soft` for next to no damage, `hard` for a blow of `heavy` or more of all the HP
   drain = { time = 0.3, soft = 0.5, hard = 0.05, heavy = 0.5 },
+  -- The end of a won battle (src/ui/battle/summary.lua). Seconds: until the battle is gone, when the rows begin to come,
+  -- how much later each one, how long one slides, when the bars begin to run and how long they do; then how long a bar
+  -- flashes, a level is larger and "LEVEL UP!" stands. Px: height of a row at most, of a bar and its width at most,
+  -- letters of the level and room for them, what was won, and from which width of the view on that stands at the right.
+  summary = {
+    out = 0.35,
+    rows = 0.25,
+    step = 0.05,
+    slide = 0.22,
+    fill = 0.65,
+    run = 1.5,
+    flash = 0.35,
+    pop = 0.25,
+    shout = 0.8,
+    row = 47,
+    bar = 7,
+    barWidth = 300,
+    level = 26,
+    levelWidth = 104,
+    won = 150,
+    wide = 590,
+    -- "classic": like the page RESULT of the originals. wash: over the background, `far` as strong at the right; ink:
+    -- around letters; had, hot: of a bar what was there and what is new, hot is also for new levels; top: of one that
+    -- cannot grow; lines: how strong the fine lines are; shout: "LEVEL UP!"
+    look = {
+      wash = { 0.2, 0.59, 0.84 },
+      far = 0.35,
+      lines = 0.12,
+      ink = { 0.035, 0.21, 0.43 },
+      trough = { 0.035, 0.21, 0.43 },
+      plate = { { 0.48, 0.83, 0.95 }, { 0.27, 0.69, 0.91 } },
+      edge = { 1, 0.83, 0.18 },
+      rim = { 0.82, 0.42, 0 },
+      hot = { 1, 0.94, 0.29 },
+      had = { 0.55, 0.94, 0.48 },
+      top = { 1, 0.75, 0.1 },
+      hint = { 0.92, 0.98, 1 },
+      dim = { 0.72, 0.77, 0.84 },
+      shout = { 1, 0.5, 0.2 },
+    },
+  },
   message = { anchor = { 0, 0 }, offset = { 10, 8 }, width = 290 }, -- top left, where nobody stands
   -- The team stands at the bottom left and looks at the enemies at the top right. Each side has five places on a line;
   -- x and y of the feet as fractions of the view, left to right, because skills reach the neighbours of their target.

@@ -249,7 +249,7 @@ function Title:enter()
   require("src.ui.parts").reset()
   G.cache:clear()
   if App.content and App.content.close then App.content.close() end
-  App.content, App.state, App.farmReport = nil, nil, nil
+  App.content, App.state, App.farmReport, App.canDigivolve = nil, nil, nil, nil
   Compiler.play(false)
   if jit then jit.flush() end -- compiled code keeps the tables it was made for, up to 25 MB of the game that was left
   collectgarbage()

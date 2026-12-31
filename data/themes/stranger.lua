@@ -112,6 +112,20 @@ return {
     orbit = 78,
     letters = { 13, 12, 11, 10, 9, 8, 7, classic = { "small", "tiny" } },
   },
+  -- the end of a won battle, see `summary` in data/ui/battle.lua
+  summary = {
+    wash = { 0.03, 0.035, 0.05 },
+    far = 0.25,
+    ink = dark,
+    trough = dark,
+    plate = { { 0.11, 0.12, 0.15 }, { 0.045, 0.05, 0.065 } },
+    edge = { 0.5, 0.54, 0.6 },
+    hot = amber,
+    had = { 0.95, 0.95, 0.95 },
+    top = { 0.62, 0.66, 0.72 },
+    hint = { 0.85, 0.79, 0.64 },
+    dim = { 0.6, 0.63, 0.67 },
+  },
   cards = { width = 142, height = 38, gap = 3, lean = 5 },
   rail = { small = 21, large = 34, gap = 4, bend = 10 },
 }

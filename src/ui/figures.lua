@@ -347,11 +347,14 @@ function F.place(o, all, thing, see)
   on:send("more", { see.more[1], see.more[2], see.more[3], see.alpha })
   if see.wet then see.wet(on) end
   lg.setShader(on)
-  lg.setDepthMode("lequal", true)
+  -- What lies on the ground leaves no depth: who stands on it is drawn later, and would lose the feet to it
+  lg.setDepthMode("lequal", not thing.lies)
+  if thing.lies then lg.setMeshCullMode("back") end
   for _, p in ipairs(all) do
     lg.setColor(p.colour[1], p.colour[2], p.colour[3], 1)
     lg.draw(p.mesh)
   end
+  lg.setMeshCullMode("none")
 end
 
 return F

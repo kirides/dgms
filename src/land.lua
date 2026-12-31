@@ -91,6 +91,7 @@ function L.check(a)
       if not whole or not numbers(f.box, 4) or f.space and not numbers(f.space, 6) or not numbers(f.colour, 3) or not numbers(f.bright, 3) then
         return kind .. ": file, vertices, corners, box, colour and bright are needed"
       end
+      if f.round and not numbers(f.round, 3) then return kind .. ": round = { x, y, radius } expected" end
     end
   end
   local any = false

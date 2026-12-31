@@ -368,6 +368,10 @@ do
   local film = { file = "film_1.bin", vertices = 3, corners = 3, box = { 0, 0, 9, 9 }, colour = { 0, 0, 1 }, bright = { 1, 1, 1 } }
   a.films, a.shores = { film }, { file = "shores.png", cell = 4, reach = 64 }
   assert(not Land.check(a))
+  film.round = { 5, 5 }
+  assert(Land.check(a):find("^films: round"))
+  film.round = { 5, 5, 3 }
+  assert(not Land.check(a))
   film.colour = nil
   assert(Land.check(a):find("^films:"))
   a.films, a.shores = nil, { file = "shores.png" }

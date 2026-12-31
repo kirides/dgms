@@ -361,8 +361,7 @@ function V.leave(index)
   free(here)
   here = nil
   Sky.leave()
-  Fluids.leave()
-  Glass.leave()
+  Fluids.left()
   Glow.leave()
   Undersea.leave()
   if was then was.solid = nil end
@@ -825,8 +824,9 @@ local function landscape(part, eye, mx, my, fine, w, h)
   end)
 end
 
--- Everything that flows, but the sea. seen(p): is it in the view? films: what lies on water that is part of the land
-local function flowing(all, send, seen, dark, t, eye, films)
+-- Everything that flows, but the sea. seen(p): is it in the view? films: what lies on water that is part of the land,
+-- picture, room: what is drawn already
+local function flowing(all, send, seen, dark, t, eye, films, picture, room)
   local lg, last = love.graphics, nil
   for i, p in ipairs(films and all.area.films or not films and all.area.fluids or {}) do
     if not Fluids.apart(p) and seen(p) and (not films or Fluids.shader(all.area, p)) then
@@ -840,7 +840,7 @@ local function flowing(all, send, seen, dark, t, eye, films)
         last = shader
       end
       if better then
-        Fluids.send(better, all.area, p, eye, t)
+        Fluids.send(better, all.area, p, eye, t, picture, room)
       else
         shader:send("bright", p.bright)
       end
@@ -1340,8 +1340,13 @@ local function paint(field)
   flowing(here, send, seen, dark, field.t, eye)
   lg.setBlendMode("alpha")
   if here.films and not under then
+    local picture, room
+    if Fluids.covers(area) then
+      picture, room = Fluids.copy(scene)
+    end
+    lg.setBlendMode("alpha")
     lg.setDepthMode("lequal", false)
-    flowing(here, send, seen, dark, field.t, eye, here.films)
+    flowing(here, send, seen, dark, field.t, eye, here.films, picture, room)
   end
   water(area, eye, send, dark, field.t)
   Glow.draw(here, scene)

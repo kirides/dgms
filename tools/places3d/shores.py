@@ -4,7 +4,8 @@
 #   blue, alpha   the way it flows, east and south, 128: not at all
 # Some areas have water that is painted on the land. shores.py --films FILE PACK/area... also writes a film that lies on it and moves:
 # film_<n>.bin, and "films" in area.lua. FILE is json: { name of the folder: [{ "height": of that water, "colour": [r, g, b],
-# "bright": [r, g, b], "over": 0 to 1, "net": 0 to 1, "foam": 0 to 1 }] }, see docs/modding.md. With "bed": true the area is under water, "under" in area.lua says so.
+# "bright": [r, g, b], "over": 0 to 1, "net": 0 to 1, "foam": 0 to 1 }] }, see docs/modding.md. "round": [x, y, radius] takes only what is in there: a basin with a spring in the middle.
+# "least": triangles smaller than so many px are something else of that height. With "bed": true the area is under water, "under" in area.lua says so.
 # Run it again after an export, last. Areas without sea and fluids are left as they are.
 import sys
 import re
@@ -96,16 +97,29 @@ def flowing(wet, goals):
     return np.where(ok, vx, 0), np.where(ok, vy, 0)
 
 
+def covered(land, x, y, z):
+    """is there other ground right above that point?"""
+    side = lambda a, b: (b[:, 0] - a[:, 0]) * (y - a[:, 1]) - (b[:, 1] - a[:, 1]) * (x - a[:, 0])
+    t = land[(land[..., 2].min(1) > z + .9) & (land[..., 2].max(1) < z + 40)]; e = np.stack([side(t[:, k], t[:, (k + 1) % 3]) for k in range(3)], 1)
+    return bool((((e > 0).all(1) | (e < 0).all(1)) & (np.ptp(t[..., 2], axis=1) < 1)).any())
+
+
 def film(area, n, about, land):
     """the ground of that height as a mesh of its own, a little higher"""
-    t = land[(abs(land[..., 2] - about["height"]) < .16).all(1)].copy(); a, b = t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]
-    t = t[abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) > .5]; p = t.reshape(-1, 3).astype("<f4"); p[:, 2] = about["height"] + .8
+    t = land[(abs(land[..., 2] - about["height"]) < .16).all(1)].copy()
+    if "round" in about: x, y, r = about["round"]; t = t[(np.hypot(t[..., 0] - x, 2 * (t[..., 1] - y)) < r + 4).all(1)]
+    a, b = t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]
+    size = abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) / 2; some = size > about.get("least", .25); t, size = t[some], size[some]
+    if not len(t): raise SystemExit(f"{area}: there is no ground {about['height']} high for a film")
+    under = sum(n for q, n in zip(t.mean(1), size) if covered(land, *q))
+    if under > size.sum() / 2: print(f"{area}: WARNING, most of the film {about['height']} high lies below other ground, nobody will see it", flush=True)
+    p = t.reshape(-1, 3).astype("<f4"); p[:, 2] = about["height"] + .8
     rows, index = np.unique(p, axis=0, return_inverse=True)
     if len(rows) > 65535: raise SystemExit(f"{area}: a film of {len(rows)} corners, 65535 are possible")
     data = np.concatenate([rows.view(np.uint8).reshape(-1, 12), np.zeros((len(rows), 4), np.uint8), np.tile(np.array([127, 127, 255, 255], np.uint8), (len(rows), 1))], 1)
     open(f"{area}/film_{n}.bin", "wb").write(data.tobytes() + index.astype("<u2").tobytes())
     lo, hi = np.floor(rows.min(0)).astype(int), np.ceil(rows.max(0)).astype(int); z = about["height"]
-    more = "".join(f", {k} = " + ("{ " + ", ".join(map(str, v)) + " }" if isinstance(v, list) else str(v)) for k, v in about.items() if k != "height")
+    more = "".join(f", {k} = " + ("{ " + ", ".join(map(str, v)) + " }" if isinstance(v, list) else str(v)) for k, v in about.items() if k not in ("height", "least"))
     line = f'    {{ file = "film_{n}.bin", vertices = {len(rows)}, corners = {index.size}, box = {{ {lo[0]}, {int(lo[1] - z) - 1}, {hi[0]}, {int(hi[1] - z) + 1} }}, space = {{ {lo[0]}, {lo[1]}, {lo[2]}, {hi[0]}, {hi[1]}, {hi[2]} }}{more} }},'
     return line, t
 
@@ -122,7 +136,8 @@ def main(area, films={}):
     pools, falls, level = [], [], {}  # (height, triangles), triangles; what is at the same height is one
     if sea: pools.append((number(sea[0], "height")[0], None))
     rows = [film(area, n + 1, about, land) for n, about in enumerate(films)]
-    for about, (_, t) in zip(films, rows): level.setdefault(round(about["height"]), []).append(t)
+    for about, (_, t) in zip(films, rows):
+        if "round" not in about: level.setdefault(round(about["height"]), []).append(t)
     for line in fluids:
         t = mesh(area, line); piece = together(t)
         for k in np.unique(piece):

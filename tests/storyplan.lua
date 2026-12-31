@@ -525,16 +525,16 @@ local function helper(content, state, q)
   for p = 0, 7 do
     if math.floor(n.personalities / 2 ^ p) % 2 == 1 and not (n.who and n.who.personality) then m.personality = p end
   end
-  for t = 0, 7 do
-    if math.floor(n.farmTypes / 2 ^ t) % 2 == 1 and not m.farm then
+  for t = 0, 9 do
+    if Quests.suits(content, q, t) and not m.farm then
       for i, f in ipairs(state.farms) do
         if f.type == t then m.farm = i end
       end
     end
   end
   if not m.farm then
-    for t = 0, 7 do
-      if math.floor(n.farmTypes / 2 ^ t) % 2 == 1 and not m.farm then
+    for t = 0, 9 do
+      if Quests.suits(content, q, t) and not m.farm then
         Farm.add(state, content, t)
         m.farm = #state.farms
       end

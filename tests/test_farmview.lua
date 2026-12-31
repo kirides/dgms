@@ -57,6 +57,22 @@ assert(v:toggle() and Settings.farm and file:find("farm = true"))
 run(U.fade + 40)
 assert(v.alpha > 0.99)
 assert(v.light == 1 and v.sign, "lines and sign are back")
+do -- while a deed is shown or waits the clock of the farm stands; news without goods do not count
+  local v = V.new()
+  assert(not v:telling())
+  v.queue = { { m = {}, lines = {} } }
+  assert(not v:telling())
+  v.queue[2] = { m = {}, good = 3 }
+  assert(v:telling())
+  v.actors = {}
+  v.queue, v.deed = {}, { m = {}, good = 3 }
+  assert(v:telling())
+  v:put(true) -- the script needs the upper screen
+  assert(v.away and not v:telling() and not v.deed)
+  v:put(false)
+  assert(not v.away)
+end
+
 do -- another place shows another farm (Farm.visit); fading out the view keeps the one it has
   App.state.farms[2], App.state.shown = { type = 1, picture = 1 }, 2
   run(1)

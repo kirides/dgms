@@ -295,7 +295,9 @@ function F.turn(state, content, i, rng)
   for _, l in ipairs({ { ev.angry, ev.goods.angry }, { ev.unhappy, ev.goods.unhappy } }) do
     local cross = {}
     for _, m in ipairs(all) do
-      if (m.loyalty or Rules.loyalty) < l[1] and not m.moody then cross[#cross + 1] = m end
+      -- once it has complained in a talk, only when its friendship has changed again (marks 4 and 8, 0x020A0908)
+      local v = m.loyalty or Rules.loyalty
+      if v < l[1] and m.told ~= v and not m.moody then cross[#cross + 1] = m end
     end
     if #cross > 0 then -- any of them (0x020B492C), once a day
       local m = cross[rng(#cross)]
@@ -338,27 +340,49 @@ function F.visit(state, content, rng)
   state.shown = i
 end
 
--- n more field steps. Every period one Digimon on the farm shown may do something; steps stop there, so what a battle
--- has left over is lost (0x02286198). Returns true when a day is over, then call F.day; and the deed, see F.turn.
+-- n more field steps (0x02287588). Every period one Digimon on the farm shown may do something, also at the very end of
+-- the day (0x022872C0; seen in melonDS). Returns true when a day is over, then call F.day; and the deed, see F.turn.
+-- After a deed at the end of the day it says so only with the next step: the scene comes before the report.
 function F.pass(state, content, n, rng)
   if not (content.farm and state.farms and #state.farms > 0) then return false end
   local c, before, d = cfg(content), state.dayTime or 0, nil
+  if before >= c.day then return true end
   local ev = c.events
-  state.dayTime = before + n
-  if ev then
-    local next_ = (math.floor(before / ev.period) + 1) * ev.period
-    if state.dayTime >= next_ then
-      state.dayTime = next_
-      if next_ < c.day then
-        d = F.turn(state, content, clamp(state.shown or 1, 1, #state.farms), rng or love.math.random)
-      end
+  if not state.due then
+    state.dayTime = math.min(c.day, before + n)
+    local next_ = ev and (math.floor(before / ev.period) + 1) * ev.period
+    if next_ and state.dayTime >= next_ then
+      state.dayTime, state.due = next_, true
     end
+  end
+  if state.due then
+    state.due = nil
+    d = F.turn(state, content, clamp(state.shown or 1, 1, #state.farms), rng or love.math.random)
   end
   if d then
     state.deeds = state.deeds or {}
     state.deeds[#state.deeds + 1] = d
   end
-  return state.dayTime >= c.day, d
+  return state.dayTime >= c.day and not d, d
+end
+
+-- A battle takes a part of the day (0x02286198). It stops at the next period, what is left over is lost; the turn there
+-- comes with the first field step after the battle (state.due), on the farm that is shown then. One that begins right at
+-- a period, while a deed holds the clock, takes no time but brings another turn. When a battle ends the day nobody has
+-- a turn. Returns the deed in games with other farms, where it comes at once.
+function F.fought(state, content, rng)
+  if not (content.farm and state.farms and #state.farms > 0) then return end
+  local c, before = cfg(content), state.dayTime or 0
+  if c.rules then return select(2, F.pass(state, content, c.battle, rng)) end
+  if before >= c.day then return end
+  local period = c.events and c.events.period or c.day
+  if before % period == 0 then
+    state.due = c.events and true or nil
+    return
+  end
+  local next_ = (math.floor(before / period) + 1) * period
+  state.dayTime = math.min(next_, before + c.battle)
+  if before + c.battle > next_ and next_ < c.day then state.due = true end
 end
 
 -- The values of a Digimon as they are now, for the report
@@ -412,7 +436,7 @@ function F.day(state, content, rng)
       row.exp = F.exp(state, content, i, r)
       row.levels = F.grow(state, content, m, row.exp)
       if report.hungry then
-        m.loyalty = math.max(0, (m.loyalty or Rules.loyalty) - c.hunger)
+        m.loyalty, m.told = math.max(0, (m.loyalty or Rules.loyalty) - c.hunger), nil
       else
         m.stress = math.max(0, (m.stress or 0) - c.rest)
       end
@@ -422,6 +446,7 @@ function F.day(state, content, rng)
         m.alone = (m.alone or 0) + 1
         if m.alone >= c.lonely.days then
           m.alone, m.loyalty = nil, math.max(0, (m.loyalty or Rules.loyalty) - c.lonely.friendship)
+          m.told = nil
         end
       end
       m.talked, m.trained, m.moody = nil, nil, nil

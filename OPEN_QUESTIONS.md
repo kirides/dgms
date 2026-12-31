@@ -233,8 +233,11 @@ Different on purpose, or assumed:
   count like those of one's own, except that none changes HP or MP (0x0222A16C to 0x0222A410); wild ones of Digimon World DS have none. Skill texts are read
   (`content.skillText`) and shown on the classic battle screens.
 - **Farms.** All numbers and rules were read from the code and played for 300 days in the engine; one day was compared in melonDS (see
-  Settled). The day counter goes up by one a frame while the player can walk (0x021DB7F4, stopped by flags 0x5E, 0x62, 0x66 and 0x409), so a day takes 12.8 minutes
-  or about 16 battles (the steps of a battle stop at the next eighth of the day); every wild battle counts, also a lost one; a Digimon without room on any farm waits outside and is not
+  Settled). The day counter goes up by one a frame in the field, also during talks, scenes and changes of place (0x021DB7F4, 0x02287588; measured in melonDS), and stands in
+  menus and battles, while the upper screen shows a deed (flag 0x66; 27 to 42 s, mostly as long as the words are) or a script has put the farm away (0xD7), and until the question
+  about the report is answered. So a day takes 12.8 minutes and its deeds, or about 16 battles (the steps of a battle stop at the next eighth of the day; the turn there comes back in
+  the field). A day that ends in the field has an eighth turn before the report, one that ends with a battle has not (both seen in melonDS). *Not taken over:* the
+  2 s before each turn, and the stop at the question whether to save (0x409); with "farmEvents" off no scene holds the clock; every wild battle counts, also a lost one; a Digimon without room on any farm waits outside and is not
   affected by days (the original has 40 places in all, 8 along and 4 x 8 on farms, and the days go through the farms only); training with a friend's Digimon is left out. Selling a farm is refused when
   its Digimon do not fit on the others.
 - **Scenes.** Side scripts, routes of people, camera moves and the bubbles over heads ("!", "...", a drop) are read from the code; all 170
@@ -278,6 +281,9 @@ Different on purpose, or assumed:
   quizzes only until the first talk of a day, which alone brings friendship and less stress. After a present, a question or a wish (marks 0x80 to 0x200) the next talk is small talk. Some texts
   are left over: the groups 0x2C to 0x37 are introductions of twelve species, for which the overlay even has a table (fourth pointer of 0x0229513C), but
   the program never reads it (Dawn and Dusk do); 0x2B, 0x48 and 0x49 are asked for by neither of the two functions that choose a topic. *Ours:* a new farm, goods or neighbour from before a save was imported are no news.
+- **Favours of Digimon (World DS):** who asks for which one (0x0208B40C) was compared with the program in melonDS, 8,000 drawn cases, all the same. The farm it
+  has to live on goes by the kind of ground, not by the number of the farm type (0x0208B23C); an egg never asks.
+- **Playing time.** Ours counts seconds, also those of fast forward. World DS adds one a frame, 60 a second, and takes 64 for a second, so its hour lasts 64 minutes.
 - **Shops.** The rare shops (1 and 3) have no
   condition of their own: they are opened only by people in place 10, which one has to reach. The stock is drawn anew when flag 0x3F0 is off, and drawing
   sets it (0x020D5F14).
@@ -468,6 +474,8 @@ Different on purpose, or assumed:
 - **Small events on the farm** in the first game, read from the code (0x02287070, 0x022871BC): at every eighth of a day one Digimon of the
   farm on view does something. Friendship below 10 or 20 comes first (once a day each), then food that will not last (once a day per farm),
   then by the number of goods 0, 30, 60, 80 or 91 % that it uses one of them at once, and 3 % each for friendship, less stress and money.
+  Who does what was compared with the program in melonDS, 524 cases, all the same. One that has complained in a talk is silent until its friendship changes
+  (marks 4 and 8, 0x020A0908). *Not built in:* moving to another farm clears these marks in the original (0x022942F8).
   Which farm is on view is drawn whenever the upper screen comes back: seen in melonDS after the menu, never after going to another place (Dawn 22 times,
   World DS 4 times). After a battle the scripts of
   Dawn open the view again (0xC7), and after a shop its upper screen is built anew (seen in melonDS, on a farm without Digimon, so no change of farm was

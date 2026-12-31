@@ -34,6 +34,26 @@ function V:notify(deed)
   if #self.queue < U.most then self.queue[#self.queue + 1] = deed end
 end
 
+-- Does somebody do something there, or wait for it? The clock of the farm in World DS stands meanwhile (flag 0x66).
+function V:telling()
+  if self.deed and self.deed.good then return true end
+  for _, d in ipairs(self.queue) do
+    if d.good then return true end
+  end
+  return false
+end
+
+-- The script puts the view away or takes it out again: what happens there is over (flag 0x61, 0x0208D258)
+function V:put(away)
+  self.away = away
+  if away then self:stop() end
+end
+
+function V:stop()
+  if self.deed then self:finish() end
+  self.queue = {}
+end
+
 -- Switches the view on or off. Returns false when there is no farm.
 function V:toggle()
   if not any() then return false end
@@ -342,7 +362,10 @@ function V:step(quiet)
   self.ticks = self.ticks + 1
   self:nextFrame()
   self:stepSign()
-  if not self:loadFarm(not wanted) then return end
+  if not self:loadFarm(not wanted) then
+    if self.deed then self:finish() end -- there is no picture to show it on
+    return
+  end
 
   local d = self.light == 0 and self.deed or nil
   if d and d.good and self.at == 0 and not self.stage then self.stage = Stage.new(d, self.i, self.map, self.places) end

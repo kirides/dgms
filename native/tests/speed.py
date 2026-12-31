@@ -13,17 +13,17 @@ sys.path.insert(0, os.path.join(ROOT, "tests"))
 import shots
 
 
-def run(o, switches):
+def run(o, switches, script="speed", read=None):
     home = tempfile.mkdtemp(prefix="speed-")
     code, save = shots.own_copy(ROOT, home)
     native = switches is not None
     if native:
         save = os.path.join(home, "save")
-    shutil.copy(os.path.join(ROOT, "native", "tests", "speed.lua"), code)
+    shutil.copy(os.path.join(ROOT, "native", "tests", script + ".lua"), code)
     with open(os.path.join(code, "main.lua"), encoding="utf-8") as f:
         text = f.read()
     with open(os.path.join(code, "main.lua"), "w", encoding="utf-8", newline="\n") as f:
-        f.write("SPEED_CLOCK = love.timer.getTime\n" + text + '\nrequire("speed")\n')
+        f.write("SPEED_CLOCK = love.timer.getTime\n" + text + f'\nrequire("{script}")\n')
     os.makedirs(save)
     open(os.path.join(save, "throwaway"), "w").close()
     with open(os.path.join(save, "settings.lua"), "w") as f:
@@ -35,18 +35,22 @@ def run(o, switches):
     log = os.path.join(home, "log.txt")
     command = [o.program, f"--game-folder={code}", f"--save-folder={save}", "--no-libraries"] + switches if native else [o.love, code]
     command += [f"--game={o.game}" if o.game else "--demo", f"--steady=seed={o.seed},presses={o.presses},every=100000", "--quick", f"--size={o.size}"]
+    if script != "speed":
+        command = [c for c in command if not c.startswith("--steady")]
     if o.hidden:
         command = [sys.executable, o.hidden, log] + command
     env = dict(os.environ, ALSOFT_DRIVERS="null", SDL_AUDIODRIVER="dummy", SDL_AUDIO_DRIVER="dummy", XDG_DATA_HOME=home)
     said = subprocess.run(command, env=env, capture_output=True, text=True, timeout=170)
     try:
-        with open(os.path.join(save, "speed.txt")) as f:
+        with open(os.path.join(save, script + ".txt")) as f:
             lines = f.read().split("\n")
     except OSError:
         sys.exit("no times: " + (said.stdout + said.stderr)[-800:] + (open(log, errors="replace").read()[-800:] if os.path.exists(log) else ""))
     if not native:
         shots.forget(home, save)
     shutil.rmtree(home, ignore_errors=True)
+    if read:
+        return read(lines)
     scenes = collections.defaultdict(list)
     for l in lines[1:]:
         name, *t = l.split(" ")
@@ -82,4 +86,5 @@ def main():
 
 
 sys.stdout.reconfigure(encoding="utf-8")
-main()
+if __name__ == "__main__":
+    main()

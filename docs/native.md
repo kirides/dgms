@@ -41,6 +41,25 @@ table that reads and writes the state in C++. So Lua code and mods are written a
 Functions stay in Lua, and so does a table whose metatable does more than name another table. That is also the way to keep something out:
 the areas in 3D are thousands of numbers that never change, and have `{ constant = true }` as their metatable (`src/modding/api.lua`).
 
+### What reading the state costs
+
+Measured with one loop for each, on the PC below:
+
+| Access | Table of Lua | View |
+|---|---|---|
+| `mon.hp` | 1 ns | 8 ns |
+| `list[i]`, a step of `ipairs` | 1 to 2 ns | 10 ns |
+| `state.mon.hp`, two reads | 1 ns | 25 ns |
+| `mon.name`, a text | below 1 ns | 21 ns |
+| `mon.hp = x` | 1 ns | 7 ns |
+
+These go through the FFI of LuaJIT, so its compiler can work with the code around them. `pairs`, `table.insert` and the like, and everything where LuaJIT
+has no compiler (Vita, iOS), go through the slower C API: there one read was 50 to 180 ns on this PC.
+
+For the game and for mods alike: a few thousand reads in a frame do not matter, tens of thousands do. What is needed often belongs into a local
+(`local flags = state.flags`), and what is found by a long search is worth keeping, as `src/scenes/farm.lua` does with the signs over the Digimon.
+`native/tests/screens.py PROGRAM --lines` shows which lines read how often.
+
 ### Rules
 
 A file in `rules/` registers functions under the name of a Lua module. `require("src.combat")` then gives those of C++. Mods and tests replace them
@@ -62,6 +81,7 @@ LÖVE has it: a backend that does not speak it needs a translator, which is not 
 | `native/tests/same.py PROGRAM ROMS` | The rules in C++ against those in Lua, with real data: every line the same? |
 | `native/tests/pictures.py PROGRAM` | The same game in LÖVE and here, picture by picture |
 | `native/tests/speed.py PROGRAM` | Time for a frame and memory of both |
+| `native/tests/screens.py PROGRAM --lines` | The same for each screen, and which lines read the state most |
 
 All 157 tests pass. For 38 of them rules in C++ do the work. The other 119 are *hosted*: screens, readers, tools. The engine runs their Lua, so
 that they pass says nothing about the C++.
@@ -73,16 +93,16 @@ in the 3D area.
 
 | | LÖVE | native | native, rules in Lua |
 |---|---|---|---|
-| World DS, a frame | 0.57 ms | 0.46 ms | 0.39 ms |
-| Lost Evolution, a frame | 0.72 ms | 0.63 ms | 0.59 ms |
+| World DS, a frame | 0.60 ms | 0.46 ms | 0.39 ms |
+| Lost Evolution, a frame | 0.84 ms | 0.64 ms | 0.59 ms |
 | World DS, area in 3D | 0.83 ms | 0.69 ms | 0.63 ms |
-| Farm screen | 0.75 ms | 1.74 ms | 0.60 ms |
-| World DS, memory in use | 336 MB | 183 MB | |
-| Lost Evolution, memory in use | 390 MB | 228 MB | |
+| Lost Evolution, only the farm screen | 0.81 ms | 0.44 ms | |
+| World DS, memory in use | 306 MB | 180 MB | |
+| Lost Evolution, memory in use | 372 MB | 208 MB | |
 
 - The rules alone are 1.3 to 2.4 times as fast in C++.
-- **Views cost time.** LuaJIT cannot compile a call into C++, so Lua that reads much state is slower than with tables. It is faster only once the code that reads is
-  in C++ too. The farm shows it most.
+- Views cost time, but little: with rules and state in Lua a frame is about 0.05 ms shorter. The farm screen once took 3.9 ms here, as it looked through all
+  quests for each picture and each Digimon, 48,000 reads. See "What reading the state costs".
 - The Lua heap shrinks little (27 to 24 MB): most of it is pictures, code and the ROM, not the state.
 
 ## What is not there

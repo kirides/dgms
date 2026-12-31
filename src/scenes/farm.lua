@@ -87,6 +87,7 @@ end
 
 function F:page() return self.stack[#self.stack] end
 function F:refresh()
+  self.asked = nil
   local p = self:page()
   local title, rows = p.build(self)
   p.title = title
@@ -234,7 +235,21 @@ function F:rename(title, max, text, set, kept)
 end
 
 -- Does it have something to say about a favour?
+-- Asked for each picture, and it takes a look at all quests: kept for a second, as only the time played changes it while
+-- nobody chooses anything
 function F:wants(m)
+  if not self.asked or self.t >= self.askAgain then
+    self.asked, self.askAgain = {}, self.t + 1
+  end
+  local a = self.asked[m]
+  if a == nil then
+    a = self:asks(m)
+    self.asked[m] = a
+  end
+  return a
+end
+
+function F:asks(m)
   local st, content = App.state, App.content
   if not content.quests then return false end
   local q = Quests.active(st, content)

@@ -17,6 +17,7 @@ lua_State *mainState = nullptr;
 int depth = 0; // of functions of the engine that run: objects that only they know must not be freed
 
 void key(lua_State *L, const char *k) { lua_pushlightuserdata(L, (void *) k); }
+double address(const Object *o) { return (double) (uintptr_t) o; } // the key in VIEWS: a number, which the compiled code of Lua can make, too
 
 struct Enter {
 	lua_State *was;
@@ -156,7 +157,7 @@ void linkTo(lua_State *L, Object *o)
 	lua_setmetatable(L, -2);
 	key(L, &VIEWS);
 	lua_rawget(L, LUA_REGISTRYINDEX);
-	lua_pushlightuserdata(L, o);
+	lua_pushnumber(L, address(o));
 	lua_pushvalue(L, -3);
 	lua_rawset(L, -3);
 	lua_pop(L, 1);
@@ -176,7 +177,7 @@ void pushObject(lua_State *L, Object *o)
 	if (o->views) {
 		key(L, &VIEWS);
 		lua_rawget(L, LUA_REGISTRYINDEX);
-		lua_pushlightuserdata(L, o);
+		lua_pushnumber(L, address(o));
 		lua_rawget(L, -2);
 		lua_remove(L, -2);
 		if (!lua_isnil(L, -1)) return;
@@ -513,12 +514,137 @@ Value getFromLua(Value v, Value k)
 	return r;
 }
 
+// What a view does most, for the compiler of LuaJIT: it cannot see through a lua_CFunction, and code that calls one stays interpreted. It
+// compiles calls through its FFI. These never call Lua, allocate or throw; what they can't do is `SLOW`, and the function above does it.
+//
+// Everything comes back as the result of a call, never through memory that Lua reads: LuaJIT may move such a read behind the next call when it
+// puts it into a comparison (noconflict() in lj_asm_x86.h looks for stores, not for calls), and a.x == b.x then compares b.x with itself.
+struct Got {
+	int kind;
+	Value v;
+} got; // by the last call of fastField or fastItem
+enum { NIL, NUMBER, TRUE, FALSE, TEXT, RECORD, SLOW };
+String *known(const char *s, uint32_t n) // as text(), but never makes one
+{
+	Cached &c = cache[((uintptr_t) s >> 4) & 4095];
+	return c.lua == s && c.own->len == n && !memcmp(c.own->s, s, n) ? c.own : nullptr;
+}
+double give(Value v) // the number; when it is none (NaN), gotKind says what there is
+{
+	if (v.isNumber()) return got.kind = NUMBER, v.raw();
+	got.v = v;
+	got.kind = v.nil() ? NIL : v.isBool() ? v ? TRUE : FALSE : v.isString() ? TEXT : v.isObject() ? RECORD : SLOW;
+	return __builtin_nan("");
+}
+double slow() { return got.kind = SLOW, __builtin_nan(""); }
+int gotKind() { return got.kind; }
+double gotRecord() { return address(got.v.obj()); }
+const char *gotText() { return got.v.str()->s; }
+double gotLength() { return got.v.str()->len; }
+double fastField(Link *l, const char *s, uint32_t n)
+{
+	String *k = known(s, n);
+	if (!k) return slow();
+	counts.reads++;
+	return give(l->o->get(Value(k)));
+}
+double fastItem(Link *l, double i)
+{
+	if (i != i) return slow();
+	counts.reads++;
+	return give(l->o->get(Value(i)));
+}
+double fastSize(Link *l) { return (double) l->o->size(); }
+bool put(Value *at, int kind, double n)
+{
+	if (kind == NUMBER && n != n) return false;
+	counts.writes++;
+	return *at = kind == NUMBER ? Value(n) : Value(kind == TRUE), true;
+}
+bool fastSetField(Link *l, const char *s, uint32_t n, int kind, double v) // only a field that is there, and a number or a truth
+{
+	String *k = known(s, n);
+	int i = k ? l->o->shape->find(k) : -1;
+	return i >= 0 && i < l->o->room && !l->o->slots[i].nil() && put(&l->o->slots[i], kind, v);
+}
+bool fastSetItem(Link *l, double i, int kind, double v)
+{
+	Object *o = l->o;
+	return i >= 1 && i <= (double) o->size() && i == std::floor(i) && put(&o->side->list[(size_t) i - 1], kind, v);
+}
+
 // Views in the functions of Lua: in Lua itself, so that its compiler still sees through them for ordinary tables
 const char WRAP[] = R"lua(
 local views = ...
 local getmetatable = getmetatable
 local META = views.meta
 local function is(t) return getmetatable(t) == META end
+local rawget, type = rawget, type
+local compiled, ffi = pcall(require, "ffi")
+if compiled then -- whoever asks for it finds it as without the engine, but this same one: setting it up twice breaks the types of the first
+  package.loaded.ffi = nil
+  package.preload.ffi = function() return ffi end
+end
+if compiled and jit and jit.status() then
+  ffi.cdef([[typedef struct DgmsLink DgmsLink;
+    typedef double (*DgmsField)(DgmsLink *, const char *, uint32_t);
+    typedef double (*DgmsItem)(DgmsLink *, double);
+    typedef int (*DgmsKind)(void);
+    typedef double (*DgmsNumber)(void);
+    typedef const char *(*DgmsText)(void);
+    typedef double (*DgmsSize)(DgmsLink *);
+    typedef bool (*DgmsSetField)(DgmsLink *, const char *, uint32_t, int, double);
+    typedef bool (*DgmsSetItem)(DgmsLink *, double, int, double);]])
+  local LINK, made, cast, text = views.link, views.made, ffi.cast, ffi.string
+  local link = ffi.typeof("DgmsLink *")
+  local gotKind, gotRecord = cast("DgmsKind", views.gotKind), cast("DgmsNumber", views.gotRecord)
+  local gotText, gotLength = cast("DgmsText", views.gotText), cast("DgmsNumber", views.gotLength)
+  local field, item, size = cast("DgmsField", views.field), cast("DgmsItem", views.item), cast("DgmsSize", views.size)
+  local setField, setItem = cast("DgmsSetField", views.setField), cast("DgmsSetItem", views.setItem)
+  local index, newindex = META.__index, META.__newindex
+  function META.__index(t, k)
+    local kind, v = type(k), nil
+    if kind == "string" then
+      v = field(cast(link, rawget(t, LINK)), k, #k)
+    elseif kind == "number" then
+      v = item(cast(link, rawget(t, LINK)), k)
+    else
+      return index(t, k)
+    end
+    if v == v then return v end
+    kind = gotKind()
+    if kind == 0 then return nil end
+    if kind == 5 then
+      v = made[gotRecord()]
+      if v then return v end
+    elseif kind == 2 then
+      return true
+    elseif kind == 3 then
+      return false
+    elseif kind == 4 then
+      return text(gotText(), gotLength())
+    end
+    return index(t, k)
+  end
+  function META.__newindex(t, k, v)
+    local kind, of, n = 0, type(v), 0
+    if of == "number" then
+      kind, n = 1, v
+    elseif of == "boolean" then
+      kind = v and 2 or 3
+    end
+    if kind > 0 then
+      of = type(k)
+      if of == "string" then
+        if setField(cast(link, rawget(t, LINK)), k, #k, kind, n) then return end
+      elseif of == "number" then
+        if setItem(cast(link, rawget(t, LINK)), k, kind, n) then return end
+      end
+    end
+    return newindex(t, k, v)
+  end
+  function META.__len(t) return size(cast(link, rawget(t, LINK))) end
+end
 local insert, remove, concat, sort, unpack, next = table.insert, table.remove, table.concat, table.sort, unpack, next
 local rget, rset, setmeta = rawget, rawset, setmetatable
 function table.insert(t, ...)
@@ -949,6 +1075,23 @@ void openStore(lua_State *L)
 		lua_pushcfunction(L, x.func);
 		lua_setfield(L, -2, x.name);
 	}
+	auto pointer = [&](const char *name, void *p) {
+		lua_pushlightuserdata(L, p);
+		lua_setfield(L, -2, name);
+	};
+	pointer("link", (void *) &LINK);
+	pointer("gotKind", (void *) gotKind);
+	pointer("gotRecord", (void *) gotRecord);
+	pointer("gotText", (void *) gotText);
+	pointer("gotLength", (void *) gotLength);
+	pointer("field", (void *) fastField);
+	pointer("item", (void *) fastItem);
+	pointer("size", (void *) fastSize);
+	pointer("setField", (void *) fastSetField);
+	pointer("setItem", (void *) fastSetItem);
+	key(L, &VIEWS);
+	lua_rawget(L, LUA_REGISTRYINDEX);
+	lua_setfield(L, -2, "made");
 	lua_pushvalue(L, meta);
 	lua_setfield(L, -2, "meta");
 	lua_call(L, 1, 0);

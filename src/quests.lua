@@ -213,11 +213,12 @@ function Q.gallery(state, content)
 end
 
 -- Would m ask for this now? Returns true, or false and which condition fails first: "finished", "busy", or the name in
--- needs.
-function Q.meets(state, content, q, m)
+-- needs. known: what holds for all quests at once, for those who ask for many: { free = no quest is accepted, done = how
+-- many are done, once it was counted }
+function Q.meets(state, content, q, m, known)
   local n = q.needs
   if Q.has(state, content, "done", q.id) then return false, "finished" end
-  if Q.active(state, content) then return false, "busy" end
+  if not (known and known.free) and Q.active(state, content) then return false, "busy" end
   if (state.rank or 0) < n.rank then return false, "rank" end
   if (state.points or 0) < n.points then return false, "points" end
   if not Q.is(content, m, n.who) then return false, "who" end
@@ -242,7 +243,9 @@ function Q.meets(state, content, q, m)
   if best.level < n.level then return false, "level" end
   if best.owned < n.most then return false, "most" end
   if n.seen > 0 and Q.met(state, content) < n.seen then return false, "seen" end
-  if Q.count(state, content) < n.done then return false, "done" end
+  local done = known and known.done or Q.count(state, content)
+  if known then known.done = done end
+  if done < n.done then return false, "done" end
   if (state.time or 0) / 3600 < n.hours then return false, "hours" end
   if n.personalities ~= 255 and not bitSet(n.personalities, m.personality or 0) then return false, "personalities" end
   for f, wanted in pairs(n.flags) do
@@ -253,10 +256,11 @@ end
 
 -- What m would ask for: a quest, or nil. For a sign over its head.
 function Q.offer(state, content, m)
-  if m.favor or not content.quests then return nil end
+  if m.favor or not content.quests or Q.active(state, content) then return nil end
+  local known = { free = true }
   for id = 0, cfg(content).count - 1 do
     -- The last one is not asked for on the farm: the story starts it.
-    if content.quests[id].ready and Q.meets(state, content, content.quests[id], m) then return content.quests[id] end
+    if content.quests[id].ready and Q.meets(state, content, content.quests[id], m, known) then return content.quests[id] end
   end
 end
 

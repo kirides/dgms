@@ -35,4 +35,17 @@ do local many = {} for i = 1, 1000 do many[i] = { i = i, t = { i } } end engine.
 collectgarbage() collectgarbage()
 assert(engine.stats().objects <= before + 1, engine.stats().objects .. " " .. before)
 assert(not pcall(function() local x = engine.adopt({}) return x.y.z end))
+-- two reads in one comparison, compiled: LuaJIT must not move the first behind the second (see fastField in lua/store.cpp)
+do
+  local x, y = engine.adopt({ race = 3, list = { 4 } }), engine.adopt({ of = 2, list = { 5 } })
+  local same = 0
+  for i = 1, 2000 do
+    if x.race == y.of then same = same + 1 end
+    if x.list[1] == y.list[1] then same = same + 1 end
+    if x.race < y.of then same = same + 1 end
+    x.race = 3 + i % 2
+    if x.race ~= 3 + i % 2 then same = same + 1 end
+  end
+  assert(same == 0, same)
+end
 print("store ok")

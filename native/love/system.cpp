@@ -6,6 +6,9 @@
 #include <cmath>
 #include <deque>
 #include <map>
+#ifdef __vita__
+#include "vita/vita.h"
+#endif
 
 namespace dgms {
 extern double (*ownRandom)(double n);
@@ -476,10 +479,31 @@ int option(lua_State *L, int t, const char *key, int otherwise)
 	lua_pop(L, 1);
 	return v;
 }
+#ifdef __vita__
+int interval = 1;
+#endif
 int setMode(lua_State *L) // w, h, options
 {
 	int w = integer(L, 1), h = integer(L, 2);
 	bool full = option(L, 3, "fullscreen", 0);
+#ifdef __vita__ // one window, which is the screen, and vitaGL instead of the OpenGL of SDL
+	if (!window) {
+		screen.es = true;
+		window = SDL_CreateWindow("dgms", 960, 544, SDL_WINDOW_FULLSCREEN);
+		if (!window) fail("Could not create window: %s", SDL_GetError());
+		rhi::Window native = vita::openGl();
+		screen.w = native.w;
+		screen.h = native.h;
+		std::string error;
+		auto d = rhi::open(rhi::Api::gles, native, error);
+		if (!d) fail("%s", error.c_str());
+		startGraphics(std::move(d));
+	}
+	(void)w, (void)h, (void)full;
+	vita::sync(interval = option(L, 3, "vsync", 1));
+	measure();
+	return lua_pushboolean(L, 1), 1;
+#else
 	if (!window) {
 		SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, screen.es ? SDL_GL_CONTEXT_PROFILE_ES : SDL_GL_CONTEXT_PROFILE_CORE);
 		SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
@@ -519,6 +543,7 @@ int setMode(lua_State *L) // w, h, options
 	if (context) SDL_GL_SetSwapInterval(option(L, 3, "vsync", 1));
 	measure();
 	return lua_pushboolean(L, 1), 1;
+#endif
 }
 int setTitle(lua_State *L) { return SDL_SetWindowTitle(window, luaL_checkstring(L, 1)), 0; }
 int getFullscreen(lua_State *L) { return lua_pushboolean(L, (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0), lua_pushliteral(L, "desktop"), 2; }
@@ -534,6 +559,10 @@ int isOpen(lua_State *L) { return lua_pushboolean(L, window != nullptr), 1; }
 int hasFocus(lua_State *L) { return lua_pushboolean(L, (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0), 1; }
 int windowVisible(lua_State *L) { return lua_pushboolean(L, (SDL_GetWindowFlags(window) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) == 0), 1; }
 int setDisplaySleep(lua_State *L) { return lua_toboolean(L, 1) ? SDL_EnableScreenSaver() : SDL_DisableScreenSaver(), 0; }
+#ifdef __vita__
+int setVSync(lua_State *L) { return vita::sync(interval = integer(L, 1)), 0; }
+int getVSync(lua_State *L) { return lua_pushinteger(L, interval), 1; }
+#else
 int setVSync(lua_State *L) { return SDL_GL_SetSwapInterval(integer(L, 1)), 0; }
 int getVSync(lua_State *L)
 {
@@ -541,6 +570,7 @@ int getVSync(lua_State *L)
 	SDL_GL_GetSwapInterval(&v);
 	return lua_pushinteger(L, v), 1;
 }
+#endif
 int windowScale(lua_State *L) { return lua_pushnumber(L, screen.scale), 1; }
 int safeArea(lua_State *L)
 {

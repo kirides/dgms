@@ -4,21 +4,23 @@
 #   cmake --preset release && cmake --build --preset release
 cmake_minimum_required(VERSION 3.25)
 project(dgms_native LANGUAGES C CXX)
-if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT VITA) # VitaSDK only has GCC
   message(FATAL_ERROR "The native engine is built with Clang: -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++")
 endif()
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_CXX_EXTENSIONS ${VITA}) # there only they bring the functions of POSIX
 set(CMAKE_C_STANDARD 11)
-set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+if(NOT VITA) # its programs know no such addresses
+  set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+endif()
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 if(WIN32)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 
 option(DGMS_GL "The backend for OpenGL and OpenGL ES" ON)
-# Later: DGMS_GXM (PS Vita), DGMS_D3D11 (Windows). Each is one folder in rhi/ and one line in rhi/device.cpp.
+# The PS Vita draws with it as well, through vitaGL. Later: DGMS_GXM (PS Vita), DGMS_D3D11 (Windows). Each is one folder in rhi/ and one line in rhi/device.cpp.
 
 include(cmake/deps.cmake)
 include(cmake/luajit.cmake)
@@ -42,11 +44,15 @@ target_compile_options(dgms_rhi PRIVATE -Wall -Wextra)
 target_link_libraries(dgms_rhi PRIVATE dgms_sdl) # only for the headers of OpenGL and to load its functions
 
 # Pictures and sound: the C++ that LÖVE's versions of the game use as well
-set(VITA ${CMAKE_CURRENT_SOURCE_DIR}/../tools/vita)
-add_library(dgms_media STATIC ${VITA}/pictures.cpp ${VITA}/convert.cpp ${VITA}/mixer.cpp ${VITA}/synth.cpp ${LZ4_DIR}/lz4.c ${LZ4_DIR}/lz4hc.c)
-target_include_directories(dgms_media PUBLIC ${LZ4_DIR}/.. PRIVATE ${VITA} cmake/include)
+set(SHARED_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../tools/vita)
+add_library(dgms_media STATIC ${SHARED_DIR}/pictures.cpp ${SHARED_DIR}/convert.cpp ${SHARED_DIR}/mixer.cpp ${SHARED_DIR}/synth.cpp ${LZ4_DIR}/lz4.c ${LZ4_DIR}/lz4hc.c)
+target_include_directories(dgms_media PUBLIC ${LZ4_DIR}/.. PRIVATE ${SHARED_DIR} cmake/include)
 target_include_directories(dgms_media PRIVATE ${CMAKE_BINARY_DIR}/include)
 target_link_libraries(dgms_media PUBLIC luajit_static)
+if(VITA)
+  target_include_directories(dgms_media BEFORE PRIVATE vita/compat)
+  target_link_libraries(dgms_media PRIVATE dgms_sdl)
+endif()
 # lua/views.h: they are handed views of the state as well as tables
 set(VIEWS "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/lua/views.h>")
 target_compile_options(dgms_media PRIVATE -ffp-contract=off ${VIEWS})
@@ -65,6 +71,11 @@ target_link_libraries(dgms PRIVATE dgms_core dgms_rhi dgms_media dgms_sdl freety
 if(WIN32)
   target_compile_definitions(dgms PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS _USE_MATH_DEFINES)
   target_link_libraries(dgms PRIVATE bcrypt)
+endif()
+
+if(VITA)
+  include(vita/app.cmake)
+  return() # the tests run on this computer
 endif()
 
 enable_testing()

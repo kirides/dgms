@@ -10,6 +10,7 @@
 //   --counts=FILE          of a script: which functions in C++ it called, and how often
 // On Android there is no command. The game is in the app (android/apk.py), or for tests in game/ of the app's own folder on the storage. There are
 // also save/, further words and NAME=VALUE for the environment in args.txt, one in a line, and what it says, in log.txt.
+// On the PS Vita neither (vita/): the game is in game/ of the app, and args.txt, log.txt and save/ are in ux0:data/dgms-native.
 //   --lua-rules            the rules in Lua instead of those in C++, to compare both
 #include "love/api.h"
 #include "lua/store.h"
@@ -19,6 +20,9 @@
 #ifdef __ANDROID__
 #include <jni.h>
 #include <unistd.h>
+#endif
+#ifdef __vita__
+#include "vita/vita.h"
 #endif
 
 namespace dgms::love {
@@ -76,6 +80,9 @@ static int game(const char *program, const std::vector<const char *> &args, bool
 	openStore(L);
 	if (rules) openParts(L);
 	love::openLibraries(L);
+#ifdef __vita__
+	vita::openModules(L);
+#endif
 	love::openAll(L, true);
 	love::useRandom(L);
 	arguments(L, program, args);
@@ -202,6 +209,10 @@ int main(int argc, char **argv)
 	auto words = androidWords();
 	argc = int(words.size());
 	argv = words.data();
+#elif defined(__vita__)
+	auto words = vita::words();
+	argc = int(words.size());
+	argv = words.data();
 #endif
 	bool rules = true;
 	int i = 1;
@@ -219,6 +230,9 @@ int main(int argc, char **argv)
 	if (i < argc && option(argv[i], "--", v) == false && strlen(argv[i]) > 4 && !strcmp(argv[i] + strlen(argv[i]) - 4, ".lua")) return script(argc, argv, i, rules);
 	std::error_code e;
 	auto whole = [&](std::string s) {
+#ifdef __vita__
+		return s; // ux0:data/... is whole, which std::filesystem does not know
+#endif
 		auto u = std::filesystem::absolute(std::filesystem::path(std::u8string(s.begin(), s.end())), e).lexically_normal().generic_u8string();
 		return std::string(u.begin(), u.end());
 	};
@@ -241,6 +255,8 @@ int main(int argc, char **argv)
 #ifdef __ANDROID__
 	if (love::restart) openAnew();
 	std::_Exit(code);
+#elif defined(__vita__)
+	vita::end(love::restart);
 #endif
 	if (love::restart) { // a fresh program: threads and the state begin anew
 		SDL_Quit();

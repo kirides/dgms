@@ -21,6 +21,9 @@ struct Source : Thing {
 	{
 		if (stream) return;
 		if (!SDL_WasInit(SDL_INIT_AUDIO) && !SDL_InitSubSystem(SDL_INIT_AUDIO)) fail("no sound: %s", SDL_GetError());
+#ifdef __vita__
+		SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "1024"); // SDL would take pieces for 48000 a second and then ask for whole ones of 64
+#endif
 		SDL_AudioSpec s{bits == 8 ? SDL_AUDIO_U8 : SDL_AUDIO_S16, channels, rate};
 		stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &s, nullptr, nullptr);
 		if (!stream) fail("no sound: %s", SDL_GetError());

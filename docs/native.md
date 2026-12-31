@@ -34,6 +34,18 @@ For Android, CMake with the toolchain file of the NDK (r27c) makes a library for
 -DANDROID_STL=c++_static`, `DGMS_HOST_CC` as above, and `-DDGMS_SDL_SO=` the `libSDL3.so` of the app it goes into, as SDL's Java part and library have to be of one
 version. It takes the game from `game/` in the app's folder on the storage, see `main.cpp`. A script that makes the whole app is not there yet.
 
+For the PS Vita, VitaSDK (tried: 2026.08) and four other sources are needed: LuaJIT of `HarommelRabbid/LuaJIT` (fetched), vitaGL at the commit in
+`tools/vita/engine.sh` with `tools/vita/gl.patch` and then `native/vita/gl.patch`, and VitaGX 0.6.0, of which only the shader compiler is used. VitaSDK has GCC and
+no Clang; it is the one place where the engine is built with it. `VITASDK` has to be in the environment.
+
+```
+cmake -G Ninja -S native -B build/vita-native -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake
+      "-DCMAKE_C_FLAGS=-Wl,-q -mcpu=cortex-a9 -mfpu=neon" "-DCMAKE_CXX_FLAGS=-Wl,-q -mcpu=cortex-a9 -mfpu=neon"
+      "-DDGMS_HOST_CC=zig;cc;-target;x86-windows-gnu;-fshort-enums;-fno-sanitize=undefined" -DVITAGL_DIR=.../vitaGL -DVCG_DIR=.../VitaGX/tools
+cmake --build build/vita-native
+python native/vita/package.py --engine build/vita-native/eboot.bin --out native.vpk
+```
+
 ## How it is made
 
 | Folder | Content |
@@ -42,6 +54,7 @@ version. It takes the game from `game/` in the app's folder on the storage, see 
 | `lua/` | What Lua sees of the state |
 | `rules/` | The rules, one file for each Lua file they come from |
 | `rhi/` | The layer over the graphics API, and a folder for each backend |
+| `vita/`, `android/` | What only the PS Vita needs, and the scripts that make the apps |
 | `love/` | The functions of LÖVE 12 that the game calls: drawing, letters, sound, files, input, threads |
 
 ### The state belongs to C++
@@ -84,6 +97,9 @@ What draws knows only `rhi/rhi.h`. Blending belongs to the pipeline and clearing
 There is one backend that draws, for OpenGL and OpenGL ES, and one that does nothing (`rhi/none/`). `rhi/gather.cpp` lies between the game and OpenGL: it
 keeps the draws of a pass and sends their corners in one piece, instead of mapping two buffers for each draw. Another is a class in a folder of its own and a line in `rhi/device.cpp`. The shaders of the game are GLSL as
 LÖVE has it: a backend that does not speak it needs a translator, which is not there.
+
+vitaGL is served by the same backend (`Caps::old`): it knows GLSL 1.00 only, where attributes have names and no numbers, and no instances. There
+`love.getVersion()` says 11.5, by which the game chooses that language, and the words around a program are those of LÖVE 11.5 (`love/glsl100.cpp`).
 
 ## Tests
 
@@ -128,6 +144,17 @@ folder on the storage counts instead of the one inside, `args.txt` there holds w
 The file dialog of Android gives addresses (`content://...`); `love.filesystem.openNativeFile` opens them through SDL. The dialog for saving proposes no
 name.
 
+### The app for the PS Vita
+
+It has its own title id (`DGNT00001`) and its own folder `ux0:data/dgms-native/` with `save/` (ROMs go into `save/import/`), `log.txt`, `args.txt` and the shaders
+that were compiled on the console. It never touches the app with LÖVE. It has no loader, so a newer version is a newer `.vpk`.
+
+The 30 programs of the graphics chip that a tour through World DS (also with its areas in 3D) and Dawn needs come compiled (`native/vita/shaders.bin`, made by
+`shaders.py`). In the emulator, entering the first area in 3D took 0.8 s with them and 9 s without. One that does not compile is an error in the log, not a crash.
+
+Tried in Vita3K only, where times say little about the console: the launcher, the field, the menu, a battle, Data Forest in 3D, Dawn, and starting anew. The game
+keeps 30 pictures a second there, as with LÖVE.
+
 ### On a weak phone, and at 20x
 
 Moto G3 (four Cortex-A53, Adreno 306, 32 bits), World DS, 1280x720, 60 pictures a second in both, LÖVE 12 in the same app shell, without sound output. Cycles of the
@@ -158,7 +185,7 @@ processor for a picture, two runs each with the Lua compiler on in the native en
 ## What is not there
 
 - Built and tried on Windows, and on Android as a test app on one 32-bit phone. There only the first minutes of each game were played, and the sound only
-  muted. Linux, the Vita and browsers are not tried. Fetching the libraries was not tried either.
+  muted. The Vita was only tried in an emulator, muted. Linux and browsers are not tried. Fetching the libraries was not tried either.
 - No backend for GXM or Direct3D 11.
 - Sound plays, but nobody has compared it by ear.
 - One area in 3D was compared, Data Forest, with people as sprites.

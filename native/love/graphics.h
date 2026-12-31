@@ -89,6 +89,7 @@ struct Font : Thing {
 	float baseline() const;
 	void page();
 };
+std::string oldVertex(const std::string &code), oldPixel(const std::string &code, bool own); // glsl100.cpp
 rhi::Device &device();
 rhi::Sampler usualSampler();
 void drawTextured(Picture *p, const Vertex *v, size_t count, const Mat &m); // corners of quads, four each: upper left, lower left, upper right, lower right

@@ -15,6 +15,16 @@ const FormatInfo &info(Format f)
 	return all[size_t(f)];
 }
 
+int place(const std::string &name)
+{
+	static std::vector<std::string> all = {"VertexPosition", "VertexTexCoord", "VertexColor", "ConstantColor"};
+	for (size_t i = 0; i < all.size(); i++)
+		if (all[i] == name) return int(i);
+	if (all.size() == size_t(PLACES)) all.pop_back(); // more names than the game has: the last ones share a number
+	all.push_back(name);
+	return int(all.size() - 1);
+}
+
 size_t bytesOf(Format f, int w, int h)
 {
 	const FormatInfo &i = info(f);

@@ -122,6 +122,7 @@ struct Caps {
 	std::string api, version, vendor, device;
 	std::string program;     // what a program begins with, vertex and fragment alike
 	bool es = false;
+	bool old = false;        // GLSL 1.00 only: attributes have names and no numbers there, see place()
 	bool flipped = false;    // the rows of a canvas lie the other way round than those of the window
 	int maxTexture = 0, maxSamples = 1;
 	bool sampled[size_t(Format::count)] = {}, target[size_t(Format::count)] = {};
@@ -171,6 +172,10 @@ public:
 	virtual void present() = 0;
 	virtual Stats stats() const = 0; // the counts since the last present(), and what there is
 };
+
+// The number of an attribute by its name, for programs in which it has none: always the same one
+int place(const std::string &name);
+constexpr int PLACES = 16, CONSTANT = 3; // CONSTANT: "ConstantColor", one value for all corners, which looks like a uniform from outside
 
 // What a backend needs of the window. SDL has it for all but the Vita
 struct Window {

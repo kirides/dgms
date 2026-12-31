@@ -183,8 +183,13 @@ void part(lua_State *L, const char *m, const luaL_Reg *list)
 
 static int version(lua_State *L)
 {
+#ifdef __vita__ // the game writes its programs in GLSL 1.00 then
+	lua_pushinteger(L, 11);
+	lua_pushinteger(L, 5);
+#else
 	lua_pushinteger(L, 12);
 	lua_pushinteger(L, 0);
+#endif
 	lua_pushinteger(L, 0);
 	lua_pushliteral(L, "dgms native");
 	return 4;
@@ -215,6 +220,8 @@ void openAll(lua_State *L, bool window)
 	lua_pushliteral(L, "Windows");
 #elif defined(__ANDROID__)
 	lua_pushliteral(L, "Android");
+#elif defined(__vita__)
+	lua_pushliteral(L, "Vita");
 #else
 	lua_pushliteral(L, "Linux");
 #endif

@@ -5,6 +5,14 @@
 #include <deque>
 #include <map>
 #include <thread>
+#ifdef __vita__
+#include <SDL3/SDL.h>
+#include <functional>
+#include <utility>
+extern "C" {
+#include "luajit.h"
+}
+#endif
 
 extern "C" int luaopen_dgms_pictures(lua_State *L);
 extern "C" int luaopen_dgms_synth(lua_State *L);
@@ -175,9 +183,41 @@ int getChannel(lua_State *L)
 	return push(L, c.get()), 1;
 }
 
+#ifdef __vita__ // where std::thread has no say in how large its stack is: a megabyte or so for each is too much, and 64 KB too little for Lua
+class Worker {
+	SDL_Thread *t = nullptr;
+
+public:
+	Worker() = default;
+	template <class F> explicit Worker(F f)
+	{
+		auto *run = new std::function<void()>([f = std::make_shared<F>(std::move(f))] { (*f)(); });
+		SDL_PropertiesID p = SDL_CreateProperties();
+		SDL_SetPointerProperty(p, SDL_PROP_THREAD_CREATE_ENTRY_FUNCTION_POINTER, reinterpret_cast<void *>(+[](void *of) {
+			std::unique_ptr<std::function<void()>> it(static_cast<std::function<void()> *>(of));
+			(*it)();
+			return 0;
+		}));
+		SDL_SetPointerProperty(p, SDL_PROP_THREAD_CREATE_USERDATA_POINTER, run);
+		SDL_SetStringProperty(p, SDL_PROP_THREAD_CREATE_NAME_STRING, "lua");
+		SDL_SetNumberProperty(p, SDL_PROP_THREAD_CREATE_STACKSIZE_NUMBER, 256 * 1024);
+		t = SDL_CreateThreadWithProperties(p);
+		SDL_DestroyProperties(p);
+		if (!t) delete run, fail("Could not start a thread: %s", SDL_GetError());
+	}
+	Worker(Worker &&o) noexcept : t(std::exchange(o.t, nullptr)) {}
+	Worker &operator=(Worker &&o) noexcept { return t = std::exchange(o.t, nullptr), *this; }
+	bool joinable() const { return t != nullptr; }
+	void join() { SDL_WaitThread(std::exchange(t, nullptr), nullptr); }
+	void detach() { SDL_DetachThread(std::exchange(t, nullptr)); }
+};
+#else
+using Worker = std::thread;
+#endif
+
 struct Thread : Thing {
 	std::string code, name;
-	std::thread t;
+	Worker t;
 	std::atomic<bool> running{false};
 	std::mutex m;
 	std::string error;
@@ -187,6 +227,9 @@ struct Thread : Thing {
 	{
 		lua_State *L = luaL_newstate();
 		luaL_openlibs(L);
+#ifdef __vita__
+		luaJIT_setmode(L, 0, LUAJIT_MODE_ENGINE | LUAJIT_MODE_OFF); // memory for code is writable or not for all threads at once: only the first compiles
+#endif
 		openAll(L, false);
 		openParts(L);
 		lua_getglobal(L, "debug");
@@ -244,7 +287,7 @@ int tStart(lua_State *L)
 	for (int i = 2; i <= lua_gettop(L); i++) args.push_back(take(L, i));
 	t->running = true;
 	t->error.clear();
-	t->t = std::thread([p = t.get(), a = std::move(args)]() mutable { p->run(std::move(a)); });
+	t->t = Worker([p = t.get(), a = std::move(args)]() mutable { p->run(std::move(a)); });
 	std::lock_guard g(threads);
 	for (size_t i = started.size(); i-- > 0;)
 		if (!started[i]->running && started[i].get() != t.get()) {

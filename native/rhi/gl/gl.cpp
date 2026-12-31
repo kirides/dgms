@@ -1,5 +1,5 @@
-// OpenGL 3.3 and OpenGL ES 3.0. The game's textures are drawn in the order they come in: what costs is changing the state, so only what
-// differs from before is handed on.
+// OpenGL 3.3, OpenGL ES 3.0, and what vitaGL has of both (Caps::old). The game's textures are drawn in the order they come in: what costs is
+// changing the state, so only what differs from before is handed on.
 #include "rhi/rhi.h"
 #include <SDL3/SDL_opengl.h>
 #include <SDL3/SDL_opengl_glext.h>
@@ -53,10 +53,12 @@ struct Gl {
 #define X(R, n, a) R(APIENTRY *n) a = nullptr;
 	OLD(X)
 #undef X
+	// vitaGL has none of these two. Only canvases with several samples need the one, and the other only saves work
+	static bool spare(const char *n) { return !strcmp(n, "glInvalidateFramebuffer") || !strcmp(n, "glRenderbufferStorageMultisample"); }
 	const char *load(const Window &w)
 	{
 #define X(T, n) \
-	if (!(n = reinterpret_cast<T>(w.load("gl" #n)))) return "gl" #n;
+	if (!(n = reinterpret_cast<T>(w.load("gl" #n))) && !spare("gl" #n)) return "gl" #n;
 		FUNCTIONS(X)
 #undef X
 #define X(R, n, a) \
@@ -136,6 +138,7 @@ struct Prog {
 	std::vector<Uniform> uniforms;
 	std::vector<GLint> places;
 	std::vector<uint32_t> pipelines;
+	float constant[4] = {1, 1, 1, 1}; // Caps::old
 };
 struct Frame {
 	GLuint colour, depth, name, resolve;
@@ -195,12 +198,15 @@ public:
 		caps_.device = text(GL_RENDERER);
 		caps_.es = es;
 		caps_.flipped = true;
+		caps_.old = caps_.version.find("VitaGL") != std::string::npos;
 		caps_.program = es ? "#version 300 es\n" : "#version 330 core\n";
 		GLint n = 0;
 		gl.GetIntegerv(GL_MAX_TEXTURE_SIZE, &n);
 		caps_.maxTexture = n;
-		gl.GetIntegerv(GL_MAX_SAMPLES, &n);
-		caps_.maxSamples = n;
+		if (gl.RenderbufferStorageMultisample) {
+			gl.GetIntegerv(GL_MAX_SAMPLES, &n);
+			caps_.maxSamples = n;
+		}
 		gl.GetIntegerv(GL_NUM_EXTENSIONS, &n);
 		bool s3tc = false, bptc = false, astc = false, etc = es, floats = !es, writes = !es;
 		for (GLint i = 0; i < n; i++) {
@@ -218,6 +224,11 @@ public:
 		caps_.sampled[size_t(Format::bc1)] = caps_.sampled[size_t(Format::bc3)] = s3tc;
 		caps_.sampled[size_t(Format::bc7)] = bptc;
 		caps_.sampled[size_t(Format::etc1)] = caps_.sampled[size_t(Format::etc2)] = caps_.sampled[size_t(Format::etc2a)] = etc;
+		if (caps_.old) { // what glTexImage2D knows there, and what can be drawn to
+			for (Format f : {Format::rgb10a2, Format::rg11b10f, Format::depth16, Format::depth24, Format::depth24s8, Format::depth32f, Format::etc1, Format::etc2, Format::etc2a}) caps_.sampled[size_t(f)] = false;
+			for (Format f : {Format::rg8, Format::rgb5a1, Format::rgb10a2, Format::rg11b10f}) caps_.target[size_t(f)] = false;
+			caps_.target[size_t(Format::rgba16f)] = true;
+		}
 		caps_.sampled[size_t(Format::astc4x4)] = caps_.sampled[size_t(Format::astc6x6)] = caps_.sampled[size_t(Format::astc8x8)] = astc;
 		gl.GenVertexArrays(1, &vao);
 		gl.BindVertexArray(vao);
@@ -231,7 +242,8 @@ public:
 		gl.DepthMask(GL_FALSE);
 		now.blend = Blend();
 		gl.BlendFuncSeparate(GL_ONE, GL_ZERO, GL_ONE, GL_ZERO);
-		for (GLuint i = 0; i < 8; i++) rest(i);
+		for (GLuint i = 0; i < places(); i++) rest(i);
+		if (caps_.old) while (gl.GetError()) {} // it has not all of what was asked for above
 		return nullptr;
 	}
 	const Caps &caps() const override { return caps_; }
@@ -260,7 +272,7 @@ public:
 			hold(t.name);
 			if (f.format)
 				for (int m = 0; m < t.levels; m++) gl.TexImage2D(GL_TEXTURE_2D, m, GLint(f.internal), std::max(1, d.w >> m), std::max(1, d.h >> m), 0, f.format, f.type, nullptr);
-			gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, t.levels - 1);
+			if (!caps_.old) gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, t.levels - 1);
 			set(Sampler());
 			for (int m = 0; m < t.levels; m++) t.bytes += bytesOf(d.format, std::max(1, d.w >> m), std::max(1, d.h >> m));
 		}
@@ -454,6 +466,14 @@ public:
 		p.name = gl.CreateProgram();
 		gl.AttachShader(p.name, v);
 		gl.AttachShader(p.name, f);
+		if (caps_.old) // attribute vec4 Name;
+			for (size_t at = 0; (at = vertex.find("attribute ", at)) != std::string::npos;) {
+				size_t name = vertex.find_first_of(" \n", at += 10), end = vertex.find_first_of(";\n", at);
+				if (name < end && end != std::string::npos && vertex[end] == ';') {
+					std::string s = vertex.substr(name + 1, end - name - 1);
+					gl.BindAttribLocation(p.name, GLuint(place(s)), s.c_str());
+				}
+			}
 		gl.LinkProgram(p.name);
 		gl.DeleteShader(v);
 		gl.DeleteShader(f);
@@ -463,6 +483,12 @@ public:
 			char log[2048] = "";
 			gl.GetProgramInfoLog(p.name, sizeof log, nullptr, log);
 			error = std::string("link: ") + log;
+			if (caps_.old)
+				for (GLuint s : {v, f}) { // which are only compiled now
+					*log = 0;
+					gl.GetShaderInfoLog(s, sizeof log, nullptr, log);
+					error += log;
+				}
 			gl.DeleteProgram(p.name);
 			return {};
 		}
@@ -480,6 +506,7 @@ public:
 			u.name = name;
 			if (size_t b = u.name.find('['); b != std::string::npos) u.name.resize(b);
 			u.count = size;
+			if (std::any_of(p.uniforms.begin(), p.uniforms.end(), [&](const Uniform &o) { return o.name == u.name; })) continue; // vitaGL tells those of both parts
 			switch (type) {
 			case GL_FLOAT: u.type = Uniform::f; break;
 			case GL_FLOAT_VEC2: u.type = Uniform::v2; break;
@@ -496,6 +523,13 @@ public:
 			}
 			p.uniforms.push_back(u);
 			p.places.push_back(place);
+		}
+		if (caps_.old) {
+			Uniform u;
+			u.type = Uniform::v4;
+			u.name = "ConstantColor";
+			p.uniforms.push_back(u);
+			p.places.push_back(AS_ATTRIBUTE);
 		}
 		return {programs.add(p)};
 	}
@@ -524,6 +558,10 @@ public:
 	void uniform(Program id, int which, const float *v, int count) override
 	{
 		Prog &p = programs[id.n];
+		if (p.places[size_t(which)] == AS_ATTRIBUTE) {
+			memcpy(p.constant, v, sizeof p.constant);
+			return;
+		}
 		if (program_ != p.name) {
 			gl.UseProgram(program_ = p.name);
 			used = {};
@@ -628,7 +666,7 @@ public:
 		if (pass.depth && !pass.keepDepth) {
 			GLenum z = textures[pass.depth.n].d.format == Format::depth24s8 ? GL_DEPTH_STENCIL_ATTACHMENT : GL_DEPTH_ATTACHMENT;
 			gl.BindFramebuffer(GL_FRAMEBUFFER, f.name);
-			gl.InvalidateFramebuffer(GL_FRAMEBUFFER, 1, &z);
+			if (gl.InvalidateFramebuffer) gl.InvalidateFramebuffer(GL_FRAMEBUFFER, 1, &z);
 		}
 	}
 	int fromBelow(int y, int h) const { return pass.colour ? y : targetH - y - h; }
@@ -646,7 +684,7 @@ public:
 		cut = *r;
 		gl.Scissor(r->x, fromBelow(r->y, r->h), r->w, r->h);
 	}
-	void rest(GLuint i) { i == Layout::COLOUR ? gl.VertexAttrib4f(i, 1, 1, 1, 1) : gl.VertexAttrib4f(i, 0, 0, 0, 1); }
+	void rest(GLuint i) { i == Layout::COLOUR || (caps_.old && i == CONSTANT) ? gl.VertexAttrib4f(i, 1, 1, 1, 1) : gl.VertexAttrib4f(i, 0, 0, 0, 1); }
 	void use(Pipeline id) override
 	{
 		if (used == id) return;
@@ -696,9 +734,19 @@ public:
 		index.at = at;
 		wide = w;
 	}
+	static constexpr GLint AS_ATTRIBUTE = -2;
+	float constant[4] = {1, 1, 1, 1}; // as the attribute has it now
+	GLuint places() const { return caps_.old ? GLuint(PLACES) : 8; }
 	void ready()
 	{
 		counts.draws++;
+		if (caps_.old) {
+			const float *c = programs[now.program.n].constant;
+			if (memcmp(c, constant, sizeof constant)) {
+				memcpy(constant, c, sizeof constant);
+				gl.VertexAttrib4f(CONSTANT, c[0], c[1], c[2], c[3]);
+			}
+		}
 		if (!pointers) return;
 		pointers = false;
 		static const GLenum type[] = {GL_FLOAT, GL_UNSIGNED_BYTE, GL_BYTE, GL_UNSIGNED_SHORT, GL_SHORT, GL_UNSIGNED_BYTE, GL_UNSIGNED_SHORT};
@@ -711,7 +759,7 @@ public:
 			gl.VertexAttribPointer(a.location, a.size, type[size_t(a.kind)], norm, now.layout.stride[a.buffer], reinterpret_cast<const void *>(slot[a.buffer].at + a.offset));
 			on |= 1u << a.location;
 		}
-		for (GLuint i = 0; i < 8; i++) {
+		for (GLuint i = 0; i < places(); i++) {
 			if ((on ^ enabled) >> i & 1) {
 				if (on >> i & 1) gl.EnableVertexAttribArray(i);
 				else {

@@ -1,0 +1,20 @@
+A program that does not compile gives an error, which the game can live with, and does not end the app. On top of tools/vita/gl.patch.
+
+diff --git a/source/custom_shaders.c b/source/custom_shaders.c
+index de357bc..1de4944 100644
+--- a/source/custom_shaders.c
++++ b/source/custom_shaders.c
+@@ -2582,13 +2582,11 @@ void glLinkProgram(GLuint progr) {
+ #endif
+ 				vgl_compile_shader(p->fshader, GL_TRUE);
+ 			}
+-#ifndef SKIP_ERROR_HANDLING
+ 			if (!p->vshader->prog || !p->fshader->prog) {
+ 				vgl_log("%s:%d: %s: %s shader failed to compile.\n", __FILE__, __LINE__, __func__, p->fshader->prog ? "vertex" : "fragment");
+ 				glsl_sema_mode = VGL_MODE_POSTPONED;
+ 				return;
+ 			}
+-#endif
+ 		}
+ 
+ 		// Setting progressive default attribute bindings

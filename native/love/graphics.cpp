@@ -213,6 +213,10 @@ void main() {
 	love_PixelColor = effect(VaryingColor, MainTex, VaryingTexCoord.st, dgms_Coord);
 }
 )";
+std::string oldNames(const std::string &n) // what LOVE 11 calls ours
+{
+	return n == "ClipSpaceFromLocal" ? "dgms_All" : n == "ViewSpaceFromLocal" ? "dgms_Turn" : n == "ClipSpaceFromView" ? "dgms_Page" : n;
+}
 bool has(const std::string &s, const char *function) // "vec4 effect ("
 {
 	size_t at = 0;
@@ -246,6 +250,8 @@ Ref<Shader> build(const std::string &a, const std::string &b)
 	const std::string head = dev->caps().program;
 	std::string vertex = head + withHigh("highp") + VERTEX + (v.empty() ? "vec4 position(mat4 all, vec4 v) { return all * v; }\n" : plain(v)) + VERTEX_MAIN;
 	std::string pixel = head + withHigh("mediump") + PIXEL + (f.empty() ? "vec4 effect(vec4 c, Image t, vec2 uv, vec2 p) { return texture(t, uv) * c; }\n" : plain(f)) + PIXEL_MAIN;
+	const bool old = dev->caps().old;
+	if (old) vertex = oldVertex(v), pixel = oldPixel(f, has(f, "void effect"));
 	std::string error;
 	Program p = dev->program(vertex, pixel, error);
 	if (!p) fail("Error validating shader code:\n%s", error.c_str());
@@ -253,7 +259,7 @@ Ref<Shader> build(const std::string &a, const std::string &b)
 	s->p = p;
 	const auto &us = dev->uniforms(p);
 	for (size_t i = 0; i < us.size(); i++) {
-		const std::string &n = us[i].name;
+		const std::string n = old ? oldNames(us[i].name) : us[i].name;
 		int at = int(i);
 		if (n == "dgms_All") s->all = at;
 		else if (n == "dgms_Turn") s->turn = at;
@@ -323,9 +329,12 @@ void ready(Shader &sh, const Layout &layout, Shape shape, Picture *main, const M
 		sh.m = m;
 		float k = st().canvas ? 1 : screen.scale; // units of the window may be more than a px
 		float sx = 2 * k / page[0], sy = -2 * k / page[1];
-		float flat[16] = {sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, -0.1f, 0, -1, 1, 0, 1};
+		const bool over = dev->caps().old && s.canvas; // there the matrix turns the rows of a canvas, else the end of the program does
+		const float up = over ? -1.f : 1.f;
+		sy *= up;
+		float flat[16] = {sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, -0.1f, 0, -1, up, 0, 1};
 		float turn[16] = {m.a, m.b, 0, 0, m.c, m.d, 0, 0, 0, 0, 1, 0, m.e, m.f, 0, 1};
-		float all[16] = {m.a * sx, m.b * sy, 0, 0, m.c * sx, m.d * sy, 0, 0, 0, 0, -0.1f, 0, m.e * sx - 1, m.f * sy + 1, 0, 1};
+		float all[16] = {m.a * sx, m.b * sy, 0, 0, m.c * sx, m.d * sy, 0, 0, 0, 0, -0.1f, 0, m.e * sx - 1, m.f * sy + up, 0, 1};
 		if (sh.all >= 0) dev->uniform(sh.p, sh.all, all, 1);
 		if (sh.turn >= 0) dev->uniform(sh.p, sh.turn, turn, 1);
 		if (sh.flat >= 0 && moved) dev->uniform(sh.p, sh.flat, flat, 1);
@@ -975,7 +984,7 @@ void readLayout(lua_State *L, int t, Layout &l)
 			lua_getfield(L, e, "location");
 			a.location = lua_isnil(L, -1) ? uint8_t(255) : uint8_t(integer(L, -1));
 		}
-		if (!name.empty()) a.location = name == "VertexPosition" ? 0 : name == "VertexTexCoord" ? 1 : name == "VertexColor" ? 2 : uint8_t(other++);
+		if (!name.empty()) a.location = name == "VertexPosition" ? 0 : name == "VertexTexCoord" ? 1 : name == "VertexColor" ? 2 : dev->caps().old ? uint8_t(place(name)) : uint8_t(other++);
 		a.size = uint8_t(size);
 		a.offset = uint16_t(at);
 		at += size_t(bytes * size);
@@ -1687,8 +1696,8 @@ int getSupported(lua_State *L)
 	sscanf(v, "%d.%d", &major, &minor);
 	bool four = c.es ? major * 10 + minor >= 31 : major * 10 + minor >= 43;
 	lua_newtable(L);
-	for (const char *k : {"glsl3", "fullnpot", "shaderderivatives", "instancing", "multicanvasformats", "pixelshaderhighp", "clampzero", "lighten"}) lua_pushboolean(L, 1), lua_setfield(L, -2, k);
-	return lua_pushboolean(L, four), lua_setfield(L, -2, "glsl4"), 1;
+	for (const char *k : {"glsl3", "fullnpot", "shaderderivatives", "instancing", "multicanvasformats", "pixelshaderhighp", "clampzero", "lighten"}) lua_pushboolean(L, !c.old || (strcmp(k, "glsl3") && strcmp(k, "instancing"))), lua_setfield(L, -2, k);
+	return lua_pushboolean(L, four && !c.old), lua_setfield(L, -2, "glsl4"), 1;
 }
 int getSystemLimits(lua_State *L)
 {

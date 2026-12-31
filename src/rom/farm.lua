@@ -3,8 +3,8 @@
 -- level },
 --     race = whose EXP it gives every day or "all", exp = { EXP by level }, food = { kg by level }, picture = { number
 --       of its map by level },
---     good, bad = races it suits or nil, price, renovate = { size = { price by level }, exp, food } },     a missing
---       level does not exist
+--     good, bad = races it suits or nil, ground = its bit in the conditions of favours, price,
+--     renovate = { size = { price by level }, exp, food } },     a missing level does not exist
 --   goods[kind] = { id, name, text, category, levels = { { days = until the next level or nil, training = id or nil,
 --     effect = EFFECT,
 --     price, sell, text, sprites = { field sprites },
@@ -126,6 +126,7 @@ function M.load(r, a9, ov, base, cfg, names, row, text, said)
     end
     local who = ov:s8(p + 0x1A)
     local f = { id = t, rate = {}, race = who == 9 and "all" or who - 1, good = race(p + 0x36), bad = race(p + 0x38) }
+    f.ground = who == 9 and 4 or who - 1 -- 0x0208B23C
     for i = 0, 7 do
       f.rate[i] = s16(p + 2 * i)
     end

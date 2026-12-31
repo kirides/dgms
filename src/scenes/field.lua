@@ -624,7 +624,24 @@ end
 function Field:fought()
   self.ahead = Gaze.still()
   local f = App.content.game.farm
-  if f and f.battle then self.farm:notify(select(2, Farm.pass(App.state, App.content, f.battle))) end
+  if f and f.holds then self.farm:stop() end -- the battle needs the upper screen
+  if f and f.battle then self.farm:notify(Farm.fought(App.state, App.content)) end
+end
+
+-- The clock of the farm, once each field step. In World DS (farm.holds) it runs during talks and scenes as well, unless
+-- the script has put the farm view away (0xD7). It stands while the view shows a deed, and until the question about the
+-- report is answered (0x02287588; measured in melonDS). The end of a day waits for the end of a talk.
+function Field:farmClock()
+  local farm, busy = App.content.game.farm, self.events.busy
+  if farm and farm.holds then
+    local report = App.farmReport
+    if self.farm:telling() or busy and self.farm.away or report and report.unread then return end
+  elseif busy then
+    return
+  end
+  local over, deed = Farm.pass(App.state, App.content, Field.passed(App.state, farm))
+  self.farm:notify(deed)
+  if over and not busy then self:day() end
 end
 
 -- Ticks for the clock of the farm since the last call: a field step is one. Where the clock runs all the time, the
@@ -733,6 +750,8 @@ function Field:step()
   self.farm:step(self.events.busy)
   self.calm = self.calm or Mods.tell(App.content, "calm", App.state, App.content, self) -- also before the first step
   if Mods.tell(App.content, "tick", App.state, App.content, self) then return true end
+  local holds = App.content.game.farm and App.content.game.farm.holds
+  if holds then self:farmClock() end
   if self.events.busy then
     self.walking = false
     return false
@@ -745,9 +764,7 @@ function Field:step()
     local names = App.canDigivolve
     self.toast, App.canDigivolve = { text = T("field.candigivolve", table.concat(names, ", "), #names), t = 5 }, nil
   end
-  local over, deed = Farm.pass(App.state, App.content, Field.passed(App.state, App.content.game.farm))
-  self.farm:notify(deed)
-  if over then self:day() end
+  if not holds then self:farmClock() end
   local vx, vy = self:heading()
   if not self.look then self:hurry(vx, vy) end
   if vx == 0 and vy == 0 then

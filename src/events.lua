@@ -293,6 +293,11 @@ function E:battle(q, done)
   end, nil, self.field:battlefield()))
 end
 
+-- The script opens the farm view or puts it away
+function E:farmView(on)
+  if self.field and self.field.farm then self.field.farm:put(not on) end
+end
+
 -- Who says it, for the balloon: what he covers of the view, or one of the fixed places (numbers from -1 down)
 function E:speaker(q)
   if q.strip and Strip.has() then

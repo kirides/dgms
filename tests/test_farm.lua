@@ -439,17 +439,38 @@ do
       return l[k]
     end
   end
-  -- time: a deed at every eighth, steps stop there, none when the day ends
+  -- time: a deed at every eighth, also at the end of the day, which is over with the next step
   local over, d = F.pass(z, content, 9, rolls())
   assert(not over and not d)
-  over, d = F.pass(z, content, 25, rolls(1, 9))
-  assert(
-    z.dayTime == 10 and d.good == 87 and d.kind == "money" and z.money == 100 and z.deeds[1] == d,
-    "the rest of a battle is lost"
-  )
-  z.dayTime = 75
-  over, d = F.pass(z, content, 25, rolls())
-  assert(over and not d)
+  over, d = F.pass(z, content, 1, rolls(1, 9))
+  assert(z.dayTime == 10 and d.good == 87 and d.kind == "money" and z.money == 100 and z.deeds[1] == d)
+  z.dayTime = 79
+  over, d = F.pass(z, content, 1, rolls(1, 9))
+  assert(not over and d and z.dayTime == 80 and z.money == 200)
+  over, d = F.pass(z, content, 1, rolls())
+  assert(over and not d and z.dayTime == 80)
+  z.dayTime = 79
+  over, d = F.pass(z, content, 1, rolls(1, 100))
+  assert(over and not d, "nobody did anything")
+  -- a battle stops at the next eighth, the rest is lost; the turn comes afterwards, but not at the end of the day
+  local fight = content.game.farm.battle
+  content.game.farm.battle, z.dayTime = 25, 9
+  F.fought(z, content, rolls())
+  assert(z.dayTime == 10 and z.due)
+  over, d = F.pass(z, content, 1, rolls(1, 9))
+  assert(not over and d and z.dayTime == 10 and not z.due and z.money == 300)
+  F.fought(z, content, rolls())
+  assert(z.dayTime == 10 and z.due, "right at an eighth it takes no time, but brings a turn")
+  z.due, z.dayTime = nil, 75
+  F.fought(z, content, rolls())
+  assert(z.dayTime == 80 and not z.due and F.pass(z, content, 1, rolls()))
+  content.game.farm.battle, z.dayTime = 3, 12
+  F.fought(z, content, rolls())
+  assert(z.dayTime == 15 and not z.due)
+  content.game.farm.battle, z.money, z.deeds = fight, 100, { d }
+  a.loyalty, a.told = 9, 9
+  assert(F.turn(z, content, 1, rolls(1, 100)) == nil, "it has complained in a talk")
+  a.loyalty, a.told = 50, nil
   -- which: friendship, rest, finds by rank, nothing
   local function turn(...) return F.turn(z, content, 1, rolls(...)) end
   d = turn(1, 3)

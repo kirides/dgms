@@ -39,6 +39,7 @@
 #         the name of its texture coordinates, which are taken as they are, and with "level": that of a shared mesh to take
 #   floors: [[x, y, height], ...]: px of the area without its margin, where the floor is another one than what one sees there
 #   backs: { place: "rrggbb" }: the colour behind everything there, where it is another one than in the game
+#   sheets: what lies around the maps as one cloth, like the leaves of a forest seen from above: none of its pieces is left out
 #   flat: { level: units }: how far what is painted on may lie before what is behind it, to be left to the texture
 #   only, except: { number of a part: [place, ...] }: it is shown while the player is there, or is not there
 #
@@ -272,8 +273,8 @@ for c in AREA.get("around", []):
             if outside(at.x, at.y) < AROUND: many.setdefault(o.data.name, []).append(o)
             continue
         if not needed(o): continue
-        n, kind = copy_of(o, "around")
-        if cut(n.data): lands.append((n, "around"))
+        kind = "around sheet" if o.name in AREA.get("sheets", []) else "around"; n = copy_of(o, kind)[0]
+        if cut(n.data): lands.append((n, kind))
         else: bpy.data.objects.remove(n)
 if FLOOR and water:
     n, kind = copy_of(max(water, key=lambda o: (o.matrix_world @ o.data.vertices[0].co).z), "ground"); cut(n.data)
@@ -643,7 +644,7 @@ def sorted_pieces(small, want, way=False):
     return a, n, max(want - used_, 12 * len(round_) if round_ else 0), crown
 
 def reduced(small, kind, n, want):
-    pieces = sorted_pieces(small, want, any(b in kind.lower() for b in WAYS)) if want < n and kind != "ground" else None
+    pieces = sorted_pieces(small, want, any(b in kind.lower() for b in WAYS)) if want < n and kind != "ground" and "sheet" not in kind else None
     crown = pieces and pieces[3]
     if pieces: _, n, want, _ = pieces
     if want < n:

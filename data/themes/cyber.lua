@@ -111,6 +111,23 @@ return {
     danger = { 1, 0.4, 0.25 },
     enemy = { 1, 0.32, 0.55 },
   },
+  -- the end of a won battle, see `summary` in data/ui/battle.lua
+  summary = {
+    wash = { 0.01, 0.05, 0.13 },
+    far = 0.25,
+    cut = true,
+    lean = true,
+    ink = night,
+    trough = night,
+    plate = { { 0.04, 0.23, 0.47 }, { 0.02, 0.07, 0.19 } },
+    edge = { 0.3, 0.88, 1 },
+    glow = { 0.05, 0.6, 1 },
+    hot = { 1, 0.82, 0.25 },
+    had = { 0.22, 0.9, 1 },
+    top = { 0.3, 0.88, 1 },
+    hint = { 0.62, 0.9, 1 },
+    dim = { 0.56, 0.68, 0.78 },
+  },
   rail = { width = 42, height = 25, rise = 9, gap = 1.5 }, -- rise: how much higher the right side of a tile is
   -- the page: upper left, upper right, lower right, lower left
   sky = { { 0.03, 0.06, 0.32 }, { 0.02, 0.32, 0.48 }, { 0.02, 0.17, 0.46 }, { 0.02, 0.04, 0.25 } },

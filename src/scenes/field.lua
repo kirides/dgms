@@ -741,6 +741,10 @@ function Field:step()
     self.walking = false
     return false
   end
+  if App.canDigivolve and not self.toast then -- since the last battle
+    local names = App.canDigivolve
+    self.toast, App.canDigivolve = { text = T("field.candigivolve", table.concat(names, ", "), #names), t = 5 }, nil
+  end
   local over, deed = Farm.pass(App.state, App.content, Field.passed(App.state, App.content.game.farm))
   self.farm:notify(deed)
   if over then self:day() end

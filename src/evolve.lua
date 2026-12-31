@@ -211,6 +211,17 @@ function E.options(state, content, m)
   return sorted(content, out)
 end
 
+-- The forms that m can take now: { [species] = true }
+function E.ready(state, content, m)
+  local out = {}
+  for _, o in ipairs(E.options(state, content, m)) do
+    local ok = o.ok
+    if content.species[o.id].asks then ok = not o.unknown and select(2, E.lines(state, content, m, o.id)) end
+    if ok then out[o.id] = true end
+  end
+  return out
+end
+
 -- { ok = all are met, needs = { { type, value, ok, have, want }, ... } }
 function E.check(state, content, m, needs, kinds)
   local row = { ok = true, needs = {} }

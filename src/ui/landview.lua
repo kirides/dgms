@@ -240,9 +240,11 @@ local function shaders()
     #ifdef PIXEL
     uniform vec3 more; // brighter, or darker
     uniform vec4 veil; // only its outline in this colour
+    uniform vec2 part; // a line of the canvas, and 1: only what is above it, -1: only what is below, 0: all
     ]] .. Undersea.wets() .. [[
     vec4 effect(vec4 c, Image t, vec2 uv, vec2 p) {
       vec4 k = Texel(t, uv) * c;
+      k.a *= step(0.0, part.y * (part.x - p.y));
       k.rgb = wet(clamp(k.rgb + more, vec3(0.0), vec3(1.0)), p);
       return veil.a > 0.0 ? vec4(veil.rgb, k.a * veil.a) : k;
     }
@@ -935,7 +937,8 @@ local function upright(eye, mx, my, fine, x, y, h, over, draw)
     before = Land.depth(eye, into - NEARER)
     local _, ty, _, up = Land.spot(eye, x, y - TALL, h + TALL)
     people:send("stand", { py, before, my + ty * fine, Land.depth(eye, up - NEARER) })
-    lg.setScissor(0, 0, shown.w, math.max(0, py))
+    -- not with a scissor: on a canvas that is upside down in part on the PS Vita (vitaGL)
+    people:send("part", { py, 1 })
   else
     local _, ty, _, up = Land.spot(eye, x, y - TALL, h + TALL)
     people:send("stand", { py, Land.depth(eye, into - BEFORE), my + ty * fine, Land.depth(eye, into + (up - into) * LEAN - BEFORE) })
@@ -951,11 +954,11 @@ local function upright(eye, mx, my, fine, x, y, h, over, draw)
     by = my + by * fine
     if by > py + 0.5 then
       people:send("stand", { py, before, by, Land.depth(eye, near - NEARER) })
-      lg.setScissor(0, math.max(0, py), shown.w, shown.h - math.max(0, py))
+      people:send("part", { py, -1 })
       draw()
     end
   end
-  lg.setScissor()
+  people:send("part", { 0, 0 })
 end
 
 -- An arrow at a door is on the wall in the picture, or on what is behind it: the next floor around it that one can see,
@@ -1387,7 +1390,7 @@ local function through(mx, my, fine, w, h, use, holed, cut)
   draw(true)
   if square then
     fill(1)
-    -- on the PS Vita a scissor on a canvas is upside down in part (vitaGL), so this one is the same from both sides. Below and
+    -- a scissor is upside down in part, see upright(), so this one is the same from both sides. Below and
     -- above the square nothing changes: all of this is there already.
     local first = math.min(top, h - low)
     lg.setScissor(left, first, right - left, h - 2 * first)

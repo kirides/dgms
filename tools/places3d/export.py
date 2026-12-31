@@ -32,6 +32,7 @@
 #   skip: [part of a name, ...]: these objects are left out, as those that come and go with the story
 #   tint: { but: [number of a part, ...], times, plus: [r, g, b] }: colour * times + plus, for a place whose picture lies like
 #           glass on the one behind it
+#   ways: [[place, place], ...]: a way joins them that is longer than what the pictures show, like a bridge
 #   sea: false: "Water" is left out
 #   fluids: { name of a material: { "colour": [r, g, b], "bright": [r, g, b], "fall": true } }: what is made of it moves in the
 #         game and is no part of the baked ones. fall: it runs down, else it is a surface as of a pool.
@@ -743,7 +744,9 @@ def joined(group):
     copies = []
     for x, _ in group:
         c = x.copy(); c.data = x.data.copy(); scene.collection.objects.link(c); copies.append(c); x.hide_render = True
-    select(copies, copies[0]); bpy.ops.object.join()
+    # Pictures without coordinates of their own take those of the object the others are joined to, so it has to be one with pictures
+    def painted(c): return c.data.uv_layers and any(m and m.node_tree and any(n.type == "TEX_IMAGE" for n in m.node_tree.nodes) for m in c.data.materials)
+    select(copies, next((c for c in copies if painted(c)), copies[0])); bpy.ops.object.join()
     return bpy.context.view_layer.objects.active
 
 def pixels(image):
@@ -937,6 +940,7 @@ if PLAN:
             if str(p) not in AREA[kind]: continue
             x, y = AREA["pics"][p]; lines.append(f"    [{AREA[kind][p]}] = {{ {x + AREA['margin']}, {y + AREA['margin']} }},")
         lines.append("  },")
+    if AREA.get("ways"): lines.append("  ways = { " + ", ".join(f"{{ {a}, {b} }}" for a, b in AREA["ways"]) + " },")
     if AREA.get("backs"): lines.append("  backs = { " + ", ".join(f"[{p}] = {{ {', '.join(f'{int(c[k:k + 2], 16) / 255:.3f}' for k in (0, 2, 4))} }}" for p, c in AREA["backs"].items()) + " },")
     lines += [f'  heights = {{ file = "heights.bin", cell = {CELL}, columns = {cols}, rows = {rows}, zero = {zero}, step = {step}{chr(44) + " cover = " + chr(34) + "cover.bin" + chr(34) if covered else ""} }},']
     if level is not None and not FLOOR: lines.append(f"  sea = {{ height = {level * ZK:.2f}, colour = {{ {option('sea', '0.267, 0.220, 0.816')} }} }},")

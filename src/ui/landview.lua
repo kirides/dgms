@@ -90,6 +90,13 @@ local function height(o, x, y)
   end
   return Land.stand(here.area, was, x, y)
 end
+-- The player comes to a place at its edge, often a little beside the ground
+local function feet(field, x, y)
+  local p, map = field.p, field.map
+  if not (p and map and map.blocked) or not Land.fresh(stood[p], x, y) then return height(p, x, y) end
+  stood[p] = Land.enter(here.area, x, y, function(dx, dy) return not map.blocked(p.x + dx, p.y + dy) end)
+  return height(p, x, y)
+end
 
 -- x, y: px of the area on the ground without height, z: the height, see Land.look
 local STAND = [[
@@ -788,7 +795,7 @@ local function look(field, coming)
   local cx, cy = field:camera(coming, Settings.landView ~= "straight")
   local at = here.area.places[field.index]
   local x, y = field.p.x + at[1], field.p.y + at[2]
-  local floor_ = height(field.p, x, y)
+  local floor_ = feet(field, x, y)
   local h = here.h or floor_
   if here.t ~= field.t then h = h + (floor_ - h) * SMOOTH end
   if math.abs(floor_ - h) < 0.1 then h = floor_ end
@@ -1354,7 +1361,7 @@ local function hole(field, eye, mx, my, fine, at, scene)
   local want = not eye.free and not field.p.hidden and Land.covered(here.area, x, y) and 1 or 0
   open = here.fresh and want or open + (want - open) * OPENS
   if open < 0.05 then return nil end
-  local h = height(field.p, x, y)
+  local h = feet(field, x, y)
   local sx, sy = Land.spot(eye, x, y, h)
   local dx, dy = x - eye.x, y + h - eye.y
   local holed = Undersea.land(scene, here.area, true) or holed

@@ -159,6 +159,10 @@ for px = 214, 240, 2 do
 end
 assert(was.h == 40)
 assert(Land.stand(area, was, 100, 50) == 0, "put somewhere else")
+-- Who arrives beside the ground stands as high as that
+assert(Land.fresh(nil, 9, 9) and Land.fresh(was, 200, 50) and not Land.fresh(was, 104, 50))
+assert(Land.enter(area, 190, 50, function(dx) return dx >= 12 end).h == 40 and Land.enter(area, 190, 50, function() return true end).h == 0)
+assert(Land.enter(area, 190, 50, function() return false end).h == 0, "no ground close by")
 
 -- Its places as one world: joined where the exit of one lies where one arrives in the other
 local infos = {
@@ -183,6 +187,9 @@ assert(region == Land.region(content, area) and region.land == area and #region.
 local one, two = region.places[1], region.places[2]
 assert(one.place == 1 and one.joins[0] == 2 and not one.joins[1] and not one.joins[2], "far away, or not in the area")
 assert(two.x == 200 and two.y == 20 and two.joins[0] == 1)
+area.region, area.ways = nil, { { 2, 1 } }
+assert(not Land.check(area) and Land.region(content, area).places[1].joins[1] == 2, "a way that is longer")
+area.region, area.ways = nil, nil
 
 -- What can't be drawn is not tried again
 Land.fail(area, "a test")

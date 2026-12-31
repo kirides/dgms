@@ -153,6 +153,9 @@ function M.railRoom(n)
   return R.size - R.offset[1] + 40, View.h * R.anchor[2] + R.offset[2] + 60 + n * (R.size + 3)
 end
 
+-- What the tiles themselves cover at the right edge, for the enemies beside them (M.crowd in modern.lua)
+function M.railWidth() return L.enemyLine.right - 40 end
+
 -- The turn order: order[1] is next or has its turn
 local TURN = { 10, 9, 8, 7, classic = { "tiny" } }
 function M.rail(order)

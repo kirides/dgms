@@ -70,6 +70,42 @@ for _, w in ipairs({ 480, 640, 840 }) do
   assert(boss.pos[1] + 143 * scale <= w - 43, "and beside the turn order")
 end
 
+-- several large ones, in every number and at every width: beside each other, clear of the turn order and of the message
+size[3], size[4], App.content.species[3], App.content.species[4] = { 144, 181 }, { 183, 133 }, {}, {}
+for _, w in ipairs({ 480, 640, 840 }) do
+  View.w = w
+  for _, places in ipairs({ { 2, 4 }, { 1, 3, 5 }, { 1, 2, 3, 4 }, { 1, 2, 3, 4, 5 } }) do
+    for _, ids in ipairs({ { 3, 3 }, { 4, 4 }, { 3, 4 }, { 1, 3 }, { 1, 1 } }) do
+      local b, before = { party = {}, enemies = {} }, nil
+      for i, place in ipairs(places) do
+        b.enemies[i] = { id = ids[i % 2 + 1], place = place, enemy = true }
+      end
+      M.layoutUnits(b)
+      for _, e in ipairs(b.enemies) do
+        local sw, sh = size[e.id][1], size[e.id][2]
+        local s, what = e.box / math.max(sw, sh), ("%d of %d at %d"):format(e.place, #places, w)
+        local left, right, top = e.pos[1] - sw * s / 2, e.pos[1] + sw * s / 2, e.pos[2] - sh * s
+        assert(left >= L.crowd.edge - 0.01 and right <= w - 43.9, "inside, " .. what)
+        assert(top >= (left < 304 and L.crowd.message or L.crowd.top) - 0.01, "below the message, " .. what)
+        assert(s >= L.crowd.least - 0.01 and M.stand(b, e) == e.pos[1], what)
+        if before and before.id == e.id then assert(before.box == e.box, "alike, " .. what) end
+        before = e
+      end
+    end
+  end
+end
+-- those that fit stand where they always did, at their usual size
+View.w = 640
+do
+  local b = { party = {}, enemies = { { id = 1, place = 2, enemy = true }, { id = 1, place = 4, enemy = true } } }
+  M.layoutUnits(b)
+  assert(
+    b.enemies[1].box == M.box(60, 80, L.spriteSize, 999, 999)
+      and math.abs(b.enemyLine.from[1] - L.enemyLine.from[1]) < 1e-9
+  )
+end
+View.w = 840
+
 -- enemies with a walking sprite show it if the player likes, and never one made of parts
 local Settings = require("src.settings")
 App.content.species[1].walker = 7

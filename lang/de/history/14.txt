@@ -4,6 +4,7 @@
 - Die Technikliste im modernen Kampfbildschirm zeigt wie das Original die Wirkung jeder Technik, also ihre Stärke.
 - Das Ende eines gewonnenen Kampfes im modernen Kampfbildschirm hat eine neue Übersicht: Jedes Digimon aus Team und Reserve hat einen EP-Balken, der sich füllt und neue Level zeigt, etwa von 22 auf 24, dazu die gewonnenen Bits, das Futter und die Items. Ein Druck beendet das Zählen, der nächste geht weiter. Sie sieht in jedem Theme anders aus.
 - Nach so einem Kampf sagt eine kurze Meldung auf der Karte, wer seitdem digitieren kann.
+- Moderner Kampfbildschirm: Die Einstellung „Gegner wie auf der Karte“ heißt jetzt „Gegner-Sprites“ und bietet „Kampf“ und „Karte“. Große Kampf-Sprites in Gruppen von bis zu fünf stehen weiter auseinander und werden, wo der Platz fehlt, alle gleich verkleinert, damit sie nicht mehr einander, die Meldung oder die Zugreihenfolge verdecken.
 
 ## Mods
 - Neuer Mod für alle Spiele: Wilde Digimon auf der Karte. Statt zufälliger Begegnungen siehst du die wilden Digimon umherlaufen, und eine Berührung beginnt den Kampf. Läufst du in ihr Blickfeld, bemerken sie dich und folgen dir fünf Sekunden lang, etwas langsamer als du. Berührst du eins von hinten, ist dein Team in der ersten Runde zuerst dran; erwischt dich eins von hinten, sind es die Gegner. Eine Option bestimmt, ob das stärkste, das schwächste oder irgendein Digimon einer Gruppe zu sehen ist.

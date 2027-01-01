@@ -279,6 +279,21 @@ do
         end
       end, hole)
       assert(all == 0 and some > 0 and some < 60, some)
+      -- with a free view to the one the eye looks at, only what stands in the line to him is left out
+      if deep then
+        local left = {}
+        Land.seen(eye, pieces, 200, 200, 100, 100, function(first, n)
+          for k = (first - 1) / 300 + 1, (first - 1 + n) / 300 do
+            left[k] = true
+          end
+        end, nil, #at)
+        for k, p in ipairs(at) do
+          local x, y, _, into = Land.spot(eye, p[1], p[2] - p[3], p[3])
+          local line = into < -0.11 * eye.far and x * x + (y - 2) ^ 2 < 6 ^ 2
+          assert(not (left[k] and line), ("piece %d is in the way, %d degrees"):format(k, yaw))
+          if drawn[k] and not left[k] then assert(into < 0 and x * x + y * y < 120 ^ 2, ("piece %d stays, %d degrees"):format(k, yaw)) end
+        end
+      end
       local cos, sin = math.cos(math.rad(yaw)), math.sin(math.rad(yaw))
       for k, p in ipairs(at) do
         local x, y = Land.spot(eye, p[1], p[2] - p[3], p[3])

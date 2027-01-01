@@ -868,7 +868,7 @@ local function landscape(part, eye, mx, my, fine, w, h, hole, shader)
     lg.draw(mesh)
   end
   if not pieces then return draw(1, part.spec.corners, true) end
-  Land.seen(eye, pieces, mx / fine, (w - mx) / fine, my / fine, (h - my) / fine, draw, hole)
+  Land.seen(eye, pieces, mx / fine, (w - mx) / fine, my / fine, (h - my) / fine, draw, hole, eye.behind and part.spec.things)
 end
 
 -- Everything that flows, but the sea. seen(p): is it in the view? films: what lies on water that is part of the land,

@@ -7,6 +7,7 @@ import re
 import numpy as np
 
 CELL, BYTES = 64, 20
+HOUSE = 192  # as in pieces.py
 SPACE = (1, 2, 2 / 3 ** .5)  # as in pieces.py
 
 
@@ -28,10 +29,16 @@ def main(area):
     if not found: raise SystemExit(area + ": no simplest meshes")
     all, where = [], {}
     for part, line in found.items():
-        if re.search(r"\blit = |\bsprite = ", line): continue
+        if re.search(r"\bsprite = ", line): continue
         n = int(re.search(r"vertices = (\d+)", line)[1]); data = open(f"{area}/{re.search(r'file = .([^\"]+)', line)[1]}", "rb").read()
         p = np.frombuffer(data[:n * BYTES], np.uint8).reshape(n, BYTES)[:, :12].copy().view("<f4") * SPACE
-        t = p[np.frombuffer(data[n * BYTES:], "<u2").reshape(-1, 3)]; t = np.round(t * 4) / 4
+        t = p[np.frombuffer(data[n * BYTES:], "<u2").reshape(-1, 3)]
+        if "lit = true" in line:  # of the things only houses are walls: what may be left out comes first, see pieces.py
+            things = re.search(r"things = (\d+)", line)
+            if not things: continue
+            pieces = np.array(re.search(r"pieces = \{([^}]*)", line)[1].split(","), int).reshape(-1, 5); to = np.cumsum(pieces[:, 0]) // 3
+            t = np.concatenate([t[:0]] + [t[b - k[0] // 3:b] for k, b in list(zip(pieces, to))[int(things[1]):] if k[4] > HOUSE / 2])
+        t = np.round(t * 4) / 4
         flat = np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1) < 1e-3
         # nobody gets near mountains at the horizon
         for x in t[~flat & (abs(t).reshape(-1, 9).max(1) < 8191)]:

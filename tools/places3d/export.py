@@ -1124,7 +1124,12 @@ def part(group, whole, lname, l, i):
         return [(o, k, n, min(want, cap)) for o, k, n, want in things]
     wanted = sum(x[3] for x in small)
     large = shared(large, max(l["most"] * .7, l["most"] - wanted)); room = l["most"] - sum(x[3] for x in large)
-    small.sort(key=lambda x: -x[0].dimensions.length * (4 if any(b in x[1].lower() for b in THIN + BUILT + ("terminal", "tree")) else 1)); most = int(room / min(24, l["least"]))
+    small.sort(key=lambda x: -x[0].dimensions.length * (4 if any(b in x[1].lower() for b in THIN + BUILT + ("terminal", "tree")) else 1))
+    most = 0; left = room + .5  # a strip of two triangles takes no more than these, else a few such things would all be left out
+    for x in small:
+        left -= min(24, l["least"], x[3])
+        if left < 0: break
+        most += 1
     for x in small[most:]: bpy.data.objects.remove(x[0])
     whole_ = AREA.get("whole", [])
     low = reduced_well([(o, k, n, n if o.get("whole") or any(w in k for w in whole_) else want) for o, k, n, want in large + shared(small[:most], room)], l)

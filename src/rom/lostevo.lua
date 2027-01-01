@@ -10,6 +10,7 @@ local Shared = require("src.rom.shared")
 local delta = require("src.rom.delta")
 local Disk = require("src.diskcache")
 local Lang = require("src.lang")
+local Fold = require("src.fold")
 local lepak = require("src.rom.lepak")
 local lefarm = require("src.rom.lefarm")
 local leitems = require("src.rom.leitems")
@@ -738,7 +739,7 @@ local function addTrees(rom, content)
         colours[i] = pic.palette[i + 16] or pic.palette[i]
       end
       local own = { w = pic.w, h = pic.h, index = pic.index, palette = colours }
-      dark[n] = { w = pic.w, h = pic.h, rgba = Maps.rgba(own) }
+      dark[n] = Fold.add({ w = pic.w, h = pic.h, rgba = Maps.rgba(own) })
     end
     return dark[n]
   end

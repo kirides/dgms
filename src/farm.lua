@@ -355,6 +355,7 @@ function F.pass(state, content, n, rng)
       state.dayTime, state.due = next_, true
     end
   end
+  state.dayTime = state.dayTime or 0 -- a battle came before the first step with a farm
   if state.due then
     state.due = nil
     d = F.turn(state, content, clamp(state.shown or 1, 1, #state.farms), rng or love.math.random)

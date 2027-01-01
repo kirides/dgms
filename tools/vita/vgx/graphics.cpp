@@ -75,9 +75,8 @@ love::graphics::StreamBuffer *Graphics::newStreamBuffer(BufferType type, size_t 
 
 love::graphics::ShaderStage *Graphics::newShaderStageInternal(ShaderStage::StageType stage, const std::string &cachekey, const std::string &source, bool gles)
 {
-	if (stage == ShaderStage::STAGE_VERTEX && source != defaultShaderCode[Shader::STANDARD_DEFAULT][getShaderLanguageTarget()][0].source[stage])
-		throw love::Exception("Vertex shaders are not supported here.");
-	return new ShaderStage(this, stage, source, gles, cachekey);
+	bool standard = source == defaultShaderCode[Shader::STANDARD_DEFAULT][getShaderLanguageTarget()][0].source[stage];
+	return new ShaderStage(this, stage, source, gles, cachekey, standard);
 }
 
 love::graphics::Shader *Graphics::newShaderInternal(love::graphics::ShaderStage *vertex, love::graphics::ShaderStage *pixel)
@@ -198,7 +197,9 @@ void Graphics::setCanvasInternal(const RenderTargets &rts, int w, int h, int pix
 {
 	flushStreamDraws();
 	love::graphics::Canvas *canvas = rts.getFirstTarget().canvas;
-	device.setTarget(canvas ? (vgxRenderTarget *) canvas->getRenderTargetHandle() : nullptr);
+	hasDepth = canvas && rts.depthStencil.canvas && rts.depthStencil.canvas->getPixelFormat() != PIXELFORMAT_STENCIL8;
+	device.setTarget(canvas ? (Device::Target *) canvas->getRenderTargetHandle() : nullptr, hasDepth);
+	applyDepth();
 	targetW = pixelw;
 	targetH = pixelh;
 	projectionMatrix = Matrix4::ortho(0.0, (float) w, (float) h, 0.0, -10.0f, 10.0f); // the first row is the top one everywhere
@@ -231,7 +232,7 @@ void Graphics::applyScissor()
 	std::copy(at, at + 4, edges);
 }
 
-bool Graphics::prepare(const Shader::Input &in, Texture *texture)
+bool Graphics::prepare(const Shader::Input &in, Texture *texture, CullMode cull)
 {
 	if (!Shader::current)
 		return false;
@@ -241,10 +242,13 @@ bool Graphics::prepare(const Shader::Input &in, Texture *texture)
 		applyScissor();
 	if (cut.w == 0 || cut.h == 0)
 		return false;
+	bool turned = states.back().winding == vertex::WINDING_CW;
+	vgxSetCullMode(cull == CULL_NONE ? VGX_CULL_NONE : (cull == CULL_BACK) != turned ? VGX_CULL_BACK : VGX_CULL_FRONT);
 	Matrix4 m(projectionMatrix, getTransform());
 	const Colorf &c = states.back().color;
 	float color[] = {c.r, c.g, c.b, c.a};
-	((Shader *) Shader::current)->prepare(in, m.getElements(), color, edges, exact, texture, targetW, targetH);
+	const Shader::Matrices matrices = {m.getElements(), getTransform().getElements(), projectionMatrix.getElements()};
+	((Shader *) Shader::current)->prepare(in, matrices, color, edges, exact, texture, targetW, targetH);
 	return true;
 }
 
@@ -267,13 +271,16 @@ void Graphics::draw(const DrawCommand &cmd)
 {
 	Timed timed;
 	Shader::Input in(cmd.attributes, cmd.buffers);
-	in.skip = cmd.vertexStart;
-	if (cmd.vertexCount > 65536)
+	const int MOST = cmd.primitiveType == PRIMITIVE_TRIANGLES ? 65535 : 65536; // whole triangles
+	if (cmd.vertexCount > MOST && cmd.primitiveType != PRIMITIVE_TRIANGLES && cmd.primitiveType != PRIMITIVE_POINTS)
 		throw love::Exception("At most 65536 vertices without a vertex map can be drawn at once.");
-	if (prepare(in, cmd.texture))
+	for (int start = 0; start < cmd.vertexCount; start += MOST)
 	{
+		int count = std::min(cmd.vertexCount - start, MOST);
+		in.skip = cmd.vertexStart + start;
 		SceGxmPrimitiveType p = getPrimitive(cmd.primitiveType);
-		drawn(vgxDrawArrays(p, 0, cmd.vertexCount), in, p, cmd.vertexCount, false, cmd.texture);
+		if (prepare(in, cmd.texture, cmd.cullMode))
+			drawn(vgxDrawArrays(p, 0, count), in, p, count, false, cmd.texture);
 	}
 }
 
@@ -282,7 +289,7 @@ void Graphics::draw(const DrawIndexedCommand &cmd)
 	Timed timed;
 	Shader::Input in(cmd.attributes, cmd.buffers);
 	in.index32 = cmd.indexType == INDEX_UINT32;
-	if (prepare(in, cmd.texture))
+	if (prepare(in, cmd.texture, cmd.cullMode))
 	{
 		SceGxmPrimitiveType p = getPrimitive(cmd.primitiveType);
 		drawn(vgxDrawElements(p, in.index32 ? SCE_GXM_INDEX_FORMAT_U32 : SCE_GXM_INDEX_FORMAT_U16,
@@ -304,13 +311,15 @@ void Graphics::drawQuads(int start, int count, const vertex::Attributes &attribu
 	}
 }
 
-void Graphics::clear(OptionalColorf c, OptionalInt, OptionalDouble)
+void Graphics::clear(OptionalColorf c, OptionalInt, OptionalDouble depth)
 {
-	if (!c.hasValue)
+	depth.hasValue = depth.hasValue && hasDepth;
+	if (!c.hasValue && !depth.hasValue)
 		return;
 	flushStreamDraws();
 	Timed timed;
 	const Colorf &v = c.value;
+	float z = depth.hasValue ? std::min(std::max((float) depth.value, 0.0f), 1.0f) : 1.0f;
 	float rgba[] = {v.r, v.g, v.b, v.a};
 	uint32_t whole = 0;
 	for (float &f : rgba)
@@ -320,7 +329,7 @@ void Graphics::clear(OptionalColorf c, OptionalInt, OptionalDouble)
 	}
 	if (!device.isOpen() && !states.back().scissor)
 	{
-		device.open(true, whole);
+		device.open(c.hasValue, whole, depth.hasValue, z);
 		scissorDirty = true;
 		return;
 	}
@@ -343,14 +352,24 @@ void Graphics::clear(OptionalColorf c, OptionalInt, OptionalDouble)
 	}
 	Shader::Input in(&attributes, &buffers);
 	Matrix4 none;
-	((Shader *) Shader::standardShaders[Shader::STANDARD_DEFAULT])->prepare(in, none.getElements(), rgba, edges, exact, nullptr, targetW, targetH);
+	float m[16];
+	std::copy(none.getElements(), none.getElements() + 16, m);
+	m[14] = z * 2.0f - 1.0f;
+	const Shader::Matrices matrices = {m, none.getElements(), none.getElements()};
+	((Shader *) Shader::standardShaders[Shader::STANDARD_DEFAULT])->prepare(in, matrices, rgba, edges, exact, nullptr, targetW, targetH);
+	vgxSetCullMode(VGX_CULL_NONE);
+	vgxSetDepthTest(depth.hasValue, SCE_GXM_DEPTH_FUNC_ALWAYS);
+	vgxSetDepthWrite(depth.hasValue);
 	SceGxmBlendInfo over = blend;
+	if (!c.hasValue)
+		over.colorMask = SCE_GXM_COLOR_MASK_NONE;
 	over.colorFunc = over.alphaFunc = SCE_GXM_BLEND_FUNC_ADD;
 	over.colorSrc = over.alphaSrc = SCE_GXM_BLEND_FACTOR_ONE;
 	over.colorDst = over.alphaDst = SCE_GXM_BLEND_FACTOR_ZERO;
 	vgxSetBlendInfo(over.colorMask == SCE_GXM_COLOR_MASK_ALL ? nullptr : &over);
 	vgxDrawArrays(SCE_GXM_PRIMITIVE_TRIANGLE_STRIP, 0, 4);
 	applyBlend();
+	applyDepth();
 }
 
 void Graphics::clear(const std::vector<OptionalColorf> &colors, OptionalInt stencil, OptionalDouble depth)
@@ -400,10 +419,27 @@ void Graphics::setStencilTest(CompareMode compare, int value)
 
 void Graphics::setDepthMode(CompareMode compare, bool write)
 {
-	if (compare != COMPARE_ALWAYS || write)
-		throw love::Exception("There is no depth buffer here.");
+	if (states.back().depthTest != compare || states.back().depthWrite != write)
+		flushStreamDraws();
 	states.back().depthTest = compare;
 	states.back().depthWrite = write;
+	applyDepth();
+}
+
+void Graphics::applyDepth()
+{
+	static const SceGxmDepthFunc FUNCTIONS[] = {SCE_GXM_DEPTH_FUNC_LESS, SCE_GXM_DEPTH_FUNC_LESS_EQUAL, SCE_GXM_DEPTH_FUNC_EQUAL,
+		SCE_GXM_DEPTH_FUNC_GREATER_EQUAL, SCE_GXM_DEPTH_FUNC_GREATER, SCE_GXM_DEPTH_FUNC_NOT_EQUAL, SCE_GXM_DEPTH_FUNC_ALWAYS, SCE_GXM_DEPTH_FUNC_NEVER};
+	const DisplayState &s = states.back();
+	vgxSetDepthTest(hasDepth && (s.depthTest != COMPARE_ALWAYS || s.depthWrite), FUNCTIONS[s.depthTest]);
+	vgxSetDepthWrite(hasDepth && s.depthWrite);
+}
+
+void Graphics::setFrontFaceWinding(vertex::Winding winding)
+{
+	if (states.back().winding != winding)
+		flushStreamDraws();
+	states.back().winding = winding;
 }
 
 void Graphics::setColorMask(ColorMask mask)
@@ -475,6 +511,8 @@ void Graphics::setBlendMode(BlendMode mode, BlendAlpha alphamode)
 // What there is -------------------------------------------------------------------------------------------------------------------------------------
 bool Graphics::isCanvasFormatSupported(PixelFormat format, bool readable) const
 {
+	if (isPixelFormatDepthStencil(format))
+		return !readable;
 	return readable && (format == PIXELFORMAT_NORMAL || format == PIXELFORMAT_RGBA8);
 }
 
@@ -504,6 +542,7 @@ void Graphics::initCapabilities()
 	for (double &l : capabilities.limits)
 		l = 1;
 	capabilities.limits[LIMIT_TEXTURE_SIZE] = 4096;
+	capabilities.limits[LIMIT_CANVAS_MSAA] = 4;
 	for (int i = 0; i < TEXTURE_MAX_ENUM; i++)
 		capabilities.textureTypes[i] = i == TEXTURE_2D;
 }

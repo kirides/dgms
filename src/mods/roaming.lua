@@ -7,6 +7,8 @@ local Frames = require("data.games.frames")
 local Sprites = require("src.rom.fieldsprites")
 local U = require("data.ui.field")
 local Walk = require("src.walk")
+local Land = require("src.land")
+local LandView = require("src.ui.landview")
 local floor, abs, sqrt = math.floor, math.abs, math.sqrt
 local CELL = 8
 local SEARCH = 300 -- cells looked at in a step, to find out where one can go
@@ -26,10 +28,11 @@ for name, dir in pairs(Sprites.DIRS) do
 end
 
 -- A step of (dx, dy) that is not longer than one of the player at `speed`, who goes that far across, down, or across and
--- half of it down
-local function pace(dx, dy, speed)
+-- half of it down; even: with the camera behind him, as far in every direction of space
+local function pace(dx, dy, speed, even)
   local ax, ay = abs(dx), abs(dy)
   local far = math.max(ax, ax / 2 + ay, sqrt(ax * ax + ay * ay)) -- the last one for a camera that turns
+  if even then far = sqrt(dx * dx + 4 * dy * dy) / Land.PACE end
   if far <= speed then return dx, dy end
   return dx * speed / far, dy * speed / far
 end
@@ -160,6 +163,12 @@ return function(add)
 
   -- Is this spot in the picture, or almost?
   local function inView(field, x, y)
+    if LandView.behind(field) then -- before him, or right around him and the camera
+      local ax, ay = Land.along(LandView.turn, 0, -1)
+      local dx, dy = x - field.p.x, 2 * (y - field.p.y)
+      local far = sqrt(dx * dx + dy * dy)
+      return far < 170 or far < 400 and (dx * ax + dy * 2 * ay) / Land.PACE > far / 2
+    end
     local w, h, zoom = field:frame()
     local cx, cy = field:camera()
     return x > cx - 32 and x < cx + w / zoom + 32 and y > cy - 16 and y < cy + h / zoom + 48
@@ -261,7 +270,7 @@ return function(add)
   -- One step towards (dx, dy) from here; false when something is in the way
   local function go(field, r, dx, dy, speed)
     local o = r.o
-    local vx, vy = pace(dx, dy, speed)
+    local vx, vy = pace(dx, dy, speed, LandView.behind(field))
     if vx == 0 and vy == 0 then return false end
     o.walking = Walk.step(field:walls(o), o, vx, vy, U.body)
     local n = sqrt(vx * vx + vy * vy)

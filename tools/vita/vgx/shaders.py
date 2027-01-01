@@ -4,8 +4,9 @@
     python tools/vita/vgx/shaders.py FOLDER
 
 FOLDER is shader_cache/DGWD00001-vgx of Vita3K (portable/fs/ux0/data), emptied before, after an engine without shaders.bin has drawn with every
-shader, with and without a scissor that does not fit the tiles of 32 px. The list of what to draw is in ../shaders.py. To be done again when a
-shader of the game, LÖVE's part of it or shader.cpp changes (until then the console compiles it), or when engine.sh takes another VitaGX (it says so).
+shader, with and without a scissor that does not fit the tiles of 32 px, and with a resource pack the places and figures in 3D with each choice of their
+settings. To be done again when a shader of the game, LÖVE's part of it, shader.cpp or translate.cpp changes (until then the console compiles it), or when
+engine.sh takes another VitaGX (it says so).
 """
 import pathlib, re, struct, sys
 

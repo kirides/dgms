@@ -23,8 +23,6 @@ struct Compiled
 const Compiled &getCompiled(const char *name, const std::string &source, vcgStage stage, const char *define = nullptr);
 // Remembers that glslang found no fault in the source of a vertex shader, for shaders.py
 void checked(const std::string &vertexSource);
-// Makes Cg of a pixel shader of LÖVE (shader.cpp)
-std::string translate(const std::string &source);
 
 } // vgx
 } // graphics

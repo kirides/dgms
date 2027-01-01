@@ -20,9 +20,35 @@ M.LONGEST = 40 -- letters of an id
 
 local ESC = { n = "\n", t = "\t", r = "\r", ["\\"] = "\\", ['"'] = '"', ["'"] = "'", ["\n"] = "\n" }
 
+-- The same as M.data by Lua's own reader, four times as fast where nothing is compiled: the list of an area in 3D has thousands of
+-- numbers. Only for a text that can't do anything: nothing may follow a return, so there are no loops; without ( and : nothing
+-- in it is a function or calls one, and every name but those before a = is an error. nil for all others, also for a wrong one:
+-- M.data knows what to say about those.
+local NONE = setmetatable({}, { __index = function() error("a name", 0) end })
+local NOT = { "(", ":", "/", "^", "*", "%", "==", "nil" } -- the others could make numbers that are none
+local function quick(text)
+  if #text < 2000 or not text:find("^%s*return%s*{") then return nil end
+  for _, sign in ipairs(NOT) do
+    if text:find(sign, 1, true) then return nil end
+  end
+  if text:find("%d[eEiIlLuU]") then return nil end
+  local chunk
+  if setfenv then
+    chunk = loadstring(text, "data")
+    if chunk then setfenv(chunk, NONE) end
+  else
+    chunk = load(text, "data", "t", NONE)
+  end
+  if not chunk then return nil end
+  local ok, value = pcall(chunk)
+  return ok and type(value) == "table" and value or nil
+end
+
 -- The value a text of the form "return { ... }" stands for: tables, texts, numbers, true and false. Raises an error
 -- with the line.
 function M.data(text)
+  local fast = quick(text)
+  if fast then return fast end
   local at = 1
   local value
   local function fail(what)

@@ -265,9 +265,11 @@ return {
         scale = 41.4, turn = -40, tilt = 10, animations = { stand = "idle", attack = "bite", hurt = "ouch", special = "fire" } },
     },
   },
-  people = { dwds = { [31] = { file = "tamer.png", width = 32, height = 32 } } },  -- map sprites by their number in a game
+  people = { dwds = { [31] = { file = "tamer.png", width = 32, height = 32 },        -- map sprites by their number in a game
+    [30] = { model = { file = "doctor.glb", scale = 16, animations = { ... } } } } },  -- or a 3D model, for areas in 3D
   portraits = { dwds = { [12] = "tamer_face.png" } },                              -- portraits by their number in a game
   items = { ["HP Chip S"] = { icon = "chip.png", picture = "chip_large.png" } },
+  areas = { dwds = { { file = "mountains/area.lua" } } },                          -- landscapes in 3D for the places of a game
 }
 ```
 
@@ -286,8 +288,77 @@ A `model` takes the place of the `picture` in battles. The `picture` is needed a
   Position, rotation and scale of bones can move, shapes (morph targets) cannot. The model looks along +Z and stands at 0, 0, 0, with +Y up.
 - `scale`: how many px of the battle sheet one unit of the model is high. `turn` and `tilt`: from where it is seen, in degrees. The team is seen from behind by itself.
 - `animations`: the names in the file for `stand`, `attack`, `hurt` and, if there is one, `special`; without it the first three have just these names. Each takes as long as the same one of the `picture`, however long the animation is: `special` needs both.
+  In [areas in 3D](#areas-in-3d) the models also stand in for the map sprites of Digimon. There `walk` (or run) and `cheer` count, too, each at its own speed; without them it stands.
 - `medium`, `low` and `lowest`: the same model with fewer triangles and smaller textures, for weaker devices. A missing one is replaced by another one, also when only its file is missing. As a rule of thumb: up to 8000, 3000, 1000 and
-  500 triangles, and textures of 1024, 512, 256 and 128 px. Players choose with "Battle sprites" in the settings: off (the figures of the game), resource sprites (the `picture`), or 3D low, medium or high. At first it is high, and low on phones, in the browser and on the PS Vita, where low is the `lowest` level.
+  500 triangles, and textures of 1024, 512, 256 and 128 px. Players choose with "Battle sprites" in the settings: off (the figures of the game), resource sprites (the `picture`), or 3D low, medium or high. At first it is high, and low on phones, in the browser and on the PS Vita, where low is the `lowest` level. The game draws a dark outline around all 3D models by itself (setting "Outline of 3D figures": off, low, or high with shading as in anime), so a model needs none of its own.
+
+### Areas in 3D
+
+An area is a landscape that is shown instead of the pictures of several neighbouring places. One goes from place to place through the exits as ever, and sees what lies beyond them.
+With the mod "Seamless World" one walks through the whole area without loading.
+For the game all stays the same: walls, exits, scripts and saves still belong to the places.
+Digimon, the player and people are shown as 3D models where a resource pack has one for them, as high as their sprites, and as sprites where not. "Figures there in 3D" in the settings turns that off. What people do only in scenes is still shown with their sprites.
+G switches between 3D and the pictures of the game at any time, also in the middle of a talk.
+Players choose "Places in 3D" (off, low, medium, high) and "View in 3D" (free camera, behind the player, with perspective, or as in the original) in the settings. When something is wrong with an area, its pictures are shown.
+
+[`tools/places3d/people.py`](../tools/places3d/people.py) makes a pack of people out of simple figures in a Blender file: it gives them bones and lets them stand, run and cheer.
+[`tools/places3d/export.py`](../tools/places3d/export.py) makes the files out of a Blender file. Sun, shadows and light from the sky are painted onto the textures there, the game has no light of its own:
+
+    python tools/places3d/batch.py --blender blender.exe --blends BLENDER_FILES --configs CONFIGS --out OUT mountains
+
+It makes several parts at a time, and next time only those that have changed. `--draft` is quick, for a first look: only the level `high`, with less light.
+
+- In Blender the area is seen as in the pictures of the game: from the south, 30 degrees from above, without perspective, 16 px for one unit. There is a collection "<Area> 1", "<Area> 2", ... for each part, and "Water".
+  `area.json` says where the picture of each place lies in the picture of the whole area; the top of the script describes it.
+- It writes `area.lua`, `heights.bin` and for each level and part a mesh and a texture. Of `high`, `medium`, `low` and `lowest` one is enough; a missing one is replaced by another. As they come out of the script, a part has up to about 36000, 16000 or
+  8000 triangles and a texture of 2048, 1024 or 512 px; in `lowest` it is about 3000 and 256 px.
+- Only the parts near the player are as fine as the setting says, those further away are simpler, down to `lowest`. They are loaded while one walks. So give an area all levels below the finest one, and rather many small parts than
+  a few large ones. A pack for small devices needs only the files of `low` and `lowest`; `area.lua` can stay as it is.
+- For `low` and `lowest` it also writes compressed textures (`.dds`, an eighth of the memory), which phones and the PS Vita take if they can; `compressed` in `area.lua` names them. The `.jpg` is for all others. Many phones cannot read `.dds`: `python tools/places3d/etc1.py PACK/area...` makes them `.ktx` for a pack of its own.
+- `plain` and `plainer` are for the weakest devices ("3D very low"): each triangle has one colour, in its vertices, and there are no textures. `python tools/places3d/plain.py PACK/area...` makes them from `low` and `lowest`; run `pieces.py` after it. Their parts say `plain = true`.
+- `farms = { [0] = { x, y } }` instead of `places`: the picture with that number of a farm, for the farm screen and the small view of the farm. It is always seen as in the original, from the same side and without perspective.
+- What lies outside the places shows the colour that the game has behind its picture there. So leave the sky out.
+- `sky = "sky"`: the sky of the area, for the free camera and the one behind the player. The files are `sky_high.jpg`, `sky_medium.jpg`, `sky_low.jpg` and `sky_lowest.jpg` beside the meshes, for example 4096, 2048, 1024 and 512 px wide and a quarter as high; one of them is enough. `skies = { [74] = "night" }`: another one for these places.
+  Across, the picture goes once around, with the north in the middle and the east to the right. From top to bottom `s` goes from 1 to -1, and shows what is `90 (0.45 s + 0.55 s³)` degrees above the horizon.
+- `behind = true` of a part: only the camera behind the player sees it, like mountains at the horizon or the roof of a cave, which the others would see from above. The key `behind` of `area.json` names their collections. With `behind_all` they are shown in every place of the area, even if the name says which map one belongs to.
+- `heights`: `step` multiplies the bytes, for ground that is higher than one byte says. `cover = "cover.bin"`, as large, says with 1 where another room hides the ground: a hole opens around the player there.
+- `space` of a part is the room it takes up: what cannot be seen is not drawn. With `pieces` even parts of it are left out: for groups of corners that follow each other five numbers each, how many corners and a ball around them (`x`, `2 y`, `1.1547 height`, radius). `tools/places3d/pieces.py` sorts the triangles and writes them. `tools/places3d/mend.py` goes over finished areas and gives walls that stayed black on the simpler levels the colour they have on the finest one. `tools/places3d/atlas.py` then joins the textures of the simplest level into a few large ones, which spares small devices many texture changes in a frame. `tools/places3d/walls.py` comes last: it writes `walls.bin`, what keeps the camera behind the player out, sorted by location (`walls = "walls.bin"`). Without it the game reads the simplest meshes for that, which takes long on old phones. A part with `only = { [152] = true }` is shown while the player is in one of these places, with `except` while he is not.
+- What stands about many times, like trees and boxes, can share one mesh: call it "lib tree high" in Blender, and give it simpler versions "lib tree medium", "lib tree low" and "lib tree lowest". These are taken as they are. All such things of an area
+  have one texture for each level, without light. Each copy has its own light and shadow, at its corners. Such a part has `lit = true` in `area.lua`: where other parts have the normal, there are half of the light and a 0.
+- Things that are there only at times, like a rock in the way, belong into the collection "Story", as "sprite 357 21": the number of the map sprite and the place. In `area.lua` each is a part with `sprite = 357` and `at = { x, y }`, the spot of the sprite in px of the area. The game shows it instead of that sprite, as long as that is there.
+- `ways`: `{ { 111, 112 } }`, places with a longer way between them than their pictures show, like a bridge. With "Seamless World" one walks over it.
+- `backs`: `{ [37] = { 0.64, 0, 0.77 } }`, the colour behind everything while the player is in that place. Without it, it is that of the game.
+- `fluids`: water and lava that move. Each has a `file` like the parts, `colour`, `bright` for its waves, and `fall = true` when it runs down; the texture coordinates of a fall are 1/1024 px across it and from its top down. The key `fluids` of `area.json` says which materials they are made of.
+- Water and lava look better with the levels `medium` and `high` on graphics chips with OpenGL ES 3.1 or more (`src/ui/fluids.lua`): foam, waves, the sky in the water, crust and bubbles on lava. Everything else has a simple version. What is red and hardly blue is lava, `kind = "lava"` or `kind = "water"` says it for certain.
+- `shores = { file = "shores.png", cell = 4, reach = 64 }`: where the shores and the feet of falls are and which way it flows, for this better water. `tools/places3d/shores.py` works it out from the finished area, run it last. Without it there is no foam.
+- `under = true` is for an area under water: haze swallows what is far away, a net of light wanders over the ground and over everyone, bubbles rise and light falls in. `under = { haze = { r, g, b } }` gives the haze another colour. How much of it is seen says the setting "Light effects in 3D places" (`src/ui/undersea.lua`).
+- `kind = "stream"` together with `fall = true` is thin water that falls freely, as from a fountain: one sees through it, and it splashes at its foot. Make each stream a closed tube, since only the side one looks at is drawn. Simple water draws it opaque.
+- `kind = "glass"` makes panes of glass of one of the `fluids`, `colour` is that of the glass and `bright` of the light on it. It needs the normals of its faces, and what is behind the panes has to be part of the land. Players choose with "Glass in 3D places": simple (opaque), translucent or refractions (`src/ui/glass.lua`); graphics chips below OpenGL ES 3.1 always have the simple one.
+- `kind = "glow"` is for things that shine, in the colour `bright`. With `bulbs = 9` it is a cable with so many bulbs, and light walks from its foot to its top: the texture coordinates go from 0 at the foot to 1 at the top, and bulb k (from 0) is around (k + 0.5) / 9. Without `bulbs` each connected piece is a crystal that gets brighter and darker. Players choose with "Light effects in 3D places": off (plain colours), low (halos), medium (also sparks) or high (also bloom), see `src/ui/glow.lua`; graphics chips below OpenGL ES 3.1 always have "off".
+- `films`: like `fluids`, but thin and see-through, for water that is painted on the land. Only the better water has them. `over` is how much of the water's own colour lies over what is painted (0 to 1), `net` how strong the net of light in it is, `foam = 0` leaves the foam out, and `bed = true` is for the ground of the sea, which mirrors no sky. With `over = 1` only the shadows stay of what is painted, so its lines do not stand still under those that move. `round = { x, y, radius }` is for a round basin with a spring in the middle.
+  `shores.py --films FILE` makes them: FILE names the height and the colours of that water for each area.
+
+In `resources.lua`, besides `file`:
+
+- `built = { 432, 433 }`: map sprites, by number, that are part of the landscape already, like crates and ladders. They are not drawn, but still do what they did.
+- `flat = { 457, 459 }`: map sprites, by number, that lie on the ground, like arrows and teleporters. Seen from another side they turn with it.
+- `arrows = { 459 }`: map sprites that are arrows at the exits. They are gone where the way goes on without loading.
+
+### Things in 3D
+
+Other sprites of the map, like chests, get a model of their own with `things`. It is shown in the areas in 3D instead of the sprite, wherever that is, and wins over `flat` and over parts of the area with `sprite`:
+
+    things = { dwds = { [461] = {
+      model = { file = "chest.glb", low = "chest_low.glb", scale = 1, animations = { stand = "stand", open = "open" } },
+      at = { 0, -7 }, turns = { [0] = 315, [3] = 45 }, open = { 11, 14 } } } }
+
+- `model`: as in [3D models](#3d-models), with an animation `open` more. `scale`: px of the map for a unit.
+- `turns`: where it looks for each direction of the sprite, in degrees to the left of the south.
+- `open`: the directions in which it is open, or broken. When it changes to one of them, `open` is played once and it stays as at the end of it; who comes later finds it so. `wait = { [7] = 2 }`: so many seconds after it changed to direction 7.
+- `at`: px on the map from the spot of the sprite to the middle of the model. `bare = true`: without a round shadow, for a door. `free = true`: it has no wall behind it, so none of it is brought forward.
+- `lies = true`: it lies on the ground, around the middle of its sprite, and seen from another side it follows a slope.
+- `glows = true`: without light, shadow and outline. `flow = 1.4` moves the texture down once in so many seconds: let its columns be colours and its rows the time, and light wanders over the model. `across = 0.25` moves it to the side for each direction. Alpha says how much of the model is there.
+- Parts of the model with a material that emits light (`emissiveFactor`) have no shadow and no outline, and move along their texture with `flow`; where its alpha is below a half there is nothing. Parts whose material has the alpha mode `BLEND` are of glass: one sees through them as far as the alpha of the texture says.
 
 ## Battle effects
 

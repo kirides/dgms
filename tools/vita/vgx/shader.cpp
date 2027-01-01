@@ -14,99 +14,88 @@ namespace graphics
 namespace vgx
 {
 
-// GLSL and Cg differ in little more than names, as far as pixel shaders of LÖVE go
-static const char PIXEL_HEAD[] = R"(
-#define lowp
-#define mediump
-#define highp
-#define LOVE_HIGHP_OR_MEDIUMP
-#define PIXEL PIXEL
-#define number float
-#define Image sampler2D
-#define extern uniform
-#define vec2 float2
-#define vec3 float3
-#define vec4 float4
-#define mat2 float2x2
-#define mat3 float3x3
-#define mat4 float4x4
-#define mix lerp
-#define fract frac
-#define inversesqrt rsqrt
-#define mod(a, b) ((a) - (b) * floor((a) / (b)))
-#define Texel tex2D
-#define texture2D tex2D
-uniform sampler2D MainTex;
-uniform float4 love_ScreenSize;
-uniform float4 loveScissor;
-#line 1
-)";
-// The chip itself only cuts at its tiles of 32 px. (Vertex shaders could give the distance to each edge, but Vita3K ignores that.)
-static const char PIXEL_MAIN[] = R"(
-float4 main(float2 loveUv : TEXCOORD0, float4 loveColor : TEXCOORD1, float4 lovePixel : WPOS) : COLOR
-{
-#ifdef CLIP
-	if (lovePixel.x < loveScissor.x || lovePixel.y < loveScissor.y || lovePixel.x >= loveScissor.z || lovePixel.y >= loveScissor.w) discard;
-#endif
-	return effect(loveColor, MainTex, loveUv, lovePixel.xy);
-}
-)";
-
-static const char VERTEX[] = R"(
-uniform float4x4 Transform;
-uniform float4 Color;
-void main(float2 VertexPosition, float2 VertexTexCoord, float4 VertexColor,
+// What LÖVE draws with if a shader has no `position`
+static const char STANDARD[] = R"(
+uniform float4x4 loveAll;
+uniform float4 loveColor;
+void main(float2 loveIn_VertexPosition, float2 loveIn_VertexTexCoord, float4 loveIn_VertexColor,
 	out float4 position : POSITION, out float2 uv : TEXCOORD0, out float4 color : TEXCOORD1, out float size : PSIZE)
 {
 	size = 1.0; // of points: without it the chip takes what is left over from before
-	position = mul(float4(VertexPosition, 0.0, 1.0), Transform);
-	uv = VertexTexCoord;
-	color = VertexColor * Color;
+	position = mul(float4(loveIn_VertexPosition, 0.0, 1.0), loveAll);
+	uv = loveIn_VertexTexCoord;
+	color = loveIn_VertexColor * loveColor;
 }
 )";
 
-std::string translate(const std::string &source)
+ShaderStage::ShaderStage(love::graphics::Graphics *gfx, StageType stage, const std::string &glsl, bool gles, const std::string &cachekey, bool standard)
+	: love::graphics::ShaderStage(gfx, stage, glsl, gles, cachekey)
 {
-	// LÖVE's own part comes first, and ends in a #line
-	size_t at = source.rfind("\n#line ");
-	at = at == std::string::npos ? 0 : source.find('\n', at + 1);
-	return PIXEL_HEAD + source.substr(at + 1) + PIXEL_MAIN;
-}
-
-ShaderStage::ShaderStage(love::graphics::Graphics *gfx, StageType stage, const std::string &source, bool gles, const std::string &cachekey)
-	: love::graphics::ShaderStage(gfx, stage, source, gles, cachekey)
-{
-	if (stage != STAGE_PIXEL)
+	if (stage == STAGE_VERTEX)
+		checked(glsl);
+	if (stage == STAGE_VERTEX && standard)
+		return;
+	std::unique_ptr<Source> s(new Source(glsl));
+	varyings = s->varyings;
+	attributes = s->attributes;
+	if (stage == STAGE_VERTEX)
 	{
-		checked(source);
+		source = std::move(s);
+		getVertex(3, 2);
 		return;
 	}
-	code = translate(source);
+	code = s->getPixel();
 	const Compiled &c = getCompiled("pixel", code, VCG_STAGE_FRAGMENT);
-	program = c.program;
+	programs[0] = c.program;
 	uniforms = c.uniforms;
 }
 
-const void *ShaderStage::getClipped()
+const void *ShaderStage::getPixel(bool clip)
 {
-	if (!clipped)
-		clipped = getCompiled("pixel", code, VCG_STAGE_FRAGMENT, "CLIP").program;
-	return clipped;
+	if (!programs[clip])
+		programs[clip] = getCompiled("pixel", code, VCG_STAGE_FRAGMENT, clip ? "CLIP" : nullptr).program;
+	return programs[clip];
+}
+
+const void *ShaderStage::getVertex(int position, int texcoord)
+{
+	if (!source)
+		position = texcoord = 2;
+	const void *&p = vertices[position * 10 + texcoord];
+	if (!p)
+	{
+		const Compiled &c = getCompiled("vertex", source ? source->getVertex(position, texcoord) : STANDARD, VCG_STAGE_VERTEX);
+		p = c.program;
+		uniforms = c.uniforms;
+	}
+	return p;
 }
 
 int Shader::switches = 0;
+const uint8 *Shader::constants = nullptr;
 
 Shader::Shader(love::graphics::ShaderStage *vertex, love::graphics::ShaderStage *pixel)
 	: love::graphics::Shader(vertex, pixel)
 {
-	const std::string &list = ((ShaderStage *) pixel)->uniforms;
+	// Both stages count them, see Source
+	const auto &given = ((ShaderStage *) vertex)->varyings, &taken = ((ShaderStage *) pixel)->varyings;
+	for (size_t i = 0; i < taken.size(); i++)
+		if (i >= given.size() || !(given[i] == taken[i]))
+			throw love::Exception("The vertex shader has to declare 'varying %s %s' in the same place as the pixel shader.", taken[i].type.c_str(),
+				taken[i].name.c_str());
+	addUniforms(((ShaderStage *) pixel)->uniforms);
+	addUniforms(((ShaderStage *) vertex)->uniforms);
+}
+
+void Shader::addUniforms(const std::string &list)
+{
 	for (size_t at = 0; at < list.size();)
 	{
 		size_t end = std::min(list.find('\n', at), list.size());
 		std::string line = list.substr(at, end - at);
 		at = end + 1;
 		char type[32], name[128];
-		if (sscanf(line.c_str(), "%31s %127s", type, name) != 2 || !strncmp(name, "love", 4))
+		if (sscanf(line.c_str(), "%31s %127s", type, name) != 2 || !strncmp(name, "love", 4) || uniforms.count(name))
 			continue;
 		UniformInfo u;
 		memset((void *) &u, 0, offsetof(UniformInfo, name));
@@ -143,7 +132,7 @@ Shader::Shader(love::graphics::ShaderStage *vertex, love::graphics::ShaderStage 
 			u.textures = new Texture *[u.count]();
 		uniforms[u.name] = u;
 		if (u.baseType != UNIFORM_SAMPLER)
-			values[u.name].assign(a * u.count, 0.0f);
+			values[u.name].numbers.assign(a * u.count, 0.0f);
 	}
 }
 
@@ -179,9 +168,14 @@ void Shader::attach()
 
 int Shader::getVertexAttributeIndex(const std::string &name)
 {
-	vertex::Attributes unused;
 	BuiltinVertexAttribute a;
-	return vertex::getConstant(name.c_str(), a) ? (int) a : -1;
+	if (vertex::getConstant(name.c_str(), a))
+		return (int) a;
+	const auto &own = ((ShaderStage *) stages[ShaderStage::STAGE_VERTEX].get())->attributes;
+	for (size_t i = 0; i < own.size(); i++)
+		if (own[i].name == name)
+			return ATTRIB_MAX_ENUM + (int) i;
+	return -1;
 }
 
 const Shader::UniformInfo *Shader::getUniformInfo(const std::string &name) const
@@ -201,11 +195,13 @@ void Shader::updateUniform(const UniformInfo *info, int)
 		return;
 	if (current == this)
 		Graphics::flushStreamDrawsGlobal();
-	std::vector<float> &to = values[info->name];
+	Value &v = values[info->name];
 	bool floats = info->baseType == UNIFORM_FLOAT || info->baseType == UNIFORM_MATRIX;
-	for (size_t i = 0; i < to.size(); i++)
-		to[i] = floats ? info->floats[i] : info->ints[i]; // whole numbers are floats in vcg's shaders
-	changes++;
+	if (floats)
+		std::copy(info->floats, info->floats + v.numbers.size(), v.numbers.begin());
+	else // whole numbers are floats in vcg's shaders
+		std::copy(info->ints, info->ints + v.numbers.size(), v.numbers.begin());
+	v.change = ++changes;
 }
 
 void Shader::sendTextures(const UniformInfo *info, Texture **textures, int count)
@@ -228,71 +224,88 @@ void Shader::sendTextures(const UniformInfo *info, Texture **textures, int count
 	}
 }
 
-static const char *const NAMES[] = {"VertexPosition", "VertexTexCoord", "VertexColor"};
-static const int WANTED[] = {2, 2, 4}; // numbers of each that the vertex shader takes
-
-// streams: for each of the three, which of the draw's buffers is behind its stream, -1 for none
-Shader::Program *Shader::getProgram(const Input &in, bool clip, int streams[3])
+Shader::Program *Shader::getProgram(const Input &in, bool clip, Streams &streams)
 {
 	const vertex::Attributes &a = *in.attributes;
-	std::vector<uint32_t> key;
-	key.reserve(7);
-	key.push_back(clip | in.index32 << 1);
-	for (int i = 0; i < 3; i++)
+	ShaderStage *vertex = (ShaderStage *) stages[ShaderStage::STAGE_VERTEX].get(), *pixel = (ShaderStage *) stages[ShaderStage::STAGE_PIXEL].get();
+	const int count = 3 + (int) vertex->attributes.size();
+	const auto getIndex = [](int i) { return i < 3 ? i : ATTRIB_MAX_ENUM + i - 3; };
+
+	static std::vector<uint32_t> next;
+	next.clear();
+	next.push_back(clip | in.index32 << 1);
+	for (int i = 0; i < count; i++)
 	{
-		streams[i] = -1;
-		if (!a.isEnabled(i))
+		Stream s = {constants, 0};
+		uint32_t what = 0;
+		if (a.isEnabled(getIndex(i)))
 		{
-			key.push_back(0);
-			key.push_back(0);
-			continue;
+			const auto &at = a.attribs[getIndex(i)];
+			const auto &b = in.buffers->info[at.bufferIndex];
+			s.stride = a.bufferLayouts[at.bufferIndex].stride;
+			s.memory = (const uint8 *) b.buffer->getHandle() + b.offset + in.skip * s.stride;
+			what = 1 | at.type << 1 | at.components << 4 | at.offsetFromVertex << 8;
 		}
-		const auto &at = a.attribs[i];
-		streams[i] = at.bufferIndex;
-		key.push_back(1 | at.type << 1 | at.components << 4 | at.offsetFromVertex << 8);
-		key.push_back(a.bufferLayouts[at.bufferIndex].stride);
+		int k = 0;
+		while (k < streams.count && (streams.list[k].memory != s.memory || streams.list[k].stride != s.stride))
+			k++;
+		if (k == VGX_MAX_STREAMS)
+			throw love::Exception("The vertices of a mesh can come from at most %d buffers.", VGX_MAX_STREAMS);
+		if (k == streams.count)
+			streams.list[streams.count++] = s;
+		next.push_back(what);
+		next.push_back(k | s.stride << 8);
 	}
+	if (last && next == key)
+		return last;
+	key = next;
 	auto found = programs.find(key);
 	if (found != programs.end())
-		return found->second;
+		return last = found->second;
 
-	static const void *vertexProgram;
-	if (!vertexProgram)
-		vertexProgram = getCompiled("vertex", VERTEX, VCG_STAGE_VERTEX).program;
-	ShaderStage *pixel = (ShaderStage *) stages[ShaderStage::STAGE_PIXEL].get();
+	int numbers[] = {2, 2};
+	for (int i = 0; i < 2; i++)
+		if (a.isEnabled(i))
+			numbers[i] = std::min(std::max((int) a.attribs[i].components, 2), 4);
+	const SceGxmProgram *code = (const SceGxmProgram *) vertex->getVertex(numbers[0], numbers[1]);
 
+	static const char *const NAMES[] = {"VertexPosition", "VertexTexCoord", "VertexColor"};
+	std::vector<std::string> names(count); // vgx keeps the address until vgxProgramInit
 	vgxVertexLayout layout;
 	vgxVertexLayoutInit(&layout);
 	layout.index32 = in.index32;
-	for (int i = 0; i < 3; i++)
+	for (int i = 0; i < count; i++)
 	{
-		SceGxmAttributeFormat format = SCE_GXM_ATTRIBUTE_FORMAT_F32;
-		int components = WANTED[i], offset = 0, stride = 0;
-		if (streams[i] >= 0)
+		names[i] = std::string("loveIn_") + (i < 3 ? NAMES[i] : vertex->attributes[i - 3].name.c_str());
+		const SceGxmProgramParameter *wanted = sceGxmProgramFindParameterByName(code, names[i].c_str());
+		if (!wanted) // the shader does nothing with it
+			continue;
+		const int most = sceGxmProgramParameterGetComponentCount(wanted);
+		const int stream = key[i * 2 + 2] & 255;
+		if (!key[i * 2 + 1])
 		{
-			const auto &at = a.attribs[i];
-			format = at.type == vertex::DATA_UNORM8 ? SCE_GXM_ATTRIBUTE_FORMAT_U8N
-				: at.type == vertex::DATA_UNORM16 ? SCE_GXM_ATTRIBUTE_FORMAT_U16N : SCE_GXM_ATTRIBUTE_FORMAT_F32;
-			components = std::min(components, (int) at.components);
-			offset = at.offsetFromVertex;
-			stride = a.bufferLayouts[at.bufferIndex].stride;
+			vgxVertexLayoutAdd(&layout, stream, names[i].c_str(), SCE_GXM_ATTRIBUTE_FORMAT_F32, most, i == ATTRIB_COLOR ? 4 * sizeof(float) : 0);
+			continue;
 		}
-		vgxVertexLayoutAdd(&layout, i, NAMES[i], format, components, offset);
-		vgxVertexLayoutSetStride(&layout, i, stride);
+		const auto &at = a.attribs[getIndex(i)];
+		vgxVertexLayoutAdd(&layout, stream, names[i].c_str(), at.type == vertex::DATA_UNORM8 ? SCE_GXM_ATTRIBUTE_FORMAT_U8N
+			: at.type == vertex::DATA_UNORM16 ? SCE_GXM_ATTRIBUTE_FORMAT_U16N : SCE_GXM_ATTRIBUTE_FORMAT_F32, std::min(most, (int) at.components), at.offsetFromVertex);
 	}
-	Program *p = new Program;
-	int error = vgxProgramInit(&p->vgx, (const SceGxmProgram *) vertexProgram,
-		(const SceGxmProgram *) (clip ? pixel->getClipped() : (const void *) pixel->getHandle()), &layout);
+	for (int k = 0; k < streams.count; k++)
+		vgxVertexLayoutSetStride(&layout, k, streams.list[k].stride);
+	std::unique_ptr<Program> made(new Program);
+	Program *p = made.get();
+	int error = vgxProgramInit(&p->vgx, code, (const SceGxmProgram *) pixel->getPixel(clip), &layout);
 	if (error < 0)
-	{
-		delete p;
 		throw love::Exception("The graphics chip does not take the shader (%08x).", error);
-	}
-	vgxProgramGetUniform(&p->vgx, VGX_STAGE_VERTEX, "Transform", &p->transform);
-	vgxProgramGetUniform(&p->vgx, VGX_STAGE_VERTEX, "Color", &p->color);
-	if (clip)
-		vgxProgramGetUniform(&p->vgx, VGX_STAGE_FRAGMENT, "loveScissor", &p->scissor);
-	p->hasScreen = vgxProgramGetUniform(&p->vgx, VGX_STAGE_FRAGMENT, "love_ScreenSize", &p->screen) == 0;
+
+	const auto find = [&](Fixed &f, vgxStage stage, const char *name) { f.there = vgxProgramGetUniform(&p->vgx, stage, name, &f.at) == 0; };
+	find(p->all, VGX_STAGE_VERTEX, "loveAll");
+	find(p->transform, VGX_STAGE_VERTEX, "loveTransform");
+	find(p->projection, VGX_STAGE_VERTEX, "loveProjection");
+	find(p->color, VGX_STAGE_VERTEX, "loveColor");
+	find(p->scissor, VGX_STAGE_FRAGMENT, "loveScissor");
+	find(p->screen, VGX_STAGE_FRAGMENT, "love_ScreenSize");
 	bool first = programs.empty(); // the units are the same for all: those of the order in the source
 	for (const auto &u : uniforms)
 	{
@@ -304,11 +317,13 @@ Shader::Program *Shader::getProgram(const Input &in, bool clip, int streams[3])
 				mainUnit = unit;
 			else if (unit >= 0)
 				samplers.push_back({&u.second, unit});
+			continue;
 		}
-		else if (vgxProgramGetUniform(&p->vgx, VGX_STAGE_FRAGMENT, u.first.c_str(), &at) == 0)
-			p->uniforms.push_back({&values[u.first], at});
+		for (vgxStage stage : {VGX_STAGE_VERTEX, VGX_STAGE_FRAGMENT})
+			if (vgxProgramGetUniform(&p->vgx, stage, u.first.c_str(), &at) == 0)
+				p->uniforms.push_back({&values[u.first], at, 0});
 	}
-	return programs[key] = p;
+	return last = programs[key] = made.release();
 }
 
 static const vgxTexture *getPicture(Texture *t)
@@ -328,44 +343,39 @@ static const vgxTexture *getPicture(Texture *t)
 	return white;
 }
 
-void Shader::prepare(const Input &in, const float *transform, const float *color, const float *scissor, bool clip, Texture *texture, float w, float h)
+void Shader::prepare(const Input &in, const Matrices &m, const float *color, const float *scissor, bool clip, Texture *texture, float w, float h)
 {
-	int streams[3];
+	if (!constants)
+	{
+		float *c = (float *) device.alloc(VGX_MEM_RAM, 8 * sizeof(float));
+		for (int i = 0; i < 8; i++)
+			c[i] = i < 4 ? 0.0f : 1.0f;
+		constants = (const uint8 *) c;
+	}
+	Streams streams;
 	Program *p = getProgram(in, clip, streams);
 	vgxBindProgram(&p->vgx);
+	for (int i = 0; i < streams.count; i++)
+		vgxBindVertexBuffer(i, streams.list[i].memory);
 
-	static float *constant; // no place in a texture, and white
-	if (!constant)
-	{
-		constant = (float *) device.alloc(VGX_MEM_RAM, 8 * sizeof(float));
-		for (int i = 0; i < 8; i++)
-			constant[i] = i < 4 ? 0.0f : 1.0f;
-	}
-	for (int i = 0; i < 3; i++)
-	{
-		if (streams[i] < 0)
-		{
-			vgxBindVertexBuffer(i, constant + (i == 2 ? 4 : 0));
-			continue;
-		}
-		const auto &b = in.buffers->info[streams[i]];
-		vgxBindVertexBuffer(i, (const uint8 *) b.buffer->getHandle() + b.offset + in.skip * in.attributes->bufferLayouts[streams[i]].stride);
-	}
-
-	vgxProgramSetUniformF(&p->vgx, p->transform, 0, 16, transform);
-	vgxProgramSetUniformF(&p->vgx, p->color, 0, 4, color);
+	const float size[] = {w, h, 1.0f, 0.0f};
+	const auto set = [p](const Fixed &f, int count, const float *v) { if (f.there) vgxProgramSetUniformF(&p->vgx, f.at, 0, count, v); };
+	set(p->all, 16, m.all);
+	set(p->transform, 16, m.transform);
+	set(p->projection, 16, m.projection);
+	set(p->color, 4, color);
+	set(p->screen, 4, size);
 	if (clip)
-		vgxProgramSetUniformF(&p->vgx, p->scissor, 0, 4, scissor);
-	if (p->hasScreen)
-	{
-		float size[] = {w, h, 1.0f, 0.0f};
-		vgxProgramSetUniformF(&p->vgx, p->screen, 0, 4, size);
-	}
+		set(p->scissor, 4, scissor);
 	if (p->seen != changes)
 	{
 		p->seen = changes;
-		for (const auto &u : p->uniforms)
-			vgxProgramSetUniformF(&p->vgx, u.second, 0, u.first->size(), u.first->data());
+		for (Place &u : p->uniforms)
+			if (u.seen != u.value->change)
+			{
+				u.seen = u.value->change;
+				vgxProgramSetUniformF(&p->vgx, u.at, 0, u.value->numbers.size(), u.value->numbers.data());
+			}
 	}
 	if (mainUnit >= 0)
 		vgxBindTexture(mainUnit, getPicture(texture));

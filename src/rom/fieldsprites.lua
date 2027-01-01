@@ -10,6 +10,7 @@
 -- Animations 0..7 stand and 8..15 walk, one per direction (see DIRS).
 local Bytes = require("src.rom.bytes")
 local Cache = require("src.cache")
+local Fold = require("src.fold")
 local Native = require("src.native")
 local band, rshift = bit.band, bit.rshift
 local Maps = require("src.rom.maps")
@@ -191,13 +192,40 @@ function M.height(sp, f)
   return (f.ay - top) / (sp.scale or 1)
 end
 
+-- The middle of what is visible of an animation, from the feet on: an arrow lies beside its place. Kept in the sprite.
+function M.middle(sp, anim)
+  sp.middles = sp.middles or {}
+  local at = sp.middles[anim]
+  if at then return at[1], at[2] end
+  at = { 0, 0 }
+  for _, f in ipairs(sp.anims[anim] or sp.anims[0] or {}) do
+    local seen = M.box(sp, f.frame):gsub("...(.)", "%1")
+    local left, right, top, last = sp.w, -1, nil, nil
+    for y = 0, #seen / sp.w - 1 do
+      local row = seen:sub(y * sp.w + 1, (y + 1) * sp.w)
+      local from = row:find("[^%z]")
+      if from then
+        left, right = math.min(left, from - 1), math.max(right, #row:match("^(.*[^%z])") - 1)
+        top, last = top or y, y
+      end
+    end
+    if top then -- an arrow blinks, and is empty in between
+      local scale = sp.scale or 1
+      at = { ((left + right + 1) / 2 - f.ax) / scale, ((top + last + 1) / 2 - f.ay) / scale }
+      break
+    end
+  end
+  sp.middles[anim] = at
+  return at[1], at[2]
+end
+
 -- Where a bubble stands over somebody, from the feet on: at the upper right corner of the figure as its file tells it
 -- (World DS 0x020B17B4, Dawn 0x0202B6E8), in Lost Evolution at a place of its own. Pictures of mods have no such
 -- numbers, there it is the visible part. f: the picture shown
 function M.corner(sp, f)
   if sp and sp.corner then return sp.corner[1], sp.corner[2] end
   if not f then return 9, -24 end
-  return floor(f.bw / 2), -floor((sp.rgba or sp.pieces) and M.height(sp, f) or f.bh)
+  return floor(f.bw / 2), -floor(Fold.has(sp) and M.height(sp, f) or f.bh)
 end
 
 -- file(name) returns the unpacked dat/MCHR file or nil, numbers(id) the file numbers of tiles, animation, palette and
@@ -220,7 +248,7 @@ function M.new(file, numbers, shadows, keep)
         sp = make()
       end
       if sp then sp.outline = M.outline(get(nh, "h")) end
-      cache:put(id, sp)
+      cache:put(id, Fold.add(sp))
       if sp and sp.shadow and shadows then sp.below = get_(shadows + sp.shadow) end
     end
     return sp or nil

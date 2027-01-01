@@ -2,6 +2,7 @@
 -- starts wild battles. Wild groups come from the zone the player stands in.
 local Log = require("src.log")
 local T = require("src.lang").text
+local Fold = require("src.fold")
 local View = require("src.core.view")
 local Input = require("src.core.input")
 local Scenes = require("src.core.scenes")
@@ -35,6 +36,8 @@ local Places = require("src.places")
 local Disk = require("src.diskcache")
 local RomFile = require("src.rom.romfile")
 local Seamless = require("src.seamless")
+local Land = require("src.land")
+local LandView = require("src.ui.landview")
 
 local Field = {}
 Field.__index = Field
@@ -108,11 +111,8 @@ end
 -- on: the player walks on from the place before, see Field:pass
 function Field:load(index, x, y, trigger, on)
   Log.info("place", "%s, trigger %s", tostring(index), tostring(trigger))
-  local region = Seamless.region(App.content, index)
-  if not region then Seamless.leave() end
-  self.world = region and Seamless.enter(App.content, region, index) or nil
-  local map = self.world and self.world.map or Places.load(App.content, index)
-  self.map, self.index, self.warm = map, index, false
+  local map = self:ground(index, x, y, on ~= nil)
+  self.warm = false
   self.cast, self.mirrored = Reuse.list(), Reuse.list() -- who is drawn, and who in the water
   local maps = App.content.maps
   self.triggers = {}
@@ -141,6 +141,58 @@ function Field:load(index, x, y, trigger, on)
   self.events = Events.new(self, index, self.events)
   Ahead.place(self)
   self:surround()
+end
+
+-- What the place looks like: its picture, or as a part of a world of several, or of an area in 3D. x, y: where the player
+-- is; on: he has walked there and did not just appear
+function Field:ground(index, x, y, on)
+  local land = Land.find(App.content, index)
+  if land and not LandView.ready(land, index, x, y, on) then land = nil end
+  if not land then LandView.leave(index) end
+  self.land = land
+  local region
+  if land then
+    region = Seamless.landscape(App.content, land)
+  else
+    region = Seamless.region(App.content, index)
+  end
+  if not region then Seamless.leave() end
+  self.world = region and Seamless.enter(App.content, region, index) or nil
+  self.map, self.index = self.world and self.world.map or Places.load(App.content, index), index
+  return self.map
+end
+
+-- The same place in 3D or as its picture, also in the middle of a talk
+local REACH = 64 -- px: so far from a wall somebody is put
+function Field:switchLand()
+  if not Land.has(App.content, self.index, "places") then
+    self.toast = { text = T("field.no3d"), t = 3 }
+    return
+  end
+  Settings.flat()
+  self:anew()
+end
+
+function Field:anew()
+  local p, before = self.p, (self.world or self.map).blocked
+  local function stuck(wall, x, y) return Walk.corners(wall, math.floor(x), math.floor(y), U.body) end
+  before = stuck(before, p.x, p.y)
+  self:ground(self.index, p.x, p.y, true)
+  self:surround()
+  -- one may walk where several places are one world, and then stand in a wall of this place alone
+  local wall = (self.world or self.map).blocked
+  if stuck(wall, p.x, p.y) <= before then return end
+  for far = 2, REACH, 2 do
+    for i = 0, 15 do
+      local x, y = p.x + far * math.cos(i * math.pi / 8), p.y + far * math.sin(i * math.pi / 8)
+      if stuck(wall, x, y) == 0 then
+        p.x, p.y = math.floor(x), math.floor(y)
+        return
+      end
+    end
+  end
+  local x, y = self:nearest()
+  if x then p.x, p.y = x, y end
 end
 
 -- Where several places are one world: who and what stands in the others
@@ -229,6 +281,7 @@ function Field:put(slot, o)
     y = o.y,
     dir = o.dir or 7,
     sprite = sp,
+    number = o.sprite,
     over = o.over,
     layer = o.layer,
     depth = o.depth or 0,
@@ -367,6 +420,7 @@ function Field:gather()
   self.trail[#self.trail + 1] = { x, y, self.dir }
 end
 
+Field.AROUND = 4 -- steps before the last of the team that are still known, for its way in 3D (src/ui/landview.lua)
 function Field:follow()
   local trail, p = self.trail, self.p
   if not trail then return end
@@ -374,7 +428,7 @@ function Field:follow()
   local moved = not last or last[1] ~= p.x or last[2] ~= p.y
   if moved then
     trail[#trail + 1] = { p.x, p.y, self.dir }
-    if #trail > 3 * U.follow + 1 then table.remove(trail, 1) end
+    if #trail > 3 * U.follow + 1 + self.AROUND then table.remove(trail, 1) end
   end
   for i = 1, 3 do
     local o = self.slots[i]
@@ -437,6 +491,17 @@ local function spent()
   }
 end
 
+-- With the camera behind him he looks into the place he comes to: away from the way out, or to the middle if that is none
+function Field:into(t)
+  local dirs = t and t.dirs or {}
+  local dx, dy = (dirs.left and 1 or 0) - (dirs.right and 1 or 0), (dirs.up and 1 or 0) - (dirs.down and 1 or 0)
+  if dx == 0 and dy == 0 then dx, dy = self.map.w / 2 - self.p.x, self.map.h / 2 - self.p.y end
+  if dx == 0 and dy == 0 then return end
+  self.dir = Field.direction(dx, dy, true)
+  self.way, self.wayDir = math.deg(math.atan2(dx, 2 * dy)), self.dir
+  LandView.close = nil -- starts behind him
+end
+
 function Field:arrive(index, trigger)
   local before = spent()
   Disk.slowest, Disk.slowSize = 0, 0
@@ -460,6 +525,7 @@ function Field:arrive(index, trigger)
   if not (self.events and self.events.busy) then Rest.mark(self, { map = index, trigger = trigger }) end
   self:load(index, x, y, trigger)
   self.face, self.dir = "down", 7 -- everybody arrives facing the viewer, in all three games (0x021EEC76, 0x02176A8A)
+  if LandView.behind(self) then self:into(self.triggers[trigger]) end
   self.events:go()
   local d = spent()
   for i, v in ipairs(before) do
@@ -500,10 +566,18 @@ end
 function Field:stand()
   local wall, p = self.map.blocked, self.p
   if Walk.corners(wall, math.floor(p.x), math.floor(p.y), U.body) == 0 then return end
-  local best, far = nil, math.huge
-  for k in pairs(self.world.place.data.joins) do
-    local e = self.map.info.exits[k]
-    for _, back in pairs(App.content.maps.info(e.map).exits) do
+  local x, y = self:nearest()
+  if x then
+    App.state.pos, App.state.behind = { x, y }, nil
+  end
+end
+
+-- The nearest entrance from another place
+function Field:nearest()
+  local p, best, far = self.p, nil, math.huge
+  for k, e in pairs(self.map.info.exits) do
+    local info = not (self.world and not self.world:join(k)) and App.content.maps.info(e.map)
+    for _, back in pairs(info and info.exits or {}) do
       local x, y = nil, nil
       if back.map == self.index then x, y = App.content.maps.arrival(self.index, back.trigger, App.state.flags) end
       local d = x and math.abs(x - p.x) + math.abs(y - p.y)
@@ -512,9 +586,7 @@ function Field:stand()
       end
     end
   end
-  if best then
-    App.state.pos, App.state.behind = best, nil
-  end
+  if best then return best[1], best[2] end
 end
 
 function Field:enter()
@@ -543,6 +615,9 @@ function Field:resume()
   Input.padVisible, self.swipe = true, nil
   Sound.music(self.tune)
   Farm.visit(App.state, App.content) -- the Digivice may show another farm now
+  if self.index and Land.find(App.content, self.index) ~= self.land or self.land and not LandView.ready(self.land, self.index, self.p.x, self.p.y, true) then
+    self:anew() -- the setting is another one
+  end
   self:relieve()
   if Evolve.undecided(App.state) then Scenes.push(require("src.scenes.learn").new()) end
 end
@@ -731,6 +806,8 @@ function Field:heading()
   end
   if dx ~= 0 or dy ~= 0 then
     self.target = nil
+    local mx, my = LandView.heading(self, dx, dy)
+    if mx then return mx * U.speed, my * U.speed end
     -- a stick pushed halfway walks slower
     return Walk.velocity(dx, dy, U.speed * math.min(1, math.sqrt(dx * dx + dy * dy)))
   end
@@ -791,6 +868,7 @@ function Field:step()
   end
   if vx ~= 0 then self.right = vx > 0 end
   self.dir = Field.direction(vx, vy, true)
+  self.way, self.wayDir = math.deg(math.atan2(vx, 2 * vy)), self.dir -- in 3D, see src/ui/figures.lua
   local ox, oy = self.p.x, self.p.y
   self.walking = Walk.step(self:walls(), self.p, vx, vy, U.body)
   local k
@@ -850,6 +928,7 @@ end
 function Field:update(dt)
   Ahead.step()
   self.t = self.t + dt
+  LandView.steer(self, dt)
   if self.nudge then
     self.nudgeT = self.nudgeT - dt
     if self.nudgeT <= 0 then self.nudge = nil end
@@ -878,7 +957,7 @@ function Field:size(o)
   local hero = St.hero(App.state, App.content)
   local sp = o == self.p and hero and fieldSprite(hero) or o ~= self.p and o.sprite
   local f = type(sp) == "table" and Sprites.at(sp, (o == self.p and self.dir or o.dir or 0) % 8, 0)
-  return f and f.bw or 16, f and ((sp.rgba or sp.pieces) and Sprites.height(sp, f) or f.bh) or 24
+  return f and f.bw or 16, f and (Fold.has(sp) and Sprites.height(sp, f) or f.bh) or 24
 end
 
 -- While someone in the lower half speaks, the view moves up a little (self.raise, in map pixels) where his head would
@@ -888,7 +967,11 @@ function Field:makeRoom(o, h, need)
   if not need or self.pane then return end
   local _, cy, zoom = self:camera(true)
   local _, high = self:frame()
-  local head = (o.y - cy - h) * zoom
+  local y, by
+  if self.land then
+    y, by = select(2, LandView.at(self, o))
+  end
+  local head = y and y - h * by or (o.y - cy - h) * zoom
   if head + h * zoom / 2 > high / 2 then self.raise = math.max(0, math.ceil((need - head) / zoom)) end
 end
 
@@ -899,9 +982,36 @@ local function snap(v, fine) return math.floor(v * fine + 0.5) / fine end
 Field.middle, Field.corner, Field.hurry = Gaze.middle, Gaze.corner, Gaze.hurry
 
 -- A finger or the mouse moves the view, see M.grab in src/gaze.lua
-function Field:grabs() return Settings.minimap == "swipe" and not self.events.busy end
+function Field:grabs()
+  return (Settings.minimap == "swipe" or LandView.free(self) and self.land ~= nil) and not self.events.busy
+end
+
+-- In 3D they turn the free camera; two fingers bring it nearer
+local TURN = { 0.4, 0.25 } -- degrees for a px of the view
+function Field:turned(kind, x, y)
+  local at, wide = self.turning, Input.pinch()
+  if kind == "end" then
+    self.turning = nil
+  elseif kind == "start" or not at then
+    self.turning = { x, y, wide }
+  elseif wide or at[3] then
+    if wide and at[3] then LandView.swing(0, 0, wide / math.max(1, at[3])) end
+    self.turning = { x, y, wide }
+  else
+    LandView.swing((at[1] - x) * TURN[1], (y - at[2]) * TURN[2])
+    self.turning = { x, y }
+  end
+end
+
+function Field:wheel(y)
+  if LandView.free(self) then LandView.swing(0, 0, 1.12 ^ y) end
+end
 
 function Field:dragged(kind, x, y)
+  if LandView.free(self) then
+    if not self:grabs() then return false end
+    return self:turned(kind, x, y)
+  end
   if kind == "start" then
     if not self:grabs() then return false end
     if self.swipe then return end -- not until the view is back
@@ -929,12 +1039,14 @@ end
 
 -- Top left corner of the view in map pixels, and px of the view for one of the map; small maps are centred. goal: where
 -- it will be once it has made room for a balloon
-function Field:camera(goal)
+-- exact: not at a whole px, for the view with depth: what is near would move in uneven steps there
+function Field:camera(goal, exact)
   local x, y, zoom, fine = self:home(goal)
   local s = not self.pane and self.swipe
   if s then
     x, y = x + s.x, y + s.y
   end
+  if exact then return x, y, zoom end
   return snap(x, fine), snap(y, fine), zoom
 end
 
@@ -1010,7 +1122,8 @@ function Field:reflect(cx, cy, hero, walking)
   Water.draw(self.map, list, cx, cy, self.t)
 end
 
-function Field:heroSprite() return fieldSprite(self.p.look or St.hero(App.state, App.content)) end
+function Field:heroNumber() return self.p.look or St.hero(App.state, App.content) end
+function Field:heroSprite() return fieldSprite(self:heroNumber()) end
 
 -- The animation of someone: a movement of its own (E:pose), else the usual ones; then its tick
 function Field:motion(o, usual)
@@ -1183,25 +1296,27 @@ end
 
 -- The layers of the map, the characters among them
 function Field:drawMap()
+  if self.land and not self.pane and LandView.show() then return end
   local lg = love.graphics
   local cx, cy, zoom = self:camera()
+  local world = self.world and not self.world.region.land and self.world
   lg.push()
   lg.scale(zoom)
-  if self.world then
-    self.world:turn(self.t * TICKS)
+  if world then
+    world:turn(self.t * TICKS)
   else
     Layers.turn(self.map, self.t * TICKS)
   end
   local drawn, dim = false, self.events.shades and self.events:shaded("back") or 0
   if dim > 0 then Layers.dim(dim) end
-  for _, d in ipairs(self.world and self.world:layers() or {}) do
+  for _, d in ipairs(world and world:layers() or {}) do
     if not drawn and not d.below then
       characters(self, cx, cy, zoom, dim)
       drawn = true
     end
     Layers.draw(d[1], d[2] - cx, d[3] - cy)
   end
-  for i, l in ipairs(self.world and {} or self.map.layers) do
+  for i, l in ipairs(world and {} or self.map.layers) do
     if i == 2 then
       self:drawLevel("between", cx, cy)
       self:drawBubbles(cx, cy, "between")
@@ -1257,7 +1372,7 @@ function Field:drawDisplay()
   end
   if Settings.minimap == "on" then
     local map, x, y = self.map, 0, 0
-    if self.world then
+    if self.world and not self.world.region.land then
       map, x, y = self.world:overview()
     end
     local name = self.map.info.name or ""
@@ -1294,6 +1409,9 @@ end
 
 function Field:prepare()
   if self.pane or self.backdrop then return end
+  if self.land and not LandView.paint(self) then
+    self:anew()
+  end
   self.events.window:prepare(self.t)
   if not self.events.busy then self.farm:prepare() end
   if not self.warm then self.warm = Dialog.warm() end -- one picture at a time
@@ -1356,6 +1474,7 @@ function Field:menu()
 end
 
 function Field:pressed(a, isRepeat)
+  if a == "flat" then return not isRepeat and self:switchLand() or nil end
   if self.events.busy then return self.events:pressed(a) end
   if isRepeat or self.swipe then return end
   if a == "menu" then
@@ -1386,7 +1505,12 @@ function Field:pointer(x, y)
     return self:switchFarm("toggle")
   end
   local cx, cy, zoom = self:camera()
-  self.target = { x = x / zoom + cx, y = y / zoom + cy }
+  local tx, ty = x / zoom + cx, y / zoom + cy
+  if self.land then
+    local lx, ly = LandView.under(self, x, y)
+    tx, ty = lx or tx, ly or ty
+  end
+  self.target = { x = tx, y = ty }
 end
 
 return Field

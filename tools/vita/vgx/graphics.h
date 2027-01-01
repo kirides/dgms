@@ -1,5 +1,5 @@
-// love.graphics on VitaGX, without OpenGL: what this engine draws with, and no more. Not there: stencil and depth, vertex shaders, mipmaps,
-// smooth canvases, several canvases at once, other pictures than plain 2D ones, wireframes, the size of points.
+// love.graphics on VitaGX, without OpenGL: what this engine draws with, and no more. Not there: the stencil, textures in vertex shaders, canvases
+// with mipmaps or other formats than RGBA8, several canvases at once, other pictures than plain 2D ones, wireframes, the size of points.
 #pragma once
 #include "resources.h"
 #include "shader.h"
@@ -45,7 +45,7 @@ public:
 	void stopDrawToStencilBuffer() override {}
 	void setStencilTest(CompareMode compare, int value) override;
 	void setDepthMode(CompareMode compare, bool write) override;
-	void setFrontFaceWinding(vertex::Winding winding) override { states.back().winding = winding; }
+	void setFrontFaceWinding(vertex::Winding winding) override;
 	void setColorMask(ColorMask mask) override;
 	void setBlendMode(BlendMode mode, BlendAlpha alphamode) override;
 	void setPointSize(float size) override { states.back().pointSize = size; }
@@ -66,10 +66,11 @@ private:
 	void initCapabilities() override;
 	void getAPIStats(int &shaderswitches) const override { shaderswitches = Shader::switches; }
 
-	bool prepare(const Shader::Input &in, Texture *texture); // false if nothing would be seen
+	bool prepare(const Shader::Input &in, Texture *texture, CullMode cull = CULL_NONE); // false if nothing would be seen
 	void drawn(int error, const Shader::Input &in, SceGxmPrimitiveType primitive, int count, bool index, Texture *texture);
 	void applyScissor();
 	void applyBlend();
+	void applyDepth();
 	void takeScreenshots(void *data);
 
 	int targetW = 0, targetH = 0; // px
@@ -78,6 +79,7 @@ private:
 	float edges[4];           // the same as left, top, right, bottom
 	bool exact = false;       // the chip can't cut there by itself
 	bool scissorDirty = true;
+	bool hasDepth = false;    // the target
 };
 
 } // vgx

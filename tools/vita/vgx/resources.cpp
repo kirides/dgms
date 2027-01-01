@@ -163,6 +163,9 @@ static void apply(vgxTexture *t, const Texture::Filter &f, const Texture::Wrap &
 {
 	vgxTextureSetFilter(t, getFilter(f.mag), getFilter(f.min));
 	vgxTextureSetWrap(t, getWrapMode(w.s), getWrapMode(w.t));
+	if (t->mipCount > 1)
+		vgxTextureSetLod(t, f.mipmap == Texture::FILTER_LINEAR ? SCE_GXM_TEXTURE_MIP_FILTER_ENABLED : SCE_GXM_TEXTURE_MIP_FILTER_DISABLED,
+			f.mipmap == Texture::FILTER_NONE ? -4.0f : 0.0f);
 }
 
 bool Image::getFormat(PixelFormat format, SceGxmTextureFormat &out)
@@ -188,9 +191,21 @@ Image::Image(const Slices &slices, const Settings &settings)
 	: love::graphics::Image(slices, settings)
 {
 	create();
-	love::image::ImageDataBase *d = data.get(0, 0);
-	if (d)
-		uploadImageData(d, 0, 0, 0, 0);
+	for (int level = 0; level < (mipmapsType == MIPMAPS_DATA ? getMipmapCount() : 1); level++)
+	{
+		love::image::ImageDataBase *d = data.get(0, level);
+		if (d)
+			uploadImageData(d, level, 0, 0, 0);
+	}
+	if (mipmapsType == MIPMAPS_GENERATED)
+		generateMipmaps();
+	data.clear(); // the texture is all that is needed from now on
+}
+
+void Image::generateMipmaps()
+{
+	if (getMipmapCount() > 1 && !isCompressed() && vgxTextureGenerateMips(picture.texture) < 0)
+		throw love::Exception("There can be no mipmaps of images with this pixel format here.");
 }
 
 Image::Image(TextureType textype, PixelFormat format, int width, int height, int slices, const Settings &settings)
@@ -210,10 +225,11 @@ void Image::create()
 	if (texType != TEXTURE_2D || !getFormat(format, f))
 		throw love::Exception("Only plain 2D images are supported here.");
 	validateDimensions(true);
-	picture.texture = device.newTexture(pixelWidth, pixelHeight, f, isCompressed() ? VGX_TEX_SWIZZLED : VGX_TEX_LINEAR);
+	picture.texture = device.newTexture(pixelWidth, pixelHeight, f, isCompressed() ? VGX_TEX_SWIZZLED : VGX_TEX_LINEAR, getMipmapCount());
 	applyState();
-	setGraphicsMemorySize(isCompressed() ? (int64) ((pixelWidth + 3) / 4) * ((pixelHeight + 3) / 4) * picture.texture->blockBytes
-		: (int64) picture.texture->stride * pixelHeight);
+	int64 size = isCompressed() ? (int64) ((pixelWidth + 3) / 4) * ((pixelHeight + 3) / 4) * picture.texture->blockBytes
+		: (int64) picture.texture->stride * pixelHeight;
+	setGraphicsMemorySize(getMipmapCount() > 1 ? size * 4 / 3 : size);
 }
 
 void Image::applyState()
@@ -223,9 +239,16 @@ void Image::applyState()
 
 void Image::uploadByteData(PixelFormat, const void *data, size_t, int level, int, const Rect &r)
 {
-	if (level > 0) // there are no smaller versions
+	bool whole = r.x == 0 && r.y == 0 && r.w == getPixelWidth(level) && r.h == getPixelHeight(level);
+	if (getMipmapCount() > 1)
+	{
+		if (!whole)
+			throw love::Exception("Images with mipmaps can only be replaced as a whole.");
+		if (device.busy(picture.used))
+			device.sync();
+		vgxTextureUploadLevel(picture.texture, level, data, 0);
 		return;
-	bool whole = r.x == 0 && r.y == 0 && r.w == pixelWidth && r.h == pixelHeight;
+	}
 	// The pictures with letters are the only ones in LA8. They only get new letters, where nothing was before that a draw could need.
 	if (device.busy(picture.used) && format != PIXELFORMAT_LA8)
 	{
@@ -281,8 +304,11 @@ bool Image::setWrap(const Texture::Wrap &w)
 Canvas::Canvas(const Settings &settings)
 	: love::graphics::Canvas(settings)
 {
-	format = PIXELFORMAT_RGBA8;
+	target.msaa = settings.msaa >= 4 ? 4 : settings.msaa >= 2 ? 2 : 0;
 	initQuad();
+	if (isPixelFormatDepthStencil(format))
+		return;
+	format = PIXELFORMAT_RGBA8;
 	picture.texture = device.newTexture(pixelWidth, pixelHeight, SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR, VGX_TEX_LINEAR); // empty
 	target.texture = picture.texture;
 	apply(picture.texture, filter, wrap);
@@ -300,7 +326,8 @@ void Canvas::setFilter(const Texture::Filter &f)
 		throw love::Exception("Invalid texture filter.");
 	Graphics::flushStreamDrawsGlobal();
 	Texture::setFilter(f);
-	apply(picture.texture, filter, wrap);
+	if (picture.texture)
+		apply(picture.texture, filter, wrap);
 }
 
 bool Canvas::setWrap(const Texture::Wrap &w)
@@ -311,7 +338,8 @@ bool Canvas::setWrap(const Texture::Wrap &w)
 		wrap.s = WRAP_CLAMP;
 	if (wrap.t == WRAP_CLAMP_ZERO)
 		wrap.t = WRAP_CLAMP;
-	apply(picture.texture, filter, wrap);
+	if (picture.texture)
+		apply(picture.texture, filter, wrap);
 	return wrap.s == w.s && wrap.t == w.t;
 }
 

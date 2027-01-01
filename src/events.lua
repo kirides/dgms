@@ -320,6 +320,10 @@ function E:speaker(q)
   local w, h = f:size(o)
   if not top then f:makeRoom(o, h, Dialog.room()) end
   local cx, cy, zoom = f:camera(true)
+  if f.land then
+    local x, y, by = require("src.ui.landview").at(f, o)
+    if x then return { at = { x - w / 2 * by, y - h * by, w * by, h * by }, face = face, top = top } end
+  end
   return { at = { (o.x - cx - w / 2) * zoom, (o.y - cy - h) * zoom, w * zoom, h * zoom }, face = face, top = top }
 end
 

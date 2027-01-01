@@ -210,7 +210,7 @@ function P:picture(i, x, y, w, h)
   lg.translate(ix, iy)
   local cx, cy = math.floor((map.w - iw) / 2), math.floor((map.h - ih) / 2)
   lg.setColor(1, 1, 1)
-  Picture.draw(map, spots, cx, cy, math.floor(love.timer.getTime() * 60))
+  Picture.draw(map, spots, cx, cy, math.floor(love.timer.getTime() * 60), nil, nil, iw, ih, View.density())
   lg.pop()
   View.scissor()
 end

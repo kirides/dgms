@@ -425,23 +425,32 @@ local images = setmetatable({}, { __mode = "k" })
 -- What is drawn next has lighter colours: glow = { at = tick, by = { r, g, b } }: 16 steps of by up and 16 down, for
 -- ever (0x020C2A84 of World DS, 0x0206631C of Dawn); nil: as usual again.
 local lift, dim
+function G.glow(glow) -- how much brighter: red, green, blue
+  local k = glow.at % 32
+  k = (k > 16 and 32 - k or k) / 31
+  return { math.min(1, glow.by[1] * k), math.min(1, glow.by[2] * k), math.min(1, glow.by[3] * k) }
+end
+
 function G.lifted(glow)
   if not love.graphics.newShader then return end
+  if G.through and not glow then return G.darker(G.dark > 0 and G.dark or nil) end
   if not glow then return love.graphics.setShader() end
   lift = lift
     or love.graphics.newShader(
       "extern vec3 by; vec4 effect(vec4 c, Image t, vec2 p, vec2 s) { vec4 k = Texel(t, p) * c; return vec4(min(k.rgb + by, vec3(1.0)), k.a); }"
     )
-  local k = glow.at % 32
-  k = (k > 16 and 32 - k or k) / 31
-  lift:send("by", { math.min(1, glow.by[1] * k), math.min(1, glow.by[2] * k), math.min(1, glow.by[3] * k) })
+  local more = G.glow(glow)
+  if G.through then return G.through:send("more", more) end
+  lift:send("by", more)
   love.graphics.setShader(lift)
 end
 
 -- What is drawn next has every colour darker by `by` (0 to 1); nil: as usual again.
 G.dark = 0 -- for others with a shader of their own
+G.through = nil -- a shader that all sprites are drawn with; it gets what G.lifted and G.darker say as `more`
 function G.darker(by)
   G.dark = by or 0
+  if G.through then return G.through:send("more", { -G.dark, -G.dark, -G.dark }) end
   if not love.graphics.newShader then return end
   if not by then return love.graphics.setShader() end
   dim = dim

@@ -74,28 +74,29 @@ public:
 private:
 	void create();
 	void uploadByteData(PixelFormat pixelformat, const void *data, size_t size, int level, int slice, const Rect &r) override;
-	void generateMipmaps() override {}
+	void generateMipmaps() override;
 	void applyState();
 	Picture picture;
 };
 
+// One for depths is only a wish: the chip has them in the render target of the picture (Device::Target)
 class Canvas final : public love::graphics::Canvas
 {
 public:
 	Canvas(const Settings &settings);
 	virtual ~Canvas();
 	ptrdiff_t getHandle() const override { return (ptrdiff_t) &picture; }
-	ptrdiff_t getRenderTargetHandle() const override { return (ptrdiff_t) device.getTarget(&target); }
+	ptrdiff_t getRenderTargetHandle() const override { return (ptrdiff_t) &target; }
 	void setFilter(const Texture::Filter &f) override;
 	bool setWrap(const Texture::Wrap &w) override;
 	bool setMipmapSharpness(float) override { return false; }
 	love::image::ImageData *newImageData(love::image::Image *module, int slice, int mipmap, const Rect &rect) override;
 	void generateMipmaps() override {}
-	int getMSAA() const override { return 0; }
+	int getMSAA() const override { return target.msaa; }
 
 private:
 	Picture picture;
-	mutable Device::Target target;
+	Device::Target target;
 };
 
 } // vgx

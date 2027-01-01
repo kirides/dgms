@@ -225,9 +225,26 @@ TIMED(WAIT, int, sceKernelWaitSema, (SceUID sema, int count, SceUInt *timeout), 
 TIMED(WAIT, int, sceKernelDelayThread, (SceUInt us), (us))
 TIMED(WAIT, int, sceKernelDelayThreadCB, (SceUInt us), (us))
 // Mostly the driver of the graphics chip, but it also waits when that has too much to do
-TIMED(SCENE, int, sceGxmBeginScene, (SceGxmContext *context, unsigned int flags, const SceGxmRenderTarget *target, const SceGxmValidRegion *region,
-	SceGxmSyncObject *vertex, SceGxmSyncObject *fragment, const SceGxmColorSurface *color, const SceGxmDepthStencilSurface *depths),
-	(context, flags, target, region, vertex, fragment, color, depths))
+extern "C" int __real_sceGxmBeginScene(SceGxmContext *context, unsigned int flags, const SceGxmRenderTarget *target, const SceGxmValidRegion *region,
+	SceGxmSyncObject *vertex, SceGxmSyncObject *fragment, const SceGxmColorSurface *color, const SceGxmDepthStencilSurface *depths);
+#ifdef VITA_VGX
+extern "C" bool vita_depthUse(SceGxmDepthStencilSurface *depths); // vgx/device.cpp
+#endif
+extern "C" int __wrap_sceGxmBeginScene(SceGxmContext *context, unsigned int flags, const SceGxmRenderTarget *target, const SceGxmValidRegion *region,
+	SceGxmSyncObject *vertex, SceGxmSyncObject *fragment, const SceGxmColorSurface *color, const SceGxmDepthStencilSurface *depths)
+{
+	bool timed = measured();
+	uint32_t since = timed ? clock() : 0;
+#ifdef VITA_VGX
+	SceGxmDepthStencilSurface own = *depths;
+	if (vita_depthUse(&own))
+		depths = &own;
+#endif
+	int answer = __real_sceGxmBeginScene(context, flags, target, region, vertex, fragment, color, depths);
+	if (timed)
+		add(SCENE, clock() - since);
+	return answer;
+}
 TIMED(SCENE, int, sceGxmEndScene, (SceGxmContext *context, const SceGxmNotification *vertex, const SceGxmNotification *fragment),
 	(context, vertex, fragment))
 

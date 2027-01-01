@@ -137,6 +137,18 @@ local untouched, damage = whole(), Rules.damage
 assert(not pcall(Manifest.data, "return os.exit()"))
 assert(not pcall(Manifest.data, "return { a = (function() end)() }"))
 assert(Manifest.data('return { a = "x", [2] = -1.5, { true }, }').a == "x")
+do -- a long one is read by Lua itself, and only if it is nothing but data
+  local many = ("{ 1, -2.5, n = { true, false }, t = \"x-y\" },\n"):rep(200)
+  local fast, slow = Manifest.data("return {" .. many .. "}"), Manifest.data("return {" .. many .. "} -- (")
+  assert(#fast == 200 and #slow == 200)
+  for i = 1, 200 do
+    local a, b = fast[i], slow[i]
+    assert(a[1] == b[1] and a[2] == b[2] and a.t == b.t and a.n[1] == b.n[1] and a.n[2] == b.n[2])
+  end
+  for _, bad in ipairs({ "os", "f{1}", "f'x'", "(1)", "function() end", "nil", "1e999", "1/0", "1LL", "x.y", "{} while true do end" }) do
+    assert(not pcall(Manifest.data, "return {" .. many .. " a = " .. bad .. " }"), bad)
+  end
+end
 for id, good in pairs({ good_one = true, Bad = false, ["bad1"] = false, ["a-b"] = false, [""] = false }) do
   local mod = Manifest.read(('return { id = "%s", api = 1, version = "1" }'):format(id))
   assert((mod.broken == nil) == good, id)
@@ -626,6 +638,33 @@ for text, why in pairs({
   wrong = pack(text)
   assert(wrong.looks and wrong.looks:find(why, 1, true), text .. "\n" .. tostring(wrong.looks))
 end
+-- An area in 3D: a table beside its files, for one game
+local AREA = [[return { w = 8, h = 8, places = { [%s] = { 0, 0 } }, heights = { file = "h", cell = 4, columns = 2, rows = 2, zero = 0 },
+  low = { { file = "a", texture = "b", vertices = 3, corners = 3, box = { 0, 0, 8, 8 } } } }]]
+local lands = "return { areas = { [%q] = { { file = 'land/area.lua', built = { 5 }, flat = { 7 } } }, other = { { file = 'none.lua' } } } }"
+files["mods/looks/land/area.lua"], files["mods/looks/land/h"] = AREA:format("7"), "abcd"
+wrong = pack(lands:format(content.game.id))
+assert(wrong.looks and wrong.looks:find("its meshes are missing", 1, true), tostring(wrong.looks))
+files["mods/looks/land/a"], files["mods/looks/land/b"] = "", ""
+wrong = pack(lands:format(content.game.id))
+assert(not wrong.looks, wrong.looks)
+assert(#content.lands == 1 and content.lands[1].built[5] and content.lands[1].flat[7] and content.lands[1].read("h") == "abcd")
+assert(content.lands[1].source("h").path == "mods/looks/land/h" and not content.lands[1].source("none"))
+files["mods/looks/land/area.lua"] = "return { w = 8 }"
+wrong = pack(lands:format(content.game.id))
+assert(wrong.looks and wrong.looks:find("w and h are missing", 1, true), tostring(wrong.looks))
+-- Things of the map with a model of their own, like a chest that opens
+local function chest(more)
+  local one = "return { things = { [%q] = { [5] = { model = { file = 'robot.glb', scale = 1, animations = { stand = 'idle'%s } }, other = { [6] = {} } } }"
+  return one:format(content.game.id, more)
+end
+wrong = pack(chest(", open = 'idle' } }, at = { 0, -7 }, turns = { [0] = 315 }, open = { 11, 14 }, wait = { [14] = 2 }"))
+assert(not wrong.looks, wrong.looks)
+local thing = content.modArt.things[5]
+assert(thing.open[11] and thing.open[14] and not thing.open[0] and thing.turns[0] == 315 and thing.wait[14] == 2 and thing.at[2] == -7)
+assert(thing.model.animations.open == "idle" and not content.modArt.things[6])
+wrong = pack(chest(" } }, open = { 1 }"))
+assert(wrong.looks and wrong.looks:find("animations.open is missing", 1, true), tostring(wrong.looks))
 -- With only one of the levels of a model the others are left out
 wrong, said = pack(
   (look("robot.glb", "idle"):gsub('file = "robot.glb"', 'file = "big.glb", medium = "mid.glb", low = "robot.glb"'))
@@ -644,6 +683,15 @@ for _, art in pairs(content.modArt.figures) do
   seen = art.model
 end
 assert(seen.lowest == "robot.glb" and not seen.low and not seen.high)
+-- People as models, with or without another sheet; those of other games are passed over
+local BODY = '{ model = { file = "%s", scale = 16, animations = { stand = "idle", walk = "punch" } } }'
+local function people(file) return ("return { people = { dwds = { [31] = %s }, dawn = { [2] = 5 } } }"):format(BODY:format(file)) end
+wrong = pack(people("robot.glb"))
+assert(not wrong.looks, wrong.looks)
+assert(content.modArt.bodies[31].model.high == "robot.glb" and not content.modArt.walkers[31])
+assert(#content.modArt.bodies[31].model.read("robot.glb") > 1000)
+wrong = pack(people("nobody.glb"))
+assert(wrong.looks and wrong.looks:find("no file nobody.glb", 1, true), wrong.looks)
 clear()
 
 -- Two packs for the same Digimon: of the first one nothing is left, also what the second one does not have
@@ -741,6 +789,21 @@ do
   assert(seen2() == "first first first first", seen2())
   assert(from(content.modArt.walkers[31]) == "first" and from(content.modArt.walkers[32]) == "second")
   assert(from(content.modArt.icons[id]) == "second" and from(content.modArt.pictures[id]) ~= "first", "no half item")
+  -- Somebody with a model in the first pack and only a sheet in the second one: no model is left, also not in places in 3D
+  clear()
+  local Figures, Settings = require("src.ui.figures"), require("src.settings")
+  local shown = Settings.walkers
+  Settings.walkers = true
+  pack2("first", ALL, 'people = { dwds = { [31] = { model = { file = "robot.glb", scale = 1, animations = { stand = "idle" } } } } }')
+  pack2("second", { "picture", "model" }, 'people = { dwds = { [31] = { file = "map.png", width = 18, height = 27 } } }')
+  Mods.order = { "first", "second" }
+  bad = apply("first")
+  assert(not bad.first and from(Figures.of(content, 31)) == "first" and from(Figures.of(content, sp.walker)) == "first", bad.first)
+  bad = apply("first", "second")
+  assert(not bad.first and not bad.second, bad.first or bad.second)
+  assert(not content.modArt.bodies[31] and from(content.modArt.walkers[31]) == "second" and not Figures.of(content, 31))
+  assert(from(Figures.of(content, sp.walker)) == "second", "the model of the pack that counts now")
+  Settings.walkers = shown
   clear()
   apply()
   sp.walker, sp.face, twin.walker, twin.face = walker, face, theirs[1], theirs[2]

@@ -4,12 +4,25 @@
 -- itself, which needs its exact colours.
 --   local job = Bc1.new(rgba, w, h)   job:row() -> true when it was the last row of blocks   job:data() -> bytes
 --   Bc1.dds(data, w, h) -> the same as a file that LÖVE loads
+--   Bc1.first(file) -> such a file without its smaller pictures (mipmaps)
 local Native = require("src.native")
 local Bc1 = {}
 Bc1.__index = Bc1
 local floor, min, max = math.floor, math.min, math.max
 local CODE = { [0] = 1, 3, 2, 0 } -- from the first colour of the line to the last
 local R, G, B = {}, {}, {} -- of the 16 px of a block
+
+-- vitaGL must not get the smaller pictures of a compressed texture: it moves the memory of the texture for each of them while
+-- the graphics chip still copies the one before, which then lands in something else. The game crashed from that. An engine
+-- with mipmaps = true in vita.power has room for all of them from the start (tools/vita/gl.patch).
+function Bc1.first(file)
+  local function u32(at)
+    local a, b, c, d = file:byte(at + 1, at + 4)
+    return a + b * 256 + c * 65536 + d * 16777216
+  end
+  local w, h = u32(16), u32(12)
+  return file:sub(1, 28) .. "\1\0\0\0" .. file:sub(33, 128 + math.ceil(h / 4) * math.ceil(w / 4) * 8)
+end
 
 -- .apart: another core does it, and :row() only tells whether it is ready
 function Bc1.new(rgba, w, h)

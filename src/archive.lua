@@ -5,6 +5,7 @@
 --   A.files(bytes, step): { { name, size, read = function() return bytes end }, ... }; raises an error (a text for the
 --     player) when it can't.
 --   A.zipped(read, size, trusted): the same for a .zip that stays in its file
+--     Each of them also has where() -> its first byte in the .zip, how many bytes, are they packed (deflate)?
 --   step(share) is called now and then with 0 to 1 while something slow goes on.
 local T = require("src.lang").text
 local A = {}
@@ -112,6 +113,11 @@ function A.zipped(read, size, trusted)
       out[#out + 1] = {
         name = name,
         size = long,
+        where = function() -- its first byte in the .zip, how many there are, and whether they are packed
+          if flags % 2 == 1 or method ~= 0 and method ~= 8 then return nil end
+          local got = read(head, 30)
+          return head + 30 + u16(got, 26) + u16(got, 28), packed, method == 8
+        end,
         read = function()
           if flags % 2 == 1 then error(T("archive.locked"), 0) end
           if head + 30 + n + packed > size then error(T("archive.damaged"), 0) end

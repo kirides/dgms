@@ -8,7 +8,7 @@ local Manifest = require("src.modding.manifest")
 local T = require("src.lang").text
 local P = { FOLDER = "mods" }
 local ABOUT = "mod" .. ".lua" -- what each of them has
-local FILES, LARGEST, ALL = 10000, 32 * 2 ^ 20, 1024 * 2 ^ 20 -- how many, bytes of one and of all together
+local FILES, LARGEST, ALL = 10000, 32 * 2 ^ 20, 2048 * 2 ^ 20 -- how many, bytes of one and of all together
 local packed = {} -- [id] = { path, size, time, files = { [path] = file }, file: the open one }
 
 local function fs() return love ~= nil and love.filesystem or nil end
@@ -152,6 +152,15 @@ function P.read(id, file)
   local ok, s = pcall(packed[id].files[file].read)
   if ok then return s end
   Log.warn("mod", "%s: %s: %s", packed[id].path, file, tostring(s))
+end
+
+-- Where a file is, for who reads it on another thread: { path }, or in a .zip { path, at, bytes, deflated }. nil: only
+-- P.read can do it
+function P.source(id, file)
+  if not P.has(id, file) then return nil end
+  if not packed[id] then return { path = P.path(id, file) } end
+  local ok, at, bytes, deflated = pcall(packed[id].files[file].where)
+  return ok and at and { path = packed[id].path, at = at, bytes = bytes, deflated = deflated } or nil
 end
 
 -- Is a packed file a mod?

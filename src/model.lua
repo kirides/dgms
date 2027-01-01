@@ -15,6 +15,7 @@
 local Glb = require("src.glb")
 local Log = require("src.log")
 local Cache = require("src.cache")
+local FixedMesh = require("src.core.fixedmesh")
 local M = {}
 
 -- What a level of detail means; the Vita shows the lowest one as "low". zoom: px of the picture for one of the sheet, at most; ticks: for so many sixtieths of a
@@ -255,8 +256,7 @@ local function meshes(model, file)
   M.rims(out.model.parts)
   for i, p in ipairs(out.model.parts) do
     if Glb.pause then Glb.pause() end
-    local mesh = love.graphics.newMesh(FORMAT, p.vertices, "triangles", "static")
-    mesh:setVertexMap(p.map)
+    local mesh = FixedMesh.mesh(FORMAT, p.vertices, #p.vertices, p.map)
     if p.picture then
       if not images[p.key] then
         if Glb.pause then Glb.pause() end

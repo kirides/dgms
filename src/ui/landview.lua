@@ -18,6 +18,7 @@ local G = require("src.gfx")
 local Frames = require("data.games.frames")
 local Land = require("src.land")
 local Bc1 = require("src.bc1")
+local FixedMesh = require("src.core.fixedmesh")
 local Settings = require("src.settings")
 local Sprites = require("src.rom.fieldsprites")
 local View = require("src.core.view")
@@ -395,9 +396,7 @@ function V.leave(index)
 end
 
 local function meshOf(p, vertices, corners)
-  local mesh = love.graphics.newMesh((p.lit or p.plain) and LIT or FORMAT, p.vertices, "triangles", "static")
-  mesh:setVertices(vertices)
-  mesh:setVertexMap(corners, "uint16")
+  local mesh = FixedMesh.mesh((p.lit or p.plain) and LIT or FORMAT, vertices, p.vertices, corners)
   vertices:release()
   corners:release()
   return mesh

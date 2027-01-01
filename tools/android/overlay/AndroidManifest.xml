@@ -5,7 +5,8 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
     <application android:icon="@drawable/icon" android:networkSecurityConfig="@xml/network" tools:replace="android:icon">
         <!-- Changes of the system that must not start the app anew: also the night mode and the size of letters -->
-        <activity android:name="org.love2d.android.GameActivity" tools:replace="android:configChanges"
+        <!-- Only about what Java draws, which is hardly anything: with it, that had three pictures of the size of the screen, 11 MB -->
+        <activity android:name="org.love2d.android.GameActivity" tools:replace="android:configChanges" android:hardwareAccelerated="false"
             android:configChanges="layoutDirection|locale|fontScale|density|uiMode|orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation" />
     </application>
 </manifest>

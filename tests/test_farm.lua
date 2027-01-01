@@ -485,6 +485,13 @@ do
   content.game.farm.battle, z.dayTime = 3, 12
   F.fought(z, content, rolls())
   assert(z.dayTime == 15 and not z.due)
+  -- a battle before the first field step with a farm
+  local was = z.dayTime
+  z.dayTime = nil
+  F.fought(z, content)
+  local first, nothing = F.pass(z, content, 1, rolls(1, 100))
+  assert(not first and not nothing and z.dayTime == 0 and not z.due)
+  z.dayTime = was
   content.game.farm.battle, z.money, z.deeds = fight, 100, { d }
   a.loyalty, a.told = 9, 9
   assert(F.turn(z, content, 1, rolls(1, 100)) == nil, "it has complained in a talk")

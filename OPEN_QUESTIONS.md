@@ -146,7 +146,9 @@ Different on purpose, or assumed:
 - **Items without effect in a battle** (settled, round 18): the owner keeps ours. Such an item is dimmed and refused, no turn is lost. In World DS it
   shows MISS and the turn is gone, in Dawn the turn is gone and the item stays in the bag (both seen in melonDS).
 - **Farm of Lost Evolution** (settled, round 18, read from the code; the clock measured in melonDS). A day has eight periods of 4500 ticks, ten minutes
-  in real time, which run in menus and battles as well and stand still on the farm only. Whose turn it is and what comes of it (0x02112094,
+  in real time, which run in menus, talks and battles as well. They stand still on the farm, while the Digivice shows a deed (2020 frames, 0x02111E98) and from the end of
+  a day until the question about the report is answered (measured in melonDS). Only a deed on the island the Digivice shows is seen, the others are in the report; that island is drawn
+  among those with Digimon (0x02113C5C). *Assumed:* every deed takes as long as the one measured. Whose turn it is and what comes of it (0x02112094,
   0x021122A0) depends on the number of goods on the island (table 0x0215C0AC); finds bring 100, 500 or 1000 of money. The original forgets islands
   that come after an empty one, ours only with the fix "islands" off. A training takes one of 5 strength and gives 2 friendship unless it fails; the DigiMeal, once a day
   (0x02249524), gives 1, 3 or 5 strength; friendship grows by 5 a day (0x02112AA4). The terrain boards ask the dearer list of prices (0x020CBB74).
@@ -207,8 +209,10 @@ Different on purpose, or assumed:
   Digimon (every 7680 field steps one of the island on the Digivice, a battle counts as 3840) follow the program (addresses in
   `src/islands.lua` and `src/rom/dwfarm.lua`); a day and the goods looked at agree in melonDS (see Settled). The island on the Digivice is drawn anew whenever
   the upper screen comes back, among all Digimon living on islands (0x02287334); World DS draws among the farms. The clock goes up by one a frame while the upper screen shows the island
-  (0x02287498), a battle adds 3840, and what is left over behind the next eighth of the day is lost. The tables of chances have a row for each tamer rank
-  0 to 5 (0x021391F0). *Ours:* the clock runs all the time in the field. Every island can have eight goods if its memory is enough
+  (0x02287498), also during talks, and a battle adds 3840; what is left over behind the next eighth of the day is lost. It stands while nobody lives on an island, while a deed is shown
+  (1529 to 1819 frames, so ours waits 1720, its own scene is shorter), while a script has put the island away (0xC8, until 0xC7), and from the end of a day until the question
+  "Do you want to see the farm results?" is answered (all measured in melonDS, Dawn and Dusk alike). The eighth turn comes before that question, also after a battle. The tables of chances have a row for each tamer rank
+  0 to 5 (0x021391F0). *Ours:* every island can have eight goods if its memory is enough
   (0x020CD894); the number of its ground only says how many the picture shows (0x0228E484), two on the first one.
   Read since: a discontent Digimon complains once a day (mark 0x1000), three days without talk or training raise the friendship by 2 (0x020CE5BC).
   The scene of a training (bubble, picture, points that hop) and the talk with a Digimon (topics by chance, lines of its personality, gifts,

@@ -57,6 +57,9 @@ return {
   period = 7680,
   -- field steps until a day is over; every period one Digimon does something; a battle counts as this many
   battle = 3840,
+  holds = true, -- the clock runs during talks and stands while the view shows a deed, see Field:farmClock
+  shows = 1720, -- so many steps the original shows one, on average (melonDS)
+  call = "report.asked", -- after a day the player is asked whether to read the report
   trainings_a_day = 5,
   -- when one trains (overlay 6, 0x02293D34): the numbers, what is heard when it went very well
   scene = { digits = S.battle.damage, sound = 0x15 },

@@ -369,11 +369,10 @@ end
 -- A battle takes a part of the day (0x02286198). It stops at the next period, what is left over is lost; the turn there
 -- comes with the first field step after the battle (state.due), on the farm that is shown then. One that begins right at
 -- a period, while a deed holds the clock, takes no time but brings another turn. When a battle ends the day nobody has
--- a turn. Returns the deed in games with other farms, where it comes at once.
-function F.fought(state, content, rng)
+-- a turn.
+function F.fought(state, content)
   if not (content.farm and state.farms and #state.farms > 0) then return end
   local c, before = cfg(content), state.dayTime or 0
-  if c.rules then return select(2, F.pass(state, content, c.battle, rng)) end
   if before >= c.day then return end
   local period = c.events and c.events.period or c.day
   if before % period == 0 then
@@ -697,6 +696,7 @@ for _, name in ipairs({
   "food",
   "exp",
   "pass",
+  "fought",
   "day",
   "greet",
   "trainings",

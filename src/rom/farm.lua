@@ -3,13 +3,14 @@
 -- level },
 --     race = whose EXP it gives every day or "all", exp = { EXP by level }, food = { kg by level }, picture = { number
 --       of its map by level },
---     good, bad = races it suits or nil, price, renovate = { size = { price by level }, exp, food } },     a missing
---       level does not exist
+--     good, bad = races it suits or nil, ground = its bit in the conditions of favours, price,
+--     renovate = { size = { price by level }, exp, food } },     a missing level does not exist
 --   goods[kind] = { id, name, text, category, levels = { { days = until the next level or nil, training = id or nil,
 --     effect = EFFECT,
 --     price, sell, text, sprites = { field sprites },
 --     said = { after a Digimon used it with success, without } or nil }, 2, 3 } },
---   trainings[i] = { id, name, text, stress = what it costs, effect = EFFECT },
+--   trainings[i] = { id, name, text, stress = what it costs, effect = EFFECT,
+--     show = { picture = menu sprite, sound, at = 0 the feet, 1 the middle or 2 the head of the Digimon } or nil },
 --   maps[picture] = { digimon = { { x, y } x 8 }, goods = { { x, y } x 8 }, other = { x, y } where they do what needs
 --     no goods },
 --   scenes = the scripts of what they do, see src/rom/farmscript.lua, or nil,
@@ -126,6 +127,7 @@ function M.load(r, a9, ov, base, cfg, names, row, text, said)
     end
     local who = ov:s8(p + 0x1A)
     local f = { id = t, rate = {}, race = who == 9 and "all" or who - 1, good = race(p + 0x36), bad = race(p + 0x38) }
+    f.ground = who == 9 and 4 or who - 1 -- 0x0208B23C
     for i = 0, 7 do
       f.rate[i] = s16(p + 2 * i)
     end
@@ -176,6 +178,10 @@ function M.load(r, a9, ov, base, cfg, names, row, text, said)
     local p = cfg.trainings.address - base + 12 * i
     farm.trainings[i] =
       { id = i, stress = ov:s8(p), effect = M.effect(ov:s8(p + 2), s16(p + 4), ov:s8(p + 6), s16(p + 8)) }
+    if cfg.trainings.show then
+      local q = cfg.trainings.show - base + 4 * i
+      farm.trainings[i].show = { picture = s16(q), sound = s16(q + 2), at = ov:s8(p + 10) }
+    end
     Words.put(farm.trainings[i], "name", names(cfg.trainings.names, i), "training/" .. i .. "/name")
     Words.put(farm.trainings[i], "text", text(cfg.trainings.text, i))
   end

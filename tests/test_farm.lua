@@ -52,7 +52,7 @@ local training = b(12, 100, 13, 0)
   .. w(999)
   .. b(0, 0)
 local map = w(7, 0) .. w(1, 2):rep(8) .. w(3, 4):rep(8) .. w(8, 9)
-local ov = t0 .. t1 .. good .. training .. map .. w(1, 5, 10, 20, 50, 20)
+local ov = t0 .. t1 .. good .. training .. map .. w(1, 5, 10, 20, 50, 20) .. w(359, 115, 398, 135)
 local function d(...)
   local o = {}
   for _, v in ipairs({ ... }) do
@@ -68,7 +68,7 @@ local at = 1000
 local cfg = {
   types = { address = at, count = 2, names = 0 },
   goods = { address = at + 116, count = 1, names = 1, text = 1, effect = 2, first = 399, none = 449 },
-  trainings = { address = at + 188, count = 2, names = 2, text = 3 },
+  trainings = { address = at + 188, count = 2, names = 2, text = 3, show = at + 296 },
   maps = { address = at + 212, count = 1 },
   foodByStage = at + 284,
   offers = #prices + #levels,
@@ -125,6 +125,9 @@ assert(
     and farm.trainings[0].effect.what == "def"
     and farm.trainings[1].effect.race == 0
     and farm.trainings[1].effect.value == 10
+    and farm.trainings[0].show.picture == 359
+    and farm.trainings[0].show.at == 2
+    and farm.trainings[1].show.sound == 135
 )
 assert(
   farm.maps[7].goods[8][2] == 4
@@ -339,8 +342,23 @@ assert(done and got.what == "aptitude" and got.to == 21 and m.stress == 70 and m
 done, why = F.train(s, content, m, 0, yes)
 assert(not done and why == "stress")
 m.stress = 0
-done, got = F.train(s, content, m, 0, no)
-assert(done and got ~= nil, "certain")
+local outcome
+done, got, _, outcome = F.train(s, content, m, 0, no)
+assert(done and got ~= nil and outcome == 3, "certain")
+do -- without luck nothing changes, but the stress stays; at its best already it still went well, and only then the
+  -- Digimon that asked for a training has had it
+  local t, trained, called = content.farm.trainings[0].effect, Q.trained, 0
+  Q.trained = function() called = called + 1 end
+  m.stress, t.chance = 0, 50
+  done, got, _, outcome = F.train(s, content, m, 0, no)
+  assert(done and got == nil and outcome == 2 and m.stress == 40 and called == 0)
+  m.stress = 0
+  local most, was = t.max, m.aptitude
+  t.chance, t.max = 100, was
+  done, got, _, outcome = F.train(s, content, m, 0, yes)
+  assert(done and got.what == "aptitude" and got.from == was and got.to == was and outcome == 3 and called == 1)
+  t.max, Q.trained, m.stress = most, trained, 40
+end
 done, why = F.train(s, content, m, 1, yes)
 assert(not done and why == "none")
 done, why = F.train(s, content, wait, 0, yes)
@@ -439,17 +457,38 @@ do
       return l[k]
     end
   end
-  -- time: a deed at every eighth, steps stop there, none when the day ends
+  -- time: a deed at every eighth, also at the end of the day, which is over with the next step
   local over, d = F.pass(z, content, 9, rolls())
   assert(not over and not d)
-  over, d = F.pass(z, content, 25, rolls(1, 9))
-  assert(
-    z.dayTime == 10 and d.good == 87 and d.kind == "money" and z.money == 100 and z.deeds[1] == d,
-    "the rest of a battle is lost"
-  )
-  z.dayTime = 75
-  over, d = F.pass(z, content, 25, rolls())
-  assert(over and not d)
+  over, d = F.pass(z, content, 1, rolls(1, 9))
+  assert(z.dayTime == 10 and d.good == 87 and d.kind == "money" and z.money == 100 and z.deeds[1] == d)
+  z.dayTime = 79
+  over, d = F.pass(z, content, 1, rolls(1, 9))
+  assert(not over and d and z.dayTime == 80 and z.money == 200)
+  over, d = F.pass(z, content, 1, rolls())
+  assert(over and not d and z.dayTime == 80)
+  z.dayTime = 79
+  over, d = F.pass(z, content, 1, rolls(1, 100))
+  assert(over and not d, "nobody did anything")
+  -- a battle stops at the next eighth, the rest is lost; the turn comes afterwards, but not at the end of the day
+  local fight = content.game.farm.battle
+  content.game.farm.battle, z.dayTime = 25, 9
+  F.fought(z, content, rolls())
+  assert(z.dayTime == 10 and z.due)
+  over, d = F.pass(z, content, 1, rolls(1, 9))
+  assert(not over and d and z.dayTime == 10 and not z.due and z.money == 300)
+  F.fought(z, content, rolls())
+  assert(z.dayTime == 10 and z.due, "right at an eighth it takes no time, but brings a turn")
+  z.due, z.dayTime = nil, 75
+  F.fought(z, content, rolls())
+  assert(z.dayTime == 80 and not z.due and F.pass(z, content, 1, rolls()))
+  content.game.farm.battle, z.dayTime = 3, 12
+  F.fought(z, content, rolls())
+  assert(z.dayTime == 15 and not z.due)
+  content.game.farm.battle, z.money, z.deeds = fight, 100, { d }
+  a.loyalty, a.told = 9, 9
+  assert(F.turn(z, content, 1, rolls(1, 100)) == nil, "it has complained in a talk")
+  a.loyalty, a.told = 50, nil
   -- which: friendship, rest, finds by rank, nothing
   local function turn(...) return F.turn(z, content, 1, rolls(...)) end
   d = turn(1, 3)

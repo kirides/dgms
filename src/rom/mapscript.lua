@@ -402,6 +402,9 @@ on(0xBB, function(s)
   if s.shown then s:tell("top", "effectGone", s.shown) end
   s.shown = nil
 end)
+-- The farm on the upper screen: open it (0x0208D2A8), or put it away, which stops its clock (0x0208D258)
+on(0xD6, function(s) s:tell("farmView", true) end)
+on(0xD7, function(s) s:tell("farmView", false) end)
 -- Colours of the lower (0x153, 0x02087FD4) or upper screen (0x152, 0x0208808C) go to black: which ones (0xA00 = those
 -- of the sprites, below those of the backgrounds, which come in two halves), how many, to what (only 0, black, is
 -- used), ticks per step, steps of 32 at a time, where to keep the number of the fade: only then the script waits for

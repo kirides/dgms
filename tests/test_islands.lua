@@ -244,7 +244,10 @@ do -- any of those that are cross, not always the first; an egg does nothing
   m.egg = {}
   turn = I.turn(s, content, 1, numbers(1, 50, 1, 1, 50))
   assert(not m.moody and (not turn or turn.m == s.farm[2]))
-  m.egg, m.loyalty = nil, was
+  m.egg, m.told, s.farm[2].moody = nil, 5, true
+  I.turn(s, content, 1, numbers(1, 50, 1, 1, 50))
+  assert(not m.moody, "it has said so in a talk")
+  m.told, m.loyalty = nil, was
   assert(next(I.exp(s, content, 1, 8)) == nil, "without a race there is nothing to learn")
 end
 
@@ -264,7 +267,18 @@ end
 for _ = 1, 15 do
   assert(not I.pass(s, content, cfg.battle, one))
 end
-assert(I.pass(s, content, cfg.battle, one) and #s.deeds == 8 and s.dayTime == cfg.day)
+assert(not I.pass(s, content, cfg.battle, one) and #s.deeds == 8, "the scene of the last deed comes before the report")
+assert(I.pass(s, content, 1, one) and #s.deeds == 8 and s.dayTime == cfg.day)
+do -- a battle: the turn waits for the field; right at a period it takes its whole time
+  local z = { farms = s.farms, farm = s.farm, goods = s.goods, rank = s.rank, money = 0, dayTime = 7000 }
+  F.fought(z, content)
+  assert(z.due and z.dayTime == cfg.period and not z.deeds)
+  assert(not I.pass(z, content, 1, one) and not z.due and #z.deeds == 1 and z.dayTime == cfg.period)
+  F.fought(z, content)
+  assert(z.dayTime == cfg.period + cfg.battle and not z.due)
+  z.dayTime, z.farm = 100, {}
+  assert(not I.pass(z, content, 1, one) and z.dayTime == 100, "the clock stands while nobody lives there")
+end
 local e = m.raceExp and m.raceExp[0] or 0
 local r = F.day(s, content, one)
 assert(r.day == 1 and r.farms[1].eaten >= 0 and r.digimon[1].was and r.digimon[1].now)

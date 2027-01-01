@@ -119,17 +119,29 @@ function I.turn(state, content, _, rng)
   return { m = m, farm = i, good = kind, outcome = outcome, changes = changes }
 end
 
--- n ticks of the clock; somebody has a turn after each period. Returns true when the day is over, and the last deed.
+-- When the Digivice is seen again it shows one of the islands with Digimon, each as likely (0x02113C5C)
+function I.visit(state, content, rng)
+  local n, some = #(state.farms or {}), {}
+  if n == 0 then return end
+  for i = 1, n do
+    if #F.digimon(state, i) > 0 then some[#some + 1] = i end
+  end
+  rng = rng or love.math.random
+  state.shown = #some > 0 and some[rng(#some)] or rng(n)
+end
+
+-- n ticks of the clock; somebody has a turn after each period. Returns true when the day is over, and the last deed;
+-- after a deed at its very end only with the next call.
 function I.pass(state, content, n, rng)
   if #(state.farms or {}) == 0 then return false end
-  local c, last = cfg(content), nil
+  local c, d, last = cfg(content), nil, nil
   while n > 0 and (state.dayTime or 0) < c.day do
     local step = math.min(n, c.period - (state.dayTime or 0) % c.period)
     n = n - step
-    local _, d = Islands.pass(state, content, step, rng, I.turn)
+    d = select(2, Islands.pass(state, content, step, rng, I.turn))
     last = d or last
   end
-  return (state.dayTime or 0) >= c.day, last
+  return (state.dayTime or 0) >= c.day and not d, last
 end
 
 -- Training with goods, which a Digimon can stand so many times a day (0x02249D58). EXP is for everybody, twice as much

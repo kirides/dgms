@@ -264,12 +264,6 @@ function F:one(m)
   local island = content.farm.music ~= nil -- there is no stress there
   local drills = content.game.farm.trainings_a_day -- 0: nobody trains in this game
   add(T("farm.talk"), function() self:talk(m) end, false, self:wants(m) and "!" or nil)
-  local trainings = Farm.trainings(st, content, self.i)
-  if drills ~= 0 and not content.game.farm.tool then
-    add(T("farm.train"), function()
-      self:open(function() return self:training(m) end)
-    end, #trainings == 0, tostring(#trainings))
-  end
   if content.game.farm.meal then
     add(T("farm.meal"), function() self:feed(m) end, m.egg or m.fed or (m.trained or 0) == 0)
   end
@@ -312,52 +306,24 @@ function F:one(m)
   return m.name, rows
 end
 
-function F:training(m)
-  local st, content, rows = App.state, App.content, {}
-  local most = content.game.farm.trainings_a_day
-  for _, t in ipairs(Farm.trainings(st, content, self.i)) do
-    rows[#rows + 1] = {
-      label = t.name,
-      right = t.stress and T("farm.stressby", t.stress),
-      m = m,
-      dim = most and (m.trained or 0) >= most or t.stress and (m.stress or 0) + t.stress > content.game.farm.maxStress,
-      lines = {
-        Text.flow(t.text or ""),
-        { text = Text.effect(t.effect), color = { 0.6, 1, 0.7 } },
-        most and content.game.farm.meal and T("farm.strong", most - (m.trained or 0), most)
-          or most and T("farm.today", m.trained or 0, most)
-          or T("farm.stressnow", m.stress or 0),
-      },
-      act = function()
-        local ok, got, levels, outcome = Farm.train(st, content, m, t.id, rng)
-        self.scene = ok and outcome and Training.new(m, t, outcome) or nil
-        if not ok then
-          self:say(got == "stress" and T("farm.tired", m.name) or T("farm.nothere"))
-        elseif not got then
-          self:say(T("farm.tried", m.name))
-        elseif outcome == 1 then
-          self:say(m.name .. ": " .. T("effect.wrong") .. " " .. Text.change(got))
-        else
-          self:say(T(levels > 0 and "farm.trainedlevel" or "farm.trained", m.name, Text.change(got), m.level))
-        end
-        self:refresh()
-      end,
-    }
-  end
-  if #rows == 0 then
-    rows[1] = { label = T("farm.nothingtrain"), dim = true, m = m, lines = { T("farm.goodstrain") } }
-  end
-  return T("farm.training"), rows
+-- How m stands with trainings: short for the list, and the line below it
+local function standing(m)
+  local cfg, friends = App.content.game.farm, m.loyalty or Rules.loyalty
+  local most, done = cfg.trainings_a_day, m.trained or 0
+  if not most then return (m.stress or 0) .. "%", T("farm.stressfriend", m.stress or 0, friends) end
+  if cfg.meal then return T("farm.of", most - done, most), T("farm.strength", friends, most - done, most) end
+  return T("farm.of", done, most), T("farm.friendtrain", friends, done, most)
 end
 
 -- Where a training begins with its tool: the tools that the goods here offer, then whom one uses it on
 function F:tools()
   local content, rows = App.content, {}
   for _, t in ipairs(Farm.trainings(App.state, content, self.i)) do
+    local w = t.effect.chance == 100 and t.effect.weights -- else the effect tells how likely it is
     rows[#rows + 1] = {
       label = t.name,
-      right = T("farm.stressby", t.stress),
-      icon = content.trainingIcon and content.trainingIcon(t.id) or false,
+      right = t.stress and T("farm.stressby", t.stress) or w and w[3] + w[4] .. "%" or nil,
+      icon = content.trainingIcon and (content.trainingIcon(t.id) or false) or nil,
       lines = { Text.flow(t.text or ""), { text = Text.effect(t.effect), color = { 0.6, 1, 0.7 } } },
       act = function()
         self:open(function() return self:partners(t) end, Tool.new(t, self:right(), 60))
@@ -370,16 +336,15 @@ end
 function F:partners(t)
   local rows = {}
   for _, m in ipairs(Farm.digimon(App.state, self.i)) do
+    local short, long = standing(m)
+    local lines = { { text = t.name .. ": " .. Text.effect(t.effect), color = { 0.6, 1, 0.7 } }, long }
+    if t.stress then table.insert(lines, 2, T("farm.stressby", t.stress)) end
     rows[#rows + 1] = {
       label = m.name,
-      right = (m.stress or 0) .. "%",
+      right = short,
       m = m,
-      dim = (m.stress or 0) + t.stress > App.content.game.farm.maxStress,
-      lines = {
-        { text = t.name .. ": " .. Text.effect(t.effect), color = { 0.6, 1, 0.7 } },
-        T("farm.stressby", t.stress),
-        T("farm.stressfriend", m.stress or 0, m.loyalty or Rules.loyalty),
-      },
+      dim = Tool.spent(m, t),
+      lines = lines,
       act = function() self:use(t, m) end,
     }
   end
@@ -387,15 +352,29 @@ function F:partners(t)
   return T("farm.whotrains"), rows
 end
 
--- The tool stays in the hand afterwards. That somebody is too tired is told by the bar, a failure by the bubble.
+-- The tool stays in the hand afterwards. That somebody is too tired is told by the bar, in Lost Evolution by words, too;
+-- a failure in World DS only by the bubble.
 function F:use(t, m)
+  local cfg = App.content.game.farm
   local ok, got, levels, outcome = Farm.train(App.state, App.content, m, t.id, rng)
-  if not ok then return Sound.answer("no") end
+  if not ok then
+    Sound.answer("no")
+    if cfg.tool.tells then self:say(T("farm.tired", m.name)) end
+    return
+  end
   self.scene = Training.new(m, t, outcome)
-  if got then
-    self:say(T(levels > 0 and "farm.trainedlevel" or "farm.trained", m.name, Text.change(got), m.level))
-  elseif not self.scene then
-    self:say(T("farm.tried", m.name))
+  local words
+  if got and outcome == 1 then
+    words = m.name .. ": " .. T("effect.wrong") .. " " .. Text.change(got)
+  elseif got then
+    words = T(levels > 0 and "farm.trainedlevel" or "farm.trained", m.name, Text.change(got), m.level)
+  elseif cfg.tool.shows or not self.scene then
+    words = T("farm.tried", m.name)
+  end
+  if words and self.scene and not self.scene:told() then
+    self.words = words
+  elseif words then
+    self:say(words)
   end
   self:refresh()
 end
@@ -840,6 +819,10 @@ function F:update(dt)
   while self.late >= 1 do
     self.late = self.late - 1
     if self.scene and self.scene:step() then self.scene = nil end
+    if self.words and (not self.scene or self.scene:told()) then
+      self:say(self.words)
+      self.words = nil
+    end
     if App.content.game.farm.tool and self.places then self:walk() end
     if self:page().tool then self:carry(self:page().tool) end
     if self.dialog then self.dialog:tick() end

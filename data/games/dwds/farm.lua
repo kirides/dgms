@@ -10,7 +10,8 @@ return {
   -- 12 bytes; message file; show: 4 bytes each, the picture that plays at the Digimon and its sound
   trainings = { address = 0x02295770, count = 50, names = 0x0211809C, text = 18, show = 0x022A1C38 },
   -- A training begins with its tool, which one uses on any Digimon of the farm: menu sprites of the first tool and of
-  -- the bar for the stress
+  -- the bar for the stress. Elsewhere the tool is the `icon` of the training; shows = what the bar tells instead, see
+  -- src/ui/farmtool.lua; tells = there are words about one that is too tired
   tool = { first = 399, bar = 462 },
   -- What one sees of a training (0x022901DC): menu sprite of the digits; ticks: the bubble when it came to nothing, all
   -- of that, and how long the words about a success stay at least

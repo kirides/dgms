@@ -58,6 +58,9 @@ return {
   -- field steps until a day is over; every period one Digimon does something; a battle counts as this many
   battle = 3840,
   trainings_a_day = 5,
+  -- As in data/games/dwds/farm.lua: the bar shows the trainings of today and is red after the last one
+  tool = { bar = 237, shows = "trained" },
+  rests = 8, -- one with nothing to do walks on only every eighth time (0x02064334)
   -- when one trains (overlay 6, 0x02293D34): the numbers, what is heard when it went very well
   scene = { digits = S.battle.damage, sound = 0x15 },
   unhappy = 20,

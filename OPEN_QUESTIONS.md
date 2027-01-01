@@ -248,6 +248,10 @@ Different on purpose, or assumed:
   above the goods, and keys or pad take the tool from one Digimon to the next (L and R there) instead of moving it freely; mouse and finger carry it
   freely. The Digimon walk about on the whole farm screen, in the steps and the box of the original (0x020C4790), and stand still while the tool is over them
   or they train; ours also while they are chosen in the list. Those out of sight stand still there, ours walk on.
+  Dawn, Dusk and Lost Evolution do it the same way (2027-01-01, Dusk not played), with another bar: in Dawn the trainings of today, of five, red after the
+  last one; in Lost Evolution the strength that is left, never red, and words about one without any. Lost Evolution plays the picture first, whatever comes
+  out of it, and 127 ticks later bubble, points, words and a second sound. Their Digimon walk on only every eighth time (Dawn 0x02064334; in Lost
+  Evolution measured, the routine was not found).
 - **Scenes.** Side scripts, routes of people, camera moves and the bubbles over heads ("!", "...", a drop) are read from the code; all 170
   places ran through with them; in melonDS only the first scene of Dawn and the one after a lost battle in World DS were compared. Where a bubble stands is read from the file of each figure (half its width, its height; Lost Evolution has a place of its own)
   and agrees with the first scenes of World DS and Lost Evolution in an emulator (2026-12-29). Everybody who walks looks where they go: the

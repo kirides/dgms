@@ -30,7 +30,9 @@ local function training(a9, at, id)
   e.what = e.what or "exp"
   e.weights, e.values = { 0, bad, usual, 100 - bad - usual }, { 0, 0, a9:s16(at + 16), a9:s16(at + 18) }
   e.value, e.chance = e.values[3], 100 - bad
-  return { id = id, effect = e }
+  -- icon: what it is used with; show: the picture that plays at the Digimon and its sound
+  local show = { picture = a9:s16(at + 28), sound = a9:s16(at + 32), at = 0 }
+  return { id = id, icon = a9:s16(at + 8), effect = e, show = show }
 end
 
 -- needs: three qualities, the best first, each with two things asked for: { what, how much }

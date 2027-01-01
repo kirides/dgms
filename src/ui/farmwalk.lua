@@ -1,4 +1,5 @@
 -- How Digimon walk about on a farm, on the small view and on the farm screen.
+local App = require("src.app")
 local Sprites = require("src.rom.fieldsprites")
 local U = require("data.ui.field").farm
 local W = {}
@@ -19,13 +20,13 @@ local function face(a, dx, dy)
   if dx ~= 0 or dy ~= 0 then a.dir = Sprites.DIRS[OCTANT[math.floor(math.atan2(dy, dx) / (math.pi / 4) + 0.5) % 8]] end
 end
 
--- Someone with nothing to do (0x020C47A4): every 16 steps it stops or goes on in one of eight directions, in a box
--- around its place.
+-- Someone with nothing to do (0x020C47A4, in Dawn 0x02064334): every 16 steps it stops or goes on in one of eight
+-- directions, in a box around its place. In World DS it goes on every second time, in the others only every eighth.
 local function stroll(a)
   a.count = a.count + 1
   if a.count >= U.think then
     a.count, a.vx, a.vy = 0, 0, 0
-    if love.math.random(0, 1) == 1 then
+    if love.math.random(App.content.game.farm.rests or 2) == 1 then
       local r = love.math.random(0, 65534)
       local way, up, down = r % 3, r < 21845 and a.y > a.home[2] - U.box[2], r < 43690 and a.y < a.home[2] + U.box[2]
       local vy = up and -1 or down and 1 or 0

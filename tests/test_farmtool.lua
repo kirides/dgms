@@ -88,6 +88,9 @@ assert(s:free())
 do
   local Walk, seed = require("src.ui.farmwalk"), 7
   love.math.random = function(a, b)
+    if not b then
+      a, b = 1, a
+    end
     seed = (seed * 16807) % 2147483647
     return a + seed % (b - a + 1)
   end
@@ -102,5 +105,56 @@ do
   Walk.step(a, true)
   Walk.stand(s2, a)
   assert(a.x == x and a.y == y and s2.dir < 8 and s2.at[1] == math.floor(x))
+end
+
+-- Dawn: the trainings of today; Lost Evolution: the strength that is left. Both as measured in the originals.
+local farm = App.content.game.farm
+farm.maxStress, farm.trainings_a_day = nil, 5
+local function filled(shows)
+  farm.tool.shows = shows
+  local out = {}
+  for done = 0, 5 do
+    out[#out + 1] = Tool.filled(Tool.value({ trained = done }))
+  end
+  return table.concat(out, " ")
+end
+assert(filled("trained") == "0 4 9 14 19 23" and filled("strength") == "23 18 13 8 3 0")
+local plain =
+  { id = 1, icon = 293, effect = { what = "hp", values = { 0, 0, 5, 10 } }, show = { picture = 1, sound = 60 } }
+tool = Tool.new(plain, 0, 0)
+assert(
+  not tool:tired({ trained = 5 }) and Tool.spent({ trained = 5 }, plain) and not Tool.spent({ trained = 4 }, plain)
+)
+farm.tool.shows = "trained"
+assert(tool:tired({ trained = 5 }) and not tool:tired({ trained = 4 }) and not tool:tired({}))
+-- a pixel a tick
+m = { trained = 1 }
+tool:glide({ m })
+m.trained = 2
+for _ = 1, 4 do
+  tool:glide({ m })
+end
+assert(tool:shown(m) == 36)
+tool:glide({ m })
+assert(tool:shown(m) == 40)
+
+-- Lost Evolution: first the picture, whatever comes out of it; then sound, bubble, points and words together
+local heard = {}
+package.loaded["src.sound"].effect = function(n) heard[#heard + 1] = n end
+farm.scene = { digits = 1684, lead = 127, words = 137, results = { 65, 65, 66, 66 } }
+for outcome, result in pairs({ [2] = 65, [3] = 66, [4] = 66 }) do
+  heard = {}
+  local scene = Training.new(m, plain, outcome)
+  for _ = 1, 126 do
+    scene:step()
+  end
+  assert(not scene:told() and table.concat(heard, " ") == "60")
+  scene:step()
+  assert(scene:told() and not scene:free() and table.concat(heard, " ") == "60 " .. result, outcome)
+  assert((scene.points ~= nil) == (outcome > 2) and (scene.bubble ~= nil) == (outcome ~= 3))
+  for _ = 1, 10 do
+    scene:step()
+  end
+  assert(scene:free())
 end
 print("ok")

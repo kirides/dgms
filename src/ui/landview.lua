@@ -950,14 +950,23 @@ end
 local water_ -- the scene, when it is under water
 local function wet(shader, eye, into, size) Undersea.wet(shader, water_, here.area, into, size) end
 
--- draw() with the feet at 0, 0 in px of the place; over: in front of everything
-local function upright(eye, mx, my, fine, x, y, h, over, draw)
+-- Without a free camera most are near enough to the eye for their shadow. What reaches more px below its feet, like a crystal
+-- that stands on its middle, lies on the ground there as well
+local LOW = 10
+local function low(o)
+  local sp = o.sprite
+  if type(sp) ~= "table" or not sp.anims then return false end
+  return (select(3, Sprites.middle(sp, o.dir))) > LOW
+end
+
+-- draw() with the feet at 0, 0 in px of the place; over: in front of everything; deep: see low()
+local function upright(eye, mx, my, fine, x, y, h, over, draw, deep)
   local lg = love.graphics
   local sx, sy, s, into = Land.spot(eye, x, y, h)
   if Land.behind(eye, into) then return end
   local px, py = math.floor(mx + sx * fine + 0.5), math.floor(my + sy * fine + 0.5)
   wet(people, eye, into, fine * s)
-  local before = 0
+  local before, nearer = 0, eye.free and NEARER or BEFORE
   if over then
     people:send("stand", { 0, 0, 1, 0 })
   elseif eye.free then
@@ -968,19 +977,21 @@ local function upright(eye, mx, my, fine, x, y, h, over, draw)
     people:send("part", { py, 1 })
   else
     local _, ty, _, up = Land.spot(eye, x, y - TALL, h + TALL)
-    people:send("stand", { py, Land.depth(eye, into - BEFORE), my + ty * fine, Land.depth(eye, into + (up - into) * LEAN - BEFORE) })
+    before = Land.depth(eye, into - BEFORE)
+    people:send("stand", { py, before, my + ty * fine, Land.depth(eye, into + (up - into) * LEAN - BEFORE) })
+    if deep then people:send("part", { py, 1 }) end
   end
   lg.origin()
   lg.translate(px, py)
   lg.scale(fine * s)
   draw()
-  if over or not eye.free then return end
+  if over or not (eye.free or deep) then return end
   if py < shown.h then
     -- a point of the ground nearer to the eye, right below in the picture
-    local _, by, _, near = Land.spot(eye, x - eye.sin * ROW, y + eye.cos * ROW / 2, h)
+    local _, by, _, near = Land.spot(eye, x - (eye.sin or 0) * ROW, y + (eye.cos or 1) * ROW / 2, h)
     by = my + by * fine
     if by > py + 0.5 then
-      people:send("stand", { py, before, by, Land.depth(eye, near - NEARER) })
+      people:send("stand", { py, before, by, Land.depth(eye, near - nearer) })
       people:send("part", { py, -1 })
       draw()
     end
@@ -1267,9 +1278,9 @@ local BESIDE = 120 -- px: nobody reaches further to a side, or up
 local function everyone(field, eye, mx, my, fine, at, send)
   local lg, area, events = love.graphics, here.area, field.events
   local dim = events.shades and events:shaded("people") or 0
-  local function put(o, x, y, over, draw)
+  local function put(o, x, y, over, draw, deep)
     local px, py = x + at[1], y + at[2]
-    upright(eye, mx, my, fine, px, py, o and height(o, px, py) or Land.height(area, px, py), over, draw)
+    upright(eye, mx, my, fine, px, py, o and height(o, px, py) or Land.height(area, px, py), over, draw, deep)
   end
   local list = Reuse.clear(cast)
   local W, H, room = shown.w, shown.h, BESIDE * fine
@@ -1328,7 +1339,7 @@ local function everyone(field, eye, mx, my, fine, at, send)
         else
           turned(turn, o, o.sprite, function() field:drawObject(o, o.x, o.y) end)
         end
-      end)
+      end, not eye.free and o ~= field.p and low(o))
     end
   end
   -- First what lies on the ground, everyone else stands on it

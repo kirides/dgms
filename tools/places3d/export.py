@@ -7,7 +7,7 @@
 # The Blender file shows the area as the pictures of the game do: from the south, 30 degrees from above, 16 px of the
 # picture for one unit. It has a collection "<Area> 1", "<Area> 2", ... for each part, a collection "Walkable" and
 # "Water"; what is in other collections is left out. area.json says where the pictures of the places lie in it:
-#   { area, margin, w, h, order = [picture, ...], places = { picture: place }, pics = { picture: [x, y] } }
+#   { area, margin, w, h, order = [picture, ...], places = { picture: place, or [place, ...] that share it }, pics = { picture: [x, y] } }
 # and, where it is not as usual:
 #   scene: the scene of the file; parts: [[collection, ...], ...]: what each part is made of
 #   shift: [x, y] px that the middle of the world is away from the middle of the picture
@@ -33,7 +33,7 @@
 #   tint: { but: [number of a part, ...], times, plus: [r, g, b] }: colour * times + plus, for a place whose picture lies like
 #           glass on the one behind it
 #   ways: [[place, place], ...]: a way joins them that is longer than what the pictures show, like a bridge
-#   sea: false: "Water" is left out
+#   sea: false: "Water" is left out; or the name of another collection that is the sea
 #   fluids: { name of a material: { "colour": [r, g, b], "bright": [r, g, b], "fall": true } }: what is made of it moves in the
 #         game and is no part of the baked ones. fall: it runs down, else it is a surface as of a pool.
 #         "kind": "glass": it throws no shadow either. "kind": "glow", with "bulbs": how many shine along a cable, with "uv":
@@ -127,7 +127,8 @@ for c in bpy.data.collections:
     for o in c.objects: holds.setdefault(o.name, []).append(c.name)
 def within(o, *names): return any(c.split(".")[0] in names for c in holds.get(o.name, ()))
 FLOOR = AREA.get("floor", 0)
-water = [o for o in bpy.data.objects if "Water" in holds.get(o.name, ())] if AREA.get("sea", True) or FLOOR else []
+SEA = AREA.get("sea", True)
+water = [o for o in bpy.data.objects if (SEA if isinstance(SEA, str) else "Water") in holds.get(o.name, ())] if SEA or FLOOR else []
 level = min((o.matrix_world @ v.co).z for o in water for v in o.data.vertices) if water else None
 CX, CY = W / 2 + AREA.get("shift", [0, 0])[0], H / 2 + AREA.get("shift", [0, 0])[1]  # px of the middle of the world
 def ground_at(sx, sy): return Vector(((sx - CX) / 16, (CY - sy) / 8, 0))  # what has no height at this px of the picture
@@ -785,7 +786,7 @@ def filled(colour, good):
 # Only what is near throws its light and shadow here: the rest would only cost time. What is there many times lies far away
 spaces = {}
 def together(a, b):  # are these two parts of the map ever shown at the same place?
-    only, but = AREA.get("only", {}), AREA.get("except", {}); all_ = set(AREA.get("places", {}).values())
+    only, but = AREA.get("only", {}), AREA.get("except", {}); all_ = {q for p in AREA.get("places", {}).values() for q in (p if isinstance(p, list) else [p])}
     def where(k): return set(only.get(str(k + 1), all_)) - set(but.get(str(k + 1), ()))
     return a is None or b is None or a >= MAPS or b >= MAPS or a == b or not all_ or bool(where(a) & where(b))
 def around(i):
@@ -956,7 +957,9 @@ if PLAN:
         lines.append(f"  {kind} = {{")
         for p in AREA["order"]:
             if str(p) not in AREA[kind]: continue
-            x, y = AREA["pics"][p]; lines.append(f"    [{AREA[kind][p]}] = {{ {x + AREA['margin']}, {y + AREA['margin']} }},")
+            x, y = AREA["pics"][p]
+            which = AREA[kind][p]
+            lines += [f"    [{q}] = {{ {x + AREA['margin']}, {y + AREA['margin']} }}," for q in (which if isinstance(which, list) else [which])]
         lines.append("  },")
     if AREA.get("ways"): lines.append("  ways = { " + ", ".join(f"{{ {a}, {b} }}" for a, b in AREA["ways"]) + " },")
     if AREA.get("backs"): lines.append("  backs = { " + ", ".join(f"[{p}] = {{ {', '.join(f'{int(c[k:k + 2], 16) / 255:.3f}' for k in (0, 2, 4))} }}" for p, c in AREA["backs"].items()) + " },")

@@ -191,12 +191,13 @@ function M.height(sp, f)
   return (f.ay - top) / (sp.scale or 1)
 end
 
--- The middle of what is visible of an animation, from the feet on: an arrow lies beside its place. Kept in the sprite.
+-- The middle of what is visible of an animation, from the feet on: an arrow lies beside its place, and how far it reaches
+-- below them. Kept in the sprite.
 function M.middle(sp, anim)
   sp.middles = sp.middles or {}
   local at = sp.middles[anim]
-  if at then return at[1], at[2] end
-  at = { 0, 0 }
+  if at then return at[1], at[2], at[3] end
+  at = { 0, 0, 0 }
   for _, f in ipairs(sp.anims[anim] or sp.anims[0] or {}) do
     local seen = M.box(sp, f.frame):gsub("...(.)", "%1")
     local left, right, top, last = sp.w, -1, nil, nil
@@ -210,12 +211,12 @@ function M.middle(sp, anim)
     end
     if top then -- an arrow blinks, and is empty in between
       local scale = sp.scale or 1
-      at = { ((left + right + 1) / 2 - f.ax) / scale, ((top + last + 1) / 2 - f.ay) / scale }
+      at = { ((left + right + 1) / 2 - f.ax) / scale, ((top + last + 1) / 2 - f.ay) / scale, (last + 1 - f.ay) / scale }
       break
     end
   end
   sp.middles[anim] = at
-  return at[1], at[2]
+  return at[1], at[2], at[3]
 end
 
 -- Where a bubble stands over somebody, from the feet on: at the upper right corner of the figure as its file tells it

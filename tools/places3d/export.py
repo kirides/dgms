@@ -14,7 +14,7 @@
 #   around: collections with what lies around the maps, like trees and rocks up to the horizon. What is near is shown:
 #           large things as parts of their own, things that are there many times share one small mesh each
 #   behind: collections with what only the camera behind the player needs, like mountains at the horizon or the roof of a cave:
-#           the others would see it from above. Parts of their own, one for each "map <place>" at the end of the names in it,
+#           the others would see it from above. Parts of their own, one for each "map <place>", or picture, at the end of the names in it,
 #           which is then seen only in that place, unless behind_all is true. They neither get shadow and light from the rest nor throw any on it
 #   groups: 8: of what is there many times, so many times 300 are shown, 4 times if nothing is said
 #   group: 60: so many instead of 300 in each part, for things that have many corners even when they are simple
@@ -153,6 +153,10 @@ walkable = [o for o in scene.objects if within(o, "Walkable")]
 for o in scene.objects:
     if within(o, "Player", "Walkable", "Edge", "People"): o.hide_render = True
 # What only the camera behind the player sees: hidden from everything else, and copied before it is thrown away with that
+# The places of a number in the name of an object: it is one itself, or that of a picture
+def places_of(n):
+    every = {k: v if isinstance(v, list) else [v] for k, v in AREA.get("places", {}).items()}
+    return [n] if any(n in v for v in every.values()) else every.get(str(n), [n])
 class Behind:
     def __init__(b, place, objects): b.place, b.objects = place, objects
 behinds = []
@@ -1176,7 +1180,7 @@ def behind_part(lname, l, i, b):
     if side <= 512 or l["packed"]: bc1.write(a[::-1, :, :3] * 255, path[:-4] + ".dds")
     image.filepath_raw = os.path.abspath(path); image.file_format = "JPEG"; image.save(filepath=os.path.abspath(path), quality=92)
     for x in (image, there): bpy.data.images.remove(x)
-    said(lname, l, i, None, f"{lname}_{i + 1}", info, more=", behind = true" + (f", only = {{ [{b.place}] = true }}" if b.place else ""))
+    said(lname, l, i, None, f"{lname}_{i + 1}", info, more=", behind = true" + (f", only = {{ {', '.join(f'[{q}] = true' for q in places_of(b.place))} }}" if b.place else ""))
     bpy.data.objects.remove(o)
 
 # Things that share a mesh ------------------------------------------------------------------------------------------------
@@ -1360,7 +1364,7 @@ def made_plan():
             key=digest(usual, every, of, sprite, sorted(placed(c) for c in things), sorted(shape(o) for o in near), sorted([mesh(c.base, "high"), placed(c)] for c in beside(box)))))
     for b in behinds:
         faces = sum(len(o.data.polygons) for o in b.objects)
-        out.append(dict(kind="behind", place=b.place, box=None, faces=faces, near=faces, key=digest(usual, "behind 3", b.place, sorted(shape(o) for o in b.objects))))
+        out.append(dict(kind="behind", place=b.place, box=None, faces=faces, near=faces, key=digest(usual, "behind 3", b.place if places_of(b.place) == [b.place] else places_of(b.place), sorted(shape(o) for o in b.objects))))
     json.dump(dict(area=name, parts=out, shared=bases, shared_key=every if bases else None), open(os.path.join(OUT, "plan.json"), "w"), indent=1)
     print("PLAN", len(out), "parts"); print("DONE")
 if PLAN: made_plan(); sys.exit(0)

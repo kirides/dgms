@@ -541,7 +541,17 @@ do
   -- its clock: every period a turn, however long the player was away
   cfg.day, cfg.period = 40, 10
   assert(not I.pass(st, content, 25, function() return 1 end) and #st.deeds == 2 and st.dayTime == 25)
-  assert(I.pass(st, content, 100, function() return 1 end) and st.dayTime == 40)
+  assert(not I.pass(st, content, 100, function() return 1 end) and st.dayTime == 40 and #st.deeds == 4)
+  assert(I.pass(st, content, 0) and #st.deeds == 4, "the day ends after the last deed")
+  do -- the Digivice draws among the islands with Digimon, not among the Digimon
+    local z = { farms = { {}, {}, {} }, farm = { { farm = 3 }, { farm = 3 }, { farm = 1 } } }
+    local most
+    F.visit(z, content, function(n)
+      most = n
+      return 2
+    end)
+    assert(most == 2 and z.shown == 3)
+  end
   st.dayTime, st.deeds, a.gained, b.gained = nil, nil, nil, nil
   assert(F.exp(st, content, 1, 1)[0] == 100 + 100 + 1)
   assert(not F.renovate(st, content, 1, "music", 10), "it costs something")

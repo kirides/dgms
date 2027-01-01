@@ -105,7 +105,11 @@ S.list = {
     label = "setting.battle",
     choices = { { "modern", "choice.modern" }, { "classic", "choice.classic" }, { "horizontal", "choice.wide" } },
   },
-  { key = "smallEnemies", label = "setting.smallEnemies", choices = SWITCH },
+  {
+    key = "smallEnemies", -- true and false as in older versions, whose settings are still read
+    label = "setting.smallEnemies",
+    choices = { { false, "choice.enemies.battle" }, { true, "choice.enemies.overworld" } },
+  },
   { key = "bossArt", label = "setting.bossArt", choices = SWITCH },
   { key = "reflections", label = "setting.reflections", choices = SWITCH },
   {

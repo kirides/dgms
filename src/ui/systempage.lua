@@ -49,7 +49,11 @@ local GENERAL = { { "system.settings", "language", "names", "textSpeed", "music"
 local VIDEO = {
   { "system.display", "theme", "font", "transparent", "fullscreen", "uiScale" },
   { "system.inbattle", "battle", "pictures", "smallEnemies", "bossArt", "models" },
-  { "system.onmap", "partyCards", "minimap", "mapScale", "farm", "farmScale", "farmEvents", "reflections", "lands", "walkers", "glass", "pfx", "landView", "landScale" },
+  { "system.onmap", "partyCards", "minimap", "mapScale", "farm", "farmScale", "farmEvents", "reflections" },
+}
+local SPACE = {
+  { "system.places3d", "lands", "landView", "landScale", "glass", "pfx" },
+  { "system.figures3d", "walkers", "outline" },
 }
 local PERFORMANCE = {
   { "system.pace", "fps", "fastPictures", "saving", "sleep", "perf" },
@@ -58,6 +62,7 @@ local PERFORMANCE = {
 local NAMES = { -- the name of each part, and what stands in it
   general = { "system.tab.general", "system.hint.general" },
   video = { "system.tab.video", "system.hint.video" },
+  space = { "system.tab.space", "system.hint.space" },
   input = { "system.tab.input", "system.hint.input" },
   performance = { "system.tab.performance", "system.hint.performance" },
   fixes = { "system.tab.fixes", "system.hint.fixes" },
@@ -145,7 +150,7 @@ end
 -- The settings that no part names
 local function others()
   local named, out = {}, {}
-  for _, groups in ipairs({ GENERAL, VIDEO, PERFORMANCE }) do
+  for _, groups in ipairs({ GENERAL, VIDEO, SPACE, PERFORMANCE }) do
     for _, group in ipairs(groups) do
       for i = 2, #group do
         named[group[i]] = true
@@ -201,6 +206,12 @@ end
 function ROWS.video()
   local rows = {}
   addGroups(rows, VIDEO)
+  return rows
+end
+
+function ROWS.space()
+  local rows = {}
+  addGroups(rows, SPACE)
   return rows
 end
 
@@ -277,8 +288,8 @@ end
 
 -- The parts there are: that of the game only where it has something in it
 local function parts()
-  local out = { "general", "video", "input", "performance" }
-  if #ROWS.fixes() > 0 then out[5] = "fixes" end
+  local out = { "general", "video", "space", "input", "performance" }
+  if #ROWS.fixes() > 0 then out[#out + 1] = "fixes" end
   return out
 end
 

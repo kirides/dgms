@@ -7,6 +7,7 @@ local App = require("src.app")
 local Settings = require("src.settings")
 local Farm = require("src.farm")
 local Sprites = require("src.rom.fieldsprites")
+local Walk = require("src.ui.farmwalk")
 local Picture = require("src.ui.farmpicture")
 local Text = require("src.ui.farmtext")
 local Stage = require("src.ui.farmstage")
@@ -22,7 +23,6 @@ local lg = love.graphics
 
 local V = {}
 V.__index = V
-local OCTANT = { [0] = "right", "downright", "down", "downleft", "left", "upleft", "up", "upright" }
 
 function V.new() return setmetatable({ alpha = 0, light = 1, ticks = 0, actors = {}, queue = {} }, V) end
 
@@ -32,6 +32,30 @@ local function any() return App.content.farm and App.content.maps.picture and Ap
 function V:notify(deed)
   if not (deed and Settings.farmEvents and any() and deed.m and deed.m.farm) then return end
   if #self.queue < U.most then self.queue[#self.queue + 1] = deed end
+  if deed.good then self.holds = App.content.game.farm.shows end
+end
+
+-- Does somebody do something there, or wait for it? The clock of the farm stands meanwhile (flag 0x66 in World DS). Where
+-- ours has a shorter scene than the original, the clock stands for as many steps as there (farm.shows).
+function V:telling()
+  if self.holds then return true end
+  if self.deed and self.deed.good then return true end
+  for _, d in ipairs(self.queue) do
+    if d.good then return true end
+  end
+  return false
+end
+
+-- The script puts the view away or takes it out again: what happens there is over (flag 0x61, 0x0208D258)
+function V:put(away)
+  self.away = away
+  if away then self:stop() end
+end
+
+function V:stop()
+  self.holds = nil
+  if self.deed then self:finish() end
+  self.queue = {}
 end
 
 -- Switches the view on or off. Returns false when there is no farm.
@@ -67,61 +91,6 @@ local function which(self, going)
   local n = #App.state.farms
   local i = self.deed and self.deed.m.farm or going and self.i or App.state.shown or 1
   return Layout.clamp(i, 1, n)
-end
-
-local function actor(self, m, home)
-  local a = self.actors[m]
-  if not a then
-    a = { x = home[1], y = home[2], dir = 7, vx = 0, vy = 0, count = love.math.random(0, U.think - 1) }
-    self.actors[m] = a
-  end
-  a.home = home
-  return a
-end
-
-local function face(a, dx, dy)
-  if dx ~= 0 or dy ~= 0 then a.dir = Sprites.DIRS[OCTANT[math.floor(math.atan2(dy, dx) / (math.pi / 4) + 0.5) % 8]] end
-end
-
--- Someone with nothing to do (0x020C47A4): every 16 steps it stops or goes on in one of eight directions, in a box
--- around its place.
-local function stroll(a)
-  a.count = a.count + 1
-  if a.count >= U.think then
-    a.count, a.vx, a.vy = 0, 0, 0
-    if love.math.random(0, 1) == 1 then
-      local r = love.math.random(0, 65534)
-      local way, up, down = r % 3, r < 21845 and a.y > a.home[2] - U.box[2], r < 43690 and a.y < a.home[2] + U.box[2]
-      local vy = up and -1 or down and 1 or 0
-      if way == 0 and a.x < a.home[1] + U.box[1] then
-        a.vx, a.vy = 1, vy / 2
-      elseif way == 1 and a.x > a.home[1] - U.box[1] then
-        a.vx, a.vy = -1, vy / 2
-      else
-        a.vy = vy
-      end
-    end
-  end
-  a.x, a.y, a.walks = a.x + a.vx, a.y + a.vy, a.vx ~= 0 or a.vy ~= 0
-  face(a, a.vx, a.vy * 2)
-end
-
--- One field step of someone: goes to a.goal, or wanders.
-local function live(a, busy)
-  if a.goal then
-    local dx, dy = a.goal[1] - a.x, a.goal[2] - a.y
-    local far = math.sqrt(dx * dx + dy * dy)
-    if far <= U.walk then
-      a.x, a.y, a.goal, a.walks = a.goal[1], a.goal[2], nil, false
-    else
-      a.x, a.y, a.walks = a.x + dx / far * U.walk, a.y + dy / far * U.walk, true
-      face(a, dx, dy)
-    end
-  elseif busy then
-    a.walks = false
-  else
-    stroll(a)
-  end
 end
 
 -- What the view looks at when nothing happens: one after the other of those who are there and of the goods, in any
@@ -297,7 +266,7 @@ function V:stepActors(d)
   end
   for _, s in ipairs(self.spots) do
     if s.m and s.at then
-      local a = actor(self, s.m, s.at)
+      local a = Walk.actor(self.actors, s.m, s.at)
       local mine = d and d.m == s.m
       if mine and self.at == 1 and target then
         a.goal, a.back = { target[1] + 10, target[2] + 4 }, true
@@ -306,8 +275,9 @@ function V:stepActors(d)
         self.done = 0
         if a.back then a.dir = Sprites.DIRS.left end
       end
-      if not s.m.egg then live(a, mine) end
-      s.at, s.dir, s.actor = { math.floor(a.x), math.floor(a.y) }, a.dir + (a.walks and 8 or 0), a
+      if not s.m.egg then Walk.step(a, mine) end
+      Walk.stand(s, a)
+      s.actor = a
       if mine then self.focus = a end
     end
   end
@@ -329,6 +299,7 @@ end
 
 -- One field step. quiet: a scene plays or the player can not walk; then nothing new begins.
 function V:step(quiet)
+  if self.holds then self.holds = self.holds > 1 and self.holds - 1 or nil end
   if not any() then
     self.alpha = 0
     return
@@ -342,7 +313,10 @@ function V:step(quiet)
   self.ticks = self.ticks + 1
   self:nextFrame()
   self:stepSign()
-  if not self:loadFarm(not wanted) then return end
+  if not self:loadFarm(not wanted) then
+    if self.deed then self:finish() end -- there is no picture to show it on
+    return
+  end
 
   local d = self.light == 0 and self.deed or nil
   if d and d.good and self.at == 0 and not self.stage then self.stage = Stage.new(d, self.i, self.map, self.places) end

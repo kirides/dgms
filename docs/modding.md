@@ -318,7 +318,7 @@ It makes several parts at a time, and next time only those that have changed. `-
 - `plain` and `plainer` are for the weakest devices ("3D very low"): each triangle has one colour, in its vertices, and there are no textures. `python tools/places3d/plain.py PACK/area...` makes them from `low` and `lowest`; run `pieces.py` after it. Their parts say `plain = true`.
 - `farms = { [0] = { x, y } }` instead of `places`: the picture with that number of a farm, for the farm screen and the small view of the farm. It is always seen as in the original, from the same side and without perspective.
 - What lies outside the places shows the colour that the game has behind its picture there. So leave the sky out.
-- `sky = "sky"`: the sky of the area, for the free camera and the one behind the player. The files are `sky_high.jpg`, `sky_medium.jpg`, `sky_low.jpg` and `sky_lowest.jpg` beside the meshes, for example 4096, 2048, 1024 and 512 px wide and a quarter as high; one of them is enough.
+- `sky = "sky"`: the sky of the area, for the free camera and the one behind the player. The files are `sky_high.jpg`, `sky_medium.jpg`, `sky_low.jpg` and `sky_lowest.jpg` beside the meshes, for example 4096, 2048, 1024 and 512 px wide and a quarter as high; one of them is enough. `skies = { [74] = "night" }`: another one for these places.
   Across, the picture goes once around, with the north in the middle and the east to the right. From top to bottom `s` goes from 1 to -1, and shows what is `90 (0.45 s + 0.55 s³)` degrees above the horizon.
 - `behind = true` of a part: only the camera behind the player sees it, like mountains at the horizon or the roof of a cave, which the others would see from above. The key `behind` of `area.json` names their collections. With `behind_all` they are shown in every place of the area, even if the name says which map one belongs to.
 - `heights`: `step` multiplies the bytes, for ground that is higher than one byte says. `cover = "cover.bin"`, as large, says with 1 where another room hides the ground: a hole opens around the player there.
@@ -326,6 +326,7 @@ It makes several parts at a time, and next time only those that have changed. `-
 - What stands about many times, like trees and boxes, can share one mesh: call it "lib tree high" in Blender, and give it simpler versions "lib tree medium", "lib tree low" and "lib tree lowest". These are taken as they are. All such things of an area
   have one texture for each level, without light. Each copy has its own light and shadow, at its corners. Such a part has `lit = true` in `area.lua`: where other parts have the normal, there are half of the light and a 0.
 - Things that are there only at times, like a rock in the way, belong into the collection "Story", as "sprite 357 21": the number of the map sprite and the place. In `area.lua` each is a part with `sprite = 357` and `at = { x, y }`, the spot of the sprite in px of the area. The game shows it instead of that sprite, as long as that is there.
+- `ways`: `{ { 111, 112 } }`, places with a longer way between them than their pictures show, like a bridge. With "Seamless World" one walks over it.
 - `backs`: `{ [37] = { 0.64, 0, 0.77 } }`, the colour behind everything while the player is in that place. Without it, it is that of the game.
 - `fluids`: water and lava that move. Each has a `file` like the parts, `colour`, `bright` for its waves, and `fall = true` when it runs down; the texture coordinates of a fall are 1/1024 px across it and from its top down. The key `fluids` of `area.json` says which materials they are made of.
 - Water and lava look better with the levels `medium` and `high` on graphics chips with OpenGL ES 3.1 or more (`src/ui/fluids.lua`): foam, waves, the sky in the water, crust and bubbles on lava. Everything else has a simple version. What is red and hardly blue is lava, `kind = "lava"` or `kind = "water"` says it for certain.
@@ -354,9 +355,10 @@ Other sprites of the map, like chests, get a model of their own with `things`. I
 - `model`: as in [3D models](#3d-models), with an animation `open` more. `scale`: px of the map for a unit.
 - `turns`: where it looks for each direction of the sprite, in degrees to the left of the south.
 - `open`: the directions in which it is open, or broken. When it changes to one of them, `open` is played once and it stays as at the end of it; who comes later finds it so. `wait = { [7] = 2 }`: so many seconds after it changed to direction 7.
-- `at`: px on the map from the spot of the sprite to the middle of the model. `bare = true`: without a round shadow, for a door.
+- `at`: px on the map from the spot of the sprite to the middle of the model. `bare = true`: without a round shadow, for a door. `free = true`: it has no wall behind it, so none of it is brought forward.
 - `lies = true`: it lies on the ground, around the middle of its sprite, and seen from another side it follows a slope.
 - `glows = true`: without light, shadow and outline. `flow = 1.4` moves the texture down once in so many seconds: let its columns be colours and its rows the time, and light wanders over the model. `across = 0.25` moves it to the side for each direction. Alpha says how much of the model is there.
+- Parts of the model with a material that emits light (`emissiveFactor`) have no shadow and no outline, and move along their texture with `flow`; where its alpha is below a half there is nothing. Parts whose material has the alpha mode `BLEND` are of glass: one sees through them as far as the alpha of the texture says.
 
 ## Battle effects
 

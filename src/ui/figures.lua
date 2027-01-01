@@ -6,6 +6,7 @@
 --     them), x, y, h = the feet, over, more = { r, g, b } to add, alpha, veil =
 --     colour behind walls, t = seconds, way = where it goes, in degrees to the left of the south, nil: as its sprite }
 --   F.shade(o, all, see, k)   the shadow under it; k: px in space for a unit, nil: as high as its sprite
+--   F.panes()                what is of glass in the things placed so far; true: there was some. Call it after everybody
 --   F.thing(content, number)  what a resource pack has for a thing of the map, like a chest: { model, turns, open, lies, glows, ... }
 --   F.place(o, all, thing, see)  draws that; see also has slope = { x, y }, how much the ground rises for each px of the picture
 local Glb = require("src.glb")
@@ -214,8 +215,10 @@ local function drawn(all, see, bones, k, a)
   lg.setShader(on)
   local function draw()
     for _, p in ipairs(all) do
-      lg.setColor(p.colour[1], p.colour[2], p.colour[3], see.alpha)
-      lg.draw(p.mesh)
+      if not (see.parts and p.kind) then
+        lg.setColor(p.colour[1], p.colour[2], p.colour[3], see.alpha)
+        lg.draw(p.mesh)
+      end
     end
   end
   if see.veil then -- what a wall hides is seen through it. First, or it would be hidden by itself, too
@@ -304,6 +307,87 @@ local function glowing(stand, bones)
   return glows[steps]
 end
 
+-- Parts of a thing that are of light or of glass: light has no shadow, and moves along its picture as above; where that is
+-- empty there is nothing. Glass has a shine that wanders as one walks around it, and is less clear towards its edges.
+local PARTS = [[
+  uniform float glass;
+  uniform float flow;
+  uniform vec4 more; // to add; how much of it is there
+  vec4 effect(vec4 colour, Image t, vec2 uv, vec2 at) {
+    vec4 k = Texel(t, uv + vec2(0.0, flow));
+    if (glass < 0.5) {
+      if (k.a < 0.5) discard;
+      return vec4(wet(clamp(k.rgb + more.rgb, vec3(0.0), vec3(1.0)), at), more.a);
+    }
+    float edge = 1.0 - clamp(abs(facing), 0.0, 1.0);
+    float s = fract((spot.x + spot.y + 26.0 * facing) / 44.0) * 44.0;
+    float shine = smoothstep(1.2, 0.0, abs(s - 14.0) - 4.0) + smoothstep(1.2, 0.0, abs(s - 23.0) - 1.2);
+    vec3 c = mix(k.rgb * (0.85 + 0.15 * normalize(normal).y), vec3(1.0), 0.45 * shine);
+    float a = mix(k.a, 0.9, edge * edge); // no mix() in another one: vcg cannot read that with vitaGL
+    a = mix(a, 0.8, 0.45 * shine);
+    return vec4(wet(clamp(c + more.rgb, vec3(0.0), vec3(1.0)), at), a * more.a);
+  }
+]]
+local clear = {}
+local function parted(stand, bones)
+  local steps = Model.steps(bones)
+  if not clear[steps] then
+    local vertex = VERTEX:gsub("ONTO", onto(stand, DEEP)):gsub("return onto", "spot = vec2(p.x - p.z, p.y);\n    return onto")
+    clear[steps] = Model.skinned(bones, "varying vec3 normal;\nvarying float facing;\nvarying vec2 spot;", vertex, Undersea.wets() .. PARTS)
+  end
+  return clear[steps]
+end
+
+local function part(all, see, bones, k, a, thing, kind)
+  local lg, on = love.graphics, parted(see.stand, #all.model.joints)
+  see.send(on)
+  on:send("bones", unpack(bones))
+  on:send("foot", { see.x, see.y, see.h, k })
+  on:send("turned", { math.sin(a), math.cos(a), see.before or BEFORE, 1 })
+  on:send("rim", 0)
+  on:send("hold", see.hold or 0)
+  on:send("glass", kind == "glass" and 1 or 0)
+  on:send("flow", kind == "light" and thing.flow and see.t / thing.flow % 1 or 0)
+  on:send("more", { see.more[1], see.more[2], see.more[3], see.alpha })
+  if see.wet then see.wet(on) end
+  lg.setShader(on)
+  lg.setDepthMode("lequal", kind ~= "glass")
+  lg.setMeshCullMode("back")
+  for _, p in ipairs(all) do
+    if p.kind == kind then
+      lg.setColor(p.colour[1], p.colour[2], p.colour[3], 1)
+      lg.draw(p.mesh)
+    end
+  end
+  lg.setMeshCullMode("none")
+end
+
+-- Glass waits until everybody is drawn, or who stands behind it would be drawn over it. In the order they came: far to near
+local panes, waiting = {}, 0
+function F.panes()
+  if waiting == 0 then return false end
+  for i = 1, waiting do
+    local w = panes[i]
+    part(w.all, w.see, w.bones, w.k, w.a, w.thing, "glass")
+    w.all, w.bones, w.thing = nil, nil, nil
+  end
+  waiting = 0
+  return true
+end
+
+local function wait(all, see, bones, k, a, thing)
+  waiting = waiting + 1
+  local w = panes[waiting] or { see = { more = {} } }
+  panes[waiting] = w
+  w.all, w.bones, w.k, w.a, w.thing = all, bones, k, a, thing
+  for key, v in pairs(see) do
+    if key ~= "more" then w.see[key] = v end
+  end
+  for i = 1, 3 do
+    w.see.more[i] = see.more[i]
+  end
+end
+
 local things = setmetatable({}, { __mode = "k" }) -- { model, open, since, bones, name, at }
 local FLAT = { 0, 0 }
 
@@ -335,7 +419,15 @@ function F.place(o, all, thing, see)
   local a = math.rad(thing.turns[o.dir] or ROUND[o.dir % 8])
   if not thing.glows then
     if not thing.bare then F.shade(o, all, see, k) end
-    return drawn(all, see, bones, k, a)
+    local light, glass = false, false
+    for _, p in ipairs(all) do
+      light, glass = light or p.kind == "light", glass or p.kind == "glass"
+    end
+    see.parts = light or glass
+    drawn(all, see, bones, k, a)
+    if light then part(all, see, bones, k, a, thing, "light") end
+    if glass then wait(all, see, bones, k, a, thing) end
+    return
   end
   local lg, on = love.graphics, glowing(see.stand, #all.model.joints)
   see.send(on)

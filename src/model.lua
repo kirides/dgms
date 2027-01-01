@@ -15,6 +15,7 @@
 local Glb = require("src.glb")
 local Log = require("src.log")
 local Cache = require("src.cache")
+local FixedMesh = require("src.core.fixedmesh")
 local M = {}
 
 -- What a level of detail means; the Vita shows the lowest one as "low". zoom: px of the picture for one of the sheet, at most; ticks: for so many sixtieths of a
@@ -118,7 +119,8 @@ local PLAIN = "vec3 lit(vec3 c, float light, vec3 dark, float facing) { return c
 local ANIME = [[
   vec3 lit(vec3 c, float light, vec3 dark, float facing) {
     vec3 hue = c / max(max(c.r, c.g), max(c.b, 0.05));
-    vec3 k = c * mix(dark * mix(vec3(0.95), hue, 0.4), vec3(1.0), light);
+    vec3 shade = dark * mix(vec3(0.95), hue, 0.4); // apart: vcg cannot read a mix() in another one with vitaGL
+    vec3 k = c * mix(shade, vec3(1.0), light);
     k += c * vec3(0.16, 0.03, -0.03) * (light * (1.0 - light) * 4.0);
     return k + (c * 0.35 + 0.05) * smoothstep(0.6, 0.72, 1.0 - facing) * light;
   }
@@ -254,8 +256,7 @@ local function meshes(model, file)
   M.rims(out.model.parts)
   for i, p in ipairs(out.model.parts) do
     if Glb.pause then Glb.pause() end
-    local mesh = love.graphics.newMesh(FORMAT, p.vertices, "triangles", "static")
-    mesh:setVertexMap(p.map)
+    local mesh = FixedMesh.mesh(FORMAT, p.vertices, #p.vertices, p.map)
     if p.picture then
       if not images[p.key] then
         if Glb.pause then Glb.pause() end
@@ -266,7 +267,7 @@ local function meshes(model, file)
       end
       mesh:setTexture(images[p.key])
     end
-    out[i] = { mesh = mesh, colour = p.colour }
+    out[i] = { mesh = mesh, colour = p.colour, kind = p.kind }
     p.vertices, p.map, p.picture = nil, nil, nil
   end
   return out

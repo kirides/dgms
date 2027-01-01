@@ -111,8 +111,9 @@ def film(area, n, about, land):
     a, b = t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]
     size = abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) / 2; some = size > about.get("least", .25); t, size = t[some], size[some]
     if not len(t): raise SystemExit(f"{area}: there is no ground {about['height']} high for a film")
-    under = sum(n for q, n in zip(t.mean(1), size) if covered(land, *q))
-    if under > size.sum() / 2: print(f"{area}: WARNING, most of the film {about['height']} high lies below other ground, nobody will see it", flush=True)
+    k = len(t) // 1000 + 1  # a part of them says enough: each is held against all of the ground
+    under = sum(n for q, n in zip(t.mean(1)[::k], size[::k]) if covered(land, *q))
+    if under > size[::k].sum() / 2: print(f"{area}: WARNING, most of the film {about['height']} high lies below other ground, nobody will see it", flush=True)
     p = t.reshape(-1, 3).astype("<f4"); p[:, 2] = about["height"] + .8
     rows, index = np.unique(p, axis=0, return_inverse=True)
     if len(rows) > 65535: raise SystemExit(f"{area}: a film of {len(rows)} corners, 65535 are possible")

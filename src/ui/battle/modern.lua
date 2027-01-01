@@ -17,6 +17,7 @@ local Scan = require("src.ui.battle.scan")
 local Wheel = require("src.ui.battle.wheel")
 local Pieces = require("src.ui.battle.pieces")
 local Change = require("src.ui.battle.change")
+local Summary = require("src.ui.battle.summary")
 local Gauge = require("src.ui.battle.gauge")
 local Theme = require("src.ui.theme")
 local L = require("data.ui.battle")
@@ -99,7 +100,7 @@ function M.pressed(self, a)
 end
 
 function M.pointer(self, x, y)
-  if self.phase == "cast" then
+  if self.phase == "cast" or self.phase == "results" then
     self:pressed("primary")
   elseif self.phase == "command" then
     local cx, cy = anchor(L.wheel)
@@ -193,6 +194,18 @@ local function teamLine(self)
 end
 function M.place(self, i) return online(teamLine(self), i) end
 
+-- The same for the enemies, whose line is another one when they are wide, see M.crowd
+local function enemyAt(self, i) return online(self.enemyLine or L.enemyLine, i) end
+
+-- Where an enemy stands on it; a large one stands in the middle of its places
+local function middle(m)
+  local sum, n = m.place, 1
+  for place in pairs(m.parts or NONE) do
+    sum, n = sum + place, n + 1
+  end
+  return sum / n
+end
+
 -- Whether an enemy may show its walking sprite: if the player likes. One that takes several places is a giant made of
 -- parts and keeps its battle sprite, and so does the only enemy of a story battle unless the player wants it small too.
 local function small(m) return Settings.smallEnemies and not next(m.parts or NONE) and not (m.boss and Settings.bossArt) end
@@ -223,6 +236,44 @@ function M.bossZoom(w, h, k, roomW, roomH)
   local want = math.min(k * B.zoom, most)
   local even = math.floor(want * d + 0.01) / d
   return math.max(1, (even >= k * B.least and even or want) / k)
+end
+
+-- Finds room for several enemies: `line` becomes theirs, and the answer is how many times as large as usual they are
+-- drawn. all: { at = place, may lie between two, w =, h = usual size in px, fixed = it cannot be made smaller }, ...
+-- from left to right.
+function M.crowd(all, line)
+  local C, E, right = L.crowd, L.enemyLine, View.w - piece("railWidth")()
+  local said, steps, s = L.message.offset[1] + L.message.width + 4, 0, 1
+  for _, e in ipairs(all) do
+    if not e.fixed then steps = math.floor((1 - C.least) * 20 + 0.5) end
+  end
+  line.from, line.to, line.right = line.from or {}, line.to or {}, 0
+  for step = 0, steps do
+    s = 1 - step / 20
+    for wider = 0, 4 do
+      local k = wider / 4
+      local x1 = View.w * (E.from[1] + (C.left - E.from[1]) * k)
+      local x5 = math.min(View.w * E.to[1], View.w - E.right * (1 - k))
+      for _, e in ipairs(all) do -- nobody reaches into the turn order
+        local w = e.w * (e.fixed and 1 or s)
+        if e.at > 1 then x5 = math.min(x5, x1 + (right - w / 2 - x1) * 4 / (e.at - 1)) end
+      end
+      line.from[1], line.from[2] = x1 / View.w, E.from[2] + C.lower * k
+      line.to[1], line.to[2] = x5 / View.w, E.to[2] + C.lower * k
+      local fits, before, last = true, nil, nil
+      for _, e in ipairs(all) do
+        local x, y = online(line, e.at)
+        local by = e.fixed and 1 or s
+        local w = e.w * by
+        local top = x - math.max(w, L.enemyHpWidth) / 2 < said and C.message or C.top
+        fits = fits and x - w / 2 >= C.edge and (e.fixed or y - e.h * by >= top)
+        fits = fits and (not before or (before + w) / 2 <= (x - last) * C.overlap)
+        before, last = w, x
+      end
+      if fits then return s end
+    end
+  end
+  return s
 end
 
 -- Height in px of m on the screen, about.
@@ -309,10 +360,50 @@ function M.drawSupport(self)
   end
 end
 
+-- How many times as large as its picture an enemy of w x h pixels usually is, beside others
+local function usual(m, w, h) return M.box(w, h, small(m) and L.besideWalkers or L.spriteSize, w, h) / math.max(w, h) end
+
+local function leftFirst(a, b) return a.at < b.at end
+
+-- Line and size of several enemies, found anew only when the screen or one of their pictures is another one
+local function crowd(self)
+  local had = self.crowd or { pictures = {} }
+  local same = had.w == View.w and had.h == View.h and had.n == #self.enemies
+  for i, m in ipairs(self.enemies) do
+    same = same and had.pictures[i] == (walker(m) or G.image(App.content, m.id) or false)
+  end
+  if same then return had.size end
+  local all = {}
+  for i, m in ipairs(self.enemies) do
+    local sp, img = walker(m), G.image(App.content, m.id)
+    local w, h = L.spriteSize, L.spriteSize
+    if sp then
+      w, h = sp.w / (sp.scale or 1) * L.walkerZoom, M.height(m)
+    elseif img then
+      w, h = img:getDimensions()
+      local s = usual(m, w, h)
+      w, h = w * s, h * s
+    end
+    all[i] = { at = middle(m), w = w, h = h, fixed = sp ~= nil }
+    had.pictures[i] = sp or img or false
+  end
+  table.sort(all, leftFirst)
+  self.enemyLine = self.enemyLine or {}
+  self.crowd, had.w, had.h, had.n = had, View.w, View.h, #self.enemies
+  had.size = M.crowd(all, self.enemyLine)
+  return had.size
+end
+
 function M.layoutUnits(self)
+  local alone, size = #self.enemies == 1, 1
+  if alone then
+    self.enemyLine = nil
+  elseif #self.enemies > 0 then
+    size = crowd(self)
+  end
   -- the way from the middle of the party to the middle of the enemies
   local ax, ay = M.place(self, 3)
-  local bx, by = online(L.enemyLine, 3)
+  local bx, by = enemyAt(self, 3)
   local far = math.sqrt((bx - ax) ^ 2 + (by - ay) ^ 2)
   self.ahead = { (bx - ax) / far, (by - ay) / far }
   for _, m in ipairs(self.party) do
@@ -320,26 +411,24 @@ function M.layoutUnits(self)
     local n = (m.forward or 0) * L.step.far
     m.pos = { x + self.ahead[1] * n, y + self.ahead[2] * n }
   end
-  local alone = #self.enemies == 1
   self.aside = 0
   for _, m in ipairs(self.enemies) do
-    local sum, n = m.place, 1 -- a large one stands in the middle of its places
-    for place in pairs(m.parts or NONE) do
-      sum, n = sum + place, n + 1
-    end
-    local x, y = online(L.enemyLine, sum / n)
+    local at = middle(m)
+    local x, y = enemyAt(self, at)
     local img = G.image(App.content, m.id)
     m.box, m.zoom = nil, nil
     if img and not walker(m) then
-      local w, h, top = img:getWidth(), img:getHeight(), alone and 44 or 18
-      if alone then y = math.max(y, math.min(top + h, View.h * L.lowest)) end -- nearer if it is tall
-      m.box = M.box(
-        w,
-        h,
-        small(m) and L.besideWalkers or L.spriteSize,
-        alone and 2 * (View.w - L.enemyLine.right + 40 - x) or L.enemyWidth * n,
-        y - top
-      )
+      local w, h, top = img:getWidth(), img:getHeight(), 44
+      if alone then
+        y = math.max(y, math.min(top + h, View.h * L.lowest)) -- nearer if it is tall
+        local most = small(m) and L.besideWalkers or L.spriteSize
+        m.box = M.box(w, h, most, 2 * (View.w - L.enemyLine.right + 40 - x), y - top)
+      else
+        local s, d = usual(m, w, h), View.density()
+        -- made smaller, those shown larger than their picture keep whole px of the screen
+        s = s > 1 and size < 1 and math.max(1, math.floor(s * size * d + 0.01) / d) or s * size
+        m.box = s * math.max(w, h)
+      end
       if m.boss then
         local cards, stacked = piece("cards")(#self.party) -- where they stand at the right it stays above them
         local down = math.min(View.h * L.boss.lowest, stacked and cards[1][2] - 6 or View.h)
@@ -352,7 +441,7 @@ function M.layoutUnits(self)
       end
     end
     m.pos = { x, y }
-    if alone then self.nearer = y - select(2, online(L.enemyLine, sum / n)) end
+    if alone then self.nearer = y - select(2, enemyAt(self, at)) end
   end
   if not alone then self.nearer = 0 end
 end
@@ -363,7 +452,7 @@ function M.stand(self, m)
   if m.over and not m.enemy then return M.place(self, Layout.clamp(m.place, 1, 5)) end
   if m.over then m = { enemy = true, place = Layout.clamp(m.place, 1, 5), main = m } end
   if not (m.enemy and (m.main or next(m.parts or NONE))) then return m.pos[1], m.pos[2] end
-  local x, y = online(L.enemyLine, m.place)
+  local x, y = enemyAt(self, m.place)
   return x + (self.aside or 0), y + (self.nearer or 0)
 end
 
@@ -388,7 +477,7 @@ function M.hitParts(self, m, places)
   local before -- where the part to the left stands
   for place = 1, 5 do
     if place == m.place or m.parts[place] then
-      local x, hit = online(L.enemyLine, place), places[place] or false
+      local x, hit = enemyAt(self, place), places[place] or false
       x = (x + (self.aside or 0) - m.pos[1]) / k -- it is drawn k times as large
       if hit and not last then
         last = { before and (before + x) / 2 or -math.huge, math.huge, soft = L.aim.soft / k }
@@ -410,8 +499,9 @@ function M.drawAim(self, places)
   local A, c, on = L.aim, L.aim.color, self.targets[self.cursor].enemy
   for i = 1, 5 do
     if places[i] then
-      local x, y = online(on and L.enemyLine or teamLine(self), i)
+      local x, y = M.place(self, i)
       if on then
+        x, y = enemyAt(self, i)
         x, y = x + self.aside, y + self.nearer
       end
       for k = 3, 1, -1 do -- softer towards the edge
@@ -424,15 +514,18 @@ function M.drawAim(self, places)
   end
 end
 
-function M.drawBackdrop(self)
+-- alpha: how much of it shows over what was drawn before, usually all
+function M.drawBackdrop(self, alpha)
   local W, H = View.w, View.h
+  alpha = alpha or 1
   local picture = self.background and App.content.battlefield and App.content.battlefield(self.background)
   if picture then -- fills the screen; what is too much goes at the sides or above
     local s = math.max(W / picture.w, H / picture.h, L.backdropZoom)
-    lg.setColor(1, 1, 1)
+    lg.setColor(1, 1, 1, alpha)
     -- without the things in front: the party stands there
     return G.battlefield(picture, (W - picture.w * s) / 2, H - picture.h * s, s, self.t * 60)
   end
+  if alpha < 0.5 then return end
   local horizon = H * 0.36
   for i = 0, 23 do
     local k = i / 23
@@ -805,8 +898,26 @@ local function rehearse(self)
   lg.pop()
 end
 
+-- The end of a won battle: until all else is gone the battle is still drawn below its own background
+M.news = true -- tells on the map who can digivolve since the battle
+function M.results(gain) return Summary.new(gain) end
+
+local shown
+local function backdrop(alpha) M.drawBackdrop(shown, alpha) end
+function M.drawSummary(self)
+  local pages = self.pages
+  if pages.t < L.summary.out then
+    self.pages = nil
+    M.draw(self)
+    self.pages = pages
+  end
+  shown = self
+  Summary.draw(pages, backdrop)
+end
+
 function M.draw(self)
   Skin.dress() -- the colours of the game that runs
+  if self.pages then return M.drawSummary(self) end
   M.layoutUnits(self)
   M.drawBackdrop(self)
   if self.phase == "cast" then

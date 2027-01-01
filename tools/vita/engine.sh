@@ -11,7 +11,7 @@
 set -eu
 COMMIT=cc946c6d2d212d504e5e14942128d06c7dc9293e            # of https://github.com/L0Wigh/love-vita (LÖVE 11.5)
 VITAGL=a226645aa83088ec6824b3e2c695c9bdf5b51217            # of https://github.com/Rinnegatamante/vitaGL, as in VitaSDK's package
-VITAGX=0e883c2bbe6b1d334fc95fa5566c51ec7e4ea500            # of https://github.com/Code-Grub/VitaGX
+VITAGX=44a10c847cbc2d04a3c518852f4972e636547d25            # of https://github.com/Code-Grub/VitaGX
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=$HERE/../../build/vita
 : "${VITASDK:?is not set}"
@@ -32,6 +32,7 @@ if [ ! -d "$SRC" ]; then
   git -C "$SRC" apply "$HERE/love.patch"
 fi
 [ "$(git -C "$SRC" rev-parse HEAD)" = "$COMMIT" ] || { echo "$SRC is not at $COMMIT" >&2; exit 1; }
+git -C "$SRC" apply --check -R "$HERE/love.patch" 2>/dev/null || { echo "$SRC was made with another love.patch: delete that folder, it is fetched anew" >&2; exit 1; }
 case "${SHADERS:=vcg}" in vcg|sony) ;; *) echo "SHADERS is vcg or sony" >&2; exit 1;; esac
 if [ "$GRAPHICS" = vgx ] || [ "$SHADERS" = vcg ]; then
   if [ ! -d "$GX" ]; then
@@ -55,6 +56,7 @@ else
     git -C "$GL" apply "$HERE/gl.patch"
   fi
   [ "$(git -C "$GL" rev-parse HEAD)" = "$VITAGL" ] || { echo "$GL is not at $VITAGL" >&2; exit 1; }
+  git -C "$GL" apply --check -R "$HERE/gl.patch" 2>/dev/null || { echo "$GL was made with another gl.patch: delete that folder, it is fetched anew" >&2; exit 1; }
   if [ "$SHADERS" = vcg ]; then
     VCG=$GX/tools
     # Compiled shaders fit only what they were made with

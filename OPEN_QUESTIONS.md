@@ -146,7 +146,9 @@ Different on purpose, or assumed:
 - **Items without effect in a battle** (settled, round 18): the owner keeps ours. Such an item is dimmed and refused, no turn is lost. In World DS it
   shows MISS and the turn is gone, in Dawn the turn is gone and the item stays in the bag (both seen in melonDS).
 - **Farm of Lost Evolution** (settled, round 18, read from the code; the clock measured in melonDS). A day has eight periods of 4500 ticks, ten minutes
-  in real time, which run in menus and battles as well and stand still on the farm only. Whose turn it is and what comes of it (0x02112094,
+  in real time, which run in menus, talks and battles as well. They stand still on the farm, while the Digivice shows a deed (2020 frames, 0x02111E98) and from the end of
+  a day until the question about the report is answered (measured in melonDS). Only a deed on the island the Digivice shows is seen, the others are in the report; that island is drawn
+  among those with Digimon (0x02113C5C). *Assumed:* every deed takes as long as the one measured. Whose turn it is and what comes of it (0x02112094,
   0x021122A0) depends on the number of goods on the island (table 0x0215C0AC); finds bring 100, 500 or 1000 of money. The original forgets islands
   that come after an empty one, ours only with the fix "islands" off. A training takes one of 5 strength and gives 2 friendship unless it fails; the DigiMeal, once a day
   (0x02249524), gives 1, 3 or 5 strength; friendship grows by 5 a day (0x02112AA4). The terrain boards ask the dearer list of prices (0x020CBB74).
@@ -207,8 +209,10 @@ Different on purpose, or assumed:
   Digimon (every 7680 field steps one of the island on the Digivice, a battle counts as 3840) follow the program (addresses in
   `src/islands.lua` and `src/rom/dwfarm.lua`); a day and the goods looked at agree in melonDS (see Settled). The island on the Digivice is drawn anew whenever
   the upper screen comes back, among all Digimon living on islands (0x02287334); World DS draws among the farms. The clock goes up by one a frame while the upper screen shows the island
-  (0x02287498), a battle adds 3840, and what is left over behind the next eighth of the day is lost. The tables of chances have a row for each tamer rank
-  0 to 5 (0x021391F0). *Ours:* the clock runs all the time in the field. Every island can have eight goods if its memory is enough
+  (0x02287498), also during talks, and a battle adds 3840; what is left over behind the next eighth of the day is lost. It stands while nobody lives on an island, while a deed is shown
+  (1529 to 1819 frames, so ours waits 1720, its own scene is shorter), while a script has put the island away (0xC8, until 0xC7), and from the end of a day until the question
+  "Do you want to see the farm results?" is answered (all measured in melonDS, Dawn and Dusk alike). The eighth turn comes before that question, also after a battle. The tables of chances have a row for each tamer rank
+  0 to 5 (0x021391F0). *Ours:* every island can have eight goods if its memory is enough
   (0x020CD894); the number of its ground only says how many the picture shows (0x0228E484), two on the first one.
   Read since: a discontent Digimon complains once a day (mark 0x1000), three days without talk or training raise the friendship by 2 (0x020CE5BC).
   The scene of a training (bubble, picture, points that hop) and the talk with a Digimon (topics by chance, lines of its personality, gifts,
@@ -233,10 +237,25 @@ Different on purpose, or assumed:
   count like those of one's own, except that none changes HP or MP (0x0222A16C to 0x0222A410); wild ones of Digimon World DS have none. Skill texts are read
   (`content.skillText`) and shown on the classic battle screens.
 - **Farms.** All numbers and rules were read from the code and played for 300 days in the engine; one day was compared in melonDS (see
-  Settled). The day counter goes up by one a frame while the player can walk (0x021DB7F4, stopped by flags 0x5E, 0x62, 0x66 and 0x409), so a day takes 12.8 minutes
-  or about 16 battles (the steps of a battle stop at the next eighth of the day); every wild battle counts, also a lost one; a Digimon without room on any farm waits outside and is not
+  Settled). The day counter goes up by one a frame in the field, also during talks, scenes and changes of place (0x021DB7F4, 0x02287588; measured in melonDS), and stands in
+  menus and battles, while the upper screen shows a deed (flag 0x66; 27 to 42 s, mostly as long as the words are) or a script has put the farm away (0xD7), and until the question
+  about the report is answered. So a day takes 12.8 minutes and its deeds, or about 16 battles (the steps of a battle stop at the next eighth of the day; the turn there comes back in
+  the field). A day that ends in the field has an eighth turn before the report, one that ends with a battle has not (both seen in melonDS). *Not taken over:* the
+  2 s before each turn, and the stop at the question whether to save (0x409); with "farmEvents" off no scene holds the clock; every wild battle counts, also a lost one; a Digimon without room on any farm waits outside and is not
   affected by days (the original has 40 places in all, 8 along and 4 x 8 on farms, and the days go through the farms only); training with a friend's Digimon is left out. Selling a farm is refused when
   its Digimon do not fit on the others.
+- **Training in World DS** begins with its tool, as in the original (overlay 5, 0x02290DF8; played in melonDS 2026-12-31): one picks a tool from those the
+  goods of the farm offer, then has it in the hand and uses it on any Digimon until one puts it back. Meanwhile a bar under each Digimon shows its stress,
+  red with a cross when this training would take it above 100; then there is only the sound for no. The bar (frame, filled px, colours, 1 a tick) and the
+  scene afterwards (bubble, picture, points, sounds, 70 ticks for a failure, at least 120 for the words about a success) are the original's. A value at its
+  best already counts as a success, and a favour that asks for a training is met by a success only (0x0209F9C4). *Ours:* the lists stand beside the picture, "Training" is a row
+  above the goods, and keys or pad take the tool from one Digimon to the next (L and R there) instead of moving it freely; mouse and finger carry it
+  freely. The Digimon walk about on the whole farm screen, in the steps and the box of the original (0x020C4790), and stand still while the tool is over them
+  or they train; ours also while they are chosen in the list. Those out of sight stand still there, ours walk on.
+  Dawn, Dusk and Lost Evolution do it the same way (2027-01-01, Dusk not played), with another bar: in Dawn the trainings of today, of five, red after the
+  last one; in Lost Evolution the strength that is left, never red, and words about one without any. Lost Evolution plays the picture first, whatever comes
+  out of it, and 127 ticks later bubble, points, words and a second sound. Their Digimon walk on only every eighth time (Dawn 0x02064334; in Lost
+  Evolution measured, the routine was not found).
 - **Scenes.** Side scripts, routes of people, camera moves and the bubbles over heads ("!", "...", a drop) are read from the code; all 170
   places ran through with them; in melonDS only the first scene of Dawn and the one after a lost battle in World DS were compared. Where a bubble stands is read from the file of each figure (half its width, its height; Lost Evolution has a place of its own)
   and agrees with the first scenes of World DS and Lost Evolution in an emulator (2026-12-29). Everybody who walks looks where they go: the
@@ -278,6 +297,9 @@ Different on purpose, or assumed:
   quizzes only until the first talk of a day, which alone brings friendship and less stress. After a present, a question or a wish (marks 0x80 to 0x200) the next talk is small talk. Some texts
   are left over: the groups 0x2C to 0x37 are introductions of twelve species, for which the overlay even has a table (fourth pointer of 0x0229513C), but
   the program never reads it (Dawn and Dusk do); 0x2B, 0x48 and 0x49 are asked for by neither of the two functions that choose a topic. *Ours:* a new farm, goods or neighbour from before a save was imported are no news.
+- **Favours of Digimon (World DS):** who asks for which one (0x0208B40C) was compared with the program in melonDS, 8,000 drawn cases, all the same. The farm it
+  has to live on goes by the kind of ground, not by the number of the farm type (0x0208B23C); an egg never asks.
+- **Playing time.** Ours counts seconds, also those of fast forward. World DS adds one a frame, 60 a second, and takes 64 for a second, so its hour lasts 64 minutes.
 - **Shops.** The rare shops (1 and 3) have no
   condition of their own: they are opened only by people in place 10, which one has to reach. The stock is drawn anew when flag 0x3F0 is off, and drawing
   sets it (0x020D5F14).
@@ -468,6 +490,8 @@ Different on purpose, or assumed:
 - **Small events on the farm** in the first game, read from the code (0x02287070, 0x022871BC): at every eighth of a day one Digimon of the
   farm on view does something. Friendship below 10 or 20 comes first (once a day each), then food that will not last (once a day per farm),
   then by the number of goods 0, 30, 60, 80 or 91 % that it uses one of them at once, and 3 % each for friendship, less stress and money.
+  Who does what was compared with the program in melonDS, 524 cases, all the same. One that has complained in a talk is silent until its friendship changes
+  (marks 4 and 8, 0x020A0908). *Not built in:* moving to another farm clears these marks in the original (0x022942F8).
   Which farm is on view is drawn whenever the upper screen comes back: seen in melonDS after the menu, never after going to another place (Dawn 22 times,
   World DS 4 times). After a battle the scripts of
   Dawn open the view again (0xC7), and after a shop its upper screen is built anew (seen in melonDS, on a farm without Digimon, so no change of farm was

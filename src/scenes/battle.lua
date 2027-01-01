@@ -1345,6 +1345,7 @@ function Battle:grow(m, races, lines)
   local one = {
     m = m,
     level = m.level,
+    full = leaves(m.level),
     need = math.max(0, leaves(m.level) - (m.exp or 0)),
     levels = {},
     down = m.hp <= 0,
@@ -1357,6 +1358,8 @@ function Battle:grow(m, races, lines)
   for i = (knew or 0) + 1, knew and #m.moves or 0 do
     one.learned = T("battle.learned", m.name, content.skills[m.moves[i]].name)
     lines[#lines + 1] = one.learned
+    one.skills = one.skills or {}
+    one.skills[#one.skills + 1] = content.skills[m.moves[i]].name
   end
   for level = one.level + 1, m.level do
     one.levels[#one.levels + 1] = leaves(level)
@@ -1444,7 +1447,15 @@ function Battle:win()
     gain.exp = { [0] = gain.total }
   end
   for i, m in ipairs(all) do
+    local before = Evolve.ready(App.state, App.content, m)
     gain.team[i] = self:grow(m, gain.exp, lines)
+    for id in pairs(Evolve.ready(App.state, App.content, m)) do
+      if not before[id] and self:look().news then
+        App.canDigivolve = App.canDigivolve or {} -- the field says so, once one can walk again
+        App.canDigivolve[#App.canDigivolve + 1] = m.name
+        break
+      end
+    end
   end
   -- What an enemy of Lost Evolution leaves is settled before the battle, so one that ran leaves it, too.
   gain.money = spoils(self.law.things and self.enemies or beaten, all, gain, lines, self.law)
@@ -1456,6 +1467,9 @@ function Battle:win()
   local pages = self:look().results
   if pages then
     self.pages, self.phase = pages(gain), "results"
+    if self:look().news then -- all of it is in the summary
+      self.message, self.results = nil, nil
+    end
   end
 end
 

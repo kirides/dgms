@@ -83,7 +83,10 @@ end
 
 local function shrunk(name, data, w, h)
   local file = love.filesystem.newFileData(Bc1.dds(data, w, h), "ground.dds")
-  local image = lg.newImage(love.image.newCompressedData(file))
+  local pixels = love.image.newCompressedData(file)
+  local image = lg.newImage(pixels)
+  pixels:release() -- Lua does not know how large they are, and would keep them for long
+  file:release()
   image:setFilter("linear", "linear")
   solids[image], sizes[image] = solids[kept:get(name)], { w, h }
   jobs[name] = nil

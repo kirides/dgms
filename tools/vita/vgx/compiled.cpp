@@ -1,6 +1,7 @@
 // shaders.bin is made by shaders.py out of the files that this keeps in FOLDER. A shader is found by the hash of its Cg, its define and VitaGX's
 // commit, so one that no longer fits is not found, and compiled on the console.
 #include "compiled.h"
+#include "translate.h"
 #include "common/Exception.h"
 #include <psp2/io/fcntl.h>
 #include <psp2/io/stat.h>
@@ -181,7 +182,7 @@ bool vita_knowsShader(const char *source, size_t length)
 {
 	using namespace love::graphics::vgx;
 	std::string s(source, length);
-	return find(getHash(s, nullptr)) || find(getHash(translate(s), nullptr));
+	return find(getHash(s, nullptr)) || find(getHash(Source(s).getPixel(), nullptr));
 }
 
 void vita_shaderCount(int &built, int &others)

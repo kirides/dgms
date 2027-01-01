@@ -18,6 +18,7 @@ local G = require("src.gfx")
 local Frames = require("data.games.frames")
 local Land = require("src.land")
 local Bc1 = require("src.bc1")
+local FixedMesh = require("src.core.fixedmesh")
 local Settings = require("src.settings")
 local Sprites = require("src.rom.fieldsprites")
 local View = require("src.core.view")
@@ -89,6 +90,13 @@ local function height(o, x, y)
     stood[o] = was
   end
   return Land.stand(here.area, was, x, y)
+end
+-- The player comes to a place at its edge, often a little beside the ground
+local function feet(field, x, y)
+  local p, map = field.p, field.map
+  if not (p and map and map.blocked) or not Land.fresh(stood[p], x, y) then return height(p, x, y) end
+  stood[p] = Land.enter(here.area, x, y, function(dx, dy) return not map.blocked(p.x + dx, p.y + dy) end)
+  return height(p, x, y)
 end
 
 -- x, y: px of the area on the ground without height, z: the height, see Land.look
@@ -388,9 +396,7 @@ function V.leave(index)
 end
 
 local function meshOf(p, vertices, corners)
-  local mesh = love.graphics.newMesh((p.lit or p.plain) and LIT or FORMAT, p.vertices, "triangles", "static")
-  mesh:setVertices(vertices)
-  mesh:setVertexMap(corners, "uint16")
+  local mesh = FixedMesh.mesh((p.lit or p.plain) and LIT or FORMAT, vertices, p.vertices, corners)
   vertices:release()
   corners:release()
   return mesh
@@ -528,7 +534,10 @@ end
 function V.ready(area, index, x, y, on)
   if not (love.graphics and love.graphics.newMesh) then return false end
   local detail, at = Settings.lands, area.places[index]
-  if here and here.area == area and here.detail == detail and on then return true end
+  if here and here.area == area and here.detail == detail and on then
+    Sky.ready(area, detail, index)
+    return true
+  end
   if here and here.area ~= area then V.leave() end
   local all = here or { area = area, parts = {} }
   all.detail = detail
@@ -544,7 +553,7 @@ function V.ready(area, index, x, y, on)
       all.parts[i] = all.parts[i] or { spec = p }
     end
     fluids(all)
-    Sky.ready(area, detail)
+    Sky.ready(area, detail, index)
     Fluids.ready(area, detail, HEAD, STAND, COLOUR)
     arrive(all, x + at[1], y + at[2])
   end)
@@ -748,6 +757,22 @@ local function same(...)
   return all
 end
 
+-- He comes through a door, with the wall it is in right behind him: then the eye starts at his side, where there is more room.
+-- When he walks on it goes behind him as always
+local ASIDE = { by = { 25, -25, 50, -50, 75, -75 }, enough = 0.45, better = 1.3 }
+local function aside(t, x, y, h, want, place)
+  local usual = t.yaw
+  local most, best = room(t, risen, x, y, h, want, place), usual
+  if most >= want * ASIDE.enough then return end
+  for _, by in ipairs(ASIDE.by) do
+    t.yaw = usual + by
+    local free = room(t, risen, x, y, h, want, place)
+    if free > most * ASIDE.better then most, best = free, t.yaw end
+    if most >= want * ASIDE.enough then break end
+  end
+  t.yaw, goal.yaw = best, best
+end
+
 local by_him = {} -- what Land.look gets
 local function behind(field, x, y, h)
   local t = V.turn
@@ -765,6 +790,7 @@ local function behind(field, x, y, h)
   elseif risen ~= rises then
     risen = math.abs(rises - risen) < 0.1 and rises or risen + (rises - risen) * math.min(1, RISE.soon * dt)
   end
+  if not distance then aside(t, x, y, h, want, field.index) end
   local free = was.free or room(t, risen, x, y, h, want, field.index, false, not still and not here.fresh and distance ~= nil)
   was.free = still and risen == rises and free or nil
   -- at once to it, and slowly back
@@ -788,7 +814,7 @@ local function look(field, coming)
   local cx, cy = field:camera(coming, Settings.landView ~= "straight")
   local at = here.area.places[field.index]
   local x, y = field.p.x + at[1], field.p.y + at[2]
-  local floor_ = height(field.p, x, y)
+  local floor_ = feet(field, x, y)
   local h = here.h or floor_
   if here.t ~= field.t then h = h + (floor_ - h) * SMOOTH end
   if math.abs(floor_ - h) < 0.1 then h = floor_ end
@@ -841,7 +867,7 @@ local function landscape(part, eye, mx, my, fine, w, h, hole, shader)
     lg.draw(mesh)
   end
   if not pieces then return draw(1, part.spec.corners, true) end
-  Land.seen(eye, pieces, mx / fine, (w - mx) / fine, my / fine, (h - my) / fine, draw, hole)
+  Land.seen(eye, pieces, mx / fine, (w - mx) / fine, my / fine, (h - my) / fine, draw, hole, eye.behind and part.spec.things)
 end
 
 -- Everything that flows, but the sea. seen(p): is it in the view? films: what lies on water that is part of the land,
@@ -923,14 +949,23 @@ end
 local water_ -- the scene, when it is under water
 local function wet(shader, eye, into, size) Undersea.wet(shader, water_, here.area, into, size) end
 
--- draw() with the feet at 0, 0 in px of the place; over: in front of everything
-local function upright(eye, mx, my, fine, x, y, h, over, draw)
+-- Without a free camera most are near enough to the eye for their shadow. What reaches more px below its feet, like a crystal
+-- that stands on its middle, lies on the ground there as well
+local LOW = 10
+local function low(o)
+  local sp = o.sprite
+  if type(sp) ~= "table" or not sp.anims then return false end
+  return (select(3, Sprites.middle(sp, o.dir))) > LOW
+end
+
+-- draw() with the feet at 0, 0 in px of the place; over: in front of everything; deep: see low()
+local function upright(eye, mx, my, fine, x, y, h, over, draw, deep)
   local lg = love.graphics
   local sx, sy, s, into = Land.spot(eye, x, y, h)
   if Land.behind(eye, into) then return end
   local px, py = math.floor(mx + sx * fine + 0.5), math.floor(my + sy * fine + 0.5)
   wet(people, eye, into, fine * s)
-  local before = 0
+  local before, nearer = 0, eye.free and NEARER or BEFORE
   if over then
     people:send("stand", { 0, 0, 1, 0 })
   elseif eye.free then
@@ -941,19 +976,21 @@ local function upright(eye, mx, my, fine, x, y, h, over, draw)
     people:send("part", { py, 1 })
   else
     local _, ty, _, up = Land.spot(eye, x, y - TALL, h + TALL)
-    people:send("stand", { py, Land.depth(eye, into - BEFORE), my + ty * fine, Land.depth(eye, into + (up - into) * LEAN - BEFORE) })
+    before = Land.depth(eye, into - BEFORE)
+    people:send("stand", { py, before, my + ty * fine, Land.depth(eye, into + (up - into) * LEAN - BEFORE) })
+    if deep then people:send("part", { py, 1 }) end
   end
   lg.origin()
   lg.translate(px, py)
   lg.scale(fine * s)
   draw()
-  if over or not eye.free then return end
+  if over or not (eye.free or deep) then return end
   if py < shown.h then
     -- a point of the ground nearer to the eye, right below in the picture
-    local _, by, _, near = Land.spot(eye, x - eye.sin * ROW, y + eye.cos * ROW / 2, h)
+    local _, by, _, near = Land.spot(eye, x - (eye.sin or 0) * ROW, y + (eye.cos or 1) * ROW / 2, h)
     by = my + by * fine
     if by > py + 0.5 then
-      people:send("stand", { py, before, by, Land.depth(eye, near - NEARER) })
+      people:send("stand", { py, before, by, Land.depth(eye, near - nearer) })
       people:send("part", { py, -1 })
       draw()
     end
@@ -1141,7 +1178,7 @@ local function figure(field, o, eye, x, y, way, over, dim, send)
 end
 
 -- A thing with a model of its own, like a chest; false: as a sprite
-local put = { stand = STAND, more = { 0, 0, 0 }, hold = 0.8, before = 13, closed = "back" }
+local put = { stand = STAND, more = { 0, 0, 0 }, before = 13, closed = "back" }
 local function thing(field, o, eye, x, y, dim, send)
   local one = not o.pose and Figures.thing(require("src.app").content, o.number)
   local all = one and Figures.ready(one.model, field.t, here.fresh)
@@ -1163,6 +1200,7 @@ local function thing(field, o, eye, x, y, dim, send)
     put.more[i] = (glow and glow[i] or 0) - dim
   end
   put.x, put.y, put.h, put.t, put.send = x, y + h, h, field.t, send
+  put.hold = one.free and 0 or 0.8 -- what stands free has no wall behind it to come out of
   put.slope = one.lies and eye.free and { rises(x, y, h) } or nil -- else as flat as its picture
   put.alpha = o.ghost and field.events.alpha or 1
   put.wet = water_ and function(on) wet(on, eye, into, shown.h / 200) end or function(on) Undersea.wet(on) end
@@ -1239,9 +1277,9 @@ local BESIDE = 120 -- px: nobody reaches further to a side, or up
 local function everyone(field, eye, mx, my, fine, at, send)
   local lg, area, events = love.graphics, here.area, field.events
   local dim = events.shades and events:shaded("people") or 0
-  local function put(o, x, y, over, draw)
+  local function put(o, x, y, over, draw, deep)
     local px, py = x + at[1], y + at[2]
-    upright(eye, mx, my, fine, px, py, o and height(o, px, py) or Land.height(area, px, py), over, draw)
+    upright(eye, mx, my, fine, px, py, o and height(o, px, py) or Land.height(area, px, py), over, draw, deep)
   end
   local list = Reuse.clear(cast)
   local W, H, room = shown.w, shown.h, BESIDE * fine
@@ -1300,7 +1338,7 @@ local function everyone(field, eye, mx, my, fine, at, send)
         else
           turned(turn, o, o.sprite, function() field:drawObject(o, o.x, o.y) end)
         end
-      end)
+      end, not eye.free and o ~= field.p and low(o))
     end
   end
   -- First what lies on the ground, everyone else stands on it
@@ -1312,6 +1350,11 @@ local function everyone(field, eye, mx, my, fine, at, send)
   end
   for _, e in ipairs(list) do
     if not e.lies then show(e) end
+  end
+  lg.origin()
+  if Figures.panes() then
+    lg.setShader(people)
+    lg.setDepthMode("lequal", false)
   end
   here.fresh = false
   G.darker()
@@ -1354,7 +1397,7 @@ local function hole(field, eye, mx, my, fine, at, scene)
   local want = not eye.free and not field.p.hidden and Land.covered(here.area, x, y) and 1 or 0
   open = here.fresh and want or open + (want - open) * OPENS
   if open < 0.05 then return nil end
-  local h = height(field.p, x, y)
+  local h = feet(field, x, y)
   local sx, sy = Land.spot(eye, x, y, h)
   local dx, dy = x - eye.x, y + h - eye.y
   local holed = Undersea.land(scene, here.area, true) or holed

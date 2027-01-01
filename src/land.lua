@@ -10,7 +10,7 @@
 --   L.level(area, i, name)  -> the files of part i for that level of detail, or for the next one there is, and its name
 --   L.wanted(area, i, detail, x, y, now) -> the level part i should have while the player is at x, y; now: which it has
 --   L.outside(eye, space, left, right, up, down) -> nothing of a box can be seen, in px from the middle of the view
---   L.seen(eye, pieces, left, right, up, down, draw, hole) -> draw(first corner, how many, at the hole?) for the pieces of a
+--   L.seen(eye, pieces, left, right, up, down, draw, hole, clear) -> draw(first corner, how many, at the hole?) for the pieces of a
 --                                                   part in the view
 --   L.height(area, x, y)    -> how high the ground is that is seen there, px
 --   L.stand(area, was, x, y) -> how high someone stands there, who was at was = { x, y, h } before; nil: nowhere
@@ -70,6 +70,9 @@ function L.check(a)
     end
   end
   if not (next(a.places) or a.farms and next(a.farms)) then return "places are missing" end
+  for _, way in ipairs(a.ways or {}) do
+    if not numbers(way, 2) then return "ways: { { place, place }, ... } expected" end
+  end
   local h = a.heights
   if type(h) ~= "table" or type(h.file) ~= "string" or not numbers({ h.cell, h.columns, h.rows, h.zero }, 4) then
     return "heights: file, cell, columns, rows and zero are needed"
@@ -82,6 +85,9 @@ function L.check(a)
   end
   if a.under and a.under ~= true and not (type(a.under) == "table" and (not a.under.haze or numbers(a.under.haze, 3))) then
     return "under: true, or { haze = a colour }"
+  end
+  for _, name in pairs(a.skies or {}) do
+    if type(name) ~= "string" then return "skies: a name for each place is needed" end
   end
   for _, c in pairs(a.backs or {}) do
     if not numbers(c, 3) then return "backs: a colour for each place is needed" end
@@ -187,6 +193,24 @@ end
 -- In the picture one may walk a few px behind the edge of something that is higher, or before one that is lower. The way up
 -- and down is a slope there, also on a ladder: with a jump the ground of someone stays, unless it goes on like that.
 local JUMP, LASTS, AWAY = 10, 28, 16 -- px of height, of the way, and in one step
+-- Has someone been put there, instead of having walked?
+function L.fresh(was, x, y) return not (was and was.x) or math.abs(x - was.x) + math.abs(y - was.y) > AWAY end
+-- How someone stands who arrives at x, y: where that lies in a wall, as high as the next ground. free(dx, dy): is it ground there?
+local BESIDE = 20 -- px
+function L.enter(area, x, y, free)
+  local best, h = math.huge, L.height(area, x, y)
+  if not free(0, 0) then
+    for dy = -BESIDE, BESIDE, 4 do
+      for dx = -BESIDE, BESIDE, 4 do
+        local far = dx * dx + dy * dy
+        if far < best and free(dx, dy) then
+          best, h = far, L.height(area, x + dx, y + dy)
+        end
+      end
+    end
+  end
+  return { x = x, y = y, h = h, off = 0 }
+end
 function L.stand(area, was, x, y)
   local h = L.height(area, x, y)
   local way = was.x and math.abs(x - was.x) + math.abs(y - was.y) or AWAY + 1
@@ -241,8 +265,12 @@ end
 -- as a few hundred corners, so what lies between two pieces in the view is drawn with them when it is less than that.
 -- hole = { x, y, reach, row, h }: a hole in the picture, x, y and reach as L.spot has them, through what is nearer than the
 -- row (turned as in from()) and higher than h. Pieces that may be cut there are drawn on their own.
+-- clear: with the eye behind the player, so many of the first pieces are left out where they are between the two: trees and the
+-- like, which are no wall for the eye (see src/solid.lua).
 local PIECE, BETWEEN = 5, 600
-function L.seen(eye, pieces, left, right, up, down, draw, hole)
+local CLEAR = { reach = 8, down = 4, before = 0.94, over = 16 } -- px around the line to him, how far below what the eye looks
+-- at, nearer than that part of the way, how far above his feet it reaches at least
+function L.seen(eye, pieces, left, right, up, down, draw, hole, clear)
   local cos, sin, low, flat, far = eye.cos, eye.sin, eye.down, eye.flat, eye.far
   local ex, ey, eh = eye.x, 2 * eye.y, LIFT * eye.h
   local per = far and 1 / far or 0
@@ -265,17 +293,23 @@ function L.seen(eye, pieces, left, right, up, down, draw, hole)
       and ry - ball * d <= down * w
       and (not far or w + ball * per > eye.near)
     then
-      local cuts = false
+      local cuts, gone = false, false
+      if clear and i <= clear * PIECE and w < CLEAR.before and dh + ball > CLEAR.over then
+        local ay, reach = ry - CLEAR.down * w, ball + CLEAR.reach * w
+        gone = rx * rx + ay * ay < reach * reach
+      end
       if hole and row + ball > hole.row and eye.h + (dh + ball) / LIFT > hole.h then
         local ax, ay, reach = rx - hole.x * w, ry - hole.y * w, ball * wide + hole.reach * (w + ball * per)
         cuts = ax * ax + ay * ay < reach * reach
       end
-      if from_ and (cuts ~= cut or at - to > BETWEEN) then
+      if from_ and (gone or cuts ~= cut or at - to > BETWEEN) then
         draw(from_ + 1, to - from_, cut)
         from_ = nil
       end
-      cut = cuts
-      from_, to = from_ or at, at + n
+      if not gone then
+        cut = cuts
+        from_, to = from_ or at, at + n
+      end
     end
     at = at + n
   end
@@ -390,7 +424,8 @@ function L.apart(area, a, b)
   return a ~= b and (L.closed(area, a) or L.closed(area, b))
 end
 
--- Two places are joined at an exit when both lie beside each other there: whoever takes it arrives where he already is
+-- Two places are joined at an exit when both lie beside each other there: whoever takes it arrives where he already is.
+-- area.ways names those with a longer way between them, like a bridge that the picture shows only the ends of.
 local NEAR = 110 -- px between an exit and where one arrives
 function L.region(content, area)
   if area.region then return area.region end
@@ -408,10 +443,14 @@ function L.region(content, area)
         local to, t = area.places[e.map], info.triggers[k]
         local x, y
         if to and e.map ~= index and t and t.x1 and not t.button then x, y = maps.arrival(e.map, e.trigger) end
+        local long = false
+        for _, way in ipairs(area.ways or {}) do
+          long = long or way[1] == index and way[2] == e.map or way[2] == index and way[1] == e.map
+        end
         if x then
           local dx = x + to[1] - at[1] - (t.x1 + t.x2 + 1) * 4
           local dy = y + to[2] - at[2] - (t.y1 + t.y2 + 1) * 4
-          if math.abs(dx) < NEAR and math.abs(dy) < NEAR then p.joins[k] = e.map end
+          if long or math.abs(dx) < NEAR and math.abs(dy) < NEAR then p.joins[k] = e.map end
         end
       end
       region.places[#region.places + 1] = p

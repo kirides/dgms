@@ -5,6 +5,130 @@ local Walk = require("src.walk")
 local body = require("data.ui.field").body
 local NEAR = 12 -- px: some entrances lie half in a wall, the scripts lead out of there
 
+local SMALL = 40 -- spots: what is no larger is a gap between two walls and no ground of its own
+
+-- The spots (every 2 px) where a body fits, in parts that hang together: { [spot] = part }, { [part] = spots }.
+-- wall(x, y) for w x h px; the number of a spot counts in the world, where it lies at ox, oy
+local function parts(wall, w, h, ox, oy, W)
+  local sum = {} -- walls to the upper left of each px
+  for x = 0, w do
+    sum[x] = 0
+  end
+  for y = 1, h do
+    local row, at = 0, y * (w + 1)
+    sum[at] = 0
+    for x = 1, w do
+      if wall(x - 1, y - 1) then row = row + 1 end
+      sum[at + x] = sum[at - w - 1 + x] + row
+    end
+  end
+  local part, size, n = {}, {}, 0
+  for y = 2 * body.h, h, 2 do
+    for x = body.w, w - body.w, 2 do
+      local a, b = (y - 2 * body.h) * (w + 1) + x, y * (w + 1) + x
+      if sum[b + body.w] - sum[a + body.w] - sum[b - body.w] + sum[a - body.w] == 0 then
+        part[(y + oy) * W + x + ox] = 0
+      end
+    end
+  end
+  for y = 2 * body.h, h, 2 do
+    for x = body.w, w - body.w, 2 do
+      local key = (y + oy) * W + x + ox
+      if part[key] == 0 then
+        n = n + 1
+        part[key] = n
+        local queue, k = { key }, 1
+        while queue[k] do
+          for dy = -2, 2, 2 do
+            for dx = -2, 2, 2 do
+              local to = queue[k] + dy * W + dx
+              if part[to] == 0 then
+                part[to] = n
+                queue[#queue + 1] = to
+              end
+            end
+          end
+          k = k + 1
+        end
+        size[n] = #queue
+      end
+    end
+  end
+  return part, size
+end
+
+-- Places that no exit joins must not touch: one could walk over from one to the other. The same goes for two parts of a
+-- place that only a script leads between, like the platform of a boss behind a teleporter.
+-- places: { { p = data, map, info } }, blocked(x, y) of the world. Returns what is wrong, one line each
+local function shortcuts(maps, r, places, blocked)
+  local W, all, at = r.w, {}, {}
+  local same = {} -- parts that belong together: { [name] = name }
+  local function root(a)
+    while same[a] do
+      a = same[a]
+    end
+    return a
+  end
+  for _, p in ipairs(places) do
+    local d, map = p.p, p.map
+    local part, size = parts(map.blocked, map.w, map.h, d.x, d.y, W)
+    all[#all + 1] = { place = d.place, part = part, size = size, d = d, info = p.info }
+    at[d.place] = all[#all]
+  end
+  local function on(a, x, y) -- the part at px x, y of the place, or the next one
+    x, y = math.floor((x + a.d.x) / 2) * 2, math.floor((y + a.d.y) / 2) * 2
+    for far = 0, 48, 2 do
+      for dy = -far, far, 2 do
+        for dx = -far, far, 2 do
+          local n = a.part[(y + dy) * W + x + dx]
+          if n and a.size[n] > SMALL and math.max(math.abs(dx), math.abs(dy)) == far then return a.place .. "/" .. n end
+        end
+      end
+    end
+  end
+  for _, a in ipairs(all) do
+    for k, to in pairs(a.d.joins) do
+      local t, e = a.info.triggers[k], a.info.exits[k]
+      local one = on(a, (t.x1 + t.x2 + 1) * 4, (t.y1 + t.y2 + 1) * 4)
+      local other = on(at[to], maps.arrival(to, e.trigger))
+      if one and other and root(one) ~= root(other) then same[root(one)] = root(other) end
+    end
+  end
+  local world = parts(blocked, r.w, r.h, 0, 0, W)
+  local first, wrong, seen = {}, {}, {}
+  local function tell(a, b, key)
+    if seen[a .. b] then return end
+    seen[a .. b] = true
+    wrong[#wrong + 1] = ("%s: one can walk from %s to %s, at %d,%d"):format(r.id, a, b, key % W, math.floor(key / W))
+  end
+  for y = 0, r.h, 2 do
+    for x = 0, W - 1, 2 do
+      local key = y * W + x
+      local n = world[key]
+      for i = 1, n and #all or 0 do
+        local a = all[i]
+        local m = a.part[key]
+        if m and a.size[m] > SMALL then
+          local name = a.place .. "/" .. m
+          first[n] = first[n] or name
+          if root(first[n]) ~= root(name) then tell(first[n], name, key) end
+          for j = 1, #all do
+            local b, joined = all[j], j == i
+            for _, to in pairs(a.d.joins) do
+              joined = joined or to == all[j].place
+            end
+            for _, d in ipairs(joined and {} or { 0, 2, 2 * W }) do
+              local o = b.part[key + d]
+              if o and b.size[o] > SMALL then tell(name, b.place .. "/" .. o, key) end
+            end
+          end
+        end
+      end
+    end
+  end
+  return wrong
+end
+
 local function check(id, path)
   local f = assert(io.open(path, "rb"))
   local rom = f:read("*a")
@@ -32,6 +156,8 @@ local function check(id, path)
       end
       return not open[math.floor(y / 8) * r.w + math.floor(x / 8)]
     end
+    local wrong = shortcuts(maps, r, places, blocked)
+    assert(#wrong == 0, table.concat(wrong, "\n"))
     -- Everything that can be reached from (x, y) in steps of 2 px. Ladders are up to the scripts, so a place may have
     -- several parts that are not joined on foot.
     local function reach(x0, y0)

@@ -2,6 +2,9 @@
 -- many MB it takes on the graphics card, so what is no longer used piled up there. This cleans up as soon as it is
 -- worth it, a little in each picture: all of it at once stopped the game on a PS Vita for 0.9 s. The pictures of places, the largest ones, are not left to it: see src/places.lua.
 local Places = require("src.places")
+-- Lua begins to clean up when it has twice of what was left the last time. On a phone that was up to 16 MB of garbage in 3D;
+-- from 1.2 times on it was 0 to 2, and a picture took no longer (Moto G3)
+if love and love._os == "Android" then collectgarbage("setpause", 120) end
 local M = {}
 local WORTH = 12 * 2 ^ 20 -- bytes of new textures since the last time
 local EVERY = 30 -- frames

@@ -7,14 +7,14 @@
 # The Blender file shows the area as the pictures of the game do: from the south, 30 degrees from above, 16 px of the
 # picture for one unit. It has a collection "<Area> 1", "<Area> 2", ... for each part, a collection "Walkable" and
 # "Water"; what is in other collections is left out. area.json says where the pictures of the places lie in it:
-#   { area, margin, w, h, order = [picture, ...], places = { picture: place }, pics = { picture: [x, y] } }
+#   { area, margin, w, h, order = [picture, ...], places = { picture: place, or [place, ...] that share it }, pics = { picture: [x, y] } }
 # and, where it is not as usual:
 #   scene: the scene of the file; parts: [[collection, ...], ...]: what each part is made of
 #   shift: [x, y] px that the middle of the world is away from the middle of the picture
 #   around: collections with what lies around the maps, like trees and rocks up to the horizon. What is near is shown:
 #           large things as parts of their own, things that are there many times share one small mesh each
 #   behind: collections with what only the camera behind the player needs, like mountains at the horizon or the roof of a cave:
-#           the others would see it from above. Parts of their own, one for each "map <place>" at the end of the names in it,
+#           the others would see it from above. Parts of their own, one for each "map <place>", or picture, at the end of the names in it,
 #           which is then seen only in that place, unless behind_all is true. They neither get shadow and light from the rest nor throw any on it
 #   groups: 8: of what is there many times, so many times 300 are shown, 4 times if nothing is said
 #   group: 60: so many instead of 300 in each part, for things that have many corners even when they are simple
@@ -23,6 +23,7 @@
 #   fine: 2.5: so many times the usual triangles, for a room, of which only one is shown at a time
 #         { level: 2.5, ... } for each level
 #   whole: [part of a name, ...]: these keep all of their triangles
+#   melded: [part of a name, ...]: thinned out as a whole, for ground with cliffs of many pieces: else the cliffs are left out first
 #   drums: [part of a name, ...]: these upright columns keep each drum on all levels but high, with fewer sides
 #   boxes: [part of a name, ...]: for low and lowest the stones on these walls become boxes, and thin ribs go
 #   sharp: 2: textures of low and lowest have sides so many times as long, for a small area with fine paint
@@ -32,14 +33,23 @@
 #   skip: [part of a name, ...]: these objects are left out, as those that come and go with the story
 #   tint: { but: [number of a part, ...], times, plus: [r, g, b] }: colour * times + plus, for a place whose picture lies like
 #           glass on the one behind it
-#   sea: false: "Water" is left out
+#   ways: [[place, place], ...]: a way joins them that is longer than what the pictures show, like a bridge
+#   sea: false: "Water" is left out; or the name of another collection that is the sea
 #   fluids: { name of a material: { "colour": [r, g, b], "bright": [r, g, b], "fall": true } }: what is made of it moves in the
 #         game and is no part of the baked ones. fall: it runs down, else it is a surface as of a pool.
 #         "kind": "glass": it throws no shadow either. "kind": "glow", with "bulbs": how many shine along a cable, with "uv":
 #         the name of its texture coordinates, which are taken as they are, and with "level": that of a shared mesh to take
 #   floors: [[x, y, height], ...]: px of the area without its margin, where the floor is another one than what one sees there
+#           or [[[x, y], ...], height]: inside of this outline, like a strip along the edge of a cliff that one comes near to
 #   backs: { place: "rrggbb" }: the colour behind everything there, where it is another one than in the game
+#   facing: [name, ...]: objects with this in their name look the right way already, like the tall walls of a closed room,
+#         whose backs stand in the open and can be seen from more sides
+#   under: true: what one sees only from below stays, like the ceiling under a roof, where the player comes close to it
+#   keep: [part of a name, ...]: what is made of these materials stays, even where it seems to be hidden, like the dark gaps
+#         between the logs of a wall
+#   sheets: what lies around the maps as one cloth, like the leaves of a forest seen from above: none of its pieces is left out
 #   flat: { level: units }: how far what is painted on may lie before what is behind it, to be left to the texture
+#   alone: true: no map throws light or shadow on another, where high ones stand close to each other and their pictures know nothing of it
 #   only, except: { number of a part: [place, ...] }: it is shown while the player is there, or is not there
 #
 # Things whose mesh is called "lib <something> high" are the same wherever they stand, like trees and boxes. They have meshes
@@ -119,7 +129,8 @@ for c in bpy.data.collections:
     for o in c.objects: holds.setdefault(o.name, []).append(c.name)
 def within(o, *names): return any(c.split(".")[0] in names for c in holds.get(o.name, ()))
 FLOOR = AREA.get("floor", 0)
-water = [o for o in bpy.data.objects if "Water" in holds.get(o.name, ())] if AREA.get("sea", True) or FLOOR else []
+SEA = AREA.get("sea", True)
+water = [o for o in bpy.data.objects if (SEA if isinstance(SEA, str) else "Water") in holds.get(o.name, ())] if SEA or FLOOR else []
 level = min((o.matrix_world @ v.co).z for o in water for v in o.data.vertices) if water else None
 CX, CY = W / 2 + AREA.get("shift", [0, 0])[0], H / 2 + AREA.get("shift", [0, 0])[1]  # px of the middle of the world
 def ground_at(sx, sy): return Vector(((sx - CX) / 16, (CY - sy) / 8, 0))  # what has no height at this px of the picture
@@ -144,6 +155,10 @@ walkable = [o for o in scene.objects if within(o, "Walkable")]
 for o in scene.objects:
     if within(o, "Player", "Walkable", "Edge", "People"): o.hide_render = True
 # What only the camera behind the player sees: hidden from everything else, and copied before it is thrown away with that
+# The places of a number in the name of an object: it is one itself, or that of a picture
+def places_of(n):
+    every = {k: v if isinstance(v, list) else [v] for k, v in AREA.get("places", {}).items()}
+    return [n] if any(n in v for v in every.values()) else every.get(str(n), [n])
 class Behind:
     def __init__(b, place, objects): b.place, b.objects = place, objects
 behinds = []
@@ -170,7 +185,7 @@ def needed(o):
 # What shares a mesh with others: where it is, and in which part. (In a collection that is switched off, matrix_world is not set)
 class Copy:
     def __init__(c, o, part):
-        c.o, c.name, c.part, c.base = o, o.name, part, o.data.name.split(" high")[0]
+        c.o, c.name, c.part, c.base = o, o.name, part, o.data.name.rsplit(" high", 1)[0]
         c.sprite = int(o.name.split()[1]) if o.name.startswith("sprite ") and within(o, "Story") else None
         c.at = o.matrix_world.copy() if o.parent else o.matrix_basis.copy()
         co = [c.at @ Vector(q) for q in o.bound_box]; c.box = [f(q[j] for q in co) for f in (min, max) for j in (0, 1, 2)]
@@ -272,8 +287,8 @@ for c in AREA.get("around", []):
             if outside(at.x, at.y) < AROUND: many.setdefault(o.data.name, []).append(o)
             continue
         if not needed(o): continue
-        n, kind = copy_of(o, "around")
-        if cut(n.data): lands.append((n, "around"))
+        kind = "around sheet" if o.name in AREA.get("sheets", []) else "around"; n = copy_of(o, kind)[0]
+        if cut(n.data): lands.append((n, kind))
         else: bpy.data.objects.remove(n)
 if FLOOR and water:
     n, kind = copy_of(max(water, key=lambda o: (o.matrix_world @ o.data.vertices[0].co).z), "ground"); cut(n.data)
@@ -326,18 +341,21 @@ for tilt in (20, 45, 75):
         t, a = math.radians(tilt), math.radians(side)
         EYES.append(Vector((math.sin(a) * math.cos(t), -math.cos(a) * math.cos(t), math.sin(t))))
 SPOTS = [(1 / 3, 1 / 3, 1 / 3), (.9, .05, .05), (.05, .9, .05), (.05, .05, .9), (.5, .45, .05), (.05, .5, .45), (.45, .05, .5), (.6, .2, .2), (.2, .6, .2), (.2, .2, .6)]
+BELOW = [Vector((math.sin(a) * .9, -math.cos(a) * .9, -.44)) for a in (math.radians(s) for s in range(0, 360, 45))] if AREA.get("under") else []
 def seen(corners, normal):
     a, b, c = corners
-    for eye in EYES:
+    for eye in EYES + BELOW:
         if normal.dot(eye) <= 0: continue
         for u, v, w in SPOTS:
             # begins a little before the face: what was made simpler lies partly inside of the original
             if SCENE.ray_cast(a * u + b * v + c * w + eye * .3 + normal * .12, eye)[0] is None: return True
     return False
 # Open surfaces may be turned the wrong way round, then only their back is seen
-def sort_out(bm, ground):
+def kept(o): return {k for k, s in enumerate(o.material_slots) if s.material and any(n in s.material.name for n in AREA.get("keep", []))}
+def sort_out(bm, ground, keep=()):
     gone = []; turned = []; stays = set()
     for f in bm.faces:
+        if f.material_index in keep: stays.add(f); continue
         co = [v.co for v in f.verts]
         if seen(co, f.normal) or ground and (f.normal.z > 0 or f.normal.z > -.35 and not seen(co, -f.normal)): stays.add(f)
         elif seen(co, -f.normal) or ground: stays.add(f); turned.append(f)
@@ -349,6 +367,7 @@ def sort_out(bm, ground):
 
 # The light on a surface is that of its front: open ones, like the walls, are turned to where they are seen
 def face_out(o):
+    if any(n in o.name for n in AREA.get("facing", [])): return
     bm = bmesh.new(); bm.from_mesh(o.data)
     if any(len(e.link_faces) == 1 for e in bm.edges):
         bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
@@ -399,6 +418,7 @@ def heights():
     h = np.where(np.isnan(a), b, a); low = sea if sea is not None else np.nanmin(h)
     h = np.where(np.isnan(h), low, h)
     if sea is not None: h = np.maximum(h, sea)
+    elif not np.isnan(a).all(): h = np.maximum(h, np.nanmin(a) - 40)  # nobody stands at the bottom of an abyss, and it would make the steps coarse
     zero = -math.floor(h.min()); step = max(1, math.ceil((h.max() + zero) / 255 * 100) / 100)
     for place, x, y, w, k, dx, dy in AREA.get("moved", {}).values():
         c = [round(v / CELL) for v in (x + AREA["margin"], y + AREA["margin"], w, k, dx, dy)]; was = h.copy()
@@ -406,8 +426,13 @@ def heights():
             for i in range(c[0], c[0] + c[2]):
                 if 0 <= j < rows and 0 <= i < cols and 0 <= j - c[5] < rows and 0 <= i - c[4] < cols: h[j, i] = was[j - c[5], i - c[4]]
     # Somebody whom a script puts behind a counter: nobody else walks there, so what one sees is its top. x, y, height
-    for x, y, high_ in AREA.get("floors", []):
+    for x, y, high_ in [f for f in AREA.get("floors", []) if len(f) == 3]:
         i, j = int((x + AREA["margin"]) // CELL), int((y + AREA["margin"]) // CELL); h[max(0, j - 2):j + 2, max(0, i - 3):i + 4] = high_
+    for outline, high_ in [f for f in AREA.get("floors", []) if len(f) == 2]:
+        y, x = (np.mgrid[:rows, :cols] + .5) * CELL - AREA["margin"]; inside = np.zeros(h.shape, bool)
+        for (x0, y0), (x1, y1) in zip(outline, outline[1:] + outline[:1]):
+            if y0 != y1: inside ^= ((y0 > y) != (y1 > y)) & (x < (x1 - x0) * (y - y0) / (y1 - y0) + x0)
+        h[inside] = high_
     open(os.path.join(OUT, "heights.bin"), "wb").write(np.clip(np.round((h + zero) / step), 0, 255).astype(np.uint8).tobytes())
     return cols, rows, zero, step
 
@@ -473,7 +498,9 @@ def unseen(o):
     if o.name not in hidden:
         co = [v.co for v in o.data.vertices]; out = set()
         if o.dimensions.length > BIG:
+            keep = kept(o)
             for f in o.data.polygons:
+                if f.material_index in keep: continue
                 c = [co[k] for k in f.vertices]; parts_ = [(c[0], c[k], c[k + 1]) for k in range(1, len(c) - 1)]
                 if not any(seen(t, f.normal) or seen(t, -f.normal) for t in parts_): out.add(f.index)
         hidden[o.name] = out
@@ -643,14 +670,14 @@ def sorted_pieces(small, want, way=False):
     return a, n, max(want - used_, 12 * len(round_) if round_ else 0), crown
 
 def reduced(small, kind, n, want):
-    pieces = sorted_pieces(small, want, any(b in kind.lower() for b in WAYS)) if want < n and kind != "ground" else None
+    pieces = sorted_pieces(small, want, any(b in kind.lower() for b in WAYS)) if want < n and kind != "ground" and "sheet" not in kind and not any(b in small.name for b in AREA.get("melded", [])) else None
     crown = pieces and pieces[3]
     if pieces: _, n, want, _ = pieces
     if want < n:
         thinned(small, want / n)
     bm = bmesh.new(); bm.from_mesh(small.data)
     if pieces: bm.from_mesh(pieces[0])
-    if not small.get("whole"): sort_out(bm, kind == "ground")
+    if not small.get("whole"): sort_out(bm, kind == "ground", kept(small))
     if kind == "ground": rim(bm)
     # Where the search for the full shape begins: near, but well above the ground, whose rim lies under the edge of a shore
     mark = bm.verts.layers.float.new("reach")  # before the vertices are looked at: it makes them anew
@@ -742,7 +769,15 @@ def joined(group):
     copies = []
     for x, _ in group:
         c = x.copy(); c.data = x.data.copy(); scene.collection.objects.link(c); copies.append(c); x.hide_render = True
-    select(copies, copies[0]); bpy.ops.object.join()
+    # Pictures without coordinates of their own take those of the object the others are joined to, so it has to be one with pictures
+    def painted(c): return c.data.uv_layers and any(m and m.node_tree and any(n.type == "TEX_IMAGE" for n in m.node_tree.nodes) for m in c.data.materials)
+    # and joining keeps coordinates together by their name, which two scripts may have given in different ways
+    given = lambda m: any(n.type in ("UVMAP", "TANGENT", "NORMAL_MAP") for n in m.node_tree.nodes)
+    if not any(m and m.node_tree and given(m) for c in copies for m in c.data.materials):
+        for c in copies:
+            layer = next((u for u in c.data.uv_layers if u.active_render), None)
+            if layer and painted(c): layer.name = "pictures"
+    select(copies, next((c for c in copies if painted(c)), copies[0])); bpy.ops.object.join()
     return bpy.context.view_layer.objects.active
 
 def pixels(image):
@@ -763,7 +798,8 @@ def filled(colour, good):
 # Only what is near throws its light and shadow here: the rest would only cost time. What is there many times lies far away
 spaces = {}
 def together(a, b):  # are these two parts of the map ever shown at the same place?
-    only, but = AREA.get("only", {}), AREA.get("except", {}); all_ = set(AREA.get("places", {}).values())
+    if AREA.get("alone") and a is not None and b is not None and a < MAPS and b < MAPS and a != b: return False
+    only, but = AREA.get("only", {}), AREA.get("except", {}); all_ = {q for p in AREA.get("places", {}).values() for q in (p if isinstance(p, list) else [p])}
     def where(k): return set(only.get(str(k + 1), all_)) - set(but.get(str(k + 1), ()))
     return a is None or b is None or a >= MAPS or b >= MAPS or a == b or not all_ or bool(where(a) & where(b))
 def around(i):
@@ -934,8 +970,11 @@ if PLAN:
         lines.append(f"  {kind} = {{")
         for p in AREA["order"]:
             if str(p) not in AREA[kind]: continue
-            x, y = AREA["pics"][p]; lines.append(f"    [{AREA[kind][p]}] = {{ {x + AREA['margin']}, {y + AREA['margin']} }},")
+            x, y = AREA["pics"][p]
+            which = AREA[kind][p]
+            lines += [f"    [{q}] = {{ {x + AREA['margin']}, {y + AREA['margin']} }}," for q in (which if isinstance(which, list) else [which])]
         lines.append("  },")
+    if AREA.get("ways"): lines.append("  ways = { " + ", ".join(f"{{ {a}, {b} }}" for a, b in AREA["ways"]) + " },")
     if AREA.get("backs"): lines.append("  backs = { " + ", ".join(f"[{p}] = {{ {', '.join(f'{int(c[k:k + 2], 16) / 255:.3f}' for k in (0, 2, 4))} }}" for p, c in AREA["backs"].items()) + " },")
     lines += [f'  heights = {{ file = "heights.bin", cell = {CELL}, columns = {cols}, rows = {rows}, zero = {zero}, step = {step}{chr(44) + " cover = " + chr(34) + "cover.bin" + chr(34) if covered else ""} }},']
     if level is not None and not FLOOR: lines.append(f"  sea = {{ height = {level * ZK:.2f}, colour = {{ {option('sea', '0.267, 0.220, 0.816')} }} }},")
@@ -1109,7 +1148,12 @@ def part(group, whole, lname, l, i):
         return [(o, k, n, min(want, cap)) for o, k, n, want in things]
     wanted = sum(x[3] for x in small)
     large = shared(large, max(l["most"] * .7, l["most"] - wanted)); room = l["most"] - sum(x[3] for x in large)
-    small.sort(key=lambda x: -x[0].dimensions.length * (4 if any(b in x[1].lower() for b in THIN + BUILT + ("terminal", "tree")) else 1)); most = int(room / min(24, l["least"]))
+    small.sort(key=lambda x: -x[0].dimensions.length * (4 if any(b in x[1].lower() for b in THIN + BUILT + ("terminal", "tree")) else 1))
+    most = 0; left = room + .5  # a strip of two triangles takes no more than these, else a few such things would all be left out
+    for x in small:
+        left -= min(24, l["least"], x[3])
+        if left < 0: break
+        most += 1
     for x in small[most:]: bpy.data.objects.remove(x[0])
     whole_ = AREA.get("whole", [])
     low = reduced_well([(o, k, n, n if o.get("whole") or any(w in k for w in whole_) else want) for o, k, n, want in large + shared(small[:most], room)], l)
@@ -1145,7 +1189,7 @@ def behind_part(lname, l, i, b):
     if side <= 512 or l["packed"]: bc1.write(a[::-1, :, :3] * 255, path[:-4] + ".dds")
     image.filepath_raw = os.path.abspath(path); image.file_format = "JPEG"; image.save(filepath=os.path.abspath(path), quality=92)
     for x in (image, there): bpy.data.images.remove(x)
-    said(lname, l, i, None, f"{lname}_{i + 1}", info, more=", behind = true" + (f", only = {{ [{b.place}] = true }}" if b.place else ""))
+    said(lname, l, i, None, f"{lname}_{i + 1}", info, more=", behind = true" + (f", only = {{ {', '.join(f'[{q}] = true' for q in places_of(b.place))} }}" if b.place else ""))
     bpy.data.objects.remove(o)
 
 # Things that share a mesh ------------------------------------------------------------------------------------------------
@@ -1302,7 +1346,7 @@ def shape(o):
 def made_plan():
     crowds = groups() if many else []
     light = [[values(o.data), nodes(o.data.node_tree) if o.data.node_tree else None, [list(map(lambda v: round(v, 4), r)) for r in o.matrix_world]] for o in sorted(scene.objects, key=lambda o: o.name) if o.type == "LIGHT" and not o.hide_render]
-    usual = [VERSION, light, nodes(scene.world.node_tree) if scene.world and scene.world.node_tree else None, values(scene.view_settings), {k: v for k, v in AREA.items() if k not in ("file", "places", "pics", "farms", "area", "backs", "behind")}]
+    usual = [VERSION, light, nodes(scene.world.node_tree) if scene.world and scene.world.node_tree else None, values(scene.view_settings), {k: v for k, v in AREA.items() if k not in ("file", "places", "pics", "farms", "area", "backs", "behind", "floors")}]
     boxes = {o.name: box_of([o]) for g in high for o, _ in g}; out = []; meshes = {}
     def mesh(base, lname):
         me = mesh_of(base, lname)
@@ -1329,7 +1373,7 @@ def made_plan():
             key=digest(usual, every, of, sprite, sorted(placed(c) for c in things), sorted(shape(o) for o in near), sorted([mesh(c.base, "high"), placed(c)] for c in beside(box)))))
     for b in behinds:
         faces = sum(len(o.data.polygons) for o in b.objects)
-        out.append(dict(kind="behind", place=b.place, box=None, faces=faces, near=faces, key=digest(usual, "behind 3", b.place, sorted(shape(o) for o in b.objects))))
+        out.append(dict(kind="behind", place=b.place, box=None, faces=faces, near=faces, key=digest(usual, "behind 3", b.place if places_of(b.place) == [b.place] else places_of(b.place), sorted(shape(o) for o in b.objects))))
     json.dump(dict(area=name, parts=out, shared=bases, shared_key=every if bases else None), open(os.path.join(OUT, "plan.json"), "w"), indent=1)
     print("PLAN", len(out), "parts"); print("DONE")
 if PLAN: made_plan(); sys.exit(0)

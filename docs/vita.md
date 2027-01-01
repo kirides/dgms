@@ -21,7 +21,7 @@ The workflow "Release" builds the VPK for every release (`.github/workflows/engi
 
    Shaders are compiled by vcg of [VitaGX](https://github.com/Code-Grub/VitaGX) (zlib licence), so the console needs no `libshacccg.suprx` of Sony.
    Those of LÖVE and the game come compiled with the engine (`shaders.bin`, made by `tools/vita/shaders.py`). When one of them has
-   changed, the console compiles it once. The log says "shaders: vcg, 11 compiled before, 0 others"; more than 0 others in a bug report: make
+   changed, the console compiles it once. The log says "shaders: vcg, 14 compiled before, 0 others"; more than 0 others in a bug report: make
    `shaders.bin` anew. With `SHADERS=sony` in front it is built with Sony's compiler, to compare; the console and Vita3K then need that file.
 
    This makes `build/vita/eboot.bin`. It is needed again only when LÖVE, `love.patch`, `gl.patch`, a `.cpp` file or the libraries change.
@@ -40,9 +40,13 @@ The workflow "Release" builds the VPK for every release (`.github/workflows/engi
 A test: LÖVE then draws with [VitaGX](https://github.com/Code-Grub/VitaGX) through `tools/vita/vgx/`, a small `love.graphics` without OpenGL. Its
 shaders are compiled by VitaGX's own compiler, so the console does not need `libshacccg.suprx`. `love.graphics.getRendererInfo()` says "VitaGX".
 
-- It has what this game draws with. Not there, with an error where LÖVE has one: stencil and depth, vertex shaders, mipmaps, MSAA, several canvases at
-  once, other canvas formats than rgba8, array, cube and volume textures, videos. Culling, wireframes and the size of points are ignored.
-- Pixel shaders are translated from GLSL to Cg with a few `#define`s, see `vgx/shader.cpp`. A shader that uses other parts of GLSL needs more there.
+- It has what this game draws with, also the places and figures in 3D. Not there, with an error where LÖVE has one: stencil, several canvases at once,
+  other canvas formats than rgba8 and depth, array, cube and volume textures, videos. Wireframes and the size of points are ignored.
+- Shaders are translated from GLSL to Cg, see `vgx/translate.cpp`. One that uses other parts of GLSL needs more there. The pixel shader declares the same
+  `varying`s as its vertex shader, in the same order, and a matrix stands on the left of what it is multiplied with. A mesh can take its vertices from at
+  most four buffers.
+- The chip has depths only while it draws into one canvas. A canvas that is gone back to, without clearing its depths, has them written to memory and read
+  again from then on, which takes time: so clear colour and depth at once, and draw all of a canvas before the next one.
 - The shaders of LÖVE and the game come compiled in `vgx/shaders.bin`, made by `vgx/shaders.py`. Others are compiled on the console and kept in
   `ux0:data/shader_cache/DGWD00001-vgx`. The line `shaders` in `log.txt` counts both; when "others" is not 0, make the file anew.
 - The chip cuts a scissor only at tiles of 32 px. For all others the pixel shader leaves out the rest, with a second version of each shader.

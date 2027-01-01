@@ -127,10 +127,8 @@ extern "C" int luaopen_vita_power(lua_State *L)
 	lua_setfield(L, -2, "shaders"); // what compiles them
 	lua_pushcfunction(L, shaderCount);
 	lua_setfield(L, -2, "shaderCount");
-#ifndef VITA_VGX
 	lua_pushboolean(L, 1);
-	lua_setfield(L, -2, "mipmaps"); // of compressed textures: gl.patch makes them safe, see src/bc1.lua
-#endif
+	lua_setfield(L, -2, "mipmaps"); // of compressed textures: with vitaGL gl.patch makes them safe, see src/bc1.lua
 	return 1;
 }
 

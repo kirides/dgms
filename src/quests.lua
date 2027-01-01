@@ -212,11 +212,18 @@ function Q.gallery(state, content)
   return rows, math.min(met, #rows), had
 end
 
+-- May someone on a farm of this type ask for it? The mask goes by the kind of ground, not by the number of the type.
+function Q.suits(content, q, farmType)
+  local t = content.farm and content.farm.types[farmType]
+  return bitSet(q.needs.farmTypes, t and t.ground or farmType)
+end
+
 -- Would m ask for this now? Returns true, or false and which condition fails first: "finished", "busy", or the name in
 -- needs. known: what holds for all quests at once, for those who ask for many: { free = no quest is accepted, done = how
 -- many are done, once it was counted }
 function Q.meets(state, content, q, m, known)
   local n = q.needs
+  if m.egg then return false, "who" end -- 0x0208B40C
   if Q.has(state, content, "done", q.id) then return false, "finished" end
   if not (known and known.free) and Q.active(state, content) then return false, "busy" end
   if (state.rank or 0) < n.rank then return false, "rank" end
@@ -225,7 +232,7 @@ function Q.meets(state, content, q, m, known)
   -- Whoever is on no farm has neither its ground nor its goods; without farms (games not decoded so far) every ground
   -- will do.
   local farm = m.farm and state.farms and state.farms[m.farm] or {}
-  if farm.type and not bitSet(n.farmTypes, farm.type) then return false, "farmTypes" end
+  if farm.type and not Q.suits(content, q, farm.type) then return false, "farmTypes" end
   if n.goods then
     local there = false
     for _, g in ipairs(state.goods or {}) do
@@ -282,7 +289,7 @@ function Q.refresh(state, content)
   end
 end
 
--- The Digimon that asked has trained.
+-- The Digimon that asked has trained with success.
 function Q.trained(state, content, m)
   local q = content.quests and Q.active(state, content)
   local p = q and cfg(content).progress[q.id]

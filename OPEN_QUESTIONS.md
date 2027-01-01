@@ -240,6 +240,13 @@ Different on purpose, or assumed:
   2 s before each turn, and the stop at the question whether to save (0x409); with "farmEvents" off no scene holds the clock; every wild battle counts, also a lost one; a Digimon without room on any farm waits outside and is not
   affected by days (the original has 40 places in all, 8 along and 4 x 8 on farms, and the days go through the farms only); training with a friend's Digimon is left out. Selling a farm is refused when
   its Digimon do not fit on the others.
+- **Training in World DS** begins with its tool, as in the original (overlay 5, 0x02290DF8; played in melonDS 2026-12-31): one picks a tool from those the
+  goods of the farm offer, then has it in the hand and uses it on any Digimon until one puts it back. Meanwhile a bar under each Digimon shows its stress,
+  red with a cross when this training would take it above 100; then there is only the sound for no. The bar (frame, filled px, colours, 1 a tick) and the
+  scene afterwards (bubble, picture, points, sounds, 70 ticks for a failure, at least 120 for the words about a success) are the original's. A value at its
+  best already counts as a success, and a favour that asks for a training is met by a success only (0x0209F9C4). *Ours:* the lists stand beside the picture, "Training" is a row
+  above the goods, and keys or pad take the tool from one Digimon to the next (L and R there) instead of moving it freely; mouse and finger carry it
+  freely. *Left out:* the Digimon walking about meanwhile.
 - **Scenes.** Side scripts, routes of people, camera moves and the bubbles over heads ("!", "...", a drop) are read from the code; all 170
   places ran through with them; in melonDS only the first scene of Dawn and the one after a lost battle in World DS were compared. Where a bubble stands is read from the file of each figure (half its width, its height; Lost Evolution has a place of its own)
   and agrees with the first scenes of World DS and Lost Evolution in an emulator (2026-12-29). Everybody who walks looks where they go: the

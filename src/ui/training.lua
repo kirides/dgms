@@ -1,6 +1,6 @@
--- The small scene when a Digimon of an island has trained (Dawn, Dusk: overlay 6, 0x02293D34 and 0x0229453C): a bubble
--- over it tells when it went wrong, came to nothing or went very well; then the picture of the training plays at it,
--- and the points it got hop over it.
+-- The small scene when a Digimon has trained (Dawn, Dusk: overlay 6, 0x02293D34 and 0x0229453C; World DS: overlay 5,
+-- 0x022901DC): a bubble over it tells when it went wrong, came to nothing or went very well; then the picture of the
+-- training plays at it, and the points it got hop over it. In World DS there is only the bubble for nothing.
 local App = require("src.app")
 local G = require("src.gfx")
 local Sound = require("src.sound")
@@ -52,7 +52,7 @@ function S.new(m, t, outcome)
   if not (cfg and t.show and content.menuSprite) then return nil end
   local self =
     setmetatable({ m = m, t = 0, cfg = cfg, bubble = content.emotes and BUBBLE[outcome], chime = outcome == 4 }, S)
-  self.from = self.bubble and STAYS or 0
+  self.from = self.bubble and (cfg.bubble or STAYS) or 0
   local long = 0
   if outcome > 2 then
     self.sprite, self.show = content.menuSprite(t.show.picture), t.show
@@ -61,12 +61,17 @@ function S.new(m, t, outcome)
     long = self.plays
   end
   if outcome ~= 2 then
-    self.points = S.digits(t.effect.values[outcome])
+    self.points = S.digits(t.effect.values and t.effect.values[outcome] or t.effect.value)
     long = math.max(long, AIR + REST)
   end
   self.ends = self.from + long
+  if outcome == 2 and cfg.fails then self.ends = cfg.fails end
+  if outcome > 2 and cfg.words then self.ends = math.max(self.ends, cfg.words) end
   return self
 end
+
+-- Can the words about it be closed, though the picture may still play?
+function S:free() return self.cfg.words ~= nil and self.t >= self.cfg.words end
 
 -- One tick. Returns true once it is over.
 function S:step()

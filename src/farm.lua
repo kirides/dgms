@@ -189,7 +189,7 @@ local function change(state, content, m, e, rate, rng)
   local max = e.value > 0 and e.max or math.huge -- no limit for what makes it weaker (0x020CEF34)
   if OWN[e.what] then
     from = St.baseStats(content, m)[e.what]
-    if from >= max then return nil end
+    if from >= max then return nil, 0, from end
     to = clamp(from + e.value, 1, max)
     m.extra = m.extra or {}
     m.extra[e.what] = (m.extra[e.what] or 0) + to - from
@@ -197,13 +197,13 @@ local function change(state, content, m, e, rate, rng)
     if e.what == "hp" or e.what == "sp" then m[e.what] = m.stats[e.what] end -- the original fills it up as well
   elseif e.what == "aptitude" then
     from = m.aptitude or 1
-    if from >= max then return nil end
+    if from >= max then return nil, 0, from end
     to = clamp(from + e.value, 1, math.min(99, max))
     m.aptitude = to
   elseif e.what == "resist" then
     local base = content.species[m.id].base
     from = (m.resistOwn and m.resistOwn[e.element] or 0) + (base and base.resist and base.resist[e.element] or 500)
-    if from >= max then return nil end
+    if from >= max then return nil, 0, from end
     to = math.min(max, from + e.value)
     m.resistOwn = m.resistOwn or {}
     m.resistOwn[e.element] = (m.resistOwn[e.element] or 0) + to - from
@@ -223,7 +223,7 @@ local function change(state, content, m, e, rate, rng)
     end
     return { what = "exp", race = e.race, value = e.value }, F.grow(state, content, m, races)
   end
-  if from == to then return nil end
+  if from == to then return nil, 0, from end
   return to and { what = e.what, race = e.race, element = e.element, from = from, to = to }, gained
 end
 
@@ -498,7 +498,8 @@ function F.trainings(state, content, i)
 end
 
 -- Train m. Returns false and "farm", "none" (not offered here) or "stress" (too tired); else true, what changed (nil:
--- no luck) and the levels gained.
+-- no luck; from = to: it was at its best already, which counts as a success, 0x022901DC), the levels gained and the
+-- outcome, 2 = nothing, 3 = good.
 function F.train(state, content, m, id, rng)
   if not m.farm then return false, "farm" end
   local t
@@ -510,9 +511,11 @@ function F.train(state, content, m, id, rng)
   m.stress = (m.stress or 0) + t.stress
   m.trained, m.alone = true, nil
   Items.points(state, math.ceil(t.stress / 3))
-  local got, gained = change(state, content, m, t.effect, F.rate(state, content, m.farm, race(content, m)), rng)
+  local e = t.effect
+  if not lucky(e.chance, F.rate(state, content, m.farm, race(content, m)), rng) then return true, nil, 0, 2 end
+  local got, gained, was = change(state, content, m, setmetatable({ chance = 100 }, { __index = e }), 100, rng)
   Quests.trained(state, content, m)
-  return true, got, gained or 0
+  return true, got or { what = e.what, race = e.race, element = e.element, from = was, to = was }, gained or 0, 3
 end
 
 -- Goods -----------------------------------------------------------------------

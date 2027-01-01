@@ -7,7 +7,14 @@ return {
   -- scripts: by goods, 4 bytes; by type of farm and place, 36 bytes; first message file
   scenes = { use = 0x022953B4, walk = 0x02295270, speech = 26 },
   maps = { address = 0x022970F4, count = 35 }, -- 72 bytes each
-  trainings = { address = 0x02295770, count = 50, names = 0x0211809C, text = 18 }, -- 12 bytes; message file
+  -- 12 bytes; message file; show: 4 bytes each, the picture that plays at the Digimon and its sound
+  trainings = { address = 0x02295770, count = 50, names = 0x0211809C, text = 18, show = 0x022A1C38 },
+  -- A training begins with its tool, which one uses on any Digimon of the farm: menu sprites of the first tool and of
+  -- the bar for the stress
+  tool = { first = 399, bar = 462 },
+  -- What one sees of a training (0x022901DC): menu sprite of the digits; ticks: the bubble when it came to nothing, all
+  -- of that, and how long the words about a success stay at least
+  scene = { digits = 284, bubble = 60, fails = 70, words = 120 },
   goods = {
     address = 0x02297ACC,
     count = 94,

@@ -146,7 +146,8 @@ end
 -- { table, key or keys }: what trait number i adds to; `team` ones count for everybody
 local TRAITS = {}
 for i, k in ipairs(FIRST) do
-  TRAITS[i], TRAITS[5 + i], TRAITS[35 + i], TRAITS[46 + i] = { "guard", k }, { "immune", k }, { "team", k }, { "gives", k }
+  TRAITS[i], TRAITS[5 + i], TRAITS[35 + i], TRAITS[46 + i] =
+    { "guard", k }, { "immune", k }, { "team", k }, { "gives", k }
 end
 for i, k in ipairs(SPECIAL) do
   TRAITS[10 + i], TRAITS[16 + i], TRAITS[40 + i] = { "guard", k }, { "immune", k }, { "team", k }
@@ -232,7 +233,7 @@ local function base(main, at, skills)
     type = main:s8(at + 6),
     statType = main:s8(at + 7),
     aptitude = main:s16(at + 8),
-    eva = 0,
+    eva = main:s16(at + 0x16),
     support = -1,
     resist = {},
     against = { {}, {} },
@@ -292,7 +293,8 @@ local function enemy(main, at)
     spirit = main:s16(at + 14),
     spd = main:s16(at + 16),
     def = main:s16(at + 18),
-    eva = 0,
+    eva = main:s8(at + 0x14),
+    aim = main:u8(at + 0x15), -- how much better it hits
     flees = main:u8(at + 0x17), -- how likely it tries to run and gets away, of 100
     slips = main:u8(at + 0x18),
     melody = main:s8(at + 0x19), -- how likely it leaves its melody
@@ -361,7 +363,7 @@ end
 -- What is left of the stats of the strongest when several become one, in percent, in the order of STATS
 local function fuse(main, at)
   local out = {}
-  for how, from in pairs(at.fuse) do
+  for how, from in pairs({ jogress = at.fuse, fusion = at.fuse + 30 }) do
     out[how] = {}
     for t = 0, 4 do
       out[how][t] = {}
@@ -427,7 +429,9 @@ local function use(main, at, it)
   it.all = reach ~= 0
   it.team = reach >= 2 or nil -- both rows
   it.targets = it.all and ROW or ONE
-  if not it.effect then it.effect, it.battle = "nothing", false end
+  if not it.effect then
+    it.effect, it.battle = "nothing", false
+  end
 end
 
 -- What is worn: u16 families that can wear it, u8 +2 weapon (0) or armour, +3 how many { u8 what, u8, s16 value }
@@ -514,8 +518,8 @@ end
 -- -1 each (0x0206B5CC). A shop has goods, or the other two.
 local function readShops(rom, items)
   local main, cfg, out = rom.main, rom.game.shops.stock, {}
-  local function list(address, n)
-    local ids, at = {}, main:u32(address + 4 * n)
+  local function list(kind, n) -- kind: 0 to use, 1 to wear, 2 goods
+    local ids, at = {}, main:u32(cfg.lists + 4 * (kind * cfg.count + n))
     while main:s16(at) >= 0 do
       ids[#ids + 1] = main:s16(at)
       at = at + 2
@@ -523,12 +527,12 @@ local function readShops(rom, items)
     return ids
   end
   for n = 0, cfg.count - 1 do
-    local goods, wear, weapons, armor = list(cfg.goods, n), list(cfg.wear, n), {}, {}
+    local goods, wear, weapons, armor = list(2, n), list(1, n), {}, {}
     for _, id in ipairs(wear) do
       local category = items[id].category
       table.insert(category == "weapon" and weapons or armor, id)
     end
-    local shop = { type = "items", items = list(cfg.use, n), fixed = true }
+    local shop = { type = "items", items = list(0, n), fixed = true }
     if #goods > 0 then
       shop = { type = "goods", goods = goods, fixed = true }
     elseif #wear > 0 then
@@ -551,6 +555,25 @@ local function readMelodies(rom)
     out[r[0]] = r
   end
   return out
+end
+
+-- The pictures with the names of all who made it, out of a small program of u32 (0x020C5C54): { picture, ticks } each
+local STEP = { 1, 8, 0, 0, 0, 1, 4, 0, 1 } -- how many numbers follow each command
+local SHOW, STAY = 2, 6
+local TITLE = 257 -- the title of Red, the one before it that of Blue
+local function readStaff(rom)
+  local main, p, out = rom.main, rom.game.staff.address, {}
+  while true do
+    local o = main:u32(p)
+    local n = STEP[o]
+    if not n then return out end
+    if o == SHOW then
+      local n = main:u32(p + 4)
+      out[#out + 1] = { n == TITLE and rom.game.edition == 0 and TITLE - 1 or n, 0 }
+    end
+    if o == STAY and out[1] then out[#out][2] = main:u32(p + 4) end
+    p = p + 4 + 4 * n
+  end
 end
 
 -- Where one can fly to, 16 bytes each: s16 name, what is told about it, +6 the flag that it is known (-1: always), +A
@@ -648,6 +671,7 @@ function M.load(bytes, game)
     lab = { dna = {}, armor = {}, disarm = {} },
     melodies = readMelodies(rom),
     airports = readAirports(rom),
+    staff = readStaff(rom),
     message = function(file, id) return rom.message(file, id) end,
     words = { messages = function() return steps.allTexts(rom) end },
   }
@@ -658,7 +682,10 @@ function M.load(bytes, game)
     return (rom.message(T.about + math.floor(n / 100), n % 100))
   end
   function content.gallery.text(id) return rom.help(id) end
-  function content.itemName(id) return items[id] and items[id].name or "" end
+  function content.itemName(id) -- rewards of quests can be parts of a melody: numbers from 10000 on
+    local who = species[id - 10000]
+    return items[id] and items[id].name or who and Lang.text("report.melody", who.name) or ""
+  end
   function content.itemText(id) return items[id] and items[id].text end
   function content.skillText(id) return skills[id] and skills[id].text end
   steps.sprites(rom, content)

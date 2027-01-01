@@ -5,6 +5,7 @@
 local Items = require("src.items")
 local N = {}
 
+N.MELODY = 10000 -- a reward from here on is that many parts of the melody of species number - 10000
 N.LAST = 65 -- Lost Evolution has 52, Super Xros Wars 66; each version lacks those of the other one
 local function each(content, f)
   for id = 0, N.LAST do
@@ -49,7 +50,13 @@ function N.client(state, q)
   local asks = q.asks
   local anywhere = not asks or not (asks.farm or asks.team or asks.away)
   for _, where in ipairs({ "farm", "party", "reserve" }) do
-    for _, m in ipairs((anywhere or where == "farm" and (asks.farm or asks.away) or where ~= "farm" and asks.team) and state[where] or {}) do
+    local may = anywhere
+    if where == "farm" then
+      may = may or asks.farm or asks.away
+    else
+      may = may or asks.team
+    end
+    for _, m in ipairs(may and state[where] or {}) do
       local right = not asks and m.personality == q.personality
         or asks and math.floor(asks.natures / 2 ^ (m.personality or 0)) % 2 == 1
       if m.id == q.client and not m.egg and right then return m end
@@ -98,7 +105,13 @@ function N.finish(state, content)
   if not q then return nil end
   for i = 1, 3 do
     local r = q.items[i]
-    if r then Items.add(state, content, r.id, r.n) end
+    if r and r.id >= N.MELODY then
+      state.scan[r.id - N.MELODY] = math.min(99, (state.scan[r.id - N.MELODY] or 0) + r.n)
+      state.heard = state.heard or {}
+      state.heard[r.id - N.MELODY] = true
+    elseif r then
+      Items.add(state, content, r.id, r.n)
+    end
   end
   Items.pay(state, q.money)
   Items.points(state, q.points)

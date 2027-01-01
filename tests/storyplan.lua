@@ -425,7 +425,7 @@ function M:search(here, want, most)
       for _, e in ipairs(again and {} or self:events(probe.host, probe.script, place.part, ground, reach)) do
         local name = id .. ":" .. e.event
         local todo, k = { {} }, 1
-        while todo[k] and k <= TRIES and not self.bad[name] do
+        while todo[k] and k <= (self.content.airports and 10 * TRIES or TRIES) and not self.bad[name] do
           local choices = todo[k]
           k = k + 1
           local run, before, fine = self:try(place, e.event, choices)

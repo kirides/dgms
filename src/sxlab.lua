@@ -205,7 +205,7 @@ end
 
 -- Can m take part? It has to have the level and the values (0x0207AD4C)
 function L.fits(state, content, score, m)
-  if m.level < score.level then return false end
+  if m.job or m.level < score.level then return false end -- nobody who is at work on the farm
   local s = St.baseStats(content, m)
   for _, c in ipairs(score.wants) do
     if c.what == "known" then

@@ -217,7 +217,12 @@ function M.group(s, area, first, layout)
   layout = layout or M.LAYOUT
   local long = layout.slot == 28
   local r = Bytes.new(s)
-  local g = { step = { r:u32(0), r:u32(4) }, pick = {}, slots = {}, area = { most = area[layout.most], one = area[layout.one] } }
+  local g = {
+    step = { r:u32(0), r:u32(4) },
+    pick = {},
+    slots = {},
+    area = { most = area[layout.most], one = area[layout.one] },
+  }
   g.script = lescript.WILD
   for i = 0, r:u32(8) - 1 do
     local o, when, any = r:u32(12) + layout.slot * i, {}, false

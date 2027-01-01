@@ -713,7 +713,7 @@ function E.addExp(content, m, races, rng, state)
   if m.level >= cap and not keeps then m.exp = 0 end
   if m.level > before then
     St.refresh(content, m)
-    if not content.growth.rises then -- a new level fills it up (DS 0x0207F9FC, Dawn 0x02055BD0), but not in these
+    if not (content.growth and content.growth.rises) then -- a new level fills it up (DS 0x0207F9FC, Dawn 0x02055BD0), but not in these
       m.hp, m.sp = m.stats.hp, m.stats.sp
     end
   end

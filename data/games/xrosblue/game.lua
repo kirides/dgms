@@ -30,7 +30,7 @@ return {
     elementCount = 59,
     gains = 0x0210CDE0, -- addresses of how much a level gives, for each of five kinds
     natures = 0x0210A048, -- 4 x s8 for each of eight natures: more by chance for the four stats
-    fuse = { jogress = 0x020DE9F0, fusion = 0x020DEA0E }, -- 6 x u8 percent for each of five kinds
+    fuse = 0x020DE9F0, -- 6 x u8 percent for each of five kinds: Jogress Up, then DigiFusion
     exp = 0x020DECF0, -- u32 EXP in all for each level
     pictures = 0x020DDD74, -- 8 x s16 for each picture of a map
     sheets = 0x020DBC50, -- 3 x s16 for each picture of the size of a screen
@@ -104,10 +104,11 @@ return {
       { 0x020E27C0, 32 },
       { 0x020DF1A4, 4 },
     },
-    stock = { use = 0x021133B0, wear = 0x021133F4, goods = 0x02113438, count = 17 },
+    stock = { lists = 0x021133B0, count = 17 }, -- u32 each: things to use, to wear, goods
     carry = { gear = 9999 },
   },
   melodies = { address = 0x020DF830, count = 71 },
+  staff = { address = 0x02116A18, fade = 20, seen = { 0x570, 0x572 } }, -- seen: flags of the first time and a later one
   airports = { address = 0x020DEA2C, count = 22, about = 1002 },
   backdrops = {
     first = 273,
@@ -121,7 +122,6 @@ return {
   lab = { scene = "src.scenes.sxlab", tune = 0 },
   union = { rules = "src.lequests" },
   farm = require("data.games.xrosblue.farm"),
-  report = require("data.games.lostevo.report"),
   special = "src.sxworld",
   slots = { "weapon", "armor" },
   autoGear = true,
@@ -130,6 +130,13 @@ return {
   bagTurns = true,
   reliefFirst = true,
   autoAndChange = true,
-  starters = { "シャウトモン", "バリスタモン", "クラモン", "パタモン", "アグモン", "ガブモン" }, -- for tests
+  starters = {
+    "シャウトモン",
+    "バリスタモン",
+    "クラモン",
+    "パタモン",
+    "アグモン",
+    "ガブモン",
+  }, -- for tests
   starterLevel = 1,
 }

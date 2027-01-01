@@ -170,7 +170,8 @@ R.run = { faster = 75, slower = 50 } -- of 106: is the runner faster than the av
 -- Loyalty, 0 to 100: a confused Digimon acts with a chance of loyalty - 25 percent, a paralysed one with loyalty - 50;
 -- below 33 it may disobey. It falls by 5 when knocked out and rises by 1 for a victory. Wild ones have 90.
 -- ids of lang/
-R.statusNames = { [0] = "status.0", [1] = "status.1", [3] = "status.3", [4] = "status.4", [5] = "status.5", [6] = "status.6" }
+R.statusNames =
+  { [0] = "status.0", [1] = "status.1", [3] = "status.3", [4] = "status.4", [5] = "status.5", [6] = "status.6" }
 R.wildLoyalty = 90
 R.loyalty = 33 -- of a Digimon that just joined
 -- EXP needed to leave `level`.

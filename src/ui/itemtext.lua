@@ -11,6 +11,7 @@ T.categories = {
   { "armor", "items.armor" },
   { "ring", "items.ring" },
   { "goods", "items.goods" },
+  { "score", "items.score" },
   { "plate", "items.plate" },
   { "bug", "items.bug" },
   { "key", "items.key" },

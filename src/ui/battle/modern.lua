@@ -406,10 +406,12 @@ function M.layoutUnits(self)
   local bx, by = enemyAt(self, 3)
   local far = math.sqrt((bx - ax) ^ 2 + (by - ay) ^ 2)
   self.ahead = { (bx - ax) / far, (by - ay) / far }
-  for _, m in ipairs(self:team()) do
-    local x, y = M.place(self, m.place)
-    local n = (m.forward or 0) * L.step.far - (m.rear and L.step.behind or 0)
-    m.pos = { x + self.ahead[1] * n, y + self.ahead[2] * n }
+  for _, row in ipairs({ self.party, self.rear or {} }) do
+    for _, m in ipairs(row) do
+      local x, y = M.place(self, m.place)
+      local n = (m.forward or 0) * L.step.far - (m.rear and L.step.behind or 0)
+      m.pos = { x + self.ahead[1] * n, y + self.ahead[2] * n }
+    end
   end
   self.aside = 0
   for _, m in ipairs(self.enemies) do

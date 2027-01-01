@@ -22,18 +22,20 @@ function L.hits() return 1 end
 local body = Combat.body
 local function friendship(m) return m.enemy and 0 or m.loyalty or Rules.loyalty end
 local function gear(m, key) return m.gear and m.gear[key] or 0 end
--- cuts off what is behind the point, or behind the first or second number after it (0x021F459C)
+-- Cuts off what is behind the point, or behind the first or second number after it (0x021F459C), in numbers of 32 bits
+-- as the original: 1.15 * 100 is 115 there and a little less with more bits
+local single = Num.single
 local function cut(v, n)
   local by = 10 ^ (n or 0)
-  v = v * by
-  return (v < 0 and math.ceil(v) or math.floor(v)) / by
+  v = single(single(v) * by)
+  return single((v < 0 and math.ceil(v) or math.floor(v)) / by)
 end
 local function roll(rng, n) return rng(n) - 1 end -- 0 to n - 1
 
 -- who takes part --------------------------------------------------------------
 local LISTS = { "guard", "immune", "gives", "more", "team" }
 local function gather(content, m)
-  local out = {}
+  local out = { wornmore = {}, wornguard = {} } -- what comes of things counts apart in some places
   for _, k in ipairs(LISTS) do
     out[k] = {}
   end
@@ -48,7 +50,14 @@ local function gather(content, m)
     add(content.traits and content.traits[t])
   end
   for _, id in pairs(m.equip or {}) do
-    add(content.items and content.items[id])
+    local it = content.items and content.items[id]
+    add(it)
+    for _, k in ipairs({ "more", "guard" }) do
+      for key, v in pairs(it and it[k] or {}) do
+        out["worn" .. k][key] = (out["worn" .. k][key] or 0) + v
+        if k == "more" then out.more[key] = out.more[key] - v end
+      end
+    end
   end
   return out
 end
@@ -98,6 +107,8 @@ function L.begin(content, units)
     if wild then
       m.times, m.catch, m.flees, m.slips = wild.times or 1, wild.melody, wild.flees, wild.slips
     end
+    local own = wild or content.species[m.id].base or {} -- without what is worn, which counts in another way
+    m.dodge, m.aim = own.eva, own.aim
   end
   units.acted = {}
 end
@@ -228,7 +239,7 @@ function L.beginTurn(m, rng)
   elseif s.id == Combat.CONFUSION then
     return "confused"
   elseif s.id == Combat.PARALYSIS then -- 0x021F460C
-    local stuck = 60 + roll(rng, 11) - 5 - cut(1 + m.level / 9) - cut(1 + current(m, "def") / 160)
+    local stuck = 60 + roll(rng, 11) - 5 - (1 + m.level / 9) - (1 + current(m, "def") / 160)
     if stuck >= rng(100) then return "paralysed" end
   end
 end
@@ -236,46 +247,46 @@ function L.endTurn() end -- poison hurts at once
 
 -- skills ----------------------------------------------------------------------
 -- MP; traits save some of it (0x021F73F8)
-function L.cost(m, skill)
-  return math.floor((skill.sp or 0) * math.max(0, 100 - math.abs(gear(body(m), "cost"))) / 100)
-end
+function L.cost(m, skill) return math.floor((skill.sp or 0) * math.max(0, 100 - math.abs(gear(body(m), "cost"))) / 100) end
 
 -- Of two values of who strikes or is hit a skill takes a mixture (0x021F4D04, 0x021F4DD4).
 local MIX = { [0] = { 1, 0 }, { 0.3, 0.7 }, { 0.65, 0.35 } }
 local AGAINST = { [0] = { 1, 0 }, { 0.4, 0.6 }, { 0.7, 0.3 } }
 local function mixed(m, key, mix)
-  return cut(mix[1] * current(m, key) + (mix[2] > 0 and mix[2] * current(m, "spirit") or 0))
+  if mix[2] == 0 then return cut(current(m, key)) end
+  return cut(single(single(single(mix[1]) * current(m, key)) + single(single(mix[2]) * current(m, "spirit"))))
 end
 
 -- How strong it hits: with a DigiXros the more the more take part, and the higher their levels (0x021F4EEC)
 local function attack(a, skill, value)
   local with, levels = skill.recipe, 0
   if with then value = math.floor(value * 70 / 100) end
-  local v = mixed(a, "atk", MIX[skill.look] or MIX[0]) + cut(3.5 * value)
-  v = v * cut(2 + value / 16, 2) * cut(1 + a.level / 240, 2) / 4
+  local v = mixed(a, "atk", MIX[skill.look] or MIX[0]) + 3.5 * value
+  v = single(single(v * cut(2 + value / 16, 2)) * cut(1 + a.level / 240, 2)) / 4
   for _, m in ipairs(with and a.together or {}) do
     levels = levels + m.level
   end
-  return cut(v * cut(1 + (with and #with or 0) / 10, 1) * cut(1 + levels / 1485, 2))
+  return cut(single(v * cut(1 + (with and #with or 0) / 10, 1)) * cut(1 + levels / 1485, 2))
 end
 
 -- Without a skill (0x021F5878)
 local function plain(a)
   local hp = a.stats.hp
-  local v = current(a, "atk") + cut(hp / 11) + cut(3.5 * (20 + hp / 300))
-  return cut(v * cut(2 + (20 + hp / 400) / 16, 2) * cut(1 + a.level / 240, 2) / 4)
+  local v = current(a, "atk") + hp / 11 + 3.5 * (20 + hp / 300)
+  return cut(single(single(single(v) * cut(2 + (20 + hp / 400) / 16, 2)) * cut(1 + a.level / 240, 2)) / 4)
 end
 
 local function defence(d, skill)
   local v = mixed(d, "def", AGAINST[skill.look] or AGAINST[0])
-  return cut(v * cut(1 + d.level / 110, 2) + current(d, "spd") / 12)
+  return cut(single(v * cut(1 + d.level / 110, 2)) + single(current(d, "spd") / 12))
 end
 
 -- 0x021F516C, and what comes after it in 0x021F5BFC. Answers the damage and "weak" or "resist".
 function L.damage(a, d, skill, value, rng, crit, element)
   local n = (skill.plain and plain(a) or attack(a, skill, value)) - defence(d, skill)
-  n = n * cut(1 + (8.8 + friendship(a) / 10) / 89, 1) * cut(1 - friendship(d) / 1800, 2)
-  n = cut(Num.clamp(n * (0.99 + 0.01 * roll(rng, 4)), 1, 99999))
+  n = single(n * cut(1 + single(single(single(8.8) + single(friendship(a) / 10)) / 89), 1))
+  n = single(n * cut(1 - friendship(d) / 1800, 2))
+  n = cut(Num.clamp(single(n * single(single(0.99) + single(single(0.01) * roll(rng, 4)))), 1, 99999))
   if skill.plain then return n end
   if crit then n = math.floor(n * 3 / 2) end
   local against, mark = d.resist and d.resist[element or skill.element] or 500, nil
@@ -295,9 +306,9 @@ end
 local PLAIN_HITS = 75
 local function hits(a, d, skill, rng)
   if skill.plain then return rng(100) <= PLAIN_HITS end
-  local acc = skill.acc + cut(a.level / 2) + cut(current(a, "spirit") / 30) + cut(friendship(a) / 24)
-  acc = acc + gear(a, "hit") + cut((a.level - d.level) / 4)
-  local quick = cut(friendship(d) / 90, 2) + cut(current(d, "spd") / 80, 2) + (d.eva or 0) + cut(d.level / 6, 2)
+  local acc = skill.acc + a.level / 2 + current(a, "spirit") / 30 + friendship(a) / 24
+  acc = acc + gear(a, "hit") + (a.aim or 0) + (a.level - d.level) / 4
+  local quick = cut(friendship(d) / 90, 2) + cut(current(d, "spd") / 80, 2) + (d.dodge or 0) + cut(d.level / 6, 2)
   acc = acc * (1 - cut(quick / 100, 2)) * (1 - cut(gear(d, "eva") / 120, 2)) * (0.98 + 0.01 * roll(rng, 5))
   if d.status then acc = acc + 30 end
   if a.status and a.status.id == Combat.BLIND then acc = acc * 0.3 end
@@ -314,7 +325,7 @@ end
 local NONE = {}
 local function takes(a, d, chance, kind, rng, team)
   local from, to = a.sx or NONE, d.sx or NONE
-  local n, less = chance + a.level / 6 + cut(current(a, "spirit") / 99), d.level / 9
+  local n, less = chance + cut(a.level / 6) + cut(current(a, "spirit") / 99), cut(d.level / 9)
   if kind then
     if to.immune and to.immune[kind] then return false end
     n = n + (from.gives and from.gives[kind] or 0)
@@ -327,9 +338,10 @@ local function takes(a, d, chance, kind, rng, team)
 end
 
 -- Poison and what takes HP or MP away (0x021F52E4)
-local function bite(a, value, kind)
-  local more = a.sx and a.sx.more[kind] or 0
-  local n = value * cut(1 + a.level / 330, 2) * cut(1 + friendship(a) / 1600, 2) * cut(1 + more / 100, 2)
+local function bite(a, d, value, kind)
+  local function part(m, list) return m.sx and (m.sx[list][kind] or 0) / 100 or 0 end
+  local n = value * cut(1 + a.level / 330, 2) * cut(1 + friendship(a) / 1600, 2)
+  n = n * cut(1 + part(a, "more"), 2) * cut(1 + part(a, "wornmore"), 2) * cut(1 - part(d, "wornguard"), 2)
   return math.max(1, cut(n))
 end
 
@@ -427,7 +439,7 @@ local function works(a, m, skill, e, rng, r, side, own)
   elseif k == DRAIN or k == SIP then
     local kind = k == DRAIN and "drain" or "sip"
     if takes(a, m, e.chance, kind, rng, side) then
-      take(a, m, k == DRAIN and "hp" or "sp", bite(a, e.value, kind), r)
+      take(a, m, k == DRAIN and "hp" or "sp", bite(a, m, e.value, kind), r)
     end
   elseif k == SHUFFLE then
     if side.behind and living(side) > 1 and takes(a, m, e.chance, "shuffle", rng, side) then
@@ -435,7 +447,7 @@ local function works(a, m, skill, e, rng, r, side, own)
     end
   elseif k == POISON then
     if takes(a, m, e.chance, Combat.POISON, rng, side) then
-      local n = bite(a, e.value, Combat.POISON)
+      local n = bite(a, m, e.value, Combat.POISON)
       hurt(m, n)
       r[#r + 1] = { who = m, status = Combat.POISON }
       r[#r + 1] = { who = m, damage = n, down = m.hp == 0 }

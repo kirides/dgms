@@ -6,6 +6,7 @@ local Num = require("src.num")
 local Quests = require("src.lequests")
 local Rules = require("data.rules")
 local St = require("src.state")
+local T = require("src.lang").text
 local World = require("src.leworld")
 local W = setmetatable({}, { __index = World })
 
@@ -86,7 +87,27 @@ function W.melody(state, _, species, n)
   state.heard = state.heard or {}
   state.heard[species] = true
 end
+-- Part i of the reward of a quest, as in Lost Evolution. Numbers from 10000 on are parts of a melody (0x020568B0)
+function W.reward(state, content, i)
+  local q = Quests.active(state, content)
+  local r = q and i < 3 and q.items[i + 1]
+  if r and r.id >= Quests.MELODY then return "melody", content.species[r.id - Quests.MELODY].name, r.n end
+  return World.reward(state, content, i)
+end
 function W.nameOf(_, content, who) return content.maps.person(who) end
+
+-- Every Digimon by its name, for command 185; then the one that gets another
+function W.names(state)
+  local rows = {}
+  for i, m in ipairs(everybody(state)) do
+    rows[i] = m.name
+  end
+  return rows
+end
+function W.rename(state, _, i)
+  state.newest = everybody(state)[i]
+  return state.newest ~= nil
+end
 
 -- The lottery of the report: two numbers, and money when they are the same. Returns what is said (0x0209007C)
 local LOTTERY = { texts = 1007, first = 53, prize = 50000 }
@@ -109,5 +130,25 @@ function W.challenged(state, content, item)
   Items.remove(state, item)
   state.flags[r[9]] = true
 end
+
+-- The tickets one has, their names, and what is said about them (0x020B2308)
+local TICKETS = { texts = 1016, none = 57, which = 58 }
+function W.tickets(state, content)
+  local list, rows, words = {}, {}, {}
+  for id in pairs(content.melodies) do
+    if Items.count(state, id) > 0 then list[#list + 1] = id end
+  end
+  table.sort(list)
+  for i, id in ipairs(list) do
+    rows[i] = content.items[id].name
+  end
+  for _, k in ipairs({ "none", "which" }) do
+    words[k] = content.message(TICKETS.texts, TICKETS[k])
+  end
+  return list, rows, words
+end
+
+-- What is asked and said where one saves
+function W.saving() return T("system.save"), T("yes"), T("no"), T("saved"), T("notsaved") end
 
 return W

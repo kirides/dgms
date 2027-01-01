@@ -310,7 +310,8 @@ end
 
 local function head(id, name, o)
   G.digimon(App.content, id, o.x + 50, o.y + 130, 80)
-  local s, font = Layout.fit(name, o.right - o.x - 118, App.fonts.big, App.fonts.talk, App.fonts.normal, App.fonts.small)
+  local s, font =
+    Layout.fit(name, o.right - o.x - 118, App.fonts.big, App.fonts.talk, App.fonts.normal, App.fonts.small)
   G.text(s, o.x + 104, o.y + 44, nil, font)
 end
 
@@ -337,7 +338,7 @@ end
 
 local function detail(self, row, o)
   local content, below = App.content, o.y + 168
-  if row.opens then return paragraph(T("sxlab.about." .. row.opens), o, o.y + 44) end
+  if row.opens then return paragraph(T("sxabout." .. row.opens), o, o.y + 44) end
   if row.melody then
     head(row.melody.id, row.label, o)
     G.text(T("sxlab.parts", row.melody.n), o.x + 104, o.y + 70, PALE, App.fonts.small)
@@ -352,8 +353,8 @@ local function detail(self, row, o)
     local y = paragraph(T("sxlab.needs", table.concat(names, " + "), s.level), o, below)
     for _, c in ipairs(s.wants) do
       local species = (c.what == "known" or c.what == "owned") and content.species[c.value]
-      local text = species and T("sxlab.want." .. c.what, species.name)
-        or T("sxlab.want.stat", T(c.what == "loyalty" and "sxlab.friend" or "stat." .. c.what), c.value)
+      local text = species and T("sxwant." .. c.what, species.name)
+        or T("sxwant.stat", T(c.what == "loyalty" and "sxlab.friend" or "stat." .. c.what), c.value)
       y = paragraph(text, o, y)
     end
     return
@@ -382,8 +383,9 @@ local DEEDS = { melodies = "lab.docreate", moves = "choose", unmake = "sxlab.dou
 
 function L:draw()
   self.t = (self.t or 0) + love.timer.getDelta()
+  local back = self.step == "menu" and "leave" or "back"
   local hint = self.sure and T("evolve.really") .. "\n" .. Skin.keys("primary", "yes", "secondary", "no")
-    or Skin.keys("primary", "choose", "secondary", self.step == "menu" and "leave" or "back")
+    or Skin.keys("primary", "choose", "secondary", back)
   local px, py, pw, ph, back = Skin.page(T("lab.title"), hint, self.note, nil, self.t)
   local x, y, w, h = px - 10, py - 38, pw + 20, ph + 70
   self.close = back
@@ -394,7 +396,7 @@ function L:draw()
   Skin.card("green", dx - 9, y + 38, o.w + 17, h - 70)
   self.ok = nil
   local row = self.list:current()
-  if not row then return paragraph(T("sxlab.nothing." .. self.step), o, y + 44) end
+  if not row then return paragraph(T("sxnone." .. self.step), o, y + 44) end
   detail(self, row, o)
   self.ok = { dx, y + h - 58, 130, 24 }
   Skin.button(self.sure and T("really") or T(DEEDS[self.step] or "choose"), dx, y + h - 58, 130, self.sure)

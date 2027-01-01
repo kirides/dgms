@@ -39,6 +39,18 @@ local SAME = {
   [177] = 130, [178] = 131, [182] = 143, [184] = 145, [188] = 182, [189] = 193, [190] = 194, [192] = 34,
   [202] = 155, [210] = 189,
 }
+-- What is said about a reward, for one and for more (0x0210A02C)
+M.GOT = {
+  use = { 5252, 5253 },
+  weapon = { 5254, 5255 },
+  armor = { 5254, 5255 },
+  goods = { 5256, 5257 },
+  score = { 5262, 5263 },
+  key = { 5258, 5258 },
+  money = { 5259, 5259 },
+  points = { 5260, 5260 },
+  melody = { 5264, 5265 },
+}
 -- Tests that never hold here: the first argument is where to go then
 for _, o in ipairs({ 144, 145, 146, 170, 175, 179, 199, 205 }) do
   SAME[o] = 13
@@ -296,7 +308,7 @@ on(40, function(s)
   local n = s.env.vars.before
   if n then T.run(41, s, function() return n end) end
 end)
-on(43, function(s) s:tell("hush") end)
+on(43, function(s) s:tell("sound", nil) end) -- the last one stops
 on(149, function(s)
   s.env.vars.tune = nil
   s:tell("music", nil)
@@ -354,6 +366,33 @@ on(161, function(s, v) -- where to fly: the parts of the digital world that one 
   put(s, v(1), n and list[n + 1] and list[n + 1].id or -1)
 end)
 on(200, function(_, v) ask({ type = "mode", mode = 0, shop = v(1) }) end)
+-- One of several names, or nil; the last row goes back
+local function pick(rows, question)
+  local options = {}
+  for i, row in ipairs(rows) do
+    options[i] = row
+  end
+  options[#rows + 1] = require("src.lang").text("gate.back")
+  local n = ask({ type = "choice", options = options, question = question })
+  return n and n < #rows and n + 1 or nil
+end
+on(185, function(s) -- another name for a Digimon (0x020A2824)
+  local i = pick(s:tell("own", "names"))
+  if i and s:tell("own", "rename", i) then ask({ type = "mode", mode = 0, name = "digimon" }) end
+end)
+on(212, function(s, v) -- a ticket that calls a Digimon to the service counter, -1 without one (0x020B2308)
+  local list, rows, words = s:tell("own", "tickets")
+  if not list[1] then ask({ type = "say", text = words.none }) end
+  local i = list[1] and pick(rows, words.which)
+  put(s, v(1), i and list[i] or -1)
+end)
+on(220, function(s) -- where one saves (0x020B35B4)
+  local question, yes, no, saved, failed = s:tell("own", "saving")
+  if ask({ type = "choice", options = { yes, no }, question = question }) == 0 then
+    ask({ type = "say", text = s:tell("save") and saved or failed })
+  end
+end)
+on(225, function() ask({ type = "mode", mode = 0, staff = true }) end)
 on(150, function(s) -- the title is over when a script runs here, and a game goes on without one: it is a new one
   if s.parent then s.parent.locals[1] = 0 end
 end)

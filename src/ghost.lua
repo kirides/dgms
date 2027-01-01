@@ -82,7 +82,9 @@ function Host:count(what, of)
   return require("src.state").count(setmetatable(self.state, { __index = self.real }), self.content, what, of)
 end
 -- Digimon Story: Lost Evolution asks more. New Digimon belong to the real game: only that one joins is noted.
+-- Super Xros Wars takes some away for a while and renames them as well.
 local JOINS = { fresh = true, join = true, settle = true, friendship = true, called = true }
+JOINS.leave, JOINS.back, JOINS.rename = true, true, true
 function Host:own(what, ...)
   if JOINS[what] then return nil end
   return require(self.content.game.special)[what](self.state, self.content, ...)
@@ -103,6 +105,8 @@ function M.world(state)
     flags = copy(state.flags),
     vars = copy(state.vars),
     items = copy(state.items),
+    scan = copy(state.scan or {}),
+    heard = state.heard and copy(state.heard),
     rank = state.rank,
     points = state.points,
   }, { __index = state })

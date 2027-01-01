@@ -395,8 +395,6 @@ function Battle:pointer(x, y)
   end
 end
 
--- What "Skill" shows. As in the originals there is no other way to attack: without MP a Digimon can only move, use
--- things or try to flee.
 -- All of the team who fight. self.rear: in Super Xros Wars those of the reserve stand behind the others and act as well
 function Battle:team()
   if not self.rear then return self.party end
@@ -409,6 +407,8 @@ function Battle:team()
   return out
 end
 
+-- What "Skill" shows. As in the originals there is no other way to attack: without MP a Digimon can only move, use
+-- things or try to flee.
 -- The row of the team where m stands, or an empty place beside it
 function Battle:row(m)
   m = m and m.over or m
@@ -1258,7 +1258,13 @@ end
 
 -- Is there nothing the command could do now? For the crosses over the signs of the menu.
 function Battle:cannot(id)
-  if id == "run" and self.fixed and not self.rules.mayRun or id == "item" and self.rules.noItems or self:refuses(id) then return true end
+  if
+    id == "run" and self.fixed and not self.rules.mayRun
+    or id == "item" and self.rules.noItems
+    or self:refuses(id)
+  then
+    return true
+  end
   if id == "change" then return #self:waiting() == 0 end
   return id == "item" and #self:useful() == 0
 end

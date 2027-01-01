@@ -703,7 +703,8 @@ on(172, function(s, v)
   local kind, name, n = s:tell("own", "reward", v(1))
   if not kind then return end
   s.inserts[0], s.inserts[1] = name, tostring(n)
-  say(s, 0, nil, GOT[kind][n > 1 and 2 or 1])
+  local got = s.env.dialect and s.env.dialect.GOT or GOT
+  say(s, 0, nil, got[kind][n > 1 and 2 or 1])
 end)
 
 -- The ports -------------------------------------------------------------------
@@ -766,21 +767,20 @@ on(116, function(s, v, a)
 end)
 
 -- For the commands of another game: to add some, and what those here are made of
-M.on, M.tools = on, {
-  stand = stand,
-  person = person,
-  sheet = sheet,
-  slide = slide,
-  pace = pace,
-  pause = pause,
-  test = test,
-  has = has,
-  named = named,
-  say = say,
-  clear = clear,
-  run = function(n, s, ...)
-    return OPS[n](s, ...)
-  end,
-}
+M.on, M.tools =
+  on, {
+    stand = stand,
+    person = person,
+    sheet = sheet,
+    slide = slide,
+    pace = pace,
+    pause = pause,
+    test = test,
+    has = has,
+    named = named,
+    say = say,
+    clear = clear,
+    run = function(n, s, ...) return OPS[n](s, ...) end,
+  }
 
 return M

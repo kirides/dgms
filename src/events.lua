@@ -174,6 +174,7 @@ function E:screen(q)
     shop = require(App.content.game.lab.scene or menu and "src.scenes.digilab" or "src.scenes.lab").new(done)
   end
   if q.name then shop = self:naming(q.name, done) end
+  if q.staff and App.content.staff then shop = require("src.scenes.staff").new(done) end
   local credits = App.content.game.credits
   if credits and q.mode == 0x13 and q.sub == 15 and Credits.has() then
     shop = Credits.new(function()
@@ -681,6 +682,7 @@ end
 function E:sound(n) Sound.effect(n) end
 function E:soundLeft(n) return Sound.left(n) end
 function E:hush(n) Sound.stop(n) end
+function E:save() return Saves.write(App.state, App.content) end
 -- Lost Evolution: the story is over. Saves the game so that it goes on at home; `maps.ending` of the game says where.
 function E:cleared()
   local st, home = App.state, App.content.game.maps.ending

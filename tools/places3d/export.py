@@ -49,6 +49,7 @@
 #         between the logs of a wall
 #   sheets: what lies around the maps as one cloth, like the leaves of a forest seen from above: none of its pieces is left out
 #   flat: { level: units }: how far what is painted on may lie before what is behind it, to be left to the texture
+#   alone: true: no map throws light or shadow on another, where high ones stand close to each other and their pictures know nothing of it
 #   only, except: { number of a part: [place, ...] }: it is shown while the player is there, or is not there
 #
 # Things whose mesh is called "lib <something> high" are the same wherever they stand, like trees and boxes. They have meshes
@@ -797,6 +798,7 @@ def filled(colour, good):
 # Only what is near throws its light and shadow here: the rest would only cost time. What is there many times lies far away
 spaces = {}
 def together(a, b):  # are these two parts of the map ever shown at the same place?
+    if AREA.get("alone") and a is not None and b is not None and a < MAPS and b < MAPS and a != b: return False
     only, but = AREA.get("only", {}), AREA.get("except", {}); all_ = {q for p in AREA.get("places", {}).values() for q in (p if isinstance(p, list) else [p])}
     def where(k): return set(only.get(str(k + 1), all_)) - set(but.get(str(k + 1), ()))
     return a is None or b is None or a >= MAPS or b >= MAPS or a == b or not all_ or bool(where(a) & where(b))

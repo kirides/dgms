@@ -10,21 +10,47 @@ local H = {}
 H.__index = H
 
 -- t: one of content.farm.trainings. x, y: where it comes from, in the view
-function H.new(t, x, y) return setmetatable({ t = t, x = x, y = y, ticks = 0, stress = {} }, H) end
+function H.new(t, x, y) return setmetatable({ t = t, x = x, y = y, ticks = 0, stands = {} }, H) end
 
--- Px of the bar that are filled for a stress of 0 to 100, as measured in the original
-function H.filled(stress) return Layout.clamp(math.floor(24 * stress / 100) - 1, 0, 23) end
+-- What the bar tells of m, 0 to 100: its stress, or where so many trainings a day are allowed those of today (`shows` =
+-- "trained") or what is left of its strength for them ("strength")
+function H.value(m)
+  local cfg = App.content.game.farm
+  if not cfg.tool.shows then return m.stress or 0 end
+  local done = math.min(m.trained or 0, cfg.trainings_a_day)
+  return 100 * (cfg.tool.shows == "strength" and cfg.trainings_a_day - done or done) / cfg.trainings_a_day
+end
 
--- What the bar of m shows: it glides to a new value by 1 a tick
-function H:shown(m) return self.stress[m] or m.stress or 0 end
-function H:tired(m) return self:shown(m) + self.t.stress > App.content.game.farm.maxStress end
+-- Can it not stand the training t any more?
+function H.spent(m, t)
+  local cfg = App.content.game.farm
+  if cfg.trainings_a_day then return (m.trained or 0) >= cfg.trainings_a_day end
+  return (m.stress or 0) + t.stress > cfg.maxStress
+end
+
+-- Px of the bar that are filled for 0 to 100, as measured in the originals
+function H.filled(value)
+  local less = App.content.game.farm.tool.shows == "trained" and 0 or 1
+  return Layout.clamp(math.floor(24 * value / 100) - less, 0, 23)
+end
+
+-- What the bar of m shows: it glides to a new value, in World DS by 1 a tick, in the others by a pixel
+function H:shown(m) return self.stands[m] or H.value(m) end
+
+-- Is it red? That of the strength never is, it gets empty.
+function H:tired(m)
+  local cfg = App.content.game.farm
+  if cfg.tool.shows == "strength" then return false end
+  return self:shown(m) + (self.t.stress or 1) > (cfg.maxStress or 100)
+end
 
 -- One tick. all: the Digimon there
 function H:glide(all)
   self.ticks = self.ticks + 1
+  local by = App.content.game.farm.tool.shows and 4 or 1
   for _, m in ipairs(all) do
-    local is, to = self:shown(m), m.stress or 0
-    self.stress[m] = is < to and math.min(to, is + 1) or math.max(to, is - 1)
+    local is, to = self:shown(m), H.value(m)
+    self.stands[m] = is < to and math.min(to, is + by) or math.max(to, is - by)
   end
 end
 
@@ -79,7 +105,7 @@ end
 
 function H:draw(zoom)
   local content, lg = App.content, love.graphics
-  local sprite = content.menuSprite and content.menuSprite(content.game.farm.tool.first + self.t.id)
+  local sprite = content.menuSprite and content.menuSprite(self.t.icon or content.game.farm.tool.first + self.t.id)
   if not sprite then return end
   lg.push()
   lg.translate(self.x, self.y)

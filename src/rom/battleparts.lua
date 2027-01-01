@@ -5,6 +5,7 @@ local nitro = require("src.rom.nitro")
 local font = require("src.rom.font")
 local Native = require("src.native")
 local Cache = require("src.cache")
+local Fold = require("src.fold")
 local KEPT = 40 -- panels, 192 KB each, as in src/rom/shared.lua
 local M = {}
 
@@ -31,7 +32,7 @@ function M.new(file, charset)
         Native.pause()
         had = panels:put(
           key,
-          c and p and s and nitro.screen(c, p, s, cols or 32, rows or 32, swap and { swap = swap }) or false
+          c and p and s and Fold.add(nitro.screen(c, p, s, cols or 32, rows or 32, swap and { swap = swap })) or false
         )
       end
       return had or nil

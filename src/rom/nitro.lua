@@ -2,6 +2,7 @@
 -- Ported from the project's patcher, which draws Digimon battle sprites the same way.
 local bit = require("bit")
 local Cache = require("src.cache")
+local Fold = require("src.fold")
 local Bytes = require("src.rom.bytes")
 local Native = require("src.native")
 local band, rshift, lshift = bit.band, bit.rshift, bit.lshift
@@ -352,6 +353,9 @@ function M.fighter(head, files, keep, moves)
     end)
   end
   parts = nil
+  for _, picture in pairs(all) do
+    Fold.add(picture)
+  end
   local sp = all[0]
   if not sp then return nil end
   sp.y = sp.y - 96
@@ -536,7 +540,7 @@ function M.library(read, keep)
     if had == nil then
       local ok, sprite = pcall(keep, "menu-" .. key, function() return M.animated(read(n, colours or n)) end)
       if not ok and Native.short(sprite) then error(sprite, 0) end
-      had = have:put(key, ok and sprite or false)
+      had = have:put(key, ok and Fold.add(sprite) or false)
     end
     return had or nil
   end

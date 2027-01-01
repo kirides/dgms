@@ -10,6 +10,7 @@
 -- Animations 0..7 stand and 8..15 walk, one per direction (see DIRS).
 local Bytes = require("src.rom.bytes")
 local Cache = require("src.cache")
+local Fold = require("src.fold")
 local Native = require("src.native")
 local band, rshift = bit.band, bit.rshift
 local Maps = require("src.rom.maps")
@@ -224,7 +225,7 @@ end
 function M.corner(sp, f)
   if sp and sp.corner then return sp.corner[1], sp.corner[2] end
   if not f then return 9, -24 end
-  return floor(f.bw / 2), -floor((sp.rgba or sp.pieces) and M.height(sp, f) or f.bh)
+  return floor(f.bw / 2), -floor(Fold.has(sp) and M.height(sp, f) or f.bh)
 end
 
 -- file(name) returns the unpacked dat/MCHR file or nil, numbers(id) the file numbers of tiles, animation, palette and
@@ -247,7 +248,7 @@ function M.new(file, numbers, shadows, keep)
         sp = make()
       end
       if sp then sp.outline = M.outline(get(nh, "h")) end
-      cache:put(id, sp)
+      cache:put(id, Fold.add(sp))
       if sp and sp.shadow and shadows then sp.below = get_(shadows + sp.shadow) end
     end
     return sp or nil

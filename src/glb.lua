@@ -246,13 +246,46 @@ local function mesh(f, m, node)
   end
 end
 
+-- The numbers of an animation stay as long as the model. As floats, which they are in the file, they take half the room of
+-- numbers in a table; the first place is 1 in both. Not on the Vita: during play nothing is compiled there, and then a
+-- table is read faster
+local floats = hasFFI and not (love and love._os == "Vita")
+local function stays(list, n)
+  if not floats then return list end
+  local out = ffi.new("float[?]", n + 1)
+  for i = 1, n do
+    out[i] = list[i]
+  end
+  return out
+end
+
+-- How many of the keys are needed: one, where a bone stands still all the time, as most do in size and place
+local function needed(v, count, width)
+  for i = width + 1, count * width do
+    if v[i] ~= v[i - width] then return count end
+  end
+  return 1
+end
+
+-- The times of a track; most tracks of an animation share theirs, and then there is one list of them
+local function timesOf(f, i)
+  f.times = f.times or {}
+  local had = f.times[i]
+  if not had then
+    local list, count = accessor(f, i)
+    had = { stays(list, count), count }
+    f.times[i] = had
+  end
+  return had[1], had[2]
+end
+
 local function animation(f, m, a)
   local out = { length = 0, tracks = {} }
   for _, c in ipairs(a.channels) do
     local path, node = PATHS[c.target.path], c.target.node
     if path and whole(node) and node < m.nodes then
       local s = a.samplers[c.sampler + 1]
-      local times, count = accessor(f, s.input)
+      local times, count = timesOf(f, s.input)
       local v, _, width = accessor(f, s.output)
       if width ~= path[2] then error("an animation of another form", 0) end
       if s.interpolation == "CUBICSPLINE" and #v >= 3 * count * width then -- without the curves between the values
@@ -266,8 +299,9 @@ local function animation(f, m, a)
       end
       if #v < count * width then error("an animation without all of its values", 0) end
       out.length = max(out.length, times[count])
+      local n = needed(v, count, width)
       out.tracks[#out.tracks + 1] =
-        { times = times, n = count, v = v, width = width, at = node * 10 + path[1], jumps = s.interpolation == "STEP" }
+        { times = times, n = n, v = stays(v, n * width), width = width, at = node * 10 + path[1], jumps = s.interpolation == "STEP" }
     end
   end
   return out

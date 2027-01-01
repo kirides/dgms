@@ -32,6 +32,7 @@ if [ ! -d "$SRC" ]; then
   git -C "$SRC" apply "$HERE/love.patch"
 fi
 [ "$(git -C "$SRC" rev-parse HEAD)" = "$COMMIT" ] || { echo "$SRC is not at $COMMIT" >&2; exit 1; }
+git -C "$SRC" apply --check -R "$HERE/love.patch" 2>/dev/null || { echo "$SRC was made with another love.patch: delete that folder, it is fetched anew" >&2; exit 1; }
 case "${SHADERS:=vcg}" in vcg|sony) ;; *) echo "SHADERS is vcg or sony" >&2; exit 1;; esac
 if [ "$GRAPHICS" = vgx ] || [ "$SHADERS" = vcg ]; then
   if [ ! -d "$GX" ]; then
@@ -55,6 +56,7 @@ else
     git -C "$GL" apply "$HERE/gl.patch"
   fi
   [ "$(git -C "$GL" rev-parse HEAD)" = "$VITAGL" ] || { echo "$GL is not at $VITAGL" >&2; exit 1; }
+  git -C "$GL" apply --check -R "$HERE/gl.patch" 2>/dev/null || { echo "$GL was made with another gl.patch: delete that folder, it is fetched anew" >&2; exit 1; }
   if [ "$SHADERS" = vcg ]; then
     VCG=$GX/tools
     # Compiled shaders fit only what they were made with

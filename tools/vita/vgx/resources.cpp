@@ -199,6 +199,7 @@ Image::Image(const Slices &slices, const Settings &settings)
 	}
 	if (mipmapsType == MIPMAPS_GENERATED)
 		generateMipmaps();
+	data.clear(); // the texture is all that is needed from now on
 }
 
 void Image::generateMipmaps()

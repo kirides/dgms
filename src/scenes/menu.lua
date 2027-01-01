@@ -154,7 +154,7 @@ end
 
 -- The way of the chosen Digimon through its forms, for the page "Digivolution".
 function Menu:route()
-  if self.tab ~= 1 or self.sub ~= #Digimon.PAGES then
+  if self.tab ~= 1 or self.sub ~= #Digimon.PAGES or not App.content.game.evolve then
     self.way = nil
     return nil
   end
@@ -246,7 +246,7 @@ function Menu:pressed(a, isRepeat)
   elseif a == "tab_next" then
     self:show(self.tab % #TABS + 1)
   elseif self.tab == 1 and (a == "left" or a == "right") then
-    self.sub = (self.sub - 1 + (a == "left" and -1 or 1)) % #Digimon.PAGES + 1
+    self.sub = (self.sub - 1 + (a == "left" and -1 or 1)) % Digimon.count() + 1
   elseif a == "up" or a == "down" then
     local by = a == "up" and -1 or 1
     if self.tab == 1 then
@@ -321,7 +321,11 @@ function Menu:arranging(a)
       return true
     end
     if a == "primary" and not self.asking then
-      self.asking, self.note = 1, nil
+      if App.content.game.evolve then
+        self.asking, self.note = 1, nil
+      else
+        self.held = row.m -- moving is all there is
+      end
       return true
     end
     if not self.asking then return false end
@@ -664,7 +668,8 @@ function Menu:hint()
   if self.held then return T("menu.hint.trade") .. "\n" .. Skin.keys("primary", "trade", "secondary", "cancel") end
   local way = self:route()
   if way then return way:hint(), way.note or self.note end
-  return Skin.keys("primary", "move") .. (Input.touchMode and "" or "\n" .. T("menu.hint.more")), self.note
+  local key = App.content.game.evolve and "move" or "choose"
+  return Skin.keys("primary", key) .. (Input.touchMode and "" or "\n" .. T("menu.hint.more")), self.note
 end
 
 function Menu:draw()

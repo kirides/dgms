@@ -265,6 +265,7 @@ local function readSpecies(rom, skills)
     if kind then
       own.resist, own.against = kind[1], kind[2]
     end
+    local page = look[6]
     out[i] = Words.put({
       id = i,
       race = own.race,
@@ -274,10 +275,10 @@ local function readSpecies(rom, skills)
       face = look[HEAD] >= 0 and look[HEAD] or nil,
       sprite = look[FIGHTER],
       mini = look[ICON],
-      dex = look[6],
       base = own,
-      listed = look[6] > 0,
+      listed = page > 0,
     }, "name", rom.name(look[NAME]))
+    if page > 0 then Words.put(out[i], "dex", rom.raw(game.texts.about + math.floor(page / 100), page % 100)) end
   end
   return out
 end
@@ -638,7 +639,12 @@ local function addBackdrops(rom, content)
   content.battlefield = Shared.kept(function(n)
     if n < 0 or n >= cfg.count then return nil end
     local pic = content.maps.sheet(cfg.first + n)
-    return { w = pic.w, h = pic.h, rgba = Maps.rgba(pic), changes = {}, places = cfg.places }
+    local rgba, h, screen = Maps.rgba(pic), pic.h, 4 * pic.w * 192
+    -- some are as high as the screen, and nothing is below
+    if #rgba > screen and not rgba:sub(screen + 1):gsub("%z%z%z\255", ""):find("[^%z]") then
+      rgba, h = rgba:sub(1, screen), 192
+    end
+    return { w = pic.w, h = h, rgba = rgba, changes = {}, places = cfg.places }
   end, 3)
 end
 
@@ -675,13 +681,6 @@ function M.load(bytes, game)
     message = function(file, id) return rom.message(file, id) end,
     words = { messages = function() return steps.allTexts(rom) end },
   }
-  content.gallery = { kinds = {} }
-  function content.gallery.about(id)
-    local n = species[id] and species[id].dex or -1
-    if n < 0 then return "" end
-    return (rom.message(T.about + math.floor(n / 100), n % 100))
-  end
-  function content.gallery.text(id) return rom.help(id) end
   function content.itemName(id) -- rewards of quests can be parts of a melody: numbers from 10000 on
     local who = species[id - 10000]
     return items[id] and items[id].name or who and Lang.text("report.melody", who.name) or ""

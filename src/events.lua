@@ -23,6 +23,7 @@ local Farm = require("src.farm")
 local Evolve = require("src.evolve")
 local Sound = require("src.sound")
 local Union = require("src.union")
+local Walk = require("src.walk")
 
 local Rules = require("data.rules")
 local Num = require("src.num")
@@ -605,6 +606,12 @@ function E:walk(slot, x, y, speed, straight)
   end
 end
 
+-- The player was put where it had left the place: the rectangle there must be left before it fires
+function E:rest()
+  local f = self.field
+  f.inside = Walk.trigger(f.triggers, f.p.x, f.p.y)
+end
+
 function E:shift(slot, dx, dy, speed, straight)
   local o = who(self, slot)
   if o then self:move(slot, o.x + dx, o.y + dy, speed, straight) end
@@ -853,7 +860,13 @@ function E:farm(kind)
   if App.state.farms and App.content.farm then Farm.add(App.state, App.content, kind) end
 end
 
-function E:farmDay() self.field:day() end
+-- show: by a script that has asked whether to read the report
+function E:farmDay(show)
+  self.field:day()
+  if show == nil or not App.farmReport then return end
+  App.farmReport.unread = nil
+  if show then Scenes.push(require("src.scenes.report").new(App.farmReport)) end
+end
 -- A quest of the unions begins, or without a number the one that is on is finished
 function E:quest(n)
   if n then

@@ -120,6 +120,8 @@ return {
   maxMoves = 4,
   lab = { scene = "src.scenes.sxlab", tune = 0 },
   union = { rules = "src.lequests" },
+  farm = require("data.games.xrosblue.farm"),
+  report = require("data.games.lostevo.report"),
   special = "src.sxworld",
   slots = { "weapon", "armor" },
   autoGear = true,

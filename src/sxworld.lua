@@ -88,6 +88,19 @@ function W.melody(state, _, species, n)
 end
 function W.nameOf(_, content, who) return content.maps.person(who) end
 
+-- The lottery of the report: two numbers, and money when they are the same. Returns what is said (0x0209007C)
+local LOTTERY = { texts = 1007, first = 53, prize = 50000 }
+function W.lottery(state, content)
+  local mine, drawn = love.math.random(0, 99), love.math.random(0, 99)
+  local function text(i, n) return (content.message(LOTTERY.texts, LOTTERY.first + i):gsub("%^0", n or "")) end
+  local out = { text(0), text(1, mine), text(mine == drawn and 2 or 3, drawn) }
+  if mine == drawn then
+    Items.pay(state, LOTTERY.prize)
+    out[4] = text(4)
+  end
+  return out
+end
+
 -- Key items that ask for a melody: what the scripts want to know about one, and that it is done (0x02058464)
 function W.challenge(_, content, item) return content.melodies[item] end
 function W.challenged(state, content, item)

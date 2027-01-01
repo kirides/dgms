@@ -1218,6 +1218,7 @@ report.worknone = Did not create anything
 report.searchnone = Did not find anything
 report.made = Equipment Made
 report.found = Found Items
+report.melody = Melody of %s
 report.good = GOOD!
 report.bad = BAD...
 report.level = Level

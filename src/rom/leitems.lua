@@ -116,6 +116,7 @@ end
 -- the Digimon that has to be there and its personality, +A0, +A4 two flags it takes, s16 +A8 quests done, s32 +AC the
 -- flag that puts it on the list, +B0 number of the port nearby, +B8 who asks, +BC the script of the talk with it, 8 x
 -- s8 +C0 steps with 8 x s32 +C8 texts and +E8 flags.
+local function bit(v, n) return math.floor(v / 2 ^ n) % 2 == 1 end
 local function flat(s) return (Words.flat(s):gsub("  +", " ")) end
 -- size: how many bytes each one has, if more follow; edition: leaves out those of the other version (s32 +BC, where the
 -- script of Lost Evolution is)
@@ -177,7 +178,13 @@ function M.quests(bytes, text, size, edition)
     for i = 2, 4 do
       words(q, "need" .. i - 1, some(at + 4 * i))
     end
-    if edition and (some(at + 0xBC) or edition) ~= edition then q = nil end
+    if edition then
+      -- here the personality is a set of bits, and three more bits say where the one who asks has to be (0x02066598)
+      local bits = r:u16(at + 0xAA)
+      q.personality = nil
+      q.asks = { natures = bits % 256, farm = bit(bits, 8), team = bit(bits, 9), away = bit(bits, 10) }
+      if (some(at + 0xBC) or edition) ~= edition then q = nil end
+    end
     out[id] = q
   end
   return out

@@ -44,11 +44,15 @@ function N.state(state, q)
   return N.step(state, q) == q.last and "report" or "work"
 end
 
--- The Digimon that asks: one of the right species and personality, wherever it is
+-- The Digimon that asks: one of the right species and personality, wherever it is; q.asks says more in Super Xros Wars
 function N.client(state, q)
-  for _, l in ipairs({ state.farm or {}, state.party or {}, state.reserve or {} }) do
-    for _, m in ipairs(l) do
-      if m.id == q.client and not m.egg and m.personality == q.personality then return m end
+  local asks = q.asks
+  local anywhere = not asks or not (asks.farm or asks.team or asks.away)
+  for _, where in ipairs({ "farm", "party", "reserve" }) do
+    for _, m in ipairs((anywhere or where == "farm" and (asks.farm or asks.away) or where ~= "farm" and asks.team) and state[where] or {}) do
+      local right = not asks and m.personality == q.personality
+        or asks and math.floor(asks.natures / 2 ^ (m.personality or 0)) % 2 == 1
+      if m.id == q.client and not m.egg and right then return m end
     end
   end
 end

@@ -166,9 +166,9 @@ for o in pairs(JUMP) do
     s.pc = a[1]
   end)
 end
-on(6, function(s, _, a)
+on(6, function(s, v)
   s.stack[#s.stack + 1] = s.pc
-  s.pc = a[1]
+  s.pc = v(1) -- a side script may be told the address
 end)
 on(7, function(s)
   s.pc = table.remove(s.stack)
@@ -295,7 +295,7 @@ on(52, function(s, v, a)
   local z = s.env.zones[v(1)]
   if not z then return end
   s.areas[v(1)] = a[2] ~= 0 and a[2] or nil
-  s:tell(a[2] ~= 0 and "trigger" or "spot", v(1), s.env.zone(z))
+  s:tell(a[2] ~= 0 and "trigger" or "spot", v(1), s.env.zone(z, v(3) == 3))
 end)
 -- How far in front of the others: 2 in front, 7 the usual, 12 behind (0x020A6D34)
 M.DEPTH = 5

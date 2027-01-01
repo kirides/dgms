@@ -642,7 +642,12 @@ function M.install(text)
     elseif name == "battle" then
       count = count + 1
       if count == 12 and top.fixed then picture("battle " .. (App.content.species[top.enemies[1].id].name or "")) end
-      Input.emit("primary")
+      -- somebody stands in front again: the page for changing is left, or it would go on changing for good
+      local stands = false
+      for _, m in ipairs(top.phase == "relief" and not top.relief.picked and top.party or {}) do
+        stands = stands or m.hp > 0
+      end
+      Input.emit(stands and "secondary" or "primary")
     elseif name == "title" and done > 0 then
       over = "back at the title, the story is over"
     elseif name == "newgame" or name == "learn" or name == "title" or name == "laying" or name == "packs" then

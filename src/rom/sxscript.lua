@@ -139,7 +139,10 @@ on(54, function(s, v)
   local kept = s.env.vars.kept
   if s.env.flags[BACK] then
     s.env.flags[BACK] = nil
-    if kept and kept.x then s:tell("move", 0, kept.x, kept.y) end
+    if kept and kept.x then
+      s:tell("move", 0, kept.x, kept.y)
+      s:tell("rest")
+    end
   end
   T.run(54, s, v)
 end)
@@ -361,6 +364,14 @@ on(186, function(s, v) s:tell("own", "leave", v(1)) end)
 on(187, function(s, v) s:tell("own", "back", v(1)) end)
 on(203, function(s) s:tell("own", "settle") end)
 on(201, function(s, v) s:tell("farm", v(1)) end)
+-- The day on the farm is over; 1: the player wants to read the report, which has a lottery at its end (0x0209007C)
+on(167, function(s, v)
+  s:tell("farmDay", v(1) ~= 0)
+  if v(1) == 0 then return end
+  for _, text in ipairs(s:tell("own", "lottery") or {}) do
+    ask({ type = "say", text = text })
+  end
+end)
 
 -- Key items that stand for a melody: what they are about, a part each, and that it is over (0x020DF830)
 on(211, function(s, v)

@@ -53,8 +53,9 @@ function M.script(s)
   return out
 end
 
--- A zone as the field wants it: the cells around it, and holds(x, y) for the corners
-function M.zone(z)
+-- A zone as the field wants it: the cells around it, and holds(x, y) for the corners. button: it only works
+-- when the player presses it
+function M.zone(z, button)
   local x1, y1 = math.min(z[1], z[3], z[5], z[7]), math.min(z[2], z[4], z[6], z[8])
   local x2, y2 = math.max(z[1], z[3], z[5], z[7]), math.max(z[2], z[4], z[6], z[8])
   local function holds(x, y)
@@ -76,7 +77,8 @@ function M.zone(z)
     x2 = floor(x2 / 8),
     y2 = floor(y2 / 8),
     dirs = {},
-    always = true,
+    always = not button,
+    button = button or nil,
     holds = holds,
     middle = { floor((z[1] + z[3] + z[5] + z[7]) / 4), floor((z[2] + z[4] + z[6] + z[8]) / 4) },
   }
@@ -392,7 +394,7 @@ function M.new(cfg)
         if o == PICTURE and not d.picture then
           d.picture = a[2]
         elseif o == ZONE and s.zones[a[1]] and a[2] > 0 then
-          d.triggers[a[1]] = d.triggers[a[1]] or M.zone(s.zones[a[1]])
+          d.triggers[a[1]] = d.triggers[a[1]] or M.zone(s.zones[a[1]], cfg.press and a[3] == 3)
           -- the first place its script can lead to
           lescript.walk(s, a[2], function(op, b)
             if op == leave and not d.exits[a[1]] and places[b[1]] then
@@ -495,7 +497,7 @@ function M.new(cfg)
       dialect = dialect,
       points = s.points,
       zones = s.zones,
-      zone = M.zone,
+      zone = function(z, button) return M.zone(z, cfg.press and button) end,
       start = s.start,
       place = index,
       stage = stage[index],

@@ -668,7 +668,12 @@ local function asked(content, state, skip)
       if why == "client" then
         local m = require("src.state").newMon(content, q.client, 20)
         m.personality = q.personality
-        state.farm[#state.farm + 1] = m
+        for p = 0, q.asks and 7 or -1 do
+          if math.floor(q.asks.natures / 2 ^ p) % 2 == 1 then m.personality = p end
+        end
+        local l = q.asks and q.asks.team and state.reserve or state.farm
+        if l == state.reserve and #l >= 3 then state.farm[#state.farm + 1] = table.remove(l) end
+        l[#l + 1] = m
         ok = true
       end
       if ok and rules.begin(state, content, id) then return ("quest %d %s: accepted"):format(id, q.title or "") end

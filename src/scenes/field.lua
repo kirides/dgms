@@ -650,7 +650,11 @@ function Field:farmClock()
   local n, shown = Field.passed(App.state, farm), App.state.shown or 1
   local over, deed = Farm.pass(App.state, App.content, n)
   if deed and (deed.farm or shown) == shown and n <= AWAY then self.farm:notify(deed) end
-  if over and not busy then self:day() end
+  if over and farm.flag then -- the script of the place sees it and asks whether to read the report
+    App.state.flags[farm.flag] = true
+  elseif over and not busy then
+    self:day()
+  end
 end
 
 -- Ticks for the clock of the farm since the last call: a field step is one. Where the clock runs all the time, the

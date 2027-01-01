@@ -580,6 +580,7 @@ local function addMaps(rom, content)
     scripts = { at.scripts, at.scriptCount },
     archive = game.scripts,
     dialect = sxscript,
+    press = true, -- some zones only work when the button is pressed there
     layout = LAYOUT,
     shortSheets = true,
     pictures = at.pictures,
@@ -663,6 +664,7 @@ function M.load(bytes, game)
   steps.sprites(rom, content)
   addMaps(rom, content)
   addBackdrops(rom, content)
+  content.farm = require("src.rom.sxfarm").load(rom, game.farm, items)
   Shared.pictures(rom, content)
   return content
 end

@@ -8,7 +8,9 @@ import numpy as np
 
 SIZE = {"high": 1024, "medium": 768, "low": 384, "lowest": 256, "plain": 512, "plainer": 256}  # triangles of a piece, at most
 BYTES = 20
-LIES, HOUSE, BESIDE = 10, 192, 24  # px: lower and it hides nobody; larger and it is a wall for the eye, see walls.py
+LIES, STANDS, STEP, HOUSE, LEAF, BESIDE = 4, 10, 40, 150, 24, 24  # px: how high a tile of the ground is at most, what may be in
+# the way at least, and something with a flat top that one can walk on at most; larger than a house and it is a wall for the
+# eye, see walls.py; a leaf, and how far from its tree it hangs
 SPACE = (1, 2, 2 / 3 ** .5)  # px of a vertex -> px in space, see from() in src/land.lua
 
 
@@ -32,8 +34,8 @@ def split(middle, extent, size):
 
 
 def things(p, t):
-    """the middle and the size of the thing each triangle belongs to, and whether it may be left out, as a tree with its trunk, its crown and its leaves: one is
-    drawn or left out as a whole, see CLEAR in src/land.lua"""
+    """the middle and the size of the thing each triangle belongs to, and whether it may be left out, as a tree with its trunk,
+    its crown and its leaves: one is drawn or left out as a whole, see CLEAR in src/land.lua"""
     _, at = np.unique(np.round(p, 1), axis=0, return_inverse=True); at = at.ravel(); up = np.arange(at.max() + 1)
     def root(k):
         while up[k] != k: up[k] = up[up[k]]; k = up[k]
@@ -42,14 +44,22 @@ def things(p, t):
         r = root(a); up[root(b)] = r; up[root(c)] = r
     _, whose = np.unique([root(k) for k in at[t[:, 0]].tolist()], return_inverse=True); n = whose.max() + 1
     c = p[t]; lo, hi = np.full((n, 3), np.inf), np.full((n, 3), -np.inf); np.minimum.at(lo, whose, c.min(1)); np.maximum.at(hi, whose, c.max(1))
-    middle, size = (lo + hi) / 2, (hi - lo).max(1); own = np.arange(n); kept = []; tall = (hi - lo)[:, 2] > LIES
-    for k in np.argsort(np.where(tall, -size, 1)):  # the small ones to the next larger one that they touch, a leaf to a tree
-        if kept:
+    middle, size = (lo + hi) / 2, (hi - lo).max(1); own = np.arange(n); under = np.zeros(n); kept = []; high = (hi - lo)[:, 2]
+    way = np.cross(c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]); area = np.linalg.norm(way, axis=1) / 2; level = abs(way[:, 2]) > 1.96 * area
+    top = np.bincount(whose, area * (level & (c[:, :, 2].min(1) > hi[whose][:, 2] - 4)), n) > .3 * (hi - lo)[:, 0] * (hi - lo)[:, 1]
+    tall = (high > STANDS) & ~(top & (high < STEP)); tile = (high < LIES) & (size > LEAF)
+    # the small ones to the next larger one that they touch, a leaf to a tree
+    for k in np.argsort(np.where(tall, -size, 1)):
+        if kept and not tile[k]:
             near = np.array(kept); gap = np.maximum(lo[near] - hi[k], lo[k] - hi[near]).max(1)
-            touch = gap < np.where(~tall[k] & tall[near] & (lo[k][2] > lo[near][:, 2] + LIES), BESIDE, 0)
+            touch = gap < np.where((size[k] <= LEAF) & tall[near] & ~top[near] & (lo[k][2] > lo[near][:, 2] + 10), BESIDE, 0)
+            if high[k] < LIES:  # what lies on top of a pillar or a box belongs to the floor, and a low box under it with it
+                on = touch & tall[near] & (lo[k][2] >= hi[near][:, 2] - LIES); touch &= ~on
+                under[near[on]] += np.prod((hi - lo)[k][:2])
             if touch.any():
                 near = near[touch]; own[k] = near[np.argmin(np.linalg.norm(middle[near] - middle[k], axis=1) - 1e4 * tall[near])]; continue
         kept.append(k)
+    tall &= ~((high < STEP) & (under > .3 * (hi - lo)[:, 0] * (hi - lo)[:, 1]))
     may = np.zeros(n, bool); np.logical_or.at(may, own, tall); may &= size <= HOUSE
     return middle[own[whose]], size[own[whose]], may[own[whose]]
 

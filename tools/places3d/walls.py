@@ -7,7 +7,7 @@ import re
 import numpy as np
 
 CELL, BYTES = 64, 20
-HOUSE = 192  # as in pieces.py
+HOUSE = 150  # as in pieces.py
 SPACE = (1, 2, 2 / 3 ** .5)  # as in pieces.py
 
 

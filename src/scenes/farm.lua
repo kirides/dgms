@@ -21,6 +21,7 @@ local Dialog = require("src.ui.dialog")
 local Text = require("src.ui.farmtext")
 local Training = require("src.ui.training")
 local Tool = require("src.ui.farmtool")
+local Walk = require("src.ui.farmwalk")
 local U = require("data.ui.farm")
 local Rules = require("data.rules")
 local Typed = require("src.typed")
@@ -31,7 +32,7 @@ local rng = love.math.random
 
 -- done: called when the player leaves
 function F.new(index, done)
-  local self = setmetatable({ i = index or 1, t = 0, stack = {}, done = done }, F)
+  local self = setmetatable({ i = index or 1, t = 0, stack = {}, actors = {}, done = done }, F)
   self:open(self.main)
   return self
 end
@@ -839,12 +840,32 @@ function F:update(dt)
   while self.late >= 1 do
     self.late = self.late - 1
     if self.scene and self.scene:step() then self.scene = nil end
+    if App.content.game.farm.tool and self.places then self:walk() end
     if self:page().tool then self:carry(self:page().tool) end
     if self.dialog then self.dialog:tick() end
     if self.ticks then
       self.ticks = self.ticks - 1
       if self.ticks <= 0 then self:go() end
     end
+  end
+end
+
+-- Who is chosen, or has the tool over it
+function F:aimed()
+  local tool, row = self:page().tool, self:page().list:current()
+  if tool and tool.at and not self.scene and not self.dialog then
+    local s = self:spotAt(tool.at[1], tool.at[2])
+    return s and s.m
+  end
+  return row and row.m
+end
+
+-- One tick of those who live there: they walk about, but one that is aimed at or trains stands still, so that it is easy
+-- to hit (measured in World DS: +0xFC of the figure, 0x020C4790).
+function F:walk()
+  local aimed = self:aimed()
+  for _, s in ipairs(Picture.spots(self.i, self.places)) do
+    if s.m and s.at and not s.m.egg then Walk.step(Walk.actor(self.actors, s.m, s.at), s.m == aimed) end
   end
 end
 
@@ -878,6 +899,9 @@ function F:picture()
     self.shown = n
     self.map, self.places = Picture.load(n)
   end
+  if self.walkers ~= self.i then -- another farm
+    self.walkers, self.actors = self.i, {}
+  end
   return self.map, self.places
 end
 
@@ -905,6 +929,7 @@ function F:whatStands(places, row)
   end
   local tool = self:page().tool
   for _, s in ipairs(spots) do
+    if self.actors[s.m] then Walk.stand(s, self.actors[s.m]) end
     if row and s.at and (s.m and row.m == s.m or s.good and row.good == s.good or s.place and row.place == s.place) then
       s.lit = true
       if not (tool and tool.at) then self.look = s.at end -- carried by hand it does not pull the picture

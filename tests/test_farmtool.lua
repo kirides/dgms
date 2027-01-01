@@ -84,4 +84,23 @@ end
 assert(not s:free())
 s:step()
 assert(s:free())
+-- they walk in a box around their place; one that is aimed at stands still
+do
+  local Walk, seed = require("src.ui.farmwalk"), 7
+  love.math.random = function(a, b)
+    seed = (seed * 16807) % 2147483647
+    return a + seed % (b - a + 1)
+  end
+  local a, far = Walk.actor({}, m, { 100, 100 }), 0
+  for _ = 1, 20000 do
+    Walk.step(a)
+    far = math.max(far, math.abs(a.x - 100))
+    assert(math.abs(a.x - 100) <= 32 + 16 and math.abs(a.y - 100) <= 24 + 16, "stays near")
+  end
+  assert(far > 16, "but does walk")
+  local x, y, s2 = a.x, a.y, {}
+  Walk.step(a, true)
+  Walk.stand(s2, a)
+  assert(a.x == x and a.y == y and s2.dir < 8 and s2.at[1] == math.floor(x))
+end
 print("ok")

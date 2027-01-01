@@ -246,7 +246,8 @@ Different on purpose, or assumed:
   scene afterwards (bubble, picture, points, sounds, 70 ticks for a failure, at least 120 for the words about a success) are the original's. A value at its
   best already counts as a success, and a favour that asks for a training is met by a success only (0x0209F9C4). *Ours:* the lists stand beside the picture, "Training" is a row
   above the goods, and keys or pad take the tool from one Digimon to the next (L and R there) instead of moving it freely; mouse and finger carry it
-  freely. *Left out:* the Digimon walking about meanwhile.
+  freely. The Digimon walk about on the whole farm screen, in the steps and the box of the original (0x020C4790), and stand still while the tool is over them
+  or they train; ours also while they are chosen in the list. Those out of sight stand still there, ours walk on.
 - **Scenes.** Side scripts, routes of people, camera moves and the bubbles over heads ("!", "...", a drop) are read from the code; all 170
   places ran through with them; in melonDS only the first scene of Dawn and the one after a lost battle in World DS were compared. Where a bubble stands is read from the file of each figure (half its width, its height; Lost Evolution has a place of its own)
   and agrees with the first scenes of World DS and Lost Evolution in an emulator (2026-12-29). Everybody who walks looks where they go: the

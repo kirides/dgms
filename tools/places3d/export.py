@@ -405,6 +405,7 @@ def heights():
     h = np.where(np.isnan(a), b, a); low = sea if sea is not None else np.nanmin(h)
     h = np.where(np.isnan(h), low, h)
     if sea is not None: h = np.maximum(h, sea)
+    elif not np.isnan(a).all(): h = np.maximum(h, np.nanmin(a) - 40)  # nobody stands at the bottom of an abyss, and it would make the steps coarse
     zero = -math.floor(h.min()); step = max(1, math.ceil((h.max() + zero) / 255 * 100) / 100)
     for place, x, y, w, k, dx, dy in AREA.get("moved", {}).values():
         c = [round(v / CELL) for v in (x + AREA["margin"], y + AREA["margin"], w, k, dx, dy)]; was = h.copy()

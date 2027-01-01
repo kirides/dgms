@@ -52,7 +52,7 @@ local training = b(12, 100, 13, 0)
   .. w(999)
   .. b(0, 0)
 local map = w(7, 0) .. w(1, 2):rep(8) .. w(3, 4):rep(8) .. w(8, 9)
-local ov = t0 .. t1 .. good .. training .. map .. w(1, 5, 10, 20, 50, 20)
+local ov = t0 .. t1 .. good .. training .. map .. w(1, 5, 10, 20, 50, 20) .. w(359, 115, 398, 135)
 local function d(...)
   local o = {}
   for _, v in ipairs({ ... }) do
@@ -68,7 +68,7 @@ local at = 1000
 local cfg = {
   types = { address = at, count = 2, names = 0 },
   goods = { address = at + 116, count = 1, names = 1, text = 1, effect = 2, first = 399, none = 449 },
-  trainings = { address = at + 188, count = 2, names = 2, text = 3 },
+  trainings = { address = at + 188, count = 2, names = 2, text = 3, show = at + 296 },
   maps = { address = at + 212, count = 1 },
   foodByStage = at + 284,
   offers = #prices + #levels,
@@ -125,6 +125,9 @@ assert(
     and farm.trainings[0].effect.what == "def"
     and farm.trainings[1].effect.race == 0
     and farm.trainings[1].effect.value == 10
+    and farm.trainings[0].show.picture == 359
+    and farm.trainings[0].show.at == 2
+    and farm.trainings[1].show.sound == 135
 )
 assert(
   farm.maps[7].goods[8][2] == 4
@@ -339,8 +342,23 @@ assert(done and got.what == "aptitude" and got.to == 21 and m.stress == 70 and m
 done, why = F.train(s, content, m, 0, yes)
 assert(not done and why == "stress")
 m.stress = 0
-done, got = F.train(s, content, m, 0, no)
-assert(done and got ~= nil, "certain")
+local outcome
+done, got, _, outcome = F.train(s, content, m, 0, no)
+assert(done and got ~= nil and outcome == 3, "certain")
+do -- without luck nothing changes, but the stress stays; at its best already it still went well, and only then the
+  -- Digimon that asked for a training has had it
+  local t, trained, called = content.farm.trainings[0].effect, Q.trained, 0
+  Q.trained = function() called = called + 1 end
+  m.stress, t.chance = 0, 50
+  done, got, _, outcome = F.train(s, content, m, 0, no)
+  assert(done and got == nil and outcome == 2 and m.stress == 40 and called == 0)
+  m.stress = 0
+  local most, was = t.max, m.aptitude
+  t.chance, t.max = 100, was
+  done, got, _, outcome = F.train(s, content, m, 0, yes)
+  assert(done and got.what == "aptitude" and got.from == was and got.to == was and outcome == 3 and called == 1)
+  t.max, Q.trained, m.stress = most, trained, 40
+end
 done, why = F.train(s, content, m, 1, yes)
 assert(not done and why == "none")
 done, why = F.train(s, content, wait, 0, yes)

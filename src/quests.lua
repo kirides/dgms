@@ -285,7 +285,7 @@ function Q.refresh(state, content)
   end
 end
 
--- The Digimon that asked has trained.
+-- The Digimon that asked has trained with success.
 function Q.trained(state, content, m)
   local q = content.quests and Q.active(state, content)
   local p = q and cfg(content).progress[q.id]

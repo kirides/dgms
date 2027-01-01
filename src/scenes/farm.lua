@@ -20,6 +20,8 @@ local Icons = require("src.ui.icons")
 local Dialog = require("src.ui.dialog")
 local Text = require("src.ui.farmtext")
 local Training = require("src.ui.training")
+local Tool = require("src.ui.farmtool")
+local Walk = require("src.ui.farmwalk")
 local U = require("data.ui.farm")
 local Rules = require("data.rules")
 local Typed = require("src.typed")
@@ -30,7 +32,7 @@ local rng = love.math.random
 
 -- done: called when the player leaves
 function F.new(index, done)
-  local self = setmetatable({ i = index or 1, t = 0, stack = {}, done = done }, F)
+  local self = setmetatable({ i = index or 1, t = 0, stack = {}, actors = {}, done = done }, F)
   self:open(self.main)
   return self
 end
@@ -59,9 +61,9 @@ end
 
 -- Pages: the panel shows the last one of the stack. build(self) returns title and rows; a row has act(), and optionally
 -- m, good or place = number of a place for goods (lit up on the picture, which moves there), try = a good shown there
--- as it would look, and lines (text below the list).
-function F:open(build)
-  self.stack[#self.stack + 1] = { build = build, list = List.new() }
+-- as it would look, and lines (text below the list). tool: what one has in the hand there, see src/ui/farmtool.lua
+function F:open(build, tool)
+  self.stack[#self.stack + 1] = { build = build, list = List.new(), tool = tool }
   self.note = nil
   self:refresh()
 end
@@ -135,6 +137,20 @@ function F:goodRows(rows)
   end
   local taken, most = Farm.memory(st, content, self.i)
   rows[#rows + 1] = { title = T("farm.goods", #goods, places), right = most and T("farm.memoryof", taken, most) or nil }
+  if content.game.farm.tool then
+    local n = #Farm.trainings(st, content, self.i)
+    rows[#rows + 1] = {
+      label = T("farm.training"),
+      right = tostring(n),
+      dim = n == 0,
+      lines = { T(n == 0 and "farm.goodstrain" or "farm.tooltext") },
+      act = function()
+        if n > 0 then return self:open(self.tools) end
+        Sound.answer("no")
+        self:say(T("farm.goodstrain"))
+      end,
+    }
+  end
   for k = 1, places do
     local g = at[k]
     if g then
@@ -249,7 +265,7 @@ function F:one(m)
   local drills = content.game.farm.trainings_a_day -- 0: nobody trains in this game
   add(T("farm.talk"), function() self:talk(m) end, false, self:wants(m) and "!" or nil)
   local trainings = Farm.trainings(st, content, self.i)
-  if drills ~= 0 then
+  if drills ~= 0 and not content.game.farm.tool then
     add(T("farm.train"), function()
       self:open(function() return self:training(m) end)
     end, #trainings == 0, tostring(#trainings))
@@ -332,6 +348,56 @@ function F:training(m)
     rows[1] = { label = T("farm.nothingtrain"), dim = true, m = m, lines = { T("farm.goodstrain") } }
   end
   return T("farm.training"), rows
+end
+
+-- Where a training begins with its tool: the tools that the goods here offer, then whom one uses it on
+function F:tools()
+  local content, rows = App.content, {}
+  for _, t in ipairs(Farm.trainings(App.state, content, self.i)) do
+    rows[#rows + 1] = {
+      label = t.name,
+      right = T("farm.stressby", t.stress),
+      icon = content.trainingIcon and content.trainingIcon(t.id) or false,
+      lines = { Text.flow(t.text or ""), { text = Text.effect(t.effect), color = { 0.6, 1, 0.7 } } },
+      act = function()
+        self:open(function() return self:partners(t) end, Tool.new(t, self:right(), 60))
+      end,
+    }
+  end
+  return T("farm.training"), rows
+end
+
+function F:partners(t)
+  local rows = {}
+  for _, m in ipairs(Farm.digimon(App.state, self.i)) do
+    rows[#rows + 1] = {
+      label = m.name,
+      right = (m.stress or 0) .. "%",
+      m = m,
+      dim = (m.stress or 0) + t.stress > App.content.game.farm.maxStress,
+      lines = {
+        { text = t.name .. ": " .. Text.effect(t.effect), color = { 0.6, 1, 0.7 } },
+        T("farm.stressby", t.stress),
+        T("farm.stressfriend", m.stress or 0, m.loyalty or Rules.loyalty),
+      },
+      act = function() self:use(t, m) end,
+    }
+  end
+  if #rows == 0 then rows[1] = { label = T("farm.nobody"), dim = true } end
+  return T("farm.whotrains"), rows
+end
+
+-- The tool stays in the hand afterwards. That somebody is too tired is told by the bar, a failure by the bubble.
+function F:use(t, m)
+  local ok, got, levels, outcome = Farm.train(App.state, App.content, m, t.id, rng)
+  if not ok then return Sound.answer("no") end
+  self.scene = Training.new(m, t, outcome)
+  if got then
+    self:say(T(levels > 0 and "farm.trainedlevel" or "farm.trained", m.name, Text.change(got), m.level))
+  elseif not self.scene then
+    self:say(T("farm.tried", m.name))
+  end
+  self:refresh()
 end
 
 function F:feed(m)
@@ -686,19 +752,55 @@ function F:answer(a)
     self:go(a)
   else
     self.dialog = nil
+    if self.scene and self.scene:free() then self.scene = nil end
   end
 end
 
 -- Input -----------------------------------------------------------------------
+-- While somebody trains the words stay until it is over, or as long as the original keeps them.
+function F:watches() return self.scene ~= nil and not (self.dialog and self.scene:free()) end
+
+-- Who or what stands at x, y of the view, one of self.spots; for a tool only Digimon count
+function F:spotAt(x, y)
+  local tool = self:page().tool
+  for _, s in ipairs(self.spots or {}) do
+    if math.abs(x - s.x) < 20 and y > s.y - 44 and y < s.y + 8 and (s.m or not tool) then return s end
+  end
+end
+
+-- Chooses the row that belongs to a spot and returns it
+function F:choose(s)
+  local list = self:page().list
+  for k, r in ipairs(s and list.rows or {}) do
+    if s.m and r.m == s.m or s.good and r.good == s.good or s.place and r.place == s.place then
+      list.sel = k
+      return r
+    end
+  end
+end
+
+-- A finger that carries the tool uses it where it lets go
+function F:dragged(kind, x, y)
+  if not self:page().tool then return false end
+  if kind == "end" and not self.dialog and not self.scene and x < self:right() then
+    local r = self:choose(self:spotAt(x, y))
+    if r then r.act() end
+  end
+end
+
 function F:pressed(a, isRepeat)
-  if self.scene then return end -- the words stay until it is over
+  if self:watches() then return end
   if self.dialog then
     if not isRepeat or self.dialog.options then self:answer(self.dialog:pressed(a)) end
     return
   end
   if self.script then return end
-  local list = self:page().list
+  local list, tool = self:page().list, self:page().tool
+  if tool then -- to the one before or the next, as with L and R in the original
+    a = (a == "left" or a == "tab_prev") and "up" or (a == "right" or a == "tab_next") and "down" or a
+  end
   if a == "up" or a == "down" then
+    if tool then tool:let() end
     list:move(a == "up" and -1 or 1)
   elseif isRepeat then
     return
@@ -717,7 +819,7 @@ function F:pressed(a, isRepeat)
 end
 
 function F:pointer(x, y)
-  if self.scene then return end
+  if self:watches() then return end
   if self.dialog then return self:answer(self.dialog:pointer(x, y)) end
   if self.script then return end
   for _, r in ipairs(self.rects or {}) do
@@ -725,17 +827,9 @@ function F:pointer(x, y)
   end
   local again = self:page().list:click(x, y)
   if again then return self:pressed("primary") end
-  if again == nil and #self.stack == 1 then -- someone on the picture
-    for _, s in ipairs(self.spots or {}) do
-      if math.abs(x - s.x) < 20 and y > s.y - 44 and y < s.y + 8 then
-        for k, r in ipairs(self:page().list.rows) do
-          if s.m and r.m == s.m or s.good and r.good == s.good or s.place and r.place == s.place then
-            self:page().list.sel = k
-            return r.act()
-          end
-        end
-      end
-    end
+  if again == nil and (#self.stack == 1 or self:page().tool) then -- someone on the picture
+    local r = self:choose(self:spotAt(x, y))
+    if r then return r.act() end
   end
 end
 
@@ -746,6 +840,8 @@ function F:update(dt)
   while self.late >= 1 do
     self.late = self.late - 1
     if self.scene and self.scene:step() then self.scene = nil end
+    if App.content.game.farm.tool and self.places then self:walk() end
+    if self:page().tool then self:carry(self:page().tool) end
     if self.dialog then self.dialog:tick() end
     if self.ticks then
       self.ticks = self.ticks - 1
@@ -754,12 +850,57 @@ function F:update(dt)
   end
 end
 
+-- Who is chosen, or has the tool over it
+function F:aimed()
+  local tool, row = self:page().tool, self:page().list:current()
+  if tool and tool.at and not self.scene and not self.dialog then
+    local s = self:spotAt(tool.at[1], tool.at[2])
+    return s and s.m
+  end
+  return row and row.m
+end
+
+-- One tick of those who live there: they walk about, but one that is aimed at or trains stands still, so that it is easy
+-- to hit (measured in World DS: +0xFC of the figure, 0x020C4790).
+function F:walk()
+  local aimed = self:aimed()
+  for _, s in ipairs(Picture.spots(self.i, self.places)) do
+    if s.m and s.at and not s.m.egg then Walk.step(Walk.actor(self.actors, s.m, s.at), s.m == aimed) end
+  end
+end
+
+-- One tick with a tool in the hand: it aims at whoever stands where mouse or finger carry it, and at the borders the
+-- picture moves on
+function F:carry(tool)
+  tool:glide(Farm.digimon(App.state, self.i))
+  if self.scene or self.dialog or not self.seen then return end
+  local row, x, y = self:page().list:current(), nil, nil
+  for _, s in ipairs(self.spots) do
+    if row and s.m and s.m == row.m then
+      x, y = s.x, s.y - U.tool.above * self.seen.zoom
+    end
+  end
+  if not tool:move(self:right(), x, y) then return end
+  self:choose(self:spotAt(tool.at[1], tool.at[2]))
+  local dx, dy = tool:scroll(self:right(), View.h)
+  local function go(v, by, view, size) return view >= size and v or Layout.clamp(v + by, view / 2, size - view / 2) end
+  if dx ~= 0 or dy ~= 0 then
+    self.look = { go(self.look[1], dx, self.seen.w, self.map.w), go(self.look[2], dy, self.seen.h, self.map.h) }
+  end
+end
+
 -- Drawing ---------------------------------------------------------------------
+function F:panelWidth() return math.min(U.panel, math.floor(View.w * 0.46)) end
+function F:right() return View.w - self:panelWidth() - 12 end -- where the picture ends
+
 function F:picture()
   local n = Picture.number(self.i)
   if self.shown ~= n then
     self.shown = n
     self.map, self.places = Picture.load(n)
+  end
+  if self.walkers ~= self.i then -- another farm
+    self.walkers, self.actors = self.i, {}
   end
   return self.map, self.places
 end
@@ -786,9 +927,12 @@ function F:whatStands(places, row)
       end
     end
   end
+  local tool = self:page().tool
   for _, s in ipairs(spots) do
+    if self.actors[s.m] then Walk.stand(s, self.actors[s.m]) end
     if row and s.at and (s.m and row.m == s.m or s.good and row.good == s.good or s.place and row.place == s.place) then
-      self.look, s.lit = s.at, true
+      s.lit = true
+      if not (tool and tool.at) then self.look = s.at end -- carried by hand it does not pull the picture
     end
   end
   return spots
@@ -835,6 +979,8 @@ function F:drawIsland(map, places, free, row)
   if self.camFor ~= self.i then self:lookAtAll(map, places) end
   local spots = self:whatStands(places, row)
   local cx, cy = self:moveCamera(map, free / zoom, H / zoom, U.header / zoom, zoom * View.density())
+  local tool = self:page().tool
+  self.seen = { w = free / zoom, h = H / zoom, zoom = zoom }
   lg.push()
   lg.scale(zoom)
   Picture.draw(map, spots, cx, cy, self.t * 60, function(s, x, y)
@@ -854,13 +1000,17 @@ function F:drawIsland(map, places, free, row)
     end
   end, function(s, x, y)
     if self.scene and s.m == self.scene.m then return self.scene:draw(x, y) end
-    if s.m and self:wants(s.m) then
+    if s.m and not tool and self:wants(s.m) then
       lg.setFont(App.fonts.normal)
       lg.setColor(1, 0.85, 0.2)
       lg.printf("!", x - 10, y - U.character - 14, 20, "center")
     end
   end)
+  for _, s in ipairs(tool and self.spots or {}) do
+    if s.m then tool:bar(s.m, s.x / zoom, s.y / zoom) end
+  end
   lg.pop()
+  if tool and not self.scene and not self.dialog then tool:draw(zoom) end
   for _, s in ipairs(self.spots) do -- the numbers of the empty places, as in the list
     if s.place and not s.good then
       local font = App.fonts.small
@@ -954,8 +1104,7 @@ end
 
 function F:draw()
   local lg, W, H = love.graphics, View.w, View.h
-  local panel, row = math.min(U.panel, math.floor(W * 0.46)), self:page().list:current()
-  local free = W - panel - 12
+  local panel, free, row = self:panelWidth(), self:right(), self:page().list:current()
   lg.setColor(U.ground)
   lg.rectangle("fill", 0, 0, W, H)
   local map, places = self:picture()

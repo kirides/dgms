@@ -944,6 +944,9 @@ status.1 = Verwirrt
 status.3 = Gelähmt
 status.4 = Schläft
 status.5 = Taumelt
+status.6 = Geblendet
+battle.melody = {1} hat seine Melodie hinterlassen.
+battle.notogether = Dafür können gerade nicht alle mitmachen.
 
 # Unterwegs
 field.day = Auf der Farm ist ein Tag vergangen.

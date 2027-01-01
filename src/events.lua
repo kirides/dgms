@@ -326,7 +326,7 @@ end
 
 -- Whether what an "arrive" request waits for is over.
 function E:arrived(q)
-  if q.top then return not self.upper or self.upper:arrived({ slot = q.slot, route = q.route, effect = q.effect }) end
+  if q.top then return not self.upper or self.upper:arrived(setmetatable({ top = false }, { __index = q })) end
   if q.effect then return self:effectOver(q.effect) end
   if q.pose then return self:posed(q.pose) end
   if q.bubble then return not self.emotes[who(self, q.bubble) or false] end
@@ -654,6 +654,12 @@ function E:unfollow(slot)
   end
 end
 
+-- It follows nobody, but a way it is on goes on (Super Xros Wars)
+function E:hold()
+  local f = self.field
+  if not (f.look and f.look.free) and not self.moves.camera then point(f) end
+end
+
 function E:center(slot)
   self.moves.camera, self.field.glide, self.field.look = nil, nil, slot ~= 0 and who(self, slot) or nil
 end
@@ -705,6 +711,10 @@ end
 function E:looks(slot)
   if slot == 0 then return self.field.dir end
   return self.field.slots[slot] and self.field.slots[slot].dir
+end
+function E:shadow(slot, on) -- with the shadow below, or without it
+  local o = who(self, slot)
+  if o then o.bare = not on or nil end
 end
 function E:toward(slot, dx, dy) self:face(slot, self.field.direction(dx, dy, true)) end
 -- Another look for the player or somebody, nil: the usual one of the player
@@ -973,7 +983,7 @@ function E:slide(layer, x, y, speed)
     f.slides[layer] = s
   end
   s.to = speed and { x, y, speed } or nil
-  if not self.scene then f.pair = true end
+  if not self.scene and not App.content.game.maps.single then f.pair = true end
 end
 
 function E:tickSlides()

@@ -944,6 +944,9 @@ status.1 = Confused
 status.3 = Paralysed
 status.4 = Asleep
 status.5 = Staggered
+status.6 = Blinded
+battle.melody = {1} left its melody.
+battle.notogether = Not everyone this needs can take part now.
 
 # On the way (src/scenes/field.lua, src/ui/hud.lua, src/scenes/newgame.lua, src/scenes/packs.lua, src/scenes/naming.lua, src/scenes/learn.lua, src/events.lua)
 field.day = A day has passed on the farm.

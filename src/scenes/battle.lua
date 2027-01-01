@@ -154,12 +154,17 @@ function Battle.new(wild, done, tune, background)
     end
   end
   if App.content.game.law then self.law = require(App.content.game.law) end
-  self.law.prepare(App.content, self.enemies)
+  self.law.prepare(App.content, self.enemies, App.state)
   self.party = App.state.party
   St.arrange(self.party)
   self.units = {}
   for _, m in ipairs(self.party) do
     self.units[#self.units + 1] = m
+  end
+  self.rear = self.law.rear and not self.rules.noReserve and App.state.reserve or nil
+  for i, m in ipairs(self.rear or {}) do
+    self.units[#self.units + 1] = m
+    m.rear, m.place = true, St.centred(i, #self.rear)
   end
   for _, m in ipairs(self.enemies) do
     self.units[#self.units + 1] = m
@@ -167,7 +172,7 @@ function Battle.new(wild, done, tune, background)
       self.units[#self.units + 1] = m.parts and m.parts[place]
     end
   end
-  self.units.reserve = not self.rules.noReserve and App.state.reserve or nil -- see src/combat.lua
+  self.units.reserve = not self.rear and not self.rules.noReserve and App.state.reserve or nil -- see src/combat.lua
   self.law.begin(App.content, self.units)
   if wild.first then self.law.surprise(self.units, wild.first == "enemies") end
   for _, m in ipairs(self.units) do
@@ -390,7 +395,31 @@ end
 
 -- What "Skill" shows. As in the originals there is no other way to attack: without MP a Digimon can only move, use
 -- things or try to flee.
+-- All of the team who fight. self.rear: in Super Xros Wars those of the reserve stand behind the others and act as well
+function Battle:team()
+  if not self.rear then return self.party end
+  local out = {}
+  for _, l in ipairs({ self.party, self.rear }) do
+    for _, m in ipairs(l) do
+      out[#out + 1] = m
+    end
+  end
+  return out
+end
+
+-- The row of the team where m stands, or an empty place beside it
+function Battle:row(m)
+  m = m and m.over or m
+  return m and m.rear and self.rear or self.party
+end
+
 function Battle:skillList()
+  if self.law.skills and not App.content.demo then
+    if self.offered ~= self.actor then
+      self.offers, self.offered = self.law.skills(App.content, self.actor, self:team()), self.actor
+    end
+    return self.offers
+  end
   local list = self.actor.skills
   return App.content.demo and #list == 0 and { basicSkill(self.actor) } or list
 end
@@ -413,6 +442,7 @@ function Battle:advance()
   if self.thrown then return self:comeIn() end
   if not stands then return self:callRelief() end
   local a = self.law.next(self.units, rng)
+  self.offered = nil
   self.acting, self.actor = a, Combat.body(a) -- which part of a large boss acts, and the one that is shown for it
   if self:look().turn then self:look().turn(self) end
   local goesOn = a.again -- Lost Evolution: another thing in the same turn
@@ -480,7 +510,14 @@ end
 
 function Battle:usable(s)
   local m = self.actor
+  if s.recipe and not self:together(s) then return false end
   return m.sp < 0 or m.sp >= self.law.cost(m, s)
+end
+
+-- Those who take part in a DigiXros, nil while not all of them can
+function Battle:together(s)
+  local all, ready = self.law.partners(self.actor, s, self:team())
+  return ready and all or nil
 end
 
 local STATUS = {
@@ -579,7 +616,8 @@ function Battle:use(a, skill, target, picked)
   if not a.enemy and aimed and aimed.enemy then self.focus = aimed.over or aimed end
   local onParty = (a.enemy or false) ~= (skill.own or false)
   if self.law.hits(skill) > 1 then return self:volley(a, skill, target, picked, onParty) end
-  local reach = Combat.reach(onParty and self.party or self.enemies, skill, target)
+  a.together = skill.recipe and not a.enemy and self:together(skill) or nil
+  local reach = Combat.reach(onParty and self:row(target) or self.enemies, skill, target)
   self:casts(a, skill, reach, target, function() self:hit(a, skill, target) end)
 end
 
@@ -679,13 +717,14 @@ function Battle:lands(a, skill, reach, results)
 end
 
 function Battle:hit(a, skill, target)
-  local side = ((a.enemy or false) == (skill.own or false)) and self.enemies or self.party
+  local side = ((a.enemy or false) == (skill.own or false)) and self.enemies or self:row(target)
   local fixes = Fixes.fight(App.content.game)
   side.reserve = self.law.throws and #self:waiting() > 0 or nil
+  side.behind = self.rear and side == self.party and #self:waiting() > 0 or nil
   local reach = Combat.reach(side, skill, target)
   local results = self.law.use(a, skill, reach, rng, side, fixes, { self.party, self.enemies })
   self:lands(a, skill, reach, results)
-  side.reserve = nil
+  side.reserve, side.behind, a.together = nil, nil, nil
   for _, r in ipairs(results) do
     if r.thrown then self.thrown = r.who end
   end
@@ -787,9 +826,14 @@ function Battle:aim(skill)
   self.skill, self.item, self.chosen = skill, nil, {}
   local at
   self.targets, at = Combat.places(alive(skill.own and self.party or self.enemies), skill)
+  if skill.itself then
+    self.targets, at = { self.actor }, 1
+  elseif skill.own and self.rear then
+    self:behind(alive(self.rear), skill)
+  end
   if Combat.effect(skill, 0x12) then
     self.targets = {}
-    for _, m in ipairs(self.party) do
+    for _, m in ipairs(self:team()) do
       if m.hp <= 0 then self.targets[#self.targets + 1] = m end
     end
     if #self.targets == 0 then
@@ -804,6 +848,14 @@ function Battle:aim(skill)
   end
   self.phase, self.cursor, self.message = "target", self:again(self.targets, at, skill), skill.name
   self:asks()
+end
+
+-- Where what helps the own side can be aimed at among those behind as well
+function Battle:behind(list, what, down)
+  if #list == 0 then return end
+  for _, t in ipairs((Combat.places(list, what, down))) do
+    self.targets[#self.targets + 1] = t
+  end
 end
 
 -- How many targets the player still chooses: one for each hit (World DS 0x0223B64C, Dawn 0x02241C44), but no more than
@@ -1044,7 +1096,7 @@ function Battle:useful()
   local st, content = App.state, App.content
   return ItemText.bag(st, content, { use = true }, nil, function(_, it)
     if it.effect == "digivolve" then return not content.game.disk end
-    for _, m in ipairs(self.party) do
+    for _, m in ipairs(self:team()) do
       if Items.helps(it, m, true) then return false end
     end
     return true
@@ -1076,18 +1128,28 @@ function Battle:pickItem()
     Items.remove(App.state, row.id)
     return self:use(a, skill, alive(skill.own and self.party or self.enemies)[1])
   end
-  local side, down = {}, it.effect == "revive"
-  for _, m in ipairs(self.party) do
-    if (m.hp <= 0) == down then side[#side + 1] = m end
+  local down, what = it.effect == "revive", { targets = it.targets, all = it.all, own = true }
+  local function those(row)
+    local side = {}
+    for _, m in ipairs(row) do
+      if (m.hp <= 0) == down then side[#side + 1] = m end
+    end
+    return side
   end
   self.item = it
-  self.targets, self.cursor = Combat.places(side, { targets = it.targets, all = it.all, own = true }, down)
+  self.targets, self.cursor = Combat.places(those(self.party), what, down)
+  if self.rear then self:behind(those(self.rear), what, down) end
   self.phase, self.message = "target", it.name
 end
 
 -- who: uses it, nil: the one whose turn it is. Returns whether it was used.
 function Battle:useItem(target, who)
-  local reach, was = Combat.reach(self.party, self.item, target), {}
+  local reach, was = Combat.reach(self:row(target), self.item, target), {}
+  if self.rear and self.item.team then
+    for _, m in ipairs(Combat.reach(target.rear and self.party or self.rear, self.item)) do
+      reach[#reach + 1] = m
+    end
+  end
   for i, m in ipairs(reach) do
     was[i] = { m.hp, m.sp }
   end
@@ -1262,6 +1324,7 @@ end
 local PAGE = { skill = "skills", item = "bag", guard = "target" } -- which page a command opens
 function Battle:command(id)
   local a = self.actor
+  if id == "move" and self.rear then id = "change" end -- one moves to the other row
   if self:refuses(id) then
     self.message = T("battle.locked")
     Sound.answer("no")
@@ -1274,6 +1337,8 @@ function Battle:command(id)
   end
   if id == "skill" and #self:skillList() > 0 then
     self.phase, self.cursor, self.message = "skills", self:firstSkill(), T("battle.whichskill")
+  elseif id == "guard" and App.content.game.protect == "self" then
+    self:protect(a)
   elseif id == "guard" and App.content.game.protect then
     self.targets, self.skill, self.item, self.protecting = alive(self.party), nil, nil, true
     self.phase, self.cursor, self.message = "target", 1, T("battle.protect")
@@ -1387,10 +1452,10 @@ local function spoils(beaten, all, gain, lines, law)
       for _, d in ipairs(w.drops) do
         if love.math.random() < d.rate + luck then item = d.item end
       end
-      if e.loot then -- Dawn and Dusk: it depends on the place
+      if e.loot then -- Dawn and Dusk: it depends on the place; Super Xros Wars: on who it is
         local bits
         local found
-        found, bits = Encounter.loot(content.loot[e.loot.list], e.loot.rare, rng)
+        found, bits = Encounter.loot(e.loot.own or content.loot[e.loot.list], e.loot.rare, rng)
         item = found or item
         bits = math.floor((bits or 0) * (e.wild and e.wild.bits or 1)) -- one that a mod has raised: src/grown.lua
         money = money + math.floor(bits * (100 + more) / 100)
@@ -1448,7 +1513,8 @@ function Battle:win()
   end
   for i, m in ipairs(all) do
     local before = Evolve.ready(App.state, App.content, m)
-    gain.team[i] = self:grow(m, gain.exp, lines)
+    local own = self.law.share and { [0] = self.law.share(m, gain.total) } or gain.exp
+    gain.team[i] = self:grow(m, own, lines)
     for id in pairs(Evolve.ready(App.state, App.content, m)) do
       if not before[id] and self:look().news then
         App.canDigivolve = App.canDigivolve or {} -- the field says so, once one can walk again
@@ -1459,6 +1525,9 @@ function Battle:win()
   end
   -- What an enemy of Lost Evolution leaves is settled before the battle, so one that ran leaves it, too.
   gain.money = spoils(self.law.things and self.enemies or beaten, all, gain, lines, self.law)
+  for _, name in ipairs(self.law.won and self.law.won(App.state, App.content, self.enemies) or {}) do
+    lines[#lines + 1] = T("battle.melody", name)
+  end
   Items.pay(App.state, gain.money)
   if gain.money > 0 then putFirst(lines, T("battle.money", gain.money)) end
 
@@ -1597,7 +1666,8 @@ function Battle:pressed(a, isRepeat)
         if self:parts(function() self:aim(list[self.cursor]) end, "target") then return end
         self:aim(list[self.cursor])
       else
-        self.message = T("battle.nomp")
+        local s = list[self.cursor]
+        self.message = T(s.recipe and not self:together(s) and "battle.notogether" or "battle.nomp")
       end
     elseif a == "secondary" then
       if self:parts(function() self.phase = "command" end, "command") then return end

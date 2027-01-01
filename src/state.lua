@@ -189,6 +189,9 @@ function St.new(content, quick, level)
     if content.union then require("src.union").of(content).new(s, content) end
     s.farms = {} -- the story gives the first one
     Farm().prepare(s, content)
+    for _, m in ipairs(story.party or {}) do
+      St.join(s, content, m[1], m[2])
+    end
     return s
   end
   for f, on in pairs(content.game.maps and content.game.maps.startFlags or {}) do

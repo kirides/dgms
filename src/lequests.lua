@@ -5,13 +5,19 @@
 local Items = require("src.items")
 local N = {}
 
-local LAST = 51
+local LAST = 65 -- Lost Evolution has 52, Super Xros Wars 66; each version lacks those of the other one
+local function each(content, f)
+  for id = 0, LAST do
+    local q = content.union and content.union[id]
+    local out = q and f(q)
+    if out then return out end
+  end
+end
+
 local function has(state, f) return not f or state.flags[f] == true end
 
 function N.active(state, content)
-  for id = 0, content.union and LAST or -1 do
-    if state.flags[content.union[id].flags.started] then return content.union[id] end
-  end
+  return each(content, function(q) return state.flags[q.flags.started] and q end)
 end
 
 function N.new() end
@@ -104,11 +110,12 @@ function N.report() return nil end
 
 function N.done(state, _, q) return state.flags[q.flags.done] == true end
 function N.count(state, content)
-  local n = 0
-  for id = 0, LAST do
-    if N.done(state, content, content.union[id]) then n = n + 1 end
-  end
-  return n, LAST + 1
+  local n, all = 0, 0
+  each(content, function(q)
+    all = all + 1
+    if N.done(state, content, q) then n = n + 1 end
+  end)
+  return n, all
 end
 
 -- Can it be taken now (0x020D6324)? true, or false and what is missing: "done", "story", "count" or "client".
@@ -125,8 +132,7 @@ function N.counter() return 0 end
 -- The list: at a PC everything the story has reached, else only the one that is on
 function N.list(state, content, counter)
   local groups, out, active = { active = {}, open = {}, wanting = {}, done = {} }, {}, N.active(state, content)
-  for id = 0, LAST do
-    local q = content.union[id]
+  each(content, function(q)
     local kind = q == active and "active"
       or not has(state, q.listed) and "hidden"
       or N.offered(state, content, q) and "open"
@@ -135,7 +141,7 @@ function N.list(state, content, counter)
     if groups[kind] and (counter or kind == "active" or kind == "done") then
       table.insert(groups[kind], { quest = q, state = kind, ready = false })
     end
-  end
+  end)
   for _, k in ipairs({ "active", "open", "wanting", "done" }) do
     for _, row in ipairs(groups[k]) do
       out[#out + 1] = row

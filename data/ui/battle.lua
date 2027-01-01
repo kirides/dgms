@@ -190,7 +190,8 @@ return {
   enemyDir = "downleft", -- enemies with walking sprites (a setting) look at the team
   walkerZoom = 2, -- one of their pixels on the screen
   backdropZoom = 2, -- battle picture, aligned at the bottom so that the ground reaches up to the enemies
-  step = { far = 26, time = 0.25 }, -- the one whose turn it is steps forward this many px, in this many seconds
+  -- behind: how far behind them the second row stands, in games that have one (law.rear)
+  step = { far = 26, time = 0.25, behind = 46 }, -- the one whose turn it is steps forward this many px, in this many seconds
   -- the player directs the team from behind while a command is chosen: place from the middle of the team in px, seconds
   -- to come and to go
   tamer = { at = { -34, 42 }, minX = 204, come = 0.25, go = 0.7 },

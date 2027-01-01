@@ -2,7 +2,7 @@
 -- World DS (overlay 2; addresses at each part). Numbers that can be tuned are in data/rules.lua. A fighter is a table
 -- with hp, sp, level, stats, place, skills, enemy (true for wild ones) and, during a fight:
 --   clock, step   when it acts next, and how much a turn costs it
---   status        { id, turns, value }, nil = none: 0 poison, 1 confusion, 3 paralysis, 4 sleep, 5 stagger
+--   status        { id, turns, value }, nil = none: 0 poison, 1 confusion, 3 paralysis, 4 sleep, 5 stagger, 6 blind
 --   statusStays   Dawn and Dusk: confusion, paralysis and sleep do not replace another status (0x02248DDC)
 --   mods          { atk = { add, turns }, ... } for atk, def, spirit, spd; also resist (all elements), resist1.. (one
 --                 element), counter (percent)
@@ -15,6 +15,7 @@ local Ails = require("src.ails")
 local C = {}
 
 C.POISON, C.CONFUSION, C.FAINT, C.PARALYSIS, C.SLEEP, C.STAGGER = 0, 1, 2, 3, 4, 5
+C.BLIND = 6 -- only in Super Xros Wars
 local STATUS = { [0x0A] = "ko", [0x0B] = C.CONFUSION, [0x0C] = C.POISON, [0x0D] = C.PARALYSIS, [0x0E] = C.SLEEP }
 local STAT = { [5] = "atk", [6] = "def", [7] = "spirit", [8] = "spd" }
 

@@ -333,9 +333,9 @@ local function openTexts(rom)
   local tables = {
     { "species/%d/name", T.species, game.speciesCount },
     { "trait/%d/name", T.traits, at.traitCount },
-    { "skill/%d/name", T.skills, at.skillCount },
     { "item/%d/name", T.items, game.shops.count },
   }
+  if T.skills then tables[#tables + 1] = { "skill/%d/name", T.skills, at.skillCount } end
   for _, l in pairs(T.lists) do
     tables[#tables + 1] = { l.id .. "/%d", l.at, l.count, l.first }
   end
@@ -532,7 +532,7 @@ local function addSprites(rom, content)
     local row, first, count, by = tostring(colours):match("^(%d+),(%d+),(%d+),(%d+)$")
     local pal = pak("SPR_NCLR").read(tonumber(row or colours))
     if row then pal = nitro.turned(pal, tonumber(first), tonumber(count), tonumber(by)) end
-    local flat = rom.game.flatSprites[n]
+    local flat = rom.game.flatSprites and rom.game.flatSprites[n]
     local tiles = flat and nitro.intoTiles(pak("SPR_NCBR").read(flat), cells) or pak("SPR_NCGR").read(n)
     return tiles, pal, cells, pak("SPR_NANR").read(n)
   end, rom.keep)
@@ -563,7 +563,7 @@ local function addSprites(rom, content)
         local file = rom.files["BTLEFF.BIN"]
         local list = rom.r:slice(file[1], file[2])
         local own, sounds = rom.game.sounds.skills, {}
-        for i = 0, own.count - 1 do
+        for i = 0, own and own.count - 1 or -1 do
           sounds[i] = rom.main:s16(own.at + 2 * i)
         end
         effects = require("src.rom.leeffects").new(list, pak("BTLEFFPK").read, content.menuSprite, sounds)
@@ -602,7 +602,7 @@ local function speaker(rom, content)
       end
       local own
       for _, first in ipairs(hero.characters) do -- the player: the boy comes behind, then the girl (0x020A66CC)
-        if n == first then own = first + (state.flags[hero.girlFlag] and 2 or 1) end
+        if n == first then own = hero.boy and first + (state.flags[hero.girlFlag] and 2 or 1) or n end
       end
       local p = rom.person(own or n)
       if p and n < content.count then p.species = n end
@@ -918,5 +918,15 @@ function M.walker(sp, body)
   end
   return out
 end
+
+-- What src/rom/superxros.lua does in the same way
+M.steps = {
+  archives = addArchives,
+  texts = openTexts,
+  lists = addLists,
+  sprites = addSprites,
+  speaker = speaker,
+  allTexts = allTexts,
+}
 
 return M

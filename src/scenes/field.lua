@@ -1037,7 +1037,7 @@ function Field:drawPlayer(x, y, walking)
       { pose = self.p.pose, sprite = sp },
       self.dir + (walking and self.dir < 8 and not self.p.fixed and 8 or 0)
     )
-    return G.fieldSprite(sp, anim, tick, x, y, self.p.ghost and self.events.alpha)
+    return G.fieldSprite(sp, anim, tick, x, y, self.p.ghost and self.events.alpha, nil, self.p.bare)
   end
   if not lead then return end
   lg.setColor(0, 0, 0, 0.3)
@@ -1051,7 +1051,7 @@ function Field:drawObject(o, cx, cy)
   local anim = o.dir + (o.walking and not o.fixed and o.dir < 8 and 8 or 0)
   local tick
   anim, tick = self:motion(o, anim)
-  G.fieldSprite(o.sprite, anim, tick, o.x - cx, o.y - cy, o.ghost and self.events.alpha)
+  G.fieldSprite(o.sprite, anim, tick, o.x - cx, o.y - cy, o.ghost and self.events.alpha, nil, o.bare)
   if o.glow then G.lifted() end
 end
 

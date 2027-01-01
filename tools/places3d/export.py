@@ -770,6 +770,12 @@ def joined(group):
         c = x.copy(); c.data = x.data.copy(); scene.collection.objects.link(c); copies.append(c); x.hide_render = True
     # Pictures without coordinates of their own take those of the object the others are joined to, so it has to be one with pictures
     def painted(c): return c.data.uv_layers and any(m and m.node_tree and any(n.type == "TEX_IMAGE" for n in m.node_tree.nodes) for m in c.data.materials)
+    # and joining keeps coordinates together by their name, which two scripts may have given in different ways
+    given = lambda m: any(n.type in ("UVMAP", "TANGENT", "NORMAL_MAP") for n in m.node_tree.nodes)
+    if not any(m and m.node_tree and given(m) for c in copies for m in c.data.materials):
+        for c in copies:
+            layer = next((u for u in c.data.uv_layers if u.active_render), None)
+            if layer and painted(c): layer.name = "pictures"
     select(copies, next((c for c in copies if painted(c)), copies[0])); bpy.ops.object.join()
     return bpy.context.view_layer.objects.active
 

@@ -96,7 +96,7 @@ PLAN = "--plan" in args
 SHARED = "--shared" in args
 PARTS = [int(k) for k in option("parts", "").split(",") if k]  # from 1
 DRAFT = "--draft" in args  # to look at: a smaller texture
-VERSION = 18  # one more when parts come out differently than before, so that all of them are made again
+VERSION = 19  # one more when parts come out differently than before, so that all of them are made again
 if not PLAN and not PARTS and not SHARED: raise SystemExit("--plan, --shared or --parts is needed")
 os.makedirs(OUT, exist_ok=True)
 
@@ -1256,20 +1256,24 @@ def shared_part(lname, l, i, part):
     big = np.nonzero(size > .5)[0]; n = N.reshape(-1, 3, 3).mean(1)[big]
     a, b_, c_ = (t[big, k] for k in range(3)); four = [(a, (a + b_) / 2, (a + c_) / 2), (b_, (b_ + c_) / 2, (a + b_) / 2), (c_, (a + c_) / 2, (b_ + c_) / 2), ((a + b_) / 2, (b_ + c_) / 2, (a + c_) / 2)]
     more = np.stack([np.stack(q, 1) for q in four], 1).reshape(-1, 3, 3); more = more + (more.mean(1, keepdims=True) - more) * .35
-    inner = np.concatenate([inner, more.reshape(-1, 3)]); normals = np.concatenate([N, np.repeat(n, 12, 0)]); total = len(inner)
-    me = bpy.data.meshes.new("light"); me.vertices.add(total); me.vertices.foreach_set("co", inner.astype(np.float32).ravel()); me.loops.add(total); me.loops.foreach_set("vertex_index", np.arange(total, dtype=np.int32))
-    me.polygons.add(total // 3); me.polygons.foreach_set("loop_start", np.arange(total // 3, dtype=np.int32) * 3); me.update(calc_edges=True); me.shade_smooth(); me.normals_split_custom_set(normals.astype(np.float32).tolist())
-    m = bpy.data.materials.new("grey"); m.use_nodes = True; nodes_ = m.node_tree.nodes; nodes_.clear(); a, b_ = nodes_.new("ShaderNodeBsdfDiffuse"), nodes_.new("ShaderNodeOutputMaterial"); a.inputs["Color"].default_value = (.5, .5, .5, 1); m.node_tree.links.new(a.outputs[0], b_.inputs["Surface"])
-    me.materials.append(m); c = me.color_attributes.new("light", "FLOAT_COLOR", "CORNER"); me.color_attributes.active_color = c
-    o = bpy.data.objects.new("light", me); scene.collection.objects.link(o); around(i)
-    bake("DIFFUSE", max(64, SAMPLES * 4), o, pass_filter={"DIRECT", "INDIRECT"}, target="VERTEX_COLORS")
-    light = np.empty(total * 4, np.float32); o.data.color_attributes["light"].data.foreach_get("color", light); light = light.reshape(-1, 4)[:, :3]
-    seen = np.sort(light[len(P):].reshape(-1, 12, 3), 1)[:, 8:].mean(1); light = light[:len(P)]
+    # Each of the two on its own: in the same plane they would shade each other, by chance, down to black
+    def lit(points, normals):
+        total = len(points)
+        if not total: return np.zeros((0, 3), np.float32)
+        me = bpy.data.meshes.new("light"); me.vertices.add(total); me.vertices.foreach_set("co", points.astype(np.float32).ravel()); me.loops.add(total); me.loops.foreach_set("vertex_index", np.arange(total, dtype=np.int32))
+        me.polygons.add(total // 3); me.polygons.foreach_set("loop_start", np.arange(total // 3, dtype=np.int32) * 3); me.update(calc_edges=True); me.shade_smooth(); me.normals_split_custom_set(normals.astype(np.float32).tolist())
+        m = bpy.data.materials.new("grey"); m.use_nodes = True; nodes_ = m.node_tree.nodes; nodes_.clear(); a, b_ = nodes_.new("ShaderNodeBsdfDiffuse"), nodes_.new("ShaderNodeOutputMaterial"); a.inputs["Color"].default_value = (.5, .5, .5, 1); m.node_tree.links.new(a.outputs[0], b_.inputs["Surface"])
+        me.materials.append(m); c = me.color_attributes.new("light", "FLOAT_COLOR", "CORNER"); me.color_attributes.active_color = c
+        o = bpy.data.objects.new("light", me); scene.collection.objects.link(o); around(i)
+        bake("DIFFUSE", max(64, SAMPLES * 4), o, pass_filter={"DIRECT", "INDIRECT"}, target="VERTEX_COLORS")
+        got = np.empty(total * 4, np.float32); o.data.color_attributes["light"].data.foreach_get("color", got); bpy.data.objects.remove(o); return got.reshape(-1, 4)[:, :3]
+    light = lit(inner, N); seen = lit(more.reshape(-1, 3), np.repeat(n, 12, 0))
+    seen = np.sort(seen.reshape(-1, 12, 3), 1)[:, 8:].mean(1)
     least = np.zeros((len(t), 3), np.float32); least[big] = seen * .5; light = np.maximum(light, np.repeat(least, 3, 0))
     much = np.bincount(W, weight); light = np.stack([np.bincount(W, light[:, k] * weight) / np.maximum(much, 1e-9) for k in range(3)], -1)[W]
     light = np.where(light <= .0031308, light * 12.92, 1.055 * np.maximum(light, 1e-9) ** (1 / 2.4) - .055); light[B] = 1
     light = np.concatenate([np.clip(np.round(light * 127.5), 0, 255), np.zeros((len(P), 1))], 1).astype(np.uint8)
-    bpy.data.objects.remove(o); path = os.path.join(OUT, f"{lname}_{i + 1}.bin"); tri = np.arange(len(P)); of = part["of"]; two = None
+    path = os.path.join(OUT, f"{lname}_{i + 1}.bin"); tri = np.arange(len(P)); of = part["of"]; two = None
     info = stored(path, P, U, light, tri)
     move = AREA.get("moved", {}).get(str(of + 1)) if of is not None else None
     if move: two = stored(path[:-4] + "_moved.bin", P, U, light, tri, move[5:])

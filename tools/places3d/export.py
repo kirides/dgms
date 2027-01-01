@@ -43,6 +43,9 @@
 #   backs: { place: "rrggbb" }: the colour behind everything there, where it is another one than in the game
 #   facing: [name, ...]: objects with this in their name look the right way already, like the tall walls of a closed room,
 #         whose backs stand in the open and can be seen from more sides
+#   under: true: what one sees only from below stays, like the ceiling under a roof, where the player comes close to it
+#   keep: [part of a name, ...]: what is made of these materials stays, even where it seems to be hidden, like the dark gaps
+#         between the logs of a wall
 #   sheets: what lies around the maps as one cloth, like the leaves of a forest seen from above: none of its pieces is left out
 #   flat: { level: units }: how far what is painted on may lie before what is behind it, to be left to the texture
 #   only, except: { number of a part: [place, ...] }: it is shown while the player is there, or is not there
@@ -331,18 +334,21 @@ for tilt in (20, 45, 75):
         t, a = math.radians(tilt), math.radians(side)
         EYES.append(Vector((math.sin(a) * math.cos(t), -math.cos(a) * math.cos(t), math.sin(t))))
 SPOTS = [(1 / 3, 1 / 3, 1 / 3), (.9, .05, .05), (.05, .9, .05), (.05, .05, .9), (.5, .45, .05), (.05, .5, .45), (.45, .05, .5), (.6, .2, .2), (.2, .6, .2), (.2, .2, .6)]
+BELOW = [Vector((math.sin(a) * .9, -math.cos(a) * .9, -.44)) for a in (math.radians(s) for s in range(0, 360, 45))] if AREA.get("under") else []
 def seen(corners, normal):
     a, b, c = corners
-    for eye in EYES:
+    for eye in EYES + BELOW:
         if normal.dot(eye) <= 0: continue
         for u, v, w in SPOTS:
             # begins a little before the face: what was made simpler lies partly inside of the original
             if SCENE.ray_cast(a * u + b * v + c * w + eye * .3 + normal * .12, eye)[0] is None: return True
     return False
 # Open surfaces may be turned the wrong way round, then only their back is seen
-def sort_out(bm, ground):
+def kept(o): return {k for k, s in enumerate(o.material_slots) if s.material and any(n in s.material.name for n in AREA.get("keep", []))}
+def sort_out(bm, ground, keep=()):
     gone = []; turned = []; stays = set()
     for f in bm.faces:
+        if f.material_index in keep: stays.add(f); continue
         co = [v.co for v in f.verts]
         if seen(co, f.normal) or ground and (f.normal.z > 0 or f.normal.z > -.35 and not seen(co, -f.normal)): stays.add(f)
         elif seen(co, -f.normal) or ground: stays.add(f); turned.append(f)
@@ -485,7 +491,9 @@ def unseen(o):
     if o.name not in hidden:
         co = [v.co for v in o.data.vertices]; out = set()
         if o.dimensions.length > BIG:
+            keep = kept(o)
             for f in o.data.polygons:
+                if f.material_index in keep: continue
                 c = [co[k] for k in f.vertices]; parts_ = [(c[0], c[k], c[k + 1]) for k in range(1, len(c) - 1)]
                 if not any(seen(t, f.normal) or seen(t, -f.normal) for t in parts_): out.add(f.index)
         hidden[o.name] = out
@@ -662,7 +670,7 @@ def reduced(small, kind, n, want):
         thinned(small, want / n)
     bm = bmesh.new(); bm.from_mesh(small.data)
     if pieces: bm.from_mesh(pieces[0])
-    if not small.get("whole"): sort_out(bm, kind == "ground")
+    if not small.get("whole"): sort_out(bm, kind == "ground", kept(small))
     if kind == "ground": rim(bm)
     # Where the search for the full shape begins: near, but well above the ground, whose rim lies under the edge of a shore
     mark = bm.verts.layers.float.new("reach")  # before the vertices are looked at: it makes them anew

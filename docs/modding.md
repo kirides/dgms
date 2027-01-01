@@ -355,7 +355,7 @@ Other sprites of the map, like chests, get a model of their own with `things`. I
 - `model`: as in [3D models](#3d-models), with an animation `open` more. `scale`: px of the map for a unit.
 - `turns`: where it looks for each direction of the sprite, in degrees to the left of the south.
 - `open`: the directions in which it is open, or broken. When it changes to one of them, `open` is played once and it stays as at the end of it; who comes later finds it so. `wait = { [7] = 2 }`: so many seconds after it changed to direction 7.
-- `at`: px on the map from the spot of the sprite to the middle of the model. `bare = true`: without a round shadow, for a door.
+- `at`: px on the map from the spot of the sprite to the middle of the model. `bare = true`: without a round shadow, for a door. `free = true`: it has no wall behind it, so none of it is brought forward.
 - `lies = true`: it lies on the ground, around the middle of its sprite, and seen from another side it follows a slope.
 - `glows = true`: without light, shadow and outline. `flow = 1.4` moves the texture down once in so many seconds: let its columns be colours and its rows the time, and light wanders over the model. `across = 0.25` moves it to the side for each direction. Alpha says how much of the model is there.
 - Parts of the model with a material that emits light (`emissiveFactor`) have no shadow and no outline, and move along their texture with `flow`; where its alpha is below a half there is nothing. Parts whose material has the alpha mode `BLEND` are of glass: one sees through them as far as the alpha of the texture says.

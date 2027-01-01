@@ -1165,7 +1165,7 @@ local function figure(field, o, eye, x, y, way, over, dim, send)
 end
 
 -- A thing with a model of its own, like a chest; false: as a sprite
-local put = { stand = STAND, more = { 0, 0, 0 }, hold = 0.8, before = 13, closed = "back" }
+local put = { stand = STAND, more = { 0, 0, 0 }, before = 13, closed = "back" }
 local function thing(field, o, eye, x, y, dim, send)
   local one = not o.pose and Figures.thing(require("src.app").content, o.number)
   local all = one and Figures.ready(one.model, field.t, here.fresh)
@@ -1187,6 +1187,7 @@ local function thing(field, o, eye, x, y, dim, send)
     put.more[i] = (glow and glow[i] or 0) - dim
   end
   put.x, put.y, put.h, put.t, put.send = x, y + h, h, field.t, send
+  put.hold = one.free and 0 or 0.8 -- what stands free has no wall behind it to come out of
   put.slope = one.lies and eye.free and { rises(x, y, h) } or nil -- else as flat as its picture
   put.alpha = o.ghost and field.events.alpha or 1
   put.wet = water_ and function(on) wet(on, eye, into, shown.h / 200) end or function(on) Undersea.wet(on) end

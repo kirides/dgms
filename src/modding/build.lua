@@ -190,6 +190,7 @@ local SHAPES = {
     open = { "table" },
     wait = { "table" },
     bare = { "flag" },
+    free = { "flag" },
     lies = { "flag" },
     glows = { "flag" },
     flow = { "number", 0.05, 60 },
@@ -645,7 +646,7 @@ function B:thing(v, where)
       out.at[i] = self:value(d.at[i], "number", -999, 999, where .. ".at")
     end
   end
-  out.lies, out.glows, out.bare, out.flow, out.across = d.lies, d.glows, d.bare, d.flow, d.across
+  out.lies, out.glows, out.bare, out.free, out.flow, out.across = d.lies, d.glows, d.bare, d.free, d.flow, d.across
   return out
 end
 

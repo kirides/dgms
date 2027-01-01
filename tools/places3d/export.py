@@ -40,6 +40,8 @@
 #         the name of its texture coordinates, which are taken as they are, and with "level": that of a shared mesh to take
 #   floors: [[x, y, height], ...]: px of the area without its margin, where the floor is another one than what one sees there
 #   backs: { place: "rrggbb" }: the colour behind everything there, where it is another one than in the game
+#   facing: [name, ...]: objects with this in their name look the right way already, like the tall walls of a closed room,
+#         whose backs stand in the open and can be seen from more sides
 #   sheets: what lies around the maps as one cloth, like the leaves of a forest seen from above: none of its pieces is left out
 #   flat: { level: units }: how far what is painted on may lie before what is behind it, to be left to the texture
 #   only, except: { number of a part: [place, ...] }: it is shown while the player is there, or is not there
@@ -351,6 +353,7 @@ def sort_out(bm, ground):
 
 # The light on a surface is that of its front: open ones, like the walls, are turned to where they are seen
 def face_out(o):
+    if any(n in o.name for n in AREA.get("facing", [])): return
     bm = bmesh.new(); bm.from_mesh(o.data)
     if any(len(e.link_faces) == 1 for e in bm.edges):
         bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)

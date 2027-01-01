@@ -52,6 +52,10 @@ Decoded"; Digimon names are written out in full there. The German of that game (
 nobody has read through; corrections are welcome. A language shows the English where it has nothing of its own. `lovec tools lang_rom <ROM> <file>` writes the texts of
 that game to begin a translation with.
 
+Digimon Story: Super Xros Wars Blue and Red are Japanese as well, and their texts are the same. `en/xrosblue-xrosred-texts.txt` and
+`de/xrosblue-xrosred-texts.txt` are machine translations that nobody has proofread; corrections are welcome. Lines that Lost Evolution has as
+well were taken from its texts. Names of Digimon, attacks and places are English in the German, too: that file leaves them out.
+
 Without a translation the engine shows what the ROM says. Files named `dwds.txt`, `dawn.txt`, `dusk.txt` (or `dwds-quests.txt` and so on) replace those texts; a name that begins
 with several games, `dawn-dusk-texts.txt`, counts for each of them. Files are read in the order of their names and the last one counts, so
 a small `dwds.txt` in the save folder corrects single lines of `dwds-texts.txt`. The ids are the places in the ROM:

@@ -12,8 +12,9 @@ marked "Changed on purpose" or "Ours" below.
 
 ## For the owner to decide or try
 
-- **Language of Super Xros Wars.** Both ROMs are Japanese, and nothing was translated. *Assumed:* their texts stay Japanese until the owner says
-  whether they should get an English and a German version like Lost Evolution, and where from.
+- **Translation of Super Xros Wars.** The English and the German are machine translations, checked for placeholders, names and terms, but nobody
+  who knows the game has read them. Whether somebody is he, she or it was often a guess, as the Japanese rarely says it. Words in pictures and
+  films are still Japanese.
 - **Zones of Lost Evolution that need the button.** 387 zones in its scripts are of the kind that in Super Xros Wars waits for the A button. The
   engine starts none of them in Lost Evolution. *Assumed:* nothing is changed there until somebody looked at some of them in the original.
 - **Mod "Digimon of Dawn and Dusk"** (World DS, `data/mods/dawndusk/`). World DS gives no answer to these points. *Assumed:*

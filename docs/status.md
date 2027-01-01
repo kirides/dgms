@@ -18,6 +18,6 @@
 | [Built-in mods](../data/mods/README.md) and mods of others | yes | yes | yes | no |
 
 Lost Evolution plays in the language of the settings with either ROM. The texts and pictures of the fan translation come with the engine, see [languages](../lang/README.md).
-Super Xros Wars has no translation yet: what people say, names and descriptions are Japanese, the menus of the engine are in the language of the settings.
+Super Xros Wars plays in English and German, too: machine translations that nobody has proofread. Words that are part of a picture or a film, such as the subtitles of the opening, stay Japanese.
 
 Assumptions and gaps are listed in [OPEN_QUESTIONS.md](../OPEN_QUESTIONS.md).

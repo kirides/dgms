@@ -242,6 +242,7 @@ function Title:enter()
   -- what remembers the game would keep all of it in memory
   require("src.ahead").stop()
   require("src.seamless").leave()
+  require("src.ui.landview").leave()
   require("src.places").clear()
   require("src.ui.battle.scan").reset()
   require("src.ui.battle.classic").reset()

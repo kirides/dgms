@@ -135,7 +135,7 @@ index b6d2671..d7c7c83 100644
  #ifdef LOG_ERRORS
  			if (r) {
 diff --git a/source/shared.h b/source/shared.h
-index 0f6a3d2..25b7c17 100644
+index 0f6a3d2..241a0ac 100644
 --- a/source/shared.h
 +++ b/source/shared.h
 @@ -53,7 +53,7 @@
@@ -146,4 +146,79 @@ index 0f6a3d2..25b7c17 100644
 +#define BUFFERS_NUM 1024 // Maximum amount of framebuffers objects usable: two for each canvas of LÖVE
  #ifdef HAVE_HIGH_FFP_TEXUNITS
  #define FFP_VERTEX_ATTRIBS_NUM 9 // Number of attributes used in ffp shaders
+ #else
+@@ -209,6 +209,7 @@ typedef struct texture {
+ 	uint8_t mip_count;
+ 	uint8_t ref_counter;
+ 	uint8_t faces_counter;
++	uint8_t mip_room; // the last level of a compressed texture that there is memory for
+ 	GLboolean use_mips;
+ 	GLboolean dirty;
+ 	GLboolean overridden;
+diff --git a/source/utils/gpu_utils.c b/source/utils/gpu_utils.c
+index 1e83d34..26d9d40 100644
+--- a/source/utils/gpu_utils.c
++++ b/source/utils/gpu_utils.c
+@@ -696,6 +696,13 @@ void gpu_alloc_compressed_texture(int32_t mip_level, uint32_t w, uint32_t h, Sce
+ 	const int mip_offset = gpu_get_compressed_mip_offset(mip_level, aligned_max_width, aligned_max_height, format);
+ 	const int tex_size = gpu_get_compressed_mipchain_size(mip_level, aligned_max_width, aligned_max_height, format);
+ 	const int mip_size = tex_size - mip_offset;
++	// With a filter for mipmaps, they will follow: room for all of them at once, and none has to move
++	int last_level = 0;
++	if (tex->use_mips) {
++		while ((MAX(aligned_max_width, aligned_max_height) >> last_level) > 1) {
++			last_level++;
++		}
++	}
+ 
+ 	int mip_count, tex_width, tex_height;
+ 	void *texture_data;
+@@ -706,7 +713,11 @@ void gpu_alloc_compressed_texture(int32_t mip_level, uint32_t w, uint32_t h, Sce
+ 
+ 		if (mip_count >= mip_level) {
+ 			texture_data = tex->data;
++		} else if (tex->mip_room >= mip_level) {
++			texture_data = tex->data;
++			mip_count = mip_level;
+ 		} else {
++			sceGxmTransferFinish(); // the levels before may still be on their way into what is moved and freed now
+ 			texture_data = vgl_realloc(tex->data, tex_size);
+ 			if (!texture_data) {
+ 				// Reallocation in the same mspace failed, try manually.
+@@ -723,7 +734,8 @@ void gpu_alloc_compressed_texture(int32_t mip_level, uint32_t w, uint32_t h, Sce
+ 		mip_count = mip_level;
+ 		tex_width = w;
+ 		tex_height = h;
+-		texture_data = gpu_alloc_mapped_for_gpu(tex_size);
++		texture_data = gpu_alloc_mapped_for_gpu(last_level ? gpu_get_compressed_mipchain_size(last_level, aligned_max_width, aligned_max_height, format) : tex_size);
++		tex->mip_room = last_level;
+ 	}
+ 
+ 	// Initializing texture data buffer
+@@ -746,7 +758,7 @@ void gpu_alloc_compressed_texture(int32_t mip_level, uint32_t w, uint32_t h, Sce
+ 				case SCE_GXM_TEXTURE_FORMAT_UBC2_ABGR:
+ 				case SCE_GXM_TEXTURE_FORMAT_UBC3_ABGR:
+ 				case SCE_GXM_TEXTURE_FORMAT_UBC5_GR:
+-					if (aligned_width == w && aligned_height == h && h <= 2048 && w <= 2048) {
++					if (aligned_width == w && aligned_height == h && h <= 2048 && w >= 8 && h >= 4 && w <= 2048) {
+ #ifdef TEXTURE_UPLOADS_SPEEDHACK
+ 						void *mapped_src = data;
+ #else
+@@ -764,7 +776,7 @@ void gpu_alloc_compressed_texture(int32_t mip_level, uint32_t w, uint32_t h, Sce
+ 					SwizzleTexDataETC1((uint8_t *)mip_data, (uint8_t *)data, 0, 0, ALIGNBLOCK(w, 4), ALIGNBLOCK(h, 4), ALIGNBLOCK(w, 4), ALIGNBLOCK(MIN(aligned_width, aligned_height), 4));
+ 					break;
+ 				case SCE_GXM_TEXTURE_FORMAT_PVRTII2BPP_ABGR:
+-					if (aligned_width == w && aligned_height == h && h <= 2048) {
++					if (aligned_width == w && aligned_height == h && h <= 2048 && w >= 8 && h >= 4) {
+ #ifdef TEXTURE_UPLOADS_SPEEDHACK
+ 						void *mapped_src = data;
+ #else
+@@ -779,7 +791,7 @@ void gpu_alloc_compressed_texture(int32_t mip_level, uint32_t w, uint32_t h, Sce
+ 					}
+ 					break;
+ 				default:
+-					if (aligned_width == w && aligned_height == h && h <= 2048) {
++					if (aligned_width == w && aligned_height == h && h <= 2048 && w >= 8 && h >= 4) {
+ #ifdef TEXTURE_UPLOADS_SPEEDHACK
+ 						void *mapped_src = data;
  #else

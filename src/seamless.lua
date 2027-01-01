@@ -15,6 +15,7 @@
 --   world:layers()               { { layer, x, y, below = drawn before the people }, ... } in the order they are drawn
 --   world:arrow(place, o)        is this object an arrow at an exit that is none any more?
 local Ghost = require("src.ghost")
+local Land = require("src.land")
 local Layers = require("src.ui.layers")
 local Places = require("src.places")
 local floor = math.floor
@@ -33,6 +34,10 @@ function S.region(content, index)
   end
 end
 
+-- The places of an area in 3D are one world where the mod is on. Without it one goes from place to place as ever, and only
+-- sees the land around.
+function S.landscape(content, land) return content.seamless and Land.region(content, land) or nil end
+
 -- A picture layer that shows only its parts of the world: everything else is asked of the layer itself
 local function only(l, parts)
   local image = l.numbers or l.image
@@ -49,8 +54,15 @@ local function only(l, parts)
   )
 end
 
+-- In 3D only the walls of the places around are needed, not their pictures
+local function bare(content, index)
+  local map = content.maps.load(index)
+  map.layers = {}
+  return map
+end
+
 function W:add(content, p)
-  local map = Places.make(content, p.place)
+  local map = (self.region.land and bare or Places.make)(content, p.place)
   local place = { data = p, map = map, layers = {}, behind = {}, x = p.x, y = p.y }
   for i, l in ipairs(map.layers) do
     if #p.parts > 0 then place.layers[i] = only(l, p.parts) end
@@ -68,6 +80,7 @@ function S.enter(content, region, index)
     end
     here:order()
     here.open = {}
+    here.ways = {}
     for i = 1, #region.open, 4 do
       local x, y, w, h = unpack(region.open, i, i + 3)
       for cy = y, y + h - 1 do
@@ -76,9 +89,12 @@ function S.enter(content, region, index)
         end
       end
     end
+    if region.land then here:bridge() end
   end
   here.shut = {}
-  here.index, here.place, here.map = index, here.at[index], here.at[index].map
+  here.index, here.place = index, here.at[index]
+  here.near = region.land and here:joined(index) or here.list
+  here.map = region.land and Places.load(content, index) or here.place.map
   local world = here
   world.blocked = function(x, y) return world:wall(x, y) end
   return world
@@ -132,12 +148,118 @@ end
 function W:shift(from, to) return self.at[from].x - self.at[to].x, self.at[from].y - self.at[to].y end
 function W:bounds() return -self.place.x, -self.place.y, self.region.w, self.region.h end
 
+-- The ground of two places may end a few px before each other. Around their exits the cells between both are opened.
+local AROUND = 12 -- cells
+-- px to one side and the other
+local BETWEEN = { { 8, 0 }, { 0, 8 }, { 16, 0 }, { 16, 8 }, { 16, -8 }, { 12, 12 }, { 12, -12 } }
+-- Where the landscape has more room between them than that, a path as wide as this is opened from the one to the other.
+local PATH = 18 -- px to each side
+-- The cells of place p that lie free around x, y (px of the world): { x, y, distance }, only those near the closest
+local function ground(p, x, y)
+  local list, best = {}, math.huge
+  for dy = -AROUND, AROUND do
+    for dx = -AROUND, AROUND do
+      local cx, cy = (floor(x / CELL) + dx) * CELL + CELL / 2, (floor(y / CELL) + dy) * CELL + CELL / 2
+      if not p.map.blocked(cx - p.x, cy - p.y) then
+        local far = math.sqrt((cx - x) ^ 2 + (cy - y) ^ 2)
+        list[#list + 1], best = { cx, cy, far }, math.min(best, far)
+      end
+    end
+  end
+  local near = {}
+  for _, c in ipairs(list) do
+    if c[3] < best + 40 then near[#near + 1] = c end
+  end
+  return near
+end
+
+-- pair: the two places it joins, it is closed while the story keeps one of them shut
+function W:strip(a, b, pair)
+  local dx, dy = b[1] - a[1], b[2] - a[2]
+  local long = dx * dx + dy * dy
+  for cy = floor((math.min(a[2], b[2]) - PATH) / CELL), floor((math.max(a[2], b[2]) + PATH) / CELL) do
+    for cx = floor((math.min(a[1], b[1]) - PATH) / CELL), floor((math.max(a[1], b[1]) + PATH) / CELL) do
+      local x, y = cx * CELL + CELL / 2, cy * CELL + CELL / 2
+      local at = long > 0 and math.max(0, math.min(1, ((x - a[1]) * dx + (y - a[2]) * dy) / long)) or 0
+      if (a[1] + dx * at - x) ^ 2 + (a[2] + dy * at - y) ^ 2 < PATH * PATH then
+        local cell = cy * self.region.w + cx
+        self.ways[cell] = self.ways[cell] or {}
+        table.insert(self.ways[cell], pair)
+      end
+    end
+  end
+end
+
+-- The shortest way from the exit of one place to where one arrives in the next
+function W:path(p, x1, y1, q, x2, y2)
+  local a, b, least
+  local there = ground(q, x2, y2)
+  for _, c in ipairs(ground(p, x1, y1)) do
+    for _, d in ipairs(there) do
+      local far = math.sqrt((c[1] - d[1]) ^ 2 + (c[2] - d[2]) ^ 2) + (c[3] + d[3]) / 2
+      if not least or far < least then
+        a, b, least = c, d, far
+      end
+    end
+  end
+  if not a then return end
+  local pair = { p.data.place, q.data.place }
+  self:strip({ x1, y1 }, a, pair)
+  self:strip(a, b, pair)
+  self:strip(b, { x2, y2 }, pair)
+end
+
+function W:bridge()
+  local function free(p, x, y) return not p.map.blocked(x - p.x, y - p.y) end
+  for _, p in ipairs(self.list) do
+    for k, to in pairs(p.data.joins) do
+      local t, q, e = p.map.info.triggers[k], self.at[to], p.map.info.exits[k]
+      local ax, ay = self.content.maps.arrival(e.map, e.trigger)
+      if ax then
+        self:path(p, p.x + (t.x1 + t.x2 + 1) * CELL / 2, p.y + (t.y1 + t.y2 + 1) * CELL / 2, q, q.x + ax, q.y + ay)
+      end
+      local mx, my = floor((p.x / CELL) + (t.x1 + t.x2) / 2), floor((p.y / CELL) + (t.y1 + t.y2) / 2)
+      for cy = my - AROUND, my + AROUND do
+        for cx = mx - AROUND, mx + AROUND do
+          local x, y = cx * CELL + CELL / 2, cy * CELL + CELL / 2
+          for _, d in ipairs(BETWEEN) do
+            local x1, y1, x2, y2 = x - d[1], y - d[2], x + d[1], y + d[2]
+            if free(p, x1, y1) and free(q, x2, y2) or free(q, x1, y1) and free(p, x2, y2) then
+              self.open[cy * self.region.w + cx] = true
+            end
+          end
+        end
+      end
+    end
+  end
+end
+
+-- The places that an exit joins to this one, on whichever side it is. In 3D the places lie where the landscape has them, and
+-- some of them touch without an exit, like the platform of a boss that only a teleporter leads to: one must not walk over.
+-- (Of the 2D worlds tests/check_seamless.lua makes sure that no two places touch so.)
+function W:joined(index)
+  local list = {}
+  for _, p in ipairs(self.list) do
+    for _, pair in ipairs({ { self.at[index], p.data.place }, { p, index } }) do
+      for _, to in pairs(pair[1].data.joins) do
+        if to == pair[2] and p.data.place ~= index and list[#list] ~= p then list[#list + 1] = p end
+      end
+    end
+  end
+  return list
+end
+
 -- One may walk where any of the places lets one: the walls of a place that lie on the ground of the next are none
 function W:wall(x, y)
   if not self.map.blocked(x, y) then return false end
   local px, py = x + self.place.x, y + self.place.y
-  for _, p in ipairs(self.list) do
+  for _, p in ipairs(self.near) do
     if p ~= self.place and not self.shut[p.data.place] and not p.map.blocked(px - p.x, py - p.y) then return false end
+  end
+  local cell = floor(py / CELL) * self.region.w + floor(px / CELL)
+  for _, pair in ipairs(self.ways[cell] or {}) do
+    local ours = pair[1] == self.index or pair[2] == self.index
+    if ours and not self.shut[pair[1]] and not self.shut[pair[2]] then return false end
   end
   return not self:opened(px, py)
 end
@@ -239,7 +361,7 @@ function W:neighbours(state)
     for k, v in pairs(o) do
       c[k] = v
     end
-    c.x, c.y, c.slot, c.beyond = o.x + dx, o.y + dy, nil, true
+    c.x, c.y, c.slot, c.beyond = o.x + dx, o.y + dy, nil, index
     out[#out + 1] = c
   end
   for _, p in ipairs(self.list) do

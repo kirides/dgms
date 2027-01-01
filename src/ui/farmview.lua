@@ -166,7 +166,7 @@ local function make(w, i, n, deed)
   end
   if s and content.menuSprite then content.menuSprite(s.sign[1]) end
   Native.pause()
-  w.map, w.places = Picture.load(n) -- last: these pictures are freed by hand
+  w.map, w.places = Picture.load(n, true) -- last: these pictures are freed by hand
 end
 
 function V:drop()
@@ -248,7 +248,7 @@ function V:loadFarm(leaving)
       if w and w.map and w.n == n then
         self.map, self.places = w.map, w.places
       else
-        self.map, self.places = Picture.load(n)
+        self.map, self.places = Picture.load(n, true)
       end
     end
     self.number, self.from, self.cam, self.sight, self.tour, self.actors = n, self.i, nil, nil, nil, {}
@@ -503,11 +503,12 @@ local function bubble(self, s, x, y)
   end
 end
 
-local function inside(self)
+-- fine: so many px of the canvas are one of it
+local function inside(self, fine)
   lg.clear(0.1, 0.16, 0.14, 1)
   local cx, cy = axis(self.cam[1], U.w, self.map.w), axis(self.cam[2], U.h, self.map.h)
   if self.stage then
-    self.stage:draw(cx, cy, U.w, U.h)
+    self.stage:draw(cx, cy, U.w, U.h, fine)
     local t = self.stage.text
     over(self, t and function()
       local n, m = self.stage:written(), self.deed.m
@@ -521,7 +522,7 @@ local function inside(self)
     return
   end
   self.bubble = self.bubble or function(s, x, y) return bubble(self, s, x, y) end
-  Picture.draw(self.map, self.spots, cx, cy, self.ticks, nil, self.bubble)
+  Picture.draw(self.map, self.spots, cx, cy, self.ticks, nil, self.bubble, U.w, U.h, fine)
   over(self)
   if self.done and self.deed then result({ unpack(self.deed.lines, 2) }, self.deed.lines[1], self.done) end
 end
@@ -529,19 +530,28 @@ end
 -- Draws the picture in it, see Scenes.prepare
 function V:prepare()
   if self.alpha == 0 or not (self.map and self.places) then return end
-  if not self.canvas then
-    self.canvas = lg.newCanvas(U.w, U.h, { dpiscale = 1 })
+  local _, _, _, _, k = V.rect()
+  -- in 3D as fine as the window shows it, else in the px of the original
+  local fine = Picture.land(self.map) and math.max(1, math.ceil(k * View.density() - 0.01)) or 1
+  if not self.canvas or self.fine ~= fine then
+    if self.canvas then self.canvas:release() end
+    self.fine = fine
+    self.canvas = lg.newCanvas(U.w * fine, U.h * fine, { dpiscale = 1 })
     self.canvas:setFilter("nearest", "nearest")
   end
   local old = lg.getCanvas()
   lg.push("all")
   lg.reset()
   lg.setCanvas(self.canvas)
-  inside(self)
+  lg.scale(fine)
+  inside(self, fine)
   lg.setCanvas(old)
   lg.pop()
-  local _, _, _, _, k = V.rect()
-  self.image, self.times = View.enlarge(self.canvas, k)
+  if fine > 1 then
+    self.image, self.times = self.canvas, fine
+  else
+    self.image, self.times = View.enlarge(self.canvas, k)
+  end
 end
 
 -- covered: another screen lies above the field, so the window must stay below it
@@ -560,7 +570,7 @@ function V:draw(covered)
   end
   if covered then
     lg.setColor(1, 1, 1, self.alpha)
-    lg.draw(self.canvas, x, y, 0, k)
+    lg.draw(self.canvas, x, y, 0, k / self.fine)
   else
     View.screen(image, x, y, k, self.alpha, times)
   end

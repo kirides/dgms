@@ -14,6 +14,16 @@ local S = {
   bossArt = true, -- the only enemy of a story battle keeps its battle sprite all the same
   reflections = true,
   models = "high", -- figures of resource packs in battle: "off", "sprites", or how fine the 3D models are (src/model.lua)
+  lands = "high", -- places in 3D, where a resource pack has them: "off", or how fine (src/land.lua)
+  landsOn = "high", -- what it was before it was switched off, see S.flat
+  walkers = true, -- Digimon and people in those places as 3D models, where a resource pack has them
+  outline = "high", -- a dark line around all 3D models, in battle and in those places: "off", "low": only that, "high": also
+  -- at arms before the body, and with shadows as in anime (src/model.lua)
+  glass = "refractions", -- of those places: "simple": opaque, "translucent" or "refractions", see src/ui/glass.lua
+  pfx = "high", -- what shines in those places: "off": it only has its colour, "low", "medium" or "high", see src/ui/glow.lua
+  landView = "free", -- they are seen in perspective and the player can turn the camera, "deep": he can't, or "straight" as
+  -- in the original
+  landScale = 1, -- px of the picture in 3D for each px of the screen: fewer are faster. All else stays sharp
   partyCards = false,
   farm = false,
   farmEvents = true,
@@ -38,9 +48,11 @@ local S = {
   places = 32, -- MB of graphics memory for the places left behind, see src/places.lua
 }
 if love ~= nil and love._os == "Android" then
-  S.fullscreen, S.fps, S.models = true, 60, "low"
+  S.fullscreen, S.fps, S.models, S.lands, S.outline = true, 60, "low", "low", "low"
+  S.glass, S.pfx = "translucent", "low" -- the weak ones have "simple" and "off" all the same
 elseif love ~= nil and love._os == "Vita" then
-  S.fullscreen, S.reflections, S.models = true, false, "low" -- what we add to the picture costs memory, and there is little
+  S.outline, S.glass, S.pfx = "low", "simple", "off"
+  S.fullscreen, S.reflections, S.models, S.lands = true, false, "low", "low" -- what we add to the picture costs memory, and there is little
 end
 local FILE = "settings.lua"
 S.cppText, S.cppSprites, S.cppBoxes = true, true, true -- drawing in C++, see src/core/cdraw.lua
@@ -49,7 +61,9 @@ if love ~= nil and love._os == "Vita" then
 elseif require("src.web").on or love ~= nil and (love._os == "Android" or love._os == "iOS") then
   S.places = 16
 end
-if require("src.web").on then S.models = "low" end
+if require("src.web").on then
+  S.models, S.lands, S.outline, S.glass, S.pfx = "low", "low", "low", "simple", "off"
+end
 if love ~= nil and (love._os == "Vita" or love._os == "Android" or love._os == "iOS") then S.compress = true end
 
 local VOLUMES = { { 0, "choice.off" }, { 0.3, "choice.quiet" }, { 0.6, "choice.normal" }, { 1, "choice.loud" } }
@@ -108,6 +122,53 @@ S.list = {
       { "high", "choice.figures.high" },
     },
   },
+  {
+    key = "lands",
+    label = "setting.lands",
+    choices = {
+      { "off", "choice.off" },
+      { "plain", "choice.lands.plain" },
+      { "low", "choice.figures.low" },
+      { "medium", "choice.figures.medium" },
+      { "high", "choice.figures.high" },
+    },
+  },
+  { key = "walkers", label = "setting.walkers", choices = SWITCH },
+  {
+    key = "outline",
+    label = "setting.outline",
+    choices = { { "off", "choice.off" }, { "low", "choice.outline.low" }, { "high", "choice.outline.high" } },
+  },
+  {
+    key = "glass",
+    label = "setting.glass",
+    choices = {
+      { "simple", "choice.glass.simple" },
+      { "translucent", "choice.glass.translucent" },
+      { "refractions", "choice.glass.refractions" },
+    },
+  },
+  {
+    key = "pfx",
+    label = "setting.pfx",
+    choices = {
+      { "off", "choice.off" },
+      { "low", "choice.pfx.low" },
+      { "medium", "choice.pfx.medium" },
+      { "high", "choice.pfx.high" },
+    },
+  },
+  {
+    key = "landView",
+    label = "setting.landView",
+    choices = {
+      { "straight", "choice.land.straight" },
+      { "deep", "choice.land.deep" },
+      { "free", "choice.land.free" },
+      { "behind", "choice.land.behind" },
+    },
+  },
+  { key = "landScale", label = "setting.landScale", choices = { SIZES[1], SIZES[2], SIZES[3] } },
   { key = "farm", label = "setting.farm", choices = SWITCH },
   { key = "farmEvents", label = "setting.farmEvents", choices = SWITCH },
   { key = "partyCards", label = "setting.partyCards", choices = SWITCH },
@@ -162,6 +223,10 @@ S.list[#S.list + 1] = {
   label = "setting.perf",
   choices = { { "off", "choice.off" }, { "fps", "choice.perf.fps" }, { "all", "choice.perf.all" } },
 }
+
+S.landsOn = S.lands
+-- Places in 3D off, and on again as they were
+function S.flat() S.set("lands", S.lands == "off" and S.landsOn or "off") end
 
 S.started = {}
 local function start()
@@ -225,6 +290,7 @@ end
 
 function S.set(key, value)
   S[key] = value
+  if key == "lands" and value ~= "off" then S.landsOn = value end
   apply()
   S.save()
 end
@@ -250,6 +316,7 @@ function S.save()
       type(S[item.key]) == "string" and ("%q"):format(S[item.key]) or tostring(S[item.key])
     )
   end
+  out[#out + 1] = ("  landsOn = %q,\n"):format(S.landsOn)
   local off = {}
   for k in pairs(Fixes.off) do
     off[#off + 1] = ("[%q] = true"):format(k)
@@ -286,6 +353,10 @@ function S.load()
     for _, c in ipairs(item.choices) do
       if data[item.key] == c[1] then S[item.key] = c[1] end
     end
+  end
+  if S.lands ~= "off" then S.landsOn = S.lands end
+  for _, c in ipairs(S.item("lands").choices) do
+    if S.lands == "off" and c[1] ~= "off" and data.landsOn == c[1] then S.landsOn = c[1] end
   end
   start()
   Fixes.off = {}

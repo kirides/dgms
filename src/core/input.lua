@@ -197,6 +197,31 @@ function I.move()
   return x / len, y / len
 end
 
+-- The right stick, for a camera; on the Vita it does something else, see data/input.lua
+function I.second()
+  if love._os == "Vita" then return 0, 0 end
+  local x, y = 0, 0
+  for id, v in pairs(axes) do
+    if id:find(":rightx$") then x = math.abs(v) > math.abs(x) and v or x end
+    if id:find(":righty$") then y = math.abs(v) > math.abs(y) and v or y end
+  end
+  local len = math.sqrt(x * x + y * y)
+  if len <= Config.deadzone then return 0, 0 end
+  local out = math.min(1, (len - Config.deadzone) / (1 - Config.deadzone)) / len
+  return x * out, y * out
+end
+
+-- How far two fingers on the screen are from each other, nil if there are not two
+function I.pinch()
+  local a, b
+  for _, f in pairs(I.fingers) do
+    if f.nowX and not f.stick then
+      a, b = b, f
+    end
+  end
+  return a and math.sqrt((a.nowX - b.nowX) ^ 2 + (a.nowY - b.nowY) ^ 2) or nil
+end
+
 -- LÖVE events -----------------------------------------------------------------
 function I.keypressed(scancode, isRepeat, key)
   used()

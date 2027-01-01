@@ -18,7 +18,7 @@ import zlib
 
 FIRST = ["mod.lua", "main.lua", "resources.lua"]
 KEEP = 0.75  # compressed only when no more than this share of it is left
-FILES, LARGEST, ALL = 10000, 32 << 20, 1 << 30  # as in src/modding/packs.lua
+FILES, LARGEST, ALL = 10000, 32 << 20, 2 << 30  # as in src/modding/packs.lua
 
 
 def allowed(path):

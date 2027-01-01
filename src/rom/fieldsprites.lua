@@ -191,6 +191,33 @@ function M.height(sp, f)
   return (f.ay - top) / (sp.scale or 1)
 end
 
+-- The middle of what is visible of an animation, from the feet on: an arrow lies beside its place. Kept in the sprite.
+function M.middle(sp, anim)
+  sp.middles = sp.middles or {}
+  local at = sp.middles[anim]
+  if at then return at[1], at[2] end
+  at = { 0, 0 }
+  for _, f in ipairs(sp.anims[anim] or sp.anims[0] or {}) do
+    local seen = M.box(sp, f.frame):gsub("...(.)", "%1")
+    local left, right, top, last = sp.w, -1, nil, nil
+    for y = 0, #seen / sp.w - 1 do
+      local row = seen:sub(y * sp.w + 1, (y + 1) * sp.w)
+      local from = row:find("[^%z]")
+      if from then
+        left, right = math.min(left, from - 1), math.max(right, #row:match("^(.*[^%z])") - 1)
+        top, last = top or y, y
+      end
+    end
+    if top then -- an arrow blinks, and is empty in between
+      local scale = sp.scale or 1
+      at = { ((left + right + 1) / 2 - f.ax) / scale, ((top + last + 1) / 2 - f.ay) / scale }
+      break
+    end
+  end
+  sp.middles[anim] = at
+  return at[1], at[2]
+end
+
 -- Where a bubble stands over somebody, from the feet on: at the upper right corner of the figure as its file tells it
 -- (World DS 0x020B17B4, Dawn 0x0202B6E8), in Lost Evolution at a place of its own. Pictures of mods have no such
 -- numbers, there it is the visible part. f: the picture shown

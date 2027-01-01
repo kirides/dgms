@@ -12,6 +12,8 @@ local Picture = require("src.ui.farmpicture")
 local App = require("src.app")
 local St = require("src.state")
 local Farm = require("src.farm")
+local Land = require("src.land")
+local Settings = require("src.settings")
 local Evolve = require("src.evolve")
 local Quests = require("src.quests")
 local Chat = require("src.chat")
@@ -792,6 +794,8 @@ function F:pressed(a, isRepeat)
     end
   elseif a == "secondary" or a == "menu" then
     self:back()
+  elseif a == "flat" then
+    if Land.has(App.content, Picture.number(self.i), "farms") then Settings.flat() end
   elseif #App.state.farms > 1 and #self.stack == 1 then
     self:switch((a == "left" or a == "tab_prev") and -1 or 1)
   end
@@ -988,7 +992,7 @@ function F:drawIsland(map, places, free, row)
       lg.setColor(1, 0.85, 0.2)
       lg.printf("!", x - 10, y - U.character - 14, 20, "center")
     end
-  end)
+  end, free / zoom, H / zoom, zoom * View.density())
   for _, s in ipairs(tool and self.spots or {}) do
     if s.m then tool:bar(s.m, s.x / zoom, s.y / zoom) end
   end

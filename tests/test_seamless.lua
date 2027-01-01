@@ -128,4 +128,34 @@ assert(v.blocked(2, 20) and not v:other(2, 20))
 
 S.leave()
 assert(batches == 0 and freed == 2)
+
+-- Places that lie apart: a way from the exit of the one to where one arrives in the other, and nothing beside it
+region = { id = "apart", w = 260, h = 60, arrows = {}, open = {}, places = {} }
+region.places[1] = { place = 1, x = 0, y = 0, joins = { [2] = 2 }, parts = {} }
+region.places[2] = { place = 2, x = 120, y = 0, joins = { [0] = 1 }, parts = {} }
+w = S.enter(content, region, 1)
+assert(w.blocked(100, 20))
+w:path(w.at[1], 70, 20, w.at[2], 126, 20)
+for px = 20, 180 do
+  assert(not w.blocked(px, 20), px)
+end
+assert(w.blocked(100, 50), "nothing beside it")
+w.shut[2] = true
+assert(w.blocked(100, 20), "closed with its place")
+S.leave()
+
+-- In 3D the places lie where the landscape has them. 3 lies on the edge of 2 and no exit joins them, but one leads there from 1
+region = { id = "land", land = {}, w = 260, h = 60, arrows = {}, open = {}, places = {} }
+region.places[1] = { place = 1, x = 0, y = 0, joins = { [2] = 2 }, parts = {} }
+region.places[2] = { place = 2, x = 60, y = 0, joins = {}, parts = {} }
+region.places[3] = { place = 3, x = 120, y = 0, joins = {}, parts = {} }
+maps[3] = place(3, {}, {})
+package.loaded["src.places"].load = function(_, i) return maps[i] end
+content.maps = { load = function(i) return maps[i] end, arrival = function() end }
+w = S.enter(content, region, 2)
+assert(not w.blocked(2, 20), "the exit of the other side counts, too")
+assert(not w.blocked(70, 20) and w.blocked(78, 20), "no way over to a place that no exit joins")
+w = S.enter(content, region, 1)
+assert(not w.blocked(78, 20) and w.blocked(178, 20))
+S.leave()
 print("ok")

@@ -159,8 +159,15 @@ local function figure(self, o)
   return id and content.fieldSprite and content.fieldSprite(id) or nil
 end
 
-local function sprite(self, o, x, y)
+local function sprite(self, o, x, y, model)
   local sp = figure(self, o)
+  if model and sp and o.mon and o.dir < 16 then
+    local who = o.model or {}
+    o.model = who
+    who.number, who.sprite, who.glow = App.content.species[self.deed.m.id].walker, sp, o.glow
+    who.dir, who.walking = o.dir % 8, o.walking and not o.fixed or o.dir >= 8
+    if model(who, x, y, self.ticks_ / 60) then return end
+  end
   G.lifted(o.glow)
   if sp then
     G.fieldSprite(sp, o.dir + (o.walking and not o.fixed and o.dir < 8 and 8 or 0), self.ticks_, x, y, nil, o.image)
@@ -171,7 +178,8 @@ local function sprite(self, o, x, y)
 end
 
 -- Draws the picture from cx, cy on, and what is on the screen itself in the middle of a window of w x h
-function S:draw(cx, cy, w, h)
+-- fine: see Picture.draw
+function S:draw(cx, cy, w, h, fine)
   local list, bubbles = {}, App.content.emotes
   for _, o in pairs(self.field.slots) do
     if not o.hidden then
@@ -179,7 +187,7 @@ function S:draw(cx, cy, w, h)
         at = { math.floor(o.x), math.floor(o.y) },
         depth = o.depth,
         o = o,
-        draw = function(x, y) sprite(self, o, x, y) end,
+        draw = function(x, y, model) sprite(self, o, x, y, model) end,
       }
     end
   end
@@ -190,7 +198,7 @@ function S:draw(cx, cy, w, h)
     local sp = figure(self, s.o)
     local across, up = Sprites.corner(sp, sp and Sprites.at(sp, s.o.dir % 8, 0))
     G.fieldSprite(bubbles, e.n, math.min(e.ticks, anim.length - 1), x + across, y + up)
-  end)
+  end, w, h, fine)
   for _, p in ipairs(self.effects) do
     G.fieldSprite(
       p.sprite,

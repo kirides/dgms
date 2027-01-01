@@ -125,22 +125,60 @@ return function(add)
   -- Files that were looked at already. To read them all takes long where there are many, so a resource pack is only looked
   -- at while somebody works on it: in a folder, and the first ones. Later a file that is no good is noted in the log, and
   -- the game keeps its own picture.
-  local checked, left = {}, Packs.isPacked(id) and 0 or 40
+  local small = love and (love._os == "Vita" or love._os == "Android") -- nobody works on packs there, and 40 models take 10 s
+  local checked, left = {}, (small or Packs.isPacked(id)) and 0 or 40
   local function look(key)
     if checked[key] or left == 0 then return false end
     checked[key], left = true, left - 1
     return true
+  end
+  -- An area in 3D, see src/land.lua: a table in a file beside its meshes
+  function add.land(d)
+    local folder = d.file:match("^(.*/)") or ""
+    local ok, area = pcall(Manifest.data, Packs.read(id, d.file) or error("there is no file " .. d.file, 0))
+    if not ok then error(d.file .. ": " .. tostring(area), 0) end
+    local wrong = require("src.land").check(area)
+    if wrong then error(d.file .. ": " .. wrong, 0) end
+    area.arrows = d.arrows
+    for _, kind in ipairs({ "built", "flat" }) do
+      area[kind] = {}
+      for _, sprite in ipairs(d[kind] or {}) do
+        area[kind][sprite] = true
+      end
+    end
+    area.read = function(name) return Packs.read(id, folder .. name) end
+    area.source = function(name) return Packs.source(id, folder .. name) end
+    for _, level in ipairs(require("src.land").LEVELS) do -- a pack for a small device has only some of them
+      if area[level] and not Packs.has(id, folder .. area[level][1].file) then area[level] = nil end
+    end
+    if not require("src.land").files(area, "high") then error(d.file .. ": its meshes are missing", 0) end
+    local list = {}
+    for i, l in ipairs(content.lands or {}) do
+      list[i] = l
+    end
+    table.insert(list, 1, area) -- the later mod counts
+    set(content, "lands", list)
   end
   function add.art(kind, number, art)
     if not content.modArt then
       set(
         content,
         "modArt",
-        { figures = {}, walkers = {}, faces = {}, icons = {}, pictures = {}, looks = {}, items = {} }
+        {
+          figures = {},
+          walkers = {},
+          faces = {},
+          icons = {},
+          pictures = {},
+          looks = {},
+          items = {},
+          bodies = {},
+          things = {},
+        }
       )
     end
-    if type(art) == "table" and art.file then
-      if not Packs.has(id, art.file) then error("there is no file " .. art.file, 0) end
+    if type(art) == "table" and (art.file or kind == "bodies" or kind == "things") then
+      if art.file and not Packs.has(id, art.file) then error("there is no file " .. art.file, 0) end
       art.read = function(name) return Packs.read(id, name) end
       local levels, there = { "high", "medium", "low", "lowest" }, false
       for _, name in ipairs(levels) do
@@ -166,8 +204,8 @@ return function(add)
         end
       end
       if art.model then art.model.read = art.read end
-      local key = kind .. " " .. art.file
-      if love and love.image and (not art.over or look(key)) then
+      local key = art.file and kind .. " " .. art.file
+      if key and love and love.image and (not art.over or look(key)) then
         local ok, why = require("src.modding.art").make(kind, art)
         if not ok then error(art.file .. ": " .. why, 0) end
       end

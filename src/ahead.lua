@@ -73,7 +73,7 @@ local function exits(content, field)
     local index, t = e.map, info.triggers[k]
     if maps.instead then index = maps.instead(index, e.trigger, flags) end
     local d = index and maps.info(index)
-    if d and d.picture and not (field.world and field.world.at[index]) then
+    if d and d.picture and not (field.world and not field.world.region.land and field.world.at[index]) then
       local far = math.huge
       if t and t.x1 then
         far = math.abs((t.x1 + t.x2) * 4 - field.p.x) + math.abs((t.y1 + t.y2) * 4 - field.p.y)

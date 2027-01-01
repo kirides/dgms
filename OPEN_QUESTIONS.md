@@ -85,8 +85,8 @@ Different on purpose, or assumed:
 
 ## Digimon Story: Super Xros Wars Blue and Red (2027-01-01, first version)
 
-An automatic player has gone through the story of both, up to the last large battle and into the areas after it. As with Lost Evolution it
-jumped to doors and people, and its enemies were weakened, so the order of the story is proven, how hard it is is not.
+An automatic player has gone through the story of both, over the last battles to the ending and the staff roll, and on into the time after it.
+As with Lost Evolution it jumped to doors and people, and its team was far too strong, so the order of the story is proven, how hard it is is not.
 All 43 quests of each game were run through by the scripts alone, three of them open only after the ending.
 
 6000 random attacks were given to the routine of the original (0x021F5BFC) in melonDS and to `src/sxcombat.lua`: hits, criticals and damage are the

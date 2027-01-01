@@ -70,7 +70,7 @@ function E:go(answer)
   local q = self.script:resume(answer)
   self.request, self.busy = q, q.type ~= "idle" and q.type ~= "stop"
   local ending = App.content and App.content.game.maps and App.content.game.maps.ending
-  if ending and q.type == "stop" and App.state.map == ending.map then
+  if ending and q.type == "stop" and App.state.map == ending.map or self.over and not self.busy then
     return Scenes.switch(require("src.scenes.title").new())
   end
   -- it would stand in the way of the player
@@ -684,8 +684,13 @@ function E:soundLeft(n) return Sound.left(n) end
 function E:hush(n) Sound.stop(n) end
 function E:save() return Saves.write(App.state, App.content) end
 -- Lost Evolution: the story is over. Saves the game so that it goes on at home; `maps.ending` of the game says where.
+-- In Super Xros Wars one is there already. The title screen follows in both.
 function E:cleared()
   local st, home = App.state, App.content.game.maps.ending
+  if not home then
+    self.over = true
+    return self:save()
+  end
   local map, pos, behind = st.map, st.pos, st.behind
   st.map, st.pos, st.behind = home.home, { App.content.maps.arrival(home.home, home.trigger) }, nil
   Saves.write(st, App.content)

@@ -13,11 +13,12 @@ local Rules = require("data.rules")
 local Num = require("src.num")
 local Ails = require("src.ails")
 local World = require("src.sxworld")
+local State = require("src.state")
 local L = setmetatable({}, { __index = Combat })
 
 L.rear = true -- those who wait in other games stand behind the team here, and act
 L.friends = true -- a battle does not change friendship
-function L.hits() return 1 end
+function L.hits(skill) return skill.parts and #skill.parts or 1 end
 
 local body = Combat.body
 local function friendship(m) return m.enemy and 0 or m.loyalty or Rules.loyalty end
@@ -96,6 +97,49 @@ function L.clear(units)
   Combat.clear(units)
   for _, m in ipairs(units) do
     m.sx, m.again, m.left, m.sings = nil, nil, nil, nil
+    m.finale, m.sure = nil, nil
+  end
+end
+
+-- The last boss has rules of its own, see `finale` in data/games/xrosblue/game.lua
+local function finale(content, units)
+  local def, boss = content.game and content.game.finale, nil
+  for _, m in ipairs(units) do
+    if def and m.enemy and m.id == def.id then boss = m end
+  end
+  if not boss then return nil end
+  local skill, parts = content.skills[def.strikes[1]], {}
+  for id = def.strikes[1], def.strikes[2] do
+    parts[#parts + 1] = content.skills[id]
+  end
+  local function text(i) return content.message(def.texts[1], def.texts[i]) end
+  local f = { round = 0, calls = text(2), warns = text(4) }
+  f.into = content.species[def.into].wild
+  f.skills = State.skills(content, f.into, 99)
+  f.all = { parts = parts, all = true, targets = 31, name = text(3) .. " " .. skill.name }
+  setmetatable(f.all, { __index = skill })
+  boss.finale = f
+  for _, m in ipairs(units) do
+    m.sure = not m.enemy and m.id == def.ally or nil
+  end
+  return f
+end
+
+-- After a turn: what somebody says, and whether the boss has changed
+function L.after(a, units)
+  local f = a.finale
+  if not f or a.hp <= 0 or (a.left or 0) > 0 then return nil end
+  if not f.changed and a.hp < math.floor(a.stats.hp / 2) then
+    f.changed = true
+    for _, k in ipairs({ "atk", "def", "spirit", "spd" }) do
+      a.stats[k] = f.into[k]
+    end
+    a.level, a.times, a.skills, a.weights = f.into.level, f.into.times, f.skills, f.into.weights
+    return a.name .. ": " .. f.calls, true
+  end
+  if f.round % 4 ~= 2 then return nil end
+  for _, m in ipairs(units) do
+    if m.sure and m.hp > 0 then return m.name .. ": " .. f.warns end
   end
 end
 
@@ -110,7 +154,7 @@ function L.begin(content, units)
     local own = wild or content.species[m.id].base or {} -- without what is worn, which counts in another way
     m.dodge, m.aim = own.eva, own.aim
   end
-  units.acted = {}
+  units.acted, units.finale = {}, finale(content, units)
 end
 
 -- The EXP is shared by those of the six who still stand, the money is not (0x021F5DB8)
@@ -179,6 +223,7 @@ function L.next(units)
   local m = waiting(units, units.acted, units.first)
   if not m then
     units.acted, units.first = {}, nil
+    if units.finale then units.finale.round = units.finale.round + 1 end
     m = waiting(units, units.acted)
   end
   if not m then return nil end
@@ -318,6 +363,7 @@ end
 -- 0x021F55D4
 local function critical(a, skill, rng)
   if skill.plain then return false end
+  if a.sure then return roll(rng, 101) < 91 end
   return skill.crit + 1 + cut(a.level / 16) + cut(friendship(a) / 75) + gear(a, "crit") >= roll(rng, 101)
 end
 
@@ -473,10 +519,31 @@ local function works(a, m, skill, e, rng, r, side, own)
   end
 end
 
+local function anyone(list, rng)
+  local out = {}
+  for _, m in ipairs(list) do
+    if m.hp > 0 then out[#out + 1] = m end
+  end
+  return #out > 0 and out[rng(#out)] or nil
+end
+
 -- side: those it was aimed at; side.behind: somebody stands there with whom one can trade places
 function L.use(a, skill, targets, rng, side)
   local r, hit, struck = {}, {}, false
   a = body(a)
+  if skill.parts then -- each on somebody else (0x021FE78C)
+    r.strikes = {}
+    for _, part in ipairs(skill.parts) do
+      local m, from = anyone(targets, rng), #r + 1
+      if not m then break end
+      for _, one in ipairs(L.use(a, part, { m }, rng, side)) do
+        r[#r + 1] = one
+      end
+      local after = { { who = m, hp = m.hp, sp = m.sp, status = m.status } }
+      r.strikes[#r.strikes + 1] = { on = { m }, from = from, to = #r, after = after }
+    end
+    return r
+  end
   if a.sp and a.sp >= 0 then a.sp = math.max(0, a.sp - L.cost(a, skill)) end
   local own = (targets[1] and targets[1].enemy or false) == (a.enemy or false)
   for _, e in ipairs(skill.does or NONE) do
@@ -557,16 +624,12 @@ function L.fleesNow(m, rng)
     and rng(100) <= (m.slips or 0) + gear(m, "run")
 end
 
-local function anyone(list, rng)
-  local out = {}
-  for _, m in ipairs(list) do
-    if m.hp > 0 then out[#out + 1] = m end
-  end
-  return #out > 0 and out[rng(#out)] or nil
-end
-
 -- One of its skills by how often it uses them, on anybody who stands (0x0221463C)
 function L.choose(a, own, foes, _, rng)
+  if a.finale and a.finale.round % 4 == 3 then
+    a.left = 0
+    return a.finale.all, anyone(foes, rng)
+  end
   local n, list = roll(rng, 100), a.skills or NONE
   local pick = list[1] or L.PLAIN
   for _, s in ipairs(list) do

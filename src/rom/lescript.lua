@@ -237,7 +237,10 @@ end)
 on(13, function(s, _, a) test(s, a, false) end) -- a button is held
 on(14, function() pause(30) end) -- wait for a button
 on(33, function(s, _, a) test(s, a, false) end)
-on(21, function(s, v, a) test(s, a, COMPARE[rshift(a[2], 12)](s.locals[band(a[2], 0xFFF)] or 0, v(3))) end)
+on(21, function(s, v, a)
+  local which = v(2) -- may itself be in a local variable, as before the ending of Super Xros Wars
+  test(s, a, COMPARE[band(rshift(which, 12), 0xF)](s.locals[band(which, 0xFF)] or 0, v(3)))
+end)
 on(47, function(s, v, a) test(s, a, has(s, v(2)) == (v(3) ~= 0)) end)
 on(48, function(s, _, a)
   local ok = true

@@ -73,6 +73,10 @@ return {
   },
   without = { stress = true }, -- values of a Digimon that this game does not have
   law = "src.sxcombat", -- the rules of its battles
+  -- The last boss (0x021F7A44). Below half its HP it goes on as `into` (0x021FED90 on, 0x02216688), in every fourth round
+  -- it strikes with all of `strikes` instead (0x0221463C, 0x02203D1C), and `ally` warns in the round before and lands
+  -- nine criticals out of ten (0x021F55D4). Texts: as it changes, as it strikes, the warning
+  finale = { id = 956, into = 957, ally = 381, strikes = { 980, 985 }, texts = { 1001, 125, 126, 127 } },
   elements = { [0] = "None" },
   progress = { ranks = {}, flags = {} },
   maps = {

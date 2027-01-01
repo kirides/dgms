@@ -1226,6 +1226,15 @@ function Battle:wait(s)
   if self.actor.ails and self.acting == self.actor and (self.acting.ahead or 0) <= 0 then
     self:show(Ails.finish(self.actor))
   end
+  local words, changed
+  if self.law.after then
+    words, changed = self.law.after(self.acting, self.units)
+  end
+  if not words then return end
+  self.follows = function() -- somebody says something before the next turn
+    self.message, self.phase, self.waitT = words, "wait", 1.75
+    if changed then self.changing = { who = self.actor, t = -0.5 } end
+  end
 end
 
 function Battle:protect(m)

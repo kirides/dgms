@@ -23,6 +23,7 @@
 #   fine: 2.5: so many times the usual triangles, for a room, of which only one is shown at a time
 #         { level: 2.5, ... } for each level
 #   whole: [part of a name, ...]: these keep all of their triangles
+#   melded: [part of a name, ...]: thinned out as a whole, for ground with cliffs of many pieces: else the cliffs are left out first
 #   drums: [part of a name, ...]: these upright columns keep each drum on all levels but high, with fewer sides
 #   boxes: [part of a name, ...]: for low and lowest the stones on these walls become boxes, and thin ribs go
 #   sharp: 2: textures of low and lowest have sides so many times as long, for a small area with fine paint
@@ -668,7 +669,7 @@ def sorted_pieces(small, want, way=False):
     return a, n, max(want - used_, 12 * len(round_) if round_ else 0), crown
 
 def reduced(small, kind, n, want):
-    pieces = sorted_pieces(small, want, any(b in kind.lower() for b in WAYS)) if want < n and kind != "ground" and "sheet" not in kind else None
+    pieces = sorted_pieces(small, want, any(b in kind.lower() for b in WAYS)) if want < n and kind != "ground" and "sheet" not in kind and not any(b in small.name for b in AREA.get("melded", [])) else None
     crown = pieces and pieces[3]
     if pieces: _, n, want, _ = pieces
     if want < n:

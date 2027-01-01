@@ -39,6 +39,7 @@
 #         "kind": "glass": it throws no shadow either. "kind": "glow", with "bulbs": how many shine along a cable, with "uv":
 #         the name of its texture coordinates, which are taken as they are, and with "level": that of a shared mesh to take
 #   floors: [[x, y, height], ...]: px of the area without its margin, where the floor is another one than what one sees there
+#           or [[[x, y], ...], height]: inside of this outline, like a strip along the edge of a cliff that one comes near to
 #   backs: { place: "rrggbb" }: the colour behind everything there, where it is another one than in the game
 #   facing: [name, ...]: objects with this in their name look the right way already, like the tall walls of a closed room,
 #         whose backs stand in the open and can be seen from more sides
@@ -411,8 +412,13 @@ def heights():
             for i in range(c[0], c[0] + c[2]):
                 if 0 <= j < rows and 0 <= i < cols and 0 <= j - c[5] < rows and 0 <= i - c[4] < cols: h[j, i] = was[j - c[5], i - c[4]]
     # Somebody whom a script puts behind a counter: nobody else walks there, so what one sees is its top. x, y, height
-    for x, y, high_ in AREA.get("floors", []):
+    for x, y, high_ in [f for f in AREA.get("floors", []) if len(f) == 3]:
         i, j = int((x + AREA["margin"]) // CELL), int((y + AREA["margin"]) // CELL); h[max(0, j - 2):j + 2, max(0, i - 3):i + 4] = high_
+    for outline, high_ in [f for f in AREA.get("floors", []) if len(f) == 2]:
+        y, x = (np.mgrid[:rows, :cols] + .5) * CELL - AREA["margin"]; inside = np.zeros(h.shape, bool)
+        for (x0, y0), (x1, y1) in zip(outline, outline[1:] + outline[:1]):
+            if y0 != y1: inside ^= ((y0 > y) != (y1 > y)) & (x < (x1 - x0) * (y - y0) / (y1 - y0) + x0)
+        h[inside] = high_
     open(os.path.join(OUT, "heights.bin"), "wb").write(np.clip(np.round((h + zero) / step), 0, 255).astype(np.uint8).tobytes())
     return cols, rows, zero, step
 
@@ -1310,7 +1316,7 @@ def shape(o):
 def made_plan():
     crowds = groups() if many else []
     light = [[values(o.data), nodes(o.data.node_tree) if o.data.node_tree else None, [list(map(lambda v: round(v, 4), r)) for r in o.matrix_world]] for o in sorted(scene.objects, key=lambda o: o.name) if o.type == "LIGHT" and not o.hide_render]
-    usual = [VERSION, light, nodes(scene.world.node_tree) if scene.world and scene.world.node_tree else None, values(scene.view_settings), {k: v for k, v in AREA.items() if k not in ("file", "places", "pics", "farms", "area", "backs", "behind")}]
+    usual = [VERSION, light, nodes(scene.world.node_tree) if scene.world and scene.world.node_tree else None, values(scene.view_settings), {k: v for k, v in AREA.items() if k not in ("file", "places", "pics", "farms", "area", "backs", "behind", "floors")}]
     boxes = {o.name: box_of([o]) for g in high for o, _ in g}; out = []; meshes = {}
     def mesh(base, lname):
         me = mesh_of(base, lname)

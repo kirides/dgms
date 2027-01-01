@@ -86,6 +86,9 @@ function L.check(a)
   if a.under and a.under ~= true and not (type(a.under) == "table" and (not a.under.haze or numbers(a.under.haze, 3))) then
     return "under: true, or { haze = a colour }"
   end
+  for _, name in pairs(a.skies or {}) do
+    if type(name) ~= "string" then return "skies: a name for each place is needed" end
+  end
   for _, c in pairs(a.backs or {}) do
     if not numbers(c, 3) then return "backs: a colour for each place is needed" end
   end

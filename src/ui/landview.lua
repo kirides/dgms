@@ -535,7 +535,10 @@ end
 function V.ready(area, index, x, y, on)
   if not (love.graphics and love.graphics.newMesh) then return false end
   local detail, at = Settings.lands, area.places[index]
-  if here and here.area == area and here.detail == detail and on then return true end
+  if here and here.area == area and here.detail == detail and on then
+    Sky.ready(area, detail, index)
+    return true
+  end
   if here and here.area ~= area then V.leave() end
   local all = here or { area = area, parts = {} }
   all.detail = detail
@@ -551,7 +554,7 @@ function V.ready(area, index, x, y, on)
       all.parts[i] = all.parts[i] or { spec = p }
     end
     fluids(all)
-    Sky.ready(area, detail)
+    Sky.ready(area, detail, index)
     Fluids.ready(area, detail, HEAD, STAND, COLOUR)
     arrive(all, x + at[1], y + at[2])
   end)

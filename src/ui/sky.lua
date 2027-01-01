@@ -1,8 +1,9 @@
 -- The sky around an area in 3D (src/ui/landview.lua): one picture on the inside of a ball that is endlessly far away. Across it
 -- goes once around, with the north in the middle and the east to the right; down from straight up to straight down, finest
 -- around the horizon: s from 1 to -1 is 90 (0.45 s + 0.55 s^3) degrees above it.
---   S.ready(area, detail)   loads the picture for that level of detail, where the area has one: area.sky = "name" is for
---                           the files name_high.jpg, name_medium.jpg, name_low.jpg and name_lowest.jpg beside its meshes
+--   S.ready(area, detail, place)   loads the picture for that level of detail, where the area has one: area.sky = "name" is
+--                           for the files name_high.jpg, name_medium.jpg, name_low.jpg and name_lowest.jpg beside its meshes,
+--                           area.skies = { [place] = "name" } for places with another one, like those where it is night
 --   S.draw(area, eye, mx, my, fine, dark)   after the land, wherever nothing is
 --   S.picture(area)   the picture itself, nil: there is none. For what mirrors it
 --   S.leave()
@@ -27,21 +28,22 @@ local new = love and love.getVersion and love.getVersion() >= 12
 -- With a white: see COLOUR in src/ui/landview.lua
 local FORMAT = new and { { location = 0, format = "floatvec3" }, { location = 1, format = "floatvec2" }, { location = 2, format = "unorm8vec4" } }
   or { { "VertexPosition", "float", 3 }, { "VertexTexCoord", "float", 2 } }
-local mesh, shader, image, of, level
+local mesh, shader, image, of, level, kind
 
 function S.leave()
   if image then image:release() end
-  image, of, level = nil, nil, nil
+  image, of, level, kind = nil, nil, nil, nil
 end
 
-function S.ready(area, detail)
-  if of == area and level == detail then return end
+function S.ready(area, detail, place)
+  local own = area.skies and area.skies[place] or area.sky
+  if of == area and level == detail and kind == own then return end
   S.leave()
-  of, level = area, detail
-  if not area.sky then return end
+  of, level, kind = area, detail, own
+  if not own then return end
   local why, most = nil, math.huge
   for _, name in ipairs(LEVELS[detail] or LEVELS.high) do
-    name = area.sky .. "_" .. name .. ".jpg"
+    name = own .. "_" .. name .. ".jpg"
     local bytes = area.read(name)
     if bytes and #bytes < most then -- after one that failed only smaller ones
       local ok, made = pcall(function()

@@ -118,7 +118,8 @@ local PLAIN = "vec3 lit(vec3 c, float light, vec3 dark, float facing) { return c
 local ANIME = [[
   vec3 lit(vec3 c, float light, vec3 dark, float facing) {
     vec3 hue = c / max(max(c.r, c.g), max(c.b, 0.05));
-    vec3 k = c * mix(dark * mix(vec3(0.95), hue, 0.4), vec3(1.0), light);
+    vec3 shade = dark * mix(vec3(0.95), hue, 0.4); // apart: vcg cannot read a mix() in another one with vitaGL
+    vec3 k = c * mix(shade, vec3(1.0), light);
     k += c * vec3(0.16, 0.03, -0.03) * (light * (1.0 - light) * 4.0);
     return k + (c * 0.35 + 0.05) * smoothstep(0.6, 0.72, 1.0 - facing) * light;
   }

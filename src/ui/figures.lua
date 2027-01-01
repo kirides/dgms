@@ -323,7 +323,8 @@ local PARTS = [[
     float s = fract((spot.x + spot.y + 26.0 * facing) / 44.0) * 44.0;
     float shine = smoothstep(1.2, 0.0, abs(s - 14.0) - 4.0) + smoothstep(1.2, 0.0, abs(s - 23.0) - 1.2);
     vec3 c = mix(k.rgb * (0.85 + 0.15 * normalize(normal).y), vec3(1.0), 0.45 * shine);
-    float a = mix(mix(k.a, 0.9, edge * edge), 0.8, 0.45 * shine);
+    float a = mix(k.a, 0.9, edge * edge); // no mix() in another one: vcg cannot read that with vitaGL
+    a = mix(a, 0.8, 0.45 * shine);
     return vec4(wet(clamp(c + more.rgb, vec3(0.0), vec3(1.0)), at), a * more.a);
   }
 ]]

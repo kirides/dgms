@@ -2,6 +2,7 @@
 -- with one table, here called `rom`: { game = data/games/<id>/game.lua, header, r = bytes of the ROM, files = where
 -- each file is, a9(address) = where an address of the main program is in it }.
 local Cache = require("src.cache")
+local Fold = require("src.fold")
 local Disk = require("src.diskcache")
 local nds = require("src.rom.nds")
 local lz = require("src.rom.lz")
@@ -158,7 +159,7 @@ function M.kept(decode, most)
     local had = cache:get(id)
     if had == nil then
       local ok, sprite = pcall(decode, id)
-      had = cache:put(id, ok and sprite or false)
+      had = cache:put(id, ok and Fold.add(sprite) or false)
     end
     return had or nil
   end

@@ -16,6 +16,7 @@
 -- or a script.
 local Bytes = require("src.rom.bytes")
 local Cache = require("src.cache")
+local Fold = require("src.fold")
 local Native = require("src.native")
 local nitro = require("src.rom.nitro")
 local Num = require("src.num")
@@ -166,7 +167,7 @@ function M.new(file, used, keep)
         move(pic)
         move(pic.front)
       end
-      have:put(n, pic)
+      have:put(n, pic and Fold.add(pic))
     end
     return pic or nil
   end

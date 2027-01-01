@@ -24,6 +24,15 @@ assert(z[1] * -0.33 + z[2] * 0.5 + z[4] > 0.25)
 local first = Glb.pose(m, "punch", -5)[1][4]
 assert(first == Glb.pose(m, "punch", 0)[1][4], "before its beginning")
 
+-- Where a bone stands still one key of it is kept, else all
+for _, r in ipairs(m.anims.punch.tracks) do
+  local still = true
+  for k = r.width + 1, r.n * r.width do
+    still = still and r.v[k] == r.v[k - r.width]
+  end
+  assert(r.n == 1 or not still)
+end
+
 -- Between two animations: share is how much is left of the first; bones into a table of one's own
 local own = Glb.bones(m)
 local alone = Glb.pose(m, "punch", 0.5)[4 * 3 + 3][4]

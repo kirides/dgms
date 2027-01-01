@@ -4,6 +4,7 @@
 -- them is repeated.
 local Sprites = require("src.rom.fieldsprites")
 local Native = require("src.native")
+local Fold = require("src.fold")
 local M = {}
 
 local CLEAR = string.char(0, 0, 0, 0)
@@ -176,6 +177,7 @@ function M.new(parts, panel, sprite, colours, keep)
         if def.without then n = sum(parts[def.without], n) end
         made[name] = keep(("part-%s-%.0f"):format((name:gsub("%s", "_")), n), function() return make(def) end) or false
       end
+      Fold.add(made[name])
     end
     return made[name] or nil
   end

@@ -2,6 +2,7 @@
 -- starts wild battles. Wild groups come from the zone the player stands in.
 local Log = require("src.log")
 local T = require("src.lang").text
+local Fold = require("src.fold")
 local View = require("src.core.view")
 local Input = require("src.core.input")
 local Scenes = require("src.core.scenes")
@@ -952,7 +953,7 @@ function Field:size(o)
   local hero = St.hero(App.state, App.content)
   local sp = o == self.p and hero and fieldSprite(hero) or o ~= self.p and o.sprite
   local f = type(sp) == "table" and Sprites.at(sp, (o == self.p and self.dir or o.dir or 0) % 8, 0)
-  return f and f.bw or 16, f and ((sp.rgba or sp.pieces) and Sprites.height(sp, f) or f.bh) or 24
+  return f and f.bw or 16, f and (Fold.has(sp) and Sprites.height(sp, f) or f.bh) or 24
 end
 
 -- While someone in the lower half speaks, the view moves up a little (self.raise, in map pixels) where his head would

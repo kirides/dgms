@@ -47,12 +47,39 @@ void Device::stop()
 	vgxFini();
 }
 
-bool Device::open(bool clear, uint32_t rgba)
+void Device::setTarget(Target *t, bool depth)
+{
+	if (t)
+		prepare(t, depth);
+	target = t;
+	wanted = t ? t->vgx : vgxGetScreen();
+	wantsDepth = t && depth;
+}
+
+// The chip has depths only while it draws a tile, and begins each scene with empty ones. Only for a target that is gone back to, like after sync(),
+// they go through memory from then on: that takes time, and much of it with smooth edges.
+bool Device::setDepthUse(SceGxmDepthStencilSurface *depths) const
+{
+	if (!loads && !stores)
+		return false;
+	sceGxmDepthStencilSurfaceSetForceLoadMode(depths, loads ? SCE_GXM_DEPTH_STENCIL_FORCE_LOAD_ENABLED : SCE_GXM_DEPTH_STENCIL_FORCE_LOAD_DISABLED);
+	sceGxmDepthStencilSurfaceSetForceStoreMode(depths, stores ? SCE_GXM_DEPTH_STENCIL_FORCE_STORE_ENABLED : SCE_GXM_DEPTH_STENCIL_FORCE_STORE_DISABLED);
+	return true;
+}
+
+bool Device::open(bool clear, uint32_t rgba, bool clearDepth, float depth)
 {
 	if (opened == wanted)
 		return false;
-	vgxRenderTargetSetClear(wanted, clear ? VGX_CLEAR_COLOR : 0, rgba, 1.0f);
+	loads = stores = false;
+	if (wantsDepth)
+	{
+		loads = target->keeps && !clearDepth;
+		target->keeps = stores = target->keeps || !clearDepth;
+	}
+	vgxRenderTargetSetClear(wanted, clear ? VGX_CLEAR_COLOR : 0, rgba, clearDepth ? depth : 1.0f);
 	int error = vgxFrameDrawOn(wanted);
+	loads = stores = false;
 	trace.scene(vgxRenderTargetGetWidth(wanted), vgxRenderTargetGetHeight(wanted), wanted, error);
 	if (error < 0)
 	{
@@ -65,18 +92,19 @@ bool Device::open(bool clear, uint32_t rgba)
 
 void Device::present()
 {
-	vgxRenderTarget *before = wanted;
+	Target *before = target;
+	bool depth = wantsDepth;
 	setTarget(nullptr);
 	open();
 	uint32_t start = sceKernelGetProcessTimeLow();
 	vgxFrameEnd();
 	uint32_t ended = sceKernelGetProcessTimeLow();
 	opened = nullptr;
-	wanted = before;
 	vgxFrameBegin(); // waits for the last frame but one
 	trace.frame(ended - start, sceKernelGetProcessTimeLow() - ended);
 	now++;
 	collect();
+	setTarget(before, depth);
 }
 
 void Device::sync()
@@ -128,12 +156,12 @@ void *Device::alloc(vgxMemType type, size_t size)
 	return p;
 }
 
-vgxTexture *Device::newTexture(int w, int h, SceGxmTextureFormat format, vgxTexLayout layout)
+vgxTexture *Device::newTexture(int w, int h, SceGxmTextureFormat format, vgxTexLayout layout, int levels)
 {
 	vgxTexture *t = new vgxTexture;
 	for (int i = 0; i < 2; i++)
 	{
-		if (vgxTextureInit(t, w, h, format, layout, VGX_MEM_VRAM) >= 0 || vgxTextureInit(t, w, h, format, layout, VGX_MEM_RAM) >= 0)
+		if (vgxTextureInitMips(t, w, h, format, layout, VGX_MEM_VRAM, levels) >= 0 || vgxTextureInitMips(t, w, h, format, layout, VGX_MEM_RAM, levels) >= 0)
 			return t;
 		if (i == 0 && running)
 			sync();
@@ -142,14 +170,21 @@ vgxTexture *Device::newTexture(int w, int h, SceGxmTextureFormat format, vgxTexL
 	throw love::Exception("Out of graphics memory for a picture of %d x %d.", w, h);
 }
 
-vgxRenderTarget *Device::getTarget(Target *t)
+void Device::prepare(Target *t, bool depth)
 {
+	if (depth && !t->depth && t->vgx)
+	{
+		drop(nullptr, t->vgx);
+		t->vgx = nullptr;
+	}
+	t->depth |= depth;
+	unsigned int flags = (t->depth ? VGX_TARGET_DEPTH : 0) | (t->msaa == 4 ? VGX_TARGET_MSAA_4X : t->msaa == 2 ? VGX_TARGET_MSAA_2X : 0);
 	for (size_t i = targets.size(); i-- > 0;)
 		if (targets[i] == t)
 			targets.erase(targets.begin() + i);
 	while (!t->vgx)
 	{
-		if (targets.size() < MOST && vgxRenderTargetCreateFromTexture(&t->vgx, t->texture, 0) >= 0)
+		if (targets.size() < MOST && vgxRenderTargetCreateFromTexture(&t->vgx, t->texture, flags) >= 0)
 			break;
 		t->vgx = nullptr;
 		if (targets.empty())
@@ -158,7 +193,7 @@ vgxRenderTarget *Device::getTarget(Target *t)
 		Target *oldest = targets.front();
 		if (busy(oldest->used) || opened == oldest->vgx || wanted == oldest->vgx)
 		{
-			setTarget(nullptr); // the caller sets another right after this
+			setTarget(nullptr); // the one that is prepared follows
 			sync();
 		}
 		vgxRenderTargetDelete(oldest->vgx);
@@ -167,7 +202,6 @@ vgxRenderTarget *Device::getTarget(Target *t)
 	}
 	targets.push_back(t);
 	t->used = now;
-	return t->vgx;
 }
 
 void Device::drop(Target &t)
@@ -175,7 +209,7 @@ void Device::drop(Target &t)
 	for (size_t i = targets.size(); i-- > 0;)
 		if (targets[i] == &t)
 			targets.erase(targets.begin() + i);
-	if (t.vgx && wanted == t.vgx)
+	if (target == &t)
 		setTarget(nullptr);
 	drop(t.texture, t.vgx);
 }
@@ -206,6 +240,9 @@ void __wrap__exit(int result)
 	device.stop();
 	__real__exit(result);
 }
+
+// For times.cpp, as each scene begins: with the depths of the one before or not
+bool vita_depthUse(SceGxmDepthStencilSurface *depths) { return device.setDepthUse(depths); }
 
 // The last call of vgx before it shows a picture. Dialogs of the system are drawn onto it here.
 int __real_sceGxmPadHeartbeat(const SceGxmColorSurface *surface, SceGxmSyncObject *sync);

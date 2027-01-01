@@ -464,6 +464,9 @@ on(0x170, function(s, _, v)
   end
 end)
 
+-- The island on the upper screen: shown, or put away, which stops its clock (both seen in melonDS)
+on(0xC7, function(s) s:tell("farmView", true) end)
+on(0xC8, function(s) s:tell("farmView", false) end)
 -- The farm islands: the PC that leads there, a new one, its name
 on(0xD3, function() ask({ type = "mode", mode = 0x13, sub = 3, farm = true }) end)
 on(0x126, function(s) s:tell("farm", 0) end)

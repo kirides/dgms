@@ -71,6 +71,12 @@ do -- while a deed is shown or waits the clock of the farm stands; news without 
   assert(v.away and not v:telling() and not v.deed)
   v:put(false)
   assert(not v.away)
+  v.holds = 2 -- the scene of the original would still go on
+  assert(v:telling())
+  v:step(true)
+  assert(v:telling())
+  v:step(true)
+  assert(not v:telling())
 end
 
 do -- another place shows another farm (Farm.visit); fading out the view keeps the one it has

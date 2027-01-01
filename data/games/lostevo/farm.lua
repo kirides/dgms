@@ -49,6 +49,8 @@ return {
   day = 36000, -- sixtieths of a second. The clock runs in battles and menus as well (0x020EB2E8), not on the farm
   period = 4500, -- after so many one Digimon does something
   clock = true,
+  holds = true, -- it stands while the view shows a deed, see Field:farmClock
+  shows = 2020, -- so many steps the original shows one, on average (melonDS)
   -- What it does (0x021122A0): percent by the number of goods on its island, first to use some of them, then that it is
   -- grateful, then that it finds something. The numbers are those of the pictures among the goods, with percent.
   turns = { address = 0x0215C0AC, most = 6 },

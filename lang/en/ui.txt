@@ -1162,6 +1162,7 @@ gate.base = Digibase
 
 # Calumon's report about the farms
 report.arrived = Your DigiReport has arrived! Would you like to see it?
+report.asked = Do you want to see the farm results?
 report.call = I got a Digi-Farm report from Calumon!
 report.view = View farm report.
 report.later = Not today.

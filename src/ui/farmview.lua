@@ -32,10 +32,13 @@ local function any() return App.content.farm and App.content.maps.picture and Ap
 function V:notify(deed)
   if not (deed and Settings.farmEvents and any() and deed.m and deed.m.farm) then return end
   if #self.queue < U.most then self.queue[#self.queue + 1] = deed end
+  if deed.good then self.holds = App.content.game.farm.shows end
 end
 
--- Does somebody do something there, or wait for it? The clock of the farm in World DS stands meanwhile (flag 0x66).
+-- Does somebody do something there, or wait for it? The clock of the farm stands meanwhile (flag 0x66 in World DS). Where
+-- ours has a shorter scene than the original, the clock stands for as many steps as there (farm.shows).
 function V:telling()
+  if self.holds then return true end
   if self.deed and self.deed.good then return true end
   for _, d in ipairs(self.queue) do
     if d.good then return true end
@@ -50,6 +53,7 @@ function V:put(away)
 end
 
 function V:stop()
+  self.holds = nil
   if self.deed then self:finish() end
   self.queue = {}
 end
@@ -349,6 +353,7 @@ end
 
 -- One field step. quiet: a scene plays or the player can not walk; then nothing new begins.
 function V:step(quiet)
+  if self.holds then self.holds = self.holds > 1 and self.holds - 1 or nil end
   if not any() then
     self.alpha = 0
     return

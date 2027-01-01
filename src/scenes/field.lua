@@ -625,22 +625,31 @@ function Field:fought()
   self.ahead = Gaze.still()
   local f = App.content.game.farm
   if f and f.holds then self.farm:stop() end -- the battle needs the upper screen
-  if f and f.battle then self.farm:notify(Farm.fought(App.state, App.content)) end
+  if f and f.battle then Farm.fought(App.state, App.content) end
 end
 
--- The clock of the farm, once each field step. In World DS (farm.holds) it runs during talks and scenes as well, unless
--- the script has put the farm view away (0xD7). It stands while the view shows a deed, and until the question about the
--- report is answered (0x02287588; measured in melonDS). The end of a day waits for the end of a talk.
+-- The clock of the farm, once each field step (farm.holds). It runs during talks and scenes as well, unless the script has
+-- put the farm view away. It stands while the view shows a deed, and until the question about the report is answered
+-- (World DS 0x02287588, Dawn 0x02286EC4, Lost Evolution 0x02111E98; all measured in melonDS). The end of a day waits for
+-- the end of a talk. Lost Evolution needs no view for its clock and has turns on all islands: what happens on another one
+-- than that on the view, or while there is none, is only in the report.
+local AWAY = 30 -- a clock that went on by more than this did so in a menu or a battle
 function Field:farmClock()
   local farm, busy = App.content.game.farm, self.events.busy
   if farm and farm.holds then
     local report = App.farmReport
-    if self.farm:telling() or busy and self.farm.away or report and report.unread then return end
+    local away = busy and self.farm.away and not farm.clock
+    if self.farm:telling() or away or report and report.unread then
+      local now = App.state.time or 0 -- a clock that runs in menus as well loses this step only
+      if farm.clock then App.state.clock = math.min(now, (App.state.clock or now) + 1 / 60) end
+      return
+    end
   elseif busy then
     return
   end
-  local over, deed = Farm.pass(App.state, App.content, Field.passed(App.state, farm))
-  self.farm:notify(deed)
+  local n, shown = Field.passed(App.state, farm), App.state.shown or 1
+  local over, deed = Farm.pass(App.state, App.content, n)
+  if deed and (deed.farm or shown) == shown and n <= AWAY then self.farm:notify(deed) end
   if over and not busy then self:day() end
 end
 

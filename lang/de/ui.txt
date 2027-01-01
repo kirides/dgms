@@ -1162,6 +1162,7 @@ gate.base = Digibase
 
 # Calumon's report about the farms
 report.arrived = Der DigiReport ist da! Möchtest du ihn ansehen?
+report.asked = Möchtest du die Farmergebnisse sehen?
 report.call = Ein Digi-Farm-Bericht von Calumon!
 report.view = Bericht ansehen.
 report.later = Heute nicht.

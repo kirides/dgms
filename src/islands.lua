@@ -224,7 +224,9 @@ function I.turn(state, content, i, rng)
   for _, l in ipairs({ { c.angry, ev.goods.angry }, { c.unhappy, ev.goods.unhappy } }) do
     local cross = {}
     for _, m in ipairs(all) do
-      if (m.loyalty or Rules.loyalty) < l[1] and not m.moody then cross[#cross + 1] = m end
+      -- once it has complained in a talk, only when its friendship has changed again (0x022841D8)
+      local v = m.loyalty or Rules.loyalty
+      if v < l[1] and m.told ~= v and not m.moody then cross[#cross + 1] = m end
     end
     if #cross > 0 then -- any of them (0x02287734), once a day
       local m = cross[rng(#cross)]
@@ -253,24 +255,49 @@ function I.turn(state, content, i, rng)
   return deed(m, g.kind)
 end
 
--- n field steps. Every period one Digimon on the island shown has its turn; what a battle has left over then is lost
--- (0x02287498). Returns true when the day is over, and the last deed. deeds: another I.turn
-function I.pass(state, content, n, rng, deeds)
-  if not (content.farm and state.farms and #state.farms > 0) then return false end
-  local c, before = cfg(content), state.dayTime or 0
-  local last
+-- n steps of the clock. When a period is over somebody has a turn (state.due); what a battle has left over then is lost.
+local function tick(state, c, n)
+  local before = state.dayTime or 0
   state.dayTime = math.min(c.day, before + n)
   local turn = math.floor(state.dayTime / c.period)
   if turn > math.floor(before / c.period) then
-    state.dayTime = turn * c.period
-    local d = (deeds or I.turn)(state, content, I.shown(state), rng or love.math.random)
-    if d then
-      state.deeds = state.deeds or {}
-      state.deeds[#state.deeds + 1] = d
-      last = d
-    end
+    state.dayTime, state.due = turn * c.period, true
   end
-  return state.dayTime >= c.day, last
+end
+
+-- Does the clock of Dawn and Dusk run? Only while somebody lives on an island, also an egg (0x02286D8C).
+local function lived(state, content)
+  if not (content.farm and state.farms and #state.farms > 0) then return false end
+  for _, m in ipairs(state.farm or {}) do
+    if m.farm then return true end
+  end
+  return false
+end
+
+-- n field steps. Every period one Digimon on the island shown has its turn, also at the very end of the day (0x02287498).
+-- Returns true when the day is over, and the last deed. After a deed at the end of the day it says so only with the next
+-- step: the scene comes before the report (seen in melonDS). deeds: another I.turn
+function I.pass(state, content, n, rng, deeds)
+  if not deeds and not lived(state, content) then return false end
+  local c, d = cfg(content), nil
+  if not state.due then
+    if (state.dayTime or 0) >= c.day then return true end
+    tick(state, c, n)
+  end
+  if state.due then
+    state.due = nil
+    d = (deeds or I.turn)(state, content, I.shown(state), rng or love.math.random)
+  end
+  if d then
+    state.deeds = state.deeds or {}
+    state.deeds[#state.deeds + 1] = d
+  end
+  return state.dayTime >= c.day and not d, d
+end
+
+-- A battle; whoever has a turn then has it with the first field step afterwards, on the island that is shown by then
+function I.fought(state, content)
+  if lived(state, content) and not state.due then tick(state, cfg(content), cfg(content).battle) end
 end
 
 -- A day ends on every island (0x020CE5BC). Returns a report in the form of src/farm.lua, with deeds.

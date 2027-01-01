@@ -124,6 +124,8 @@ end
 -- Both sides stand in five places, left to right. The party is arranged in the menu (St.arrange).
 -- wild: one encounter group, { slots = { { rate, members } } }. fixed = true: a battle of the story, no running.
 -- locked: commands it refuses (opcode 0x158 in src/rom/dwscript.lua), { move = true, ... }
+-- mayRun: one can run from this battle of the story; done gets true as its second value then
+-- noMelody: the enemies leave no melodies (src/sxcombat.lua)
 -- noItems, noReserve (those who wait earn nothing), noReward: rules of the arena, see opcode 0xE6 in
 -- src/rom/mapscript.lua. done: called with true (won) or false when it is over; then losing does not send the player
 -- back.
@@ -154,7 +156,7 @@ function Battle.new(wild, done, tune, background)
     end
   end
   if App.content.game.law then self.law = require(App.content.game.law) end
-  self.law.prepare(App.content, self.enemies, App.state)
+  self.law.prepare(App.content, self.enemies, App.state, self.rules)
   self.party = App.state.party
   St.arrange(self.party)
   self.units = {}
@@ -1189,7 +1191,7 @@ end
 function Battle:flee(a)
   self.last = { fled = true, who = a }
   if self.law.canRun(a, self.enemies, rng, self.party, not self.rules.noReserve and App.state.reserve) then
-    self.message = T("battle.away")
+    self.message, self.away = T("battle.away"), true
     App.state.vars.fled = (App.state.vars.fled or 0) + 1
     self.phase, self.leaveT = "leave", 0
   else
@@ -1256,7 +1258,7 @@ end
 
 -- Is there nothing the command could do now? For the crosses over the signs of the menu.
 function Battle:cannot(id)
-  if id == "run" and self.fixed or id == "item" and self.rules.noItems or self:refuses(id) then return true end
+  if id == "run" and self.fixed and not self.rules.mayRun or id == "item" and self.rules.noItems or self:refuses(id) then return true end
   if id == "change" then return #self:waiting() == 0 end
   return id == "item" and #self:useful() == 0
 end
@@ -1347,7 +1349,7 @@ function Battle:command(id)
     end
   elseif id == "move" then
     self.phase, self.cursor, self.message = "move", self:firstFree() or a.place, T("battle.where")
-  elseif id == "run" and self.fixed then
+  elseif id == "run" and self.fixed and not self.rules.mayRun then
     self.message = T("battle.norun")
     self.last = { words = self.message }
     self:wait(0.6) -- trying costs the turn, as when it fails elsewhere (0x0224D8D4)
@@ -1631,7 +1633,7 @@ function Battle:update(dt)
       if not self.cleared then self:over() end
       St.save(App.state, App.content)
       Scenes.pop()
-      if self.done then return self.done(not self.lost) end
+      if self.done then return self.done(not self.lost, self.away) end
       if self.lost then Scenes.switch(require("src.scenes.field").new()) end
     end
   end

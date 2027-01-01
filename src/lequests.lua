@@ -5,9 +5,9 @@
 local Items = require("src.items")
 local N = {}
 
-local LAST = 65 -- Lost Evolution has 52, Super Xros Wars 66; each version lacks those of the other one
+N.LAST = 65 -- Lost Evolution has 52, Super Xros Wars 66; each version lacks those of the other one
 local function each(content, f)
-  for id = 0, LAST do
+  for id = 0, N.LAST do
     local q = content.union and content.union[id]
     local out = q and f(q)
     if out then return out end

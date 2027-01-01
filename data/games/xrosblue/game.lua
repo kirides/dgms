@@ -29,6 +29,8 @@ return {
     elements = 0x020DEB8C, -- 6 bytes for each pair of family and type
     elementCount = 59,
     gains = 0x0210CDE0, -- addresses of how much a level gives, for each of five kinds
+    natures = 0x0210A048, -- 4 x s8 for each of eight natures: more by chance for the four stats
+    fuse = { jogress = 0x020DE9F0, fusion = 0x020DEA0E }, -- 6 x u8 percent for each of five kinds
     exp = 0x020DECF0, -- u32 EXP in all for each level
     pictures = 0x020DDD74, -- 8 x s16 for each picture of a map
     sheets = 0x020DBC50, -- 3 x s16 for each picture of the size of a screen
@@ -102,6 +104,7 @@ return {
       { 0x020E27C0, 32 },
       { 0x020DF1A4, 4 },
     },
+    stock = { use = 0x021133B0, wear = 0x021133F4, goods = 0x02113438, count = 17 },
     carry = { gear = 9999 },
   },
   melodies = { address = 0x020DF830, count = 71 },
@@ -113,7 +116,9 @@ return {
     places = { { 60, 180 }, { 148, 180 }, { 236, 180 }, { 324, 180 }, { 412, 180 } },
   },
   encounterRoll = 100,
-  friendship = { 5, 0 },
+  friendship = { 0, 0 },
+  maxMoves = 4,
+  lab = { scene = "src.scenes.sxlab", tune = 0 },
   union = { rules = "src.lequests" },
   special = "src.sxworld",
   slots = { "weapon", "armor" },
@@ -123,6 +128,6 @@ return {
   bagTurns = true,
   reliefFirst = true,
   autoAndChange = true,
-  starters = { "シャウトモン", "バリスタモン" }, -- for tests
+  starters = { "シャウトモン", "バリスタモン", "クラモン", "パタモン", "アグモン", "ガブモン" }, -- for tests
   starterLevel = 1,
 }

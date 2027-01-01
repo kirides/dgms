@@ -102,8 +102,12 @@ on(36, function(s, v)
   local kid = s.slots[v(1)]
   for _ = 1, 3600 do
     if not kid or kid.dead or kid.locals[v(2)] == v(3) then return end
-    serve(s)
-    pause(1)
+    if s.parallel then
+      serve(s)
+      pause(1)
+    else -- nobody else moves it on
+      kid:advance(kid.q and kid.wants and ask(kid.q) or nil)
+    end
   end
 end)
 
@@ -230,7 +234,9 @@ on(90, function(s, v)
 end)
 
 -- Pictures of the size of a screen --------------------------------------------
-on(91, function(s, v) T.sheet(s, v(1), v(2), v(3), v(4)) end)
+-- What the upper screen shows at rest: here nothing is there then
+local REST = 51
+on(91, function(s, v) T.sheet(s, v(1), v(2), v(1) == 1 and v(3) == REST and -1 or v(3), v(4)) end)
 on(92, function(s, v, a) T.run(89, s, v, a) end)
 -- Where one stands: from its corner, or so that a point lies in the middle
 local function scrolled(s, screen, layer, x, y)
@@ -295,7 +301,7 @@ end)
 on(222, function(s, v) T.run(43, s, v) end)
 
 -- Battles ---------------------------------------------------------------------
-local WON, LOST = 101, 102 -- these flags say so (0x021FB9F0)
+local ENDS = { win = 101, lose = 102, run = 104 } -- these flags say so (0x021FB9F0)
 local CALM = { 156, 994, 2614, 4997 } -- while one of them is set, no wild ones come (0x0205426C)
 on(135, function(s, v, a)
   local calm = false
@@ -306,7 +312,7 @@ on(135, function(s, v, a)
 end)
 -- 134 begins to tell who fights, 130 the enemies from left to right, 131 a few rules; 132 and 133 are music and
 -- background. 129 fights, without 134 against the wild ones of the place.
-on(134, function(s) s.fight = { members = {}, places = {}, mayLose = true } end)
+on(134, function(s) s.fight = { members = {}, places = {}, mayLose = true, mayRun = true } end)
 on(130, function(s, v)
   if not s.fight then return end
   s.fight.members, s.fight.places = {}, {}
@@ -318,14 +324,18 @@ on(130, function(s, v)
   end
 end)
 on(131, function(s, v)
-  if s.fight and band(v(1), 1) ~= 0 then s.fight.locked = true end
+  if not s.fight then return end
+  if band(v(1), 1) ~= 0 then s.fight.mayRun = nil end
+  if band(v(1), 32) ~= 0 then s.fight.noMelody = true end
 end)
 on(129, function(s)
   lescript.drop(s)
   local f = s.fight or { wild = true, mayLose = true, members = {}, places = {} }
   s.fight, f.type = nil, "battle"
-  local won = ask(f) == "win"
-  s.env.flags[WON], s.env.flags[LOST] = won or nil, not won or nil
+  local how = ask(f)
+  for name, flag in pairs(ENDS) do
+    s.env.flags[flag] = how == name or nil
+  end
 end)
 
 -- Questions -------------------------------------------------------------------
@@ -338,7 +348,7 @@ on(161, function(s, v) -- where to fly: the parts of the digital world that one 
   end
   rows[#rows + 1] = require("src.lang").text("gate.back")
   local n = ask({ type = "choice", options = rows })
-  put(s, v(2), n and list[n + 1] and list[n + 1].id or -1)
+  put(s, v(1), n and list[n + 1] and list[n + 1].id or -1)
 end)
 on(200, function(_, v) ask({ type = "mode", mode = 0, shop = v(1) }) end)
 on(150, function(s) -- the title is over when a script runs here, and a game goes on without one: it is a new one

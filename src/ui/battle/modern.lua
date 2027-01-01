@@ -667,12 +667,17 @@ local function smallKey(_, _, _, part) return tostring(piece("small")) .. part e
 function M.drawEnemyHp(self)
   local w = L.enemyHpWidth
   local alone = #self.enemies == 1
-  for _, e in ipairs(self.enemies) do
-    if Gauge.shown(e, "hp") > 0 and not alone then
-      local x, y = e.pos[1] - w / 2, math.max(8, e.pos[2] - M.height(e) - 10)
-      local bar = piece("small")
-      Stills.draw(e, smallKey, x - 14, y - 8, w + 28, 22, bar, x, y, w, Gauge.share(e, "hp"))
-    end
+  local function above(m)
+    if Gauge.shown(m, "hp") <= 0 then return end
+    local x, y = m.pos[1] - w / 2, math.max(8, m.pos[2] - M.height(m) - 10)
+    local bar = piece("small")
+    Stills.draw(m, smallKey, x - 14, y - 8, w + 28, 22, bar, x, y, w, Gauge.share(m, "hp"))
+  end
+  for _, e in ipairs(alone and NONE or self.enemies) do
+    above(e)
+  end
+  for _, m in ipairs(self.rear or NONE) do -- they have no cards
+    above(m)
   end
   if alone then
     local e = self.enemies[1]

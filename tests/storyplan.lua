@@ -661,9 +661,9 @@ local function asked(content, state, skip)
     if rules.active(state, content) == q and rules.state(state, q) == before then return nil, q end
     return ("quest %d %s: %s"):format(q.id, q.title or "", rules.done(state, content, q) and "done" or "heard")
   end
-  for id = 0, #content.union do
+  for id = 0, rules.LAST do
     q = content.union[id]
-    if not skip[id] then
+    if q and not skip[id] then
       local ok, why = rules.offered(state, content, q)
       if why == "client" then
         local m = require("src.state").newMon(content, q.client, 20)

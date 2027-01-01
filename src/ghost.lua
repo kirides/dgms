@@ -72,7 +72,7 @@ function Host:goods() return "" end
 function Host:looks(slot) -- some things are only for who comes from one side: other ways are tried then
   if slot ~= 0 then return 7 end
   self.looked = true
-  return self.toward or 7
+  return rawget(self, "toward") or 7
 end
 function Host:soundLeft() return 0 end
 function Host:blending() return 0 end

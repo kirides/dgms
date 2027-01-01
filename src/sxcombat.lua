@@ -55,8 +55,9 @@ end
 
 -- What an enemy leaves depends on its kind (0x020E4320): one thing of a few, but nothing of the story and no DigiScore
 -- that one has already (0x02053B3C).
-function L.prepare(content, enemies, state)
+function L.prepare(content, enemies, state, rules)
   for _, m in ipairs(enemies) do
+    m.mute = rules and rules.noMelody
     local wild = m.wild or content.species[m.id].wild
     local leaves, list = wild and wild.leaves or {}, { of = 0 }
     for _, l in ipairs(leaves) do
@@ -343,7 +344,7 @@ end
 -- Who falls may leave its melody (0x021F5758), more likely by what it is weak against.
 local MELODIES = 27
 local function sings(a, d, skill, mark, rng)
-  if not d.enemy or not d.catch or d.hp > 0 or d.sings ~= nil then return end
+  if not d.enemy or not d.catch or d.mute or d.hp > 0 or d.sings ~= nil then return end
   local n = d.catch + gear(a, "melody") + cut(a.level / 6)
   for _, e in ipairs(skill.does or NONE) do
     if e.kind == MELODIES then n = n + e.chance end

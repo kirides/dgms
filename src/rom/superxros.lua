@@ -358,6 +358,21 @@ local function addEnemies(rom, species)
   end
 end
 
+-- What is left of the stats of the strongest when several become one, in percent, in the order of STATS
+local function fuse(main, at)
+  local out = {}
+  for how, from in pairs(at.fuse) do
+    out[how] = {}
+    for t = 0, 4 do
+      out[how][t] = {}
+      for i = 1, #STATS do
+        out[how][t][i] = main:u8(from + 6 * t + i - 1)
+      end
+    end
+  end
+  return out
+end
+
 -- How Digimon grow: for each of five kinds six stats { u8 at least, u8 how much more by chance }, and the EXP in all
 -- that each level takes
 local function growth(main, at)
@@ -367,6 +382,13 @@ local function growth(main, at)
     out.gains[t] = {}
     for i, k in ipairs(STATS) do
       out.gains[t][k] = { min = main:u8(from + 2 * i - 2), range = main:u8(from + 2 * i - 1) }
+    end
+  end
+  out.rises, out.nature = true, {}
+  for n = 0, 7 do
+    out.nature[n] = {}
+    for i = 3, 6 do
+      out.nature[n][STATS[i]] = main:s8(at.natures + 4 * n + i - 3)
     end
   end
   for level = 1, 98 do
@@ -448,7 +470,7 @@ end
 
 -- A DigiScore, 32 bytes: s16 who comes of it, u8 +3 how many take part, 5 x s16 who (the strongest first), s16 +14 level,
 -- up to four { s16 what else, s16 how much }
-local CONDITIONS = { "atk", "spirit", "spd", "def", "loyalty", "known", "item" }
+local CONDITIONS = { "atk", "spirit", "spd", "def", "loyalty", "known", "owned" }
 local function score(main, at, it)
   it.makes, it.from, it.level, it.wants = main:s16(at), {}, main:s16(at + 14), {}
   for i = 1, main:u8(at + 3) do
@@ -484,6 +506,35 @@ local function readItems(rom)
     Words.put(it, "name", rom.name(main:s16(at + 4)))
     Words.put(it, "text", rom.help(main:s16(at + 6)))
     out[id] = it
+  end
+  return out
+end
+
+-- What each shop sells: a table of addresses for things to use, one for things to wear and one for farm goods, s16 up to
+-- -1 each (0x0206B5CC). A shop has goods, or the other two.
+local function readShops(rom, items)
+  local main, cfg, out = rom.main, rom.game.shops.stock, {}
+  local function list(address, n)
+    local ids, at = {}, main:u32(address + 4 * n)
+    while main:s16(at) >= 0 do
+      ids[#ids + 1] = main:s16(at)
+      at = at + 2
+    end
+    return ids
+  end
+  for n = 0, cfg.count - 1 do
+    local goods, wear, weapons, armor = list(cfg.goods, n), list(cfg.wear, n), {}, {}
+    for _, id in ipairs(wear) do
+      local category = items[id].category
+      table.insert(category == "weapon" and weapons or armor, id)
+    end
+    local shop = { type = "items", items = list(cfg.use, n), fixed = true }
+    if #goods > 0 then
+      shop = { type = "goods", goods = goods, fixed = true }
+    elseif #wear > 0 then
+      shop.weapons, shop.armor = weapons, armor
+    end
+    out[n] = Words.put(shop, "name", #goods > 0 and "Farm Shop" or "Shop", "shop/" .. n)
   end
   return out
 end
@@ -589,8 +640,9 @@ function M.load(bytes, game)
     skills = skills,
     traits = readTraits(rom),
     items = items,
-    shops = {},
+    shops = readShops(rom, items),
     growth = growth(rom.main, rom.at),
+    fuse = fuse(rom.main, rom.at),
     union = leitems.quests(rom.pak("SUBQUEST").read(0), function(i) return rom.raw(T.quests, i) end, 504, game.edition),
     lab = { dna = {}, armor = {}, disarm = {} },
     melodies = readMelodies(rom),

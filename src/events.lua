@@ -170,7 +170,7 @@ function E:screen(q)
   end
   if q.lab and App.content.lab then
     local menu = App.content.game.lab.menu
-    shop = require(menu and "src.scenes.digilab" or "src.scenes.lab").new(done)
+    shop = require(App.content.game.lab.scene or menu and "src.scenes.digilab" or "src.scenes.lab").new(done)
   end
   if q.name then shop = self:naming(q.name, done) end
   local credits = App.content.game.credits
@@ -279,16 +279,18 @@ function E:battle(q, done)
     noReserve = q.noReserve,
     noItems = q.noItems,
     locked = q.locked,
+    mayRun = q.mayRun,
+    noMelody = q.noMelody,
     music = q.music,
     background = q.background,
     mod = q.mod,
   }
   self.field:fought()
-  Scenes.push(require("src.scenes.battle").new(wild, function(won)
+  Scenes.push(require("src.scenes.battle").new(wild, function(won, fled)
     self:fade(false) -- a scene that went dark before is seen again: no script says so itself
     if won or q.mayLose or not self.field:defeat() then
       if done then return done(won) end
-      self.result = won and "win" or "lose"
+      self.result = fled and q.mayRun and "run" or won and "win" or "lose"
     end
   end, nil, self.field:battlefield()))
 end

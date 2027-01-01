@@ -202,7 +202,8 @@ function St.new(content, quick, level)
     byName[content.species[i].name] = byName[content.species[i].name] or i
   end
   for _, name in ipairs(content.game.starters) do
-    if byName[name] then s.party[#s.party + 1] = St.newMon(content, byName[name], level) end
+    local to = #s.party < Rules.partySize.front and s.party or s.reserve
+    if byName[name] then to[#to + 1] = St.newMon(content, byName[name], level) end
   end
   for i = 0, 2 do
     if #s.party < 3 and #s.party == i then s.party[#s.party + 1] = St.newMon(content, i) end

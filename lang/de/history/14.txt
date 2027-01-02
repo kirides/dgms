@@ -1,6 +1,6 @@
 ## Neue Spiele
 - Digimon Story: Super Xros Wars Blue und Red lassen sich importieren und spielen, mit Story, Quests, Farm, Läden, DigiLab und DigiXros-Angriffen. Drei Digimon kämpfen vorn und drei dahinter, und alle sechs handeln.
-- Beide Spiele sind japanisch. Gespräche, Namen und Beschreibungen bleiben japanisch, die Menüs sind in deiner Sprache.
+- Beide Spiele sind japanisch, und deutsche und englische Texte sind dabei: Story, Quests, Namen und Beschreibungen. Es sind Maschinenübersetzungen, also rechne mit Schnitzern. Wörter in Bildern und Filmen, etwa die Untertitel des Vorspanns, bleiben japanisch.
 - Noch nicht dabei: Link-Spiel, die Animationen einzelner Techniken und Mods für diese beiden Spiele.
 
 ## Kampf

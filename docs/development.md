@@ -113,8 +113,19 @@ writes sprites and pictures of any of the games as PNG files, with a list of the
 
 ## Skills
 
-`.claude/skills/` has instructions for Claude, one folder for each kind of work: [settings](../.claude/skills/game-settings/SKILL.md) and
-[exporting sprites](../.claude/skills/export-sprites/SKILL.md). They are as good for people. Whoever changes how such work is done changes them, too.
+`.claude/skills/` has instructions for Claude, one folder for each kind of work. They are as good for people. Whoever changes how such work is done changes them, too.
+
+| Work | Skill |
+|---|---|
+| Settings | [game-settings](../.claude/skills/game-settings/SKILL.md) |
+| Themes of the menus | [ui-themes](../.claude/skills/ui-themes/SKILL.md) |
+| Texts and languages | [translations](../.claude/skills/translations/SKILL.md) |
+| C++ and the Lua that does the same | [native-pairs](../.claude/skills/native-pairs/SKILL.md) |
+| Running the game for a test | [test-runs](../.claude/skills/test-runs/SKILL.md) |
+| Measuring speed | [measure-speed](../.claude/skills/measure-speed/SKILL.md) |
+| Comparing with the originals | [compare-originals](../.claude/skills/compare-originals/SKILL.md) |
+| Sprites out of a ROM | [export-sprites](../.claude/skills/export-sprites/SKILL.md) |
+| Releases | [game-release](../.claude/skills/game-release/SKILL.md) |
 
 ## Command line switches
 
@@ -173,6 +184,10 @@ Use it for changes that must not be visible. `--game` and `--library` play an im
 
 **Memory:** `python tests/memory.py --library FOLDER` checks whether memory keeps growing, and fails when a game that was left is still in memory.
 Whatever keeps something of a game (`App.content`) elsewhere has to drop it in `Title:enter`.
+
+**Speed:** `python tests/speed.py ../old .` measures how long the processor works on a picture of each screen, in two checkouts that take turns, on this computer or with `--android` on a phone.
+
+**C++:** `python tests/native.py` builds the C++ for this computer with zig, also on Windows, and compares it with the Lua code that does the same.
 
 **Garbage:** `python tests/garbage.py [--library FOLDER --games dwds]` shows how much memory Lua takes anew for a picture of each screen, and which lines take it.
 What runs in every picture should reuse its tables (`src/reuse.lua`) and hand a function of the file to `Paint.box` and `Paint.picture` instead of making a new one.

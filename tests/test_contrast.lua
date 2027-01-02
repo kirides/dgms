@@ -23,14 +23,18 @@ local function check(name, back, ...)
   end
 end
 local Theme = require("src.ui.theme")
-for _, skin in ipairs({
-  "classic",
-  "data.games.dawn.skin",
-  "data.games.dusk.skin",
-  "data.games.lostevo.skin",
-  "data.themes.cyber",
-  "data.themes.stranger",
-}) do
+local themes, skins, balloons = {}, {}, { "data.ui.balloon", "data.ui.balloon_dawn" }
+for _, entry in ipairs(Theme.list) do
+  if entry[1] ~= "classic" then
+    themes[#themes + 1] = entry[1]
+    skins[#skins + 1] = "data.themes." .. entry[1]
+    balloons[#balloons + 1] = require(skins[#skins]).balloon
+  end
+end
+for _, skin in ipairs({ "data.games.dawn.skin", "data.games.dusk.skin", "data.games.lostevo.skin", "classic" }) do
+  table.insert(skins, 1, skin)
+end
+for _, skin in ipairs(skins) do
   where = skin .. ": "
   local own = skin ~= "classic" and require(skin) or nil
   Theme.apply(C, own and own.skin or own)
@@ -57,7 +61,7 @@ for _, skin in ipairs({
 end
 
 -- Calumon's report on the dark cards of a theme
-for _, id in ipairs({ "cyber", "stranger" }) do
+for _, id in ipairs(themes) do
   local theme = require("data.themes." .. id)
   local r = theme.report
   where = id .. ": "
@@ -68,12 +72,7 @@ for _, id in ipairs({ "cyber", "stranger" }) do
 end
 
 -- Balloons: the letters on every layer they may stand on
-for _, look in ipairs({
-  "data.ui.balloon",
-  "data.ui.balloon_dawn",
-  "data.themes.cyber_balloon",
-  "data.themes.stranger_balloon",
-}) do
+for _, look in ipairs(balloons) do
   where = look .. ": "
   local U = require(look)
   local body = U.body.layers[#U.body.layers].colour

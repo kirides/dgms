@@ -43,12 +43,11 @@ local function range(p)
   return a, b, c, d
 end
 local App = require("src.app")
-for _, look in ipairs({
-  "data.ui.balloon",
-  "data.ui.balloon_dawn",
-  "data.themes.cyber_balloon",
-  "data.themes.stranger_balloon",
-}) do
+local looks = { "data.ui.balloon", "data.ui.balloon_dawn" }
+for _, entry in ipairs(require("src.ui.theme").list) do
+  if entry[1] ~= "classic" then looks[#looks + 1] = require("data.themes." .. entry[1]).balloon end
+end
+for _, look in ipairs(looks) do
   App.content = { game = { talk = { look = look } } }
   local U = require(look)
   assert(B.look() == U)

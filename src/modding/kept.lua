@@ -202,7 +202,7 @@ function K.park(data, content, first)
     end
   end
   all(function(m)
-    list(m, "moves", "skills", evolve.maxMoves, "wants")
+    list(m, "moves", "skills", content.game and content.game.maxMoves or evolve.maxMoves, "wants")
     list(m, "wants", "skills")
     list(m, "traits", "traits", evolve.maxTraits)
     if m.wants and #m.wants == 0 then m.wants = nil end

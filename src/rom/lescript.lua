@@ -35,9 +35,11 @@ local OTHER = { [6] = 1, [8] = 1, [22] = 2, [55] = 1 }
 
 local function signed(v) return v >= 0x80000008 and v - 0x100000000 or v end
 
--- The command at p: its number, the arguments, where the next one begins
-local function fetch(r, p)
+-- The command at p: its number, the arguments, where the next one begins. dialect: another game with the same machine
+-- (src/rom/sxscript.lua), which knows its own commands and the numbers they have here
+local function fetch(r, p, dialect)
   local o = r:u32(p)
+  if dialect then return dialect.fetch(r, p, o, signed) end
   local n = COUNTS[o]
   if not n then error("unknown opcode " .. o, 0) end
   if o == 48 or o == 49 then n = 2 + 2 * r:u32(p + 8) end
@@ -58,7 +60,7 @@ function M.walk(s, start, use)
     local p = table.remove(open)
     while p and p > 0 and p + 4 <= r.n and not seen[p] do
       seen[p] = true
-      local ok, o, a, nx = pcall(fetch, r, p)
+      local ok, o, a, nx = pcall(fetch, r, p, s.dialect)
       if not ok then
         whole = false
         break
@@ -66,6 +68,7 @@ function M.walk(s, start, use)
       use(o, a)
       if ELSE[o] then open[#open + 1] = a[1] end
       if OTHER[o] then open[#open + 1] = a[OTHER[o]] end
+      if s.dialect and s.dialect.ENDS[o] then break end
       p = JUMP[o] and a[1] or o ~= 0 and o ~= 7 and nx or nil
     end
   end
@@ -122,7 +125,7 @@ function VM:step()
     ask({ type = "wait", ticks = 1 })
   end
   self.at = self.pc
-  local o, a, nx = fetch(self.env.code, self.pc)
+  local o, a, nx = fetch(self.env.code, self.pc, self.env.dialect)
   self.pc = nx
   local f = OPS[o]
   if f then
@@ -163,9 +166,9 @@ for o in pairs(JUMP) do
     s.pc = a[1]
   end)
 end
-on(6, function(s, _, a)
+on(6, function(s, v)
   s.stack[#s.stack + 1] = s.pc
-  s.pc = a[1]
+  s.pc = v(1) -- a side script may be told the address
 end)
 on(7, function(s)
   s.pc = table.remove(s.stack)
@@ -234,7 +237,10 @@ end)
 on(13, function(s, _, a) test(s, a, false) end) -- a button is held
 on(14, function() pause(30) end) -- wait for a button
 on(33, function(s, _, a) test(s, a, false) end)
-on(21, function(s, v, a) test(s, a, COMPARE[rshift(a[2], 12)](s.locals[band(a[2], 0xFFF)] or 0, v(3))) end)
+on(21, function(s, v, a)
+  local which = v(2) -- may itself be in a local variable, as before the ending of Super Xros Wars
+  test(s, a, COMPARE[band(rshift(which, 12), 0xF)](s.locals[band(which, 0xFF)] or 0, v(3)))
+end)
 on(47, function(s, v, a) test(s, a, has(s, v(2)) == (v(3) ~= 0)) end)
 on(48, function(s, _, a)
   local ok = true
@@ -292,16 +298,16 @@ on(52, function(s, v, a)
   local z = s.env.zones[v(1)]
   if not z then return end
   s.areas[v(1)] = a[2] ~= 0 and a[2] or nil
-  s:tell(a[2] ~= 0 and "trigger" or "spot", v(1), s.env.zone(z))
+  s:tell(a[2] ~= 0 and "trigger" or "spot", v(1), s.env.zone(z, v(3) == 3))
 end)
 -- How far in front of the others: 2 in front, 7 the usual, 12 behind (0x020A6D34)
 M.DEPTH = 5
-on(53, function(s, v, a)
+local function person(s, v, a, tell)
   local p, who, slot = s.env.points[v(1)], s.env.person(v(4)), v(3)
   if not p then return end
   s.talks[slot] = a[2] ~= 0 and a[2] or nil
   if who and who.sprite then
-    s:tell("place", slot, {
+    tell("place", slot, {
       sprite = who.sprite,
       x = p[1] + v(10),
       y = p[2] + v(11),
@@ -313,6 +319,9 @@ on(53, function(s, v, a)
       open = v(6) % 2 == 0, -- nobody bumps into it, such as an opened gate (0x0209E34C)
     })
   end
+end
+on(53, function(s, v, a)
+  person(s, v, a, function(...) s:tell(...) end)
 end)
 on(54, function(s, v)
   s:tell("show", 0, true)
@@ -372,14 +381,18 @@ on(79, function(s, v) s:tell("pose", v(1), v(2) >= 0 and v(2) or nil, v(3) > 0 a
 on(80, function(_, v) ask({ type = "arrive", pose = v(1) }) end)
 -- Ways to stand: 1 as usual, 3, 4 (talking) and 5 have pictures of their own
 local STATES = { [3] = 0x11, [4] = 0x19, [5] = 0x21 }
-local function stand(s, slot, state, dir)
-  if dir >= 0 then s:tell("face", slot, M.dir(dir)) end
+local function stand(s, slot, state, dir, top) -- top: somebody on the upper screen
+  local function tell(...)
+    if top then return s:tell("top", ...) end
+    return s:tell(...)
+  end
+  if dir >= 0 then tell("face", slot, M.dir(dir)) end
   local at = STATES[state]
   if at and state ~= 5 then
-    dir = dir >= 0 and dir or M.compass(s:tell("looks", slot) or 7)
+    dir = dir >= 0 and dir or M.compass(tell("looks", slot) or 7)
     at = at + dir
   end
-  s:tell("pose", slot, at)
+  tell("pose", slot, at)
 end
 on(114, function(s, v) stand(s, v(1), v(2), v(3)) end)
 on(106, function(s, v) -- turns to somebody
@@ -422,11 +435,9 @@ end)
 
 -- Pictures of the size of a screen, one behind the other: layer 0 is in front. Those of a lost battle are left out.
 local SKIP = { [16] = true, [18] = true }
-on(68, function(s, v)
-  local screen, layer, n = v(1), v(2), v(3)
-  if SKIP[n] then return end
+local function sheet(s, screen, layer, n, row)
   if screen == 0 then
-    s.env.row = v(4)
+    s.env.row = row
     return s:tell("sheet", layer, n >= 0 and n or nil)
   end
   local sheets, list, slots = s.env.sheets, {}, {}
@@ -442,6 +453,9 @@ on(68, function(s, v)
   elseif before then
     s:tell("top", "fade", true)
   end
+end
+on(68, function(s, v)
+  if not SKIP[v(3)] then sheet(s, v(1), v(2), v(3), v(4)) end
 end)
 
 -- Where such a picture stands, at once (131) or on its way there (130), and how much of a layer is mixed with what lies
@@ -692,7 +706,8 @@ on(172, function(s, v)
   local kind, name, n = s:tell("own", "reward", v(1))
   if not kind then return end
   s.inserts[0], s.inserts[1] = name, tostring(n)
-  say(s, 0, nil, GOT[kind][n > 1 and 2 or 1])
+  local got = s.env.dialect and s.env.dialect.GOT or GOT
+  say(s, 0, nil, got[kind][n > 1 and 2 or 1])
 end)
 
 -- The ports -------------------------------------------------------------------
@@ -753,5 +768,22 @@ on(116, function(s, v, a)
   if n then f[PORT.new + n] = nil end
   s.locals[a[1]] = n or -1
 end)
+
+-- For the commands of another game: to add some, and what those here are made of
+M.on, M.tools =
+  on, {
+    stand = stand,
+    person = person,
+    sheet = sheet,
+    slide = slide,
+    pace = pace,
+    pause = pause,
+    test = test,
+    has = has,
+    named = named,
+    say = say,
+    clear = clear,
+    run = function(n, s, ...) return OPS[n](s, ...) end,
+  }
 
 return M

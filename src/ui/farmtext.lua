@@ -105,6 +105,7 @@ function T.goods(kind, level, left)
     if g.workshop then
       local w = App.content.farm.workshops[g.workshop]
       out[1] = { text = W("farm.worktext"), color = { 0.6, 1, 0.7 } }
+      if w.text then out[2] = T.flow(w.text) end
       for q = #w.needs, 1, -1 do
         local words = {}
         for _, n in ipairs(w.needs[q]) do

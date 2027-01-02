@@ -1,3 +1,8 @@
+## Neue Spiele
+- Digimon Story: Super Xros Wars Blue und Red lassen sich importieren und spielen, mit Story, Quests, Farm, Läden, DigiLab und DigiXros-Angriffen. Drei Digimon kämpfen vorn und drei dahinter, und alle sechs handeln.
+- Beide Spiele sind japanisch, und deutsche und englische Texte sind dabei: Story, Quests, Namen und Beschreibungen. Es sind Maschinenübersetzungen, also rechne mit Schnitzern. Wörter in Bildern und Filmen, etwa die Untertitel des Vorspanns, bleiben japanisch.
+- Noch nicht dabei: Link-Spiel, die Animationen einzelner Techniken und Mods für diese beiden Spiele.
+
 ## Kampf
 - Bei Angriffen mit mehreren Treffern, wie Bunny Pummel, wählst du für jeden Treffer ein eigenes Ziel, wie in den Originalspielen. „Noch 2-mal wählen“ zeigt, wie viele fehlen; Zurück beginnt die Auswahl von vorn.
 - Jeder Treffer wird nun einzeln gezeigt, mit eigener Animation und eigenem Schaden oder Fehlschlag statt einer Summe.
@@ -7,6 +12,6 @@
 - Moderner Kampfbildschirm: Die Einstellung „Gegner wie auf der Karte“ heißt jetzt „Gegner-Sprites“ und bietet „Kampf“ und „Karte“. Große Kampf-Sprites in Gruppen von bis zu fünf stehen weiter auseinander und werden, wo der Platz fehlt, alle gleich verkleinert, damit sie nicht mehr einander, die Meldung oder die Zugreihenfolge verdecken.
 
 ## Mods
-- Neuer Mod für alle Spiele: Wilde Digimon auf der Karte. Statt zufälliger Begegnungen siehst du die wilden Digimon umherlaufen, und eine Berührung beginnt den Kampf. Läufst du in ihr Blickfeld, bemerken sie dich und folgen dir fünf Sekunden lang, etwas langsamer als du. Berührst du eins von hinten, ist dein Team in der ersten Runde zuerst dran; erwischt dich eins von hinten, sind es die Gegner. Eine Option bestimmt, ob das stärkste, das schwächste oder irgendein Digimon einer Gruppe zu sehen ist.
+- Neuer Mod für World DS, Dawn, Dusk und Lost Evolution: Wilde Digimon auf der Karte. Statt zufälliger Begegnungen siehst du die wilden Digimon umherlaufen, und eine Berührung beginnt den Kampf. Läufst du in ihr Blickfeld, bemerken sie dich und folgen dir fünf Sekunden lang, etwas langsamer als du. Berührst du eins von hinten, ist dein Team in der ersten Runde zuerst dran; erwischt dich eins von hinten, sind es die Gegner. Eine Option bestimmt, ob das stärkste, das schwächste oder irgendein Digimon einer Gruppe zu sehen ist.
 - Digimon World DS: Boss-Revanche und Natürliches Wachstum arbeiten mit „Digimon aus Dawn und Dusk“ und „Time-Stranger-Digitationen“ zusammen. Ein Boss, der zu einem Digimon aus Dawn oder Dusk geworden ist, bleibt dieses auch nach einem Neustart des Spiels.
 - Mit den Digimon aus Dawn und Dusk können in Revanchen auch die Bosse SkullGreymon, Kimeramon und Lucemon digitieren, mit den Time-Stranger-Digitationen dazu ShogunGekomon.

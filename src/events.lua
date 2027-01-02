@@ -23,6 +23,7 @@ local Farm = require("src.farm")
 local Evolve = require("src.evolve")
 local Sound = require("src.sound")
 local Union = require("src.union")
+local Walk = require("src.walk")
 
 local Rules = require("data.rules")
 local Num = require("src.num")
@@ -69,7 +70,7 @@ function E:go(answer)
   local q = self.script:resume(answer)
   self.request, self.busy = q, q.type ~= "idle" and q.type ~= "stop"
   local ending = App.content and App.content.game.maps and App.content.game.maps.ending
-  if ending and q.type == "stop" and App.state.map == ending.map then
+  if ending and q.type == "stop" and App.state.map == ending.map or self.over and not self.busy then
     return Scenes.switch(require("src.scenes.title").new())
   end
   -- it would stand in the way of the player
@@ -170,9 +171,10 @@ function E:screen(q)
   end
   if q.lab and App.content.lab then
     local menu = App.content.game.lab.menu
-    shop = require(menu and "src.scenes.digilab" or "src.scenes.lab").new(done)
+    shop = require(App.content.game.lab.scene or menu and "src.scenes.digilab" or "src.scenes.lab").new(done)
   end
   if q.name then shop = self:naming(q.name, done) end
+  if q.staff and App.content.staff then shop = require("src.scenes.staff").new(done) end
   local credits = App.content.game.credits
   if credits and q.mode == 0x13 and q.sub == 15 and Credits.has() then
     shop = Credits.new(function()
@@ -279,16 +281,18 @@ function E:battle(q, done)
     noReserve = q.noReserve,
     noItems = q.noItems,
     locked = q.locked,
+    mayRun = q.mayRun,
+    noMelody = q.noMelody,
     music = q.music,
     background = q.background,
     mod = q.mod,
   }
   self.field:fought()
-  Scenes.push(require("src.scenes.battle").new(wild, function(won)
+  Scenes.push(require("src.scenes.battle").new(wild, function(won, fled)
     self:fade(false) -- a scene that went dark before is seen again: no script says so itself
     if won or q.mayLose or not self.field:defeat() then
       if done then return done(won) end
-      self.result = won and "win" or "lose"
+      self.result = fled and q.mayRun and "run" or won and "win" or "lose"
     end
   end, nil, self.field:battlefield()))
 end
@@ -330,7 +334,7 @@ end
 
 -- Whether what an "arrive" request waits for is over.
 function E:arrived(q)
-  if q.top then return not self.upper or self.upper:arrived({ slot = q.slot, route = q.route, effect = q.effect }) end
+  if q.top then return not self.upper or self.upper:arrived(setmetatable({ top = false }, { __index = q })) end
   if q.effect then return self:effectOver(q.effect) end
   if q.pose then return self:posed(q.pose) end
   if q.bubble then return not self.emotes[who(self, q.bubble) or false] end
@@ -607,6 +611,12 @@ function E:walk(slot, x, y, speed, straight)
   end
 end
 
+-- The player was put where it had left the place: the rectangle there must be left before it fires
+function E:rest()
+  local f = self.field
+  f.inside = Walk.trigger(f.triggers, f.p.x, f.p.y)
+end
+
 function E:shift(slot, dx, dy, speed, straight)
   local o = who(self, slot)
   if o then self:move(slot, o.x + dx, o.y + dy, speed, straight) end
@@ -658,6 +668,12 @@ function E:unfollow(slot)
   end
 end
 
+-- It follows nobody, but a way it is on goes on (Super Xros Wars)
+function E:hold()
+  local f = self.field
+  if not (f.look and f.look.free) and not self.moves.camera then point(f) end
+end
+
 function E:center(slot)
   self.moves.camera, self.field.glide, self.field.look = nil, nil, slot ~= 0 and who(self, slot) or nil
 end
@@ -670,9 +686,15 @@ end
 function E:sound(n) Sound.effect(n) end
 function E:soundLeft(n) return Sound.left(n) end
 function E:hush(n) Sound.stop(n) end
+function E:save() return Saves.write(App.state, App.content) end
 -- Lost Evolution: the story is over. Saves the game so that it goes on at home; `maps.ending` of the game says where.
+-- In Super Xros Wars one is there already. The title screen follows in both.
 function E:cleared()
   local st, home = App.state, App.content.game.maps.ending
+  if not home then
+    self.over = true
+    return self:save()
+  end
   local map, pos, behind = st.map, st.pos, st.behind
   st.map, st.pos, st.behind = home.home, { App.content.maps.arrival(home.home, home.trigger) }, nil
   Saves.write(st, App.content)
@@ -709,6 +731,10 @@ end
 function E:looks(slot)
   if slot == 0 then return self.field.dir end
   return self.field.slots[slot] and self.field.slots[slot].dir
+end
+function E:shadow(slot, on) -- with the shadow below, or without it
+  local o = who(self, slot)
+  if o then o.bare = not on or nil end
 end
 function E:toward(slot, dx, dy) self:face(slot, self.field.direction(dx, dy, true)) end
 -- Another look for the player or somebody, nil: the usual one of the player
@@ -845,7 +871,13 @@ function E:farm(kind)
   if App.state.farms and App.content.farm then Farm.add(App.state, App.content, kind) end
 end
 
-function E:farmDay() self.field:day() end
+-- show: by a script that has asked whether to read the report
+function E:farmDay(show)
+  self.field:day()
+  if show == nil or not App.farmReport then return end
+  App.farmReport.unread = nil
+  if show then Scenes.push(require("src.scenes.report").new(App.farmReport)) end
+end
 -- A quest of the unions begins, or without a number the one that is on is finished
 function E:quest(n)
   if n then
@@ -977,7 +1009,7 @@ function E:slide(layer, x, y, speed)
     f.slides[layer] = s
   end
   s.to = speed and { x, y, speed } or nil
-  if not self.scene then f.pair = true end
+  if not self.scene and not App.content.game.maps.single then f.pair = true end
 end
 
 function E:tickSlides()

@@ -2,7 +2,7 @@
 
 A mod can add items, equipment, Digimon, skills, traits, digivolutions, wild encounters, people, quests and field bosses, bring its own
 battle effects (burning, frozen, shielded, skills over several turns) and take the place of rules such as the damage formula. It works
-for World DS, Dawn, Dusk and Lost Evolution, is written in Lua, and never changes a ROM.
+for World DS, Dawn, Dusk and Lost Evolution, is written in Lua, and never changes a ROM. Super Xros Wars has no mods yet.
 
 [`examples`](../examples/README.md) has a small mod for each thing on this page, and a whole side story that opens as the story of World DS goes on.
 
@@ -180,7 +180,7 @@ In functions it is `state.flags[mod.flags.RANK_SILVER]`. Only read them: a flag 
 
 ## More than one game
 
-Without `game` in `mod.lua` a mod is for all four, and `mod.game` says which one runs: `"dwds"`, `"dawn"`, `"dusk"` or `"lostevo"`. Names of items, places, elements and flags
+Without `game` in `mod.lua` a mod is for these four, and `mod.game` says which one runs: `"dwds"`, `"dawn"`, `"dusk"` or `"lostevo"`. Names of items, places, elements and flags
 differ, so put them into a table at the top, as the [examples](../examples/README.md) do:
 
 ```lua

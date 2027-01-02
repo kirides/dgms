@@ -50,7 +50,8 @@ function R:refresh()
   elseif page == "work" or page == "search" then -- what was made on this farm, what the Expedition Team found
     for _, d in ipairs(page == "work" and r.made or page == "search" and r.found or {}) do
       if not d.farm or d.farm == self.farm then
-        rows[#rows + 1] = { got = d, label = content.items[d.item].name, right = d.m.name }
+        local label = d.melody and T("report.melody", content.species[d.melody].name) or content.items[d.item].name
+        rows[#rows + 1] = { got = d, label = label, right = d.m.name }
       end
     end
   elseif page == "goods" then
@@ -238,6 +239,7 @@ end
 function detail.work(row, x, y, w)
   local it = App.content.items[row.got.item]
   put(T("report." .. (row.got.farm and "made" or "found")), x, y, U.good)
+  if not it then return put(row.label, x, y + 18, U.name, App.fonts.normal) end -- a part of a melody
   put(it.name, x, y + 18, U.name, App.fonts.normal)
   if Icons.item(it.id) then Icons.draw(Icons.itemPicture(it.id) or Icons.item(it.id), x + w - 40, y, 36) end
   lines(ItemText.lines(it), x, y + 46, w)

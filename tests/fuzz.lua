@@ -401,11 +401,12 @@ function M.install(text)
         local m = one(s.party)
         local where = one({ "shop", "shop", "farm", "union", "lab", "name", "credits", "evolve", "evolve", "menu" })
         note("visit", where)
+        if where == "evolve" and not c.game.evolve then return end -- in Super Xros Wars none digivolves
         if where == "evolve" then
           Scenes.push(require("src.scenes.evolve").new(m, c.lab and dice(1, 2) == 1))
         elseif where == "menu" then
           field:pressed("menu")
-          if Scenes.top().tab then Scenes.top().tab = dice(0, 7) end
+          if Scenes.top().tab then Scenes.top():show(dice(0, 7)) end
         else
           field.events:screen({
             shop = where == "shop" and #shops > 0 and one(shops) or nil,

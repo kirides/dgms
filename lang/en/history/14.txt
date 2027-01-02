@@ -1,3 +1,8 @@
+## New games
+- Digimon Story: Super Xros Wars Blue and Red can be imported and played, with their story, quests, farm, shops, DigiLab and DigiXros attacks. Three Digimon fight in front and three behind them, and all six act.
+- Both games are Japanese, and English and German texts come with the engine: story, quests, names and descriptions. They are machine translations, so expect slips. Words in pictures and films, such as the subtitles of the opening, stay Japanese.
+- Not there yet: link play, the animations of single skills, and mods for these two games.
+
 ## Battle
 - Attacks that hit several times, like Bunny Pummel, let you choose a target for each hit, as in the original games. "Select 2 more times" shows how many are left; going back starts the choice again.
 - Each hit is now shown by itself, with its own animation and its own damage or miss, instead of one sum.
@@ -7,6 +12,6 @@
 - Modern battle screen: the setting "Enemies as on the map" is now called "Enemy sprites" and offers "Battle" and "Overworld". Large battle sprites in groups of up to five stand further apart and, where there is no room, are all made smaller alike, so that they no longer cover each other, the message or the turn order.
 
 ## Mods
-- New mod for all games: Wild Digimon on the Map. Instead of random encounters you see the wild Digimon walking about, and touching one starts the battle. They notice you when you walk into their view and follow you for five seconds, a little slower than you are. Touch one from behind and your team acts first in the first round; if one gets you from behind, the enemies do. An option says whether the strongest, the weakest or any Digimon of a group is shown.
+- New mod for World DS, Dawn, Dusk and Lost Evolution: Wild Digimon on the Map. Instead of random encounters you see the wild Digimon walking about, and touching one starts the battle. They notice you when you walk into their view and follow you for five seconds, a little slower than you are. Touch one from behind and your team acts first in the first round; if one gets you from behind, the enemies do. An option says whether the strongest, the weakest or any Digimon of a group is shown.
 - Digimon World DS: Boss Rematch and Natural Growth work together with "Digimon of Dawn and Dusk" and "Time Stranger Evolutions". A boss that has become a Digimon of Dawn or Dusk stays that one after the game is started again.
 - With the Digimon of Dawn and Dusk, the bosses SkullGreymon, Kimeramon and Lucemon can digivolve in rematches, too, and ShogunGekomon with Time Stranger Evolutions as well.

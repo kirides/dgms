@@ -105,6 +105,28 @@ own into `native/` in the save folder. A checkout has none: copy the one for you
 start LÖVE in that folder. The line `in C++:` in `log.txt` says what is used.
 A library that lies there is also used by tests and scripts that only want the Lua code.
 
+## Pictures of the originals
+
+    luajit tools/sprites.lua ROM FOLDER battle=12-20 portraits
+
+writes sprites and pictures of any of the games as PNG files, with a list of their numbers, names and animations. They belong to the games: keep them out of this repository.
+
+## Skills
+
+`.claude/skills/` has instructions for Claude, one folder for each kind of work. They are as good for people. Whoever changes how such work is done changes them, too.
+
+| Work | Skill |
+|---|---|
+| Settings | [game-settings](../.claude/skills/game-settings/SKILL.md) |
+| Themes of the menus | [ui-themes](../.claude/skills/ui-themes/SKILL.md) |
+| Texts and languages | [translations](../.claude/skills/translations/SKILL.md) |
+| C++ and the Lua that does the same | [native-pairs](../.claude/skills/native-pairs/SKILL.md) |
+| Running the game for a test | [test-runs](../.claude/skills/test-runs/SKILL.md) |
+| Measuring speed | [measure-speed](../.claude/skills/measure-speed/SKILL.md) |
+| Comparing with the originals | [compare-originals](../.claude/skills/compare-originals/SKILL.md) |
+| Sprites out of a ROM | [export-sprites](../.claude/skills/export-sprites/SKILL.md) |
+| Releases | [game-release](../.claude/skills/game-release/SKILL.md) |
+
 ## Command line switches
 
 | Switch | What |
@@ -130,7 +152,7 @@ A library that lies there is also used by tests and scripts that only want the L
 
 ## Tests
 
-**Unit tests** run without LÖVE, for example `luajit tests/test_rom.lua`.
+**Unit tests** run without LÖVE, for example `luajit tests/test_rom.lua`. `tests/test_settings.lua` finds what was forgotten when a setting came or went.
 
 **The C++** is compared with the Lua code on any PC with a compiler, LuaJIT and LZ4:
 
@@ -142,6 +164,11 @@ A library that lies there is also used by tests and scripts that only want the L
 
 **Checks with real ROMs**, all in `tests/`: `check_maps.lua`, `check_store.lua`, `check_offline.lua` (what is available without wireless) and `check_mods.lua` take
 the path of the ROM from the environment variable `DWDS_ROM`, `check_mods.lua` and `check_together.lua` also from `DAWN_ROM`, `check_modding.lua` (mods of others, .sav without them) also `SAVE`, a `save-dwds.lua`. `luajit tests/check_locate.lua ROM` finds the tables of any ROM by signatures alone; with `dawn` behind the ROM of Dusk it compares what it found with the known addresses. `luajit tests/check_content.lua ROM` writes checksums of everything a reader returns, to compare two versions.
+
+**All unit tests:** `python tests/all.py`, in a few seconds.
+
+**A look at the game:** `python tests/play.py --out ../look -- --demo --quick --shot=field.png@4 --quit=5` plays a copy of the checkout without a
+window, without sound and with a save folder of its own, and leaves the pictures and the log in `../look`. Use it instead of `love .` in scripts.
 
 **Comparing two versions:** `python tests/shots.py OLD NEW` plays two folders of the code the same way and compares every picture.
 Use it for changes that must not be visible. `--game` and `--library` play an imported game instead of the demo.
@@ -157,6 +184,10 @@ Use it for changes that must not be visible. `--game` and `--library` play an im
 
 **Memory:** `python tests/memory.py --library FOLDER` checks whether memory keeps growing, and fails when a game that was left is still in memory.
 Whatever keeps something of a game (`App.content`) elsewhere has to drop it in `Title:enter`.
+
+**Speed:** `python tests/speed.py ../old .` measures how long the processor works on a picture of each screen, in two checkouts that take turns, on this computer or with `--android` on a phone.
+
+**C++:** `python tests/native.py` builds the C++ for this computer with zig, also on Windows, and compares it with the Lua code that does the same.
 
 **Garbage:** `python tests/garbage.py [--library FOLDER --games dwds]` shows how much memory Lua takes anew for a picture of each screen, and which lines take it.
 What runs in every picture should reuse its tables (`src/reuse.lua`) and hand a function of the file to `Paint.box` and `Paint.picture` instead of making a new one.

@@ -24,6 +24,8 @@
 #         { level: 2.5, ... } for each level
 #   whole: [part of a name, ...]: these keep all of their triangles
 #   melded: [part of a name, ...]: thinned out as a whole, for ground with cliffs of many pieces: else the cliffs are left out first
+#   layers: [start of a name, ...]: materials of what lies flat on the ground, like cracks and rubble: baked into the texture of what is
+#           below, even where a patch of it is larger than the slabs under it
 #   drums: [part of a name, ...]: these upright columns keep each drum on all levels but high, with fewer sides
 #   boxes: [part of a name, ...]: for low and lowest the stones on these walls become boxes, and thin ribs go
 #   sharp: 2: textures of low and lowest have sides so many times as long, for a small area with fine paint
@@ -96,7 +98,7 @@ PLAN = "--plan" in args
 SHARED = "--shared" in args
 PARTS = [int(k) for k in option("parts", "").split(",") if k]  # from 1
 DRAFT = "--draft" in args  # to look at: a smaller texture
-VERSION = 18  # one more when parts come out differently than before, so that all of them are made again
+VERSION = 19  # one more when parts come out differently than before, so that all of them are made again
 if not PLAN and not PARTS and not SHARED: raise SystemExit("--plan, --shared or --parts is needed")
 os.makedirs(OUT, exist_ok=True)
 
@@ -440,7 +442,7 @@ def heights():
 # what is behind shows it as well, and in the game the two would flicker: such faces are left out. Gives { object: faces }
 # Near by, where it is sharper than the texture, only what lies in the same plane
 def painted(group, FLAT):
-    V, F, whose, patch, areas = [], [], [], [], []
+    V, F, whose, patch, areas = [], [], [], [], []; layers, thin = {}, set()  # "layers": materials of what lies on something else, however large it is
     for o, kind in group:
         me = o.data; b = len(V); V += [v.co.copy() for v in me.vertices]; first = len(F)
         bm = bmesh.new(); bm.from_mesh(me);
@@ -454,9 +456,12 @@ def painted(group, FLAT):
                     for h in e.link_faces:
                         if mine[h.index] < 0 and h.normal.dot(f.normal) > .9995: mine[h.index] = n; todo.append(h)
         bm.free()
-        for q in me.polygons: F.append([b + k for k in q.vertices]); whose.append((o.name, q.index, kind)); patch.append(mine[q.index])
+        layer = {k for k, s in enumerate(o.material_slots) if s.material and any(s.material.name.startswith(n) for n in AREA.get("layers", []))}
+        for q in me.polygons:
+            if q.material_index in layer: layers.setdefault(o.name, set()).add(q.index); thin.add(len(F))
+            F.append([b + k for k in q.vertices]); whose.append((o.name, q.index, kind)); patch.append(mine[q.index])
     if not F: return {}
-    tree = BVHTree.FromPolygons(V, F); gone = {}; dead = set(); lift = {}
+    tree = BVHTree.FromPolygons(V, F); gone = layers; dead = thin; lift = {}
     normals = []
     for f in F:
         n = Vector()
@@ -464,7 +469,7 @@ def painted(group, FLAT):
         normals.append(n.normalized())
     for k in sorted(range(len(F)), key=lambda k: areas[patch[k]]):
         n = normals[k]; name, index, kind = whose[k]
-        if areas[patch[k]] > 60 or n.length < .5: continue
+        if k in thin or areas[patch[k]] > 60 or n.length < .5: continue
         out = None
         corners = [V[q] for q in F[k]]; mid = sum(corners, Vector()) / len(corners); left = True
         # also one that lies across several others
@@ -1012,6 +1017,10 @@ def unwrapped(low, l, keep=False):
     select(low, low[0]); bpy.ops.object.join(); o = bpy.context.view_layer.objects.active
     while o.data.uv_layers and not keep: o.data.uv_layers.remove(o.data.uv_layers[0])
     o.data.uv_layers.active = o.data.uv_layers.new(name="uv"); o.data.shade_smooth(); o.data.set_sharp_from_angle(angle=math.radians(40))
+    # Without materials: else Blender lays all out for the proportions of a picture in one of them, and what it turns to fit gets
+    # smeared, with a picture of 1024 x 320 to a tenth of its width
+    made = [s.material for s in o.material_slots]
+    for s in o.material_slots: s.material = None
     select([o], o); bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0, area_weight=0, scale_to_bounds=False)
     # Of a roof with steps, one part may lie over another there: such faces get places of their own
@@ -1028,6 +1037,7 @@ def unwrapped(low, l, keep=False):
         bpy.ops.uv.smart_project(angle_limit=math.radians(limit), island_margin=0, area_weight=0, scale_to_bounds=False)
     bpy.ops.mesh.select_all(action="SELECT"); tools.use_uv_select_sync = False
     bpy.ops.object.mode_set(mode="OBJECT")
+    for s, m in zip(o.material_slots, made): s.material = m
     return o
 
 def finish(o, full, lname, l, i, places=None):
@@ -1241,11 +1251,13 @@ def shared_part(lname, l, i, part):
     for _, base, m in part["things"]:
         if base not in ready:
             k = at[base]; p, n = f[f"p{k}"], f[f"n{k}"]
+            if not len(p): continue  # nothing is left of it on this level, as of a thin chain of lights
             _, same = np.unique(np.round(np.concatenate([p, n], 1), 3), axis=0, return_inverse=True); ready[base] = p, n, f[f"u{k}"], f[f"b{k}"], same.reshape(-1)
         p, n, u, b, same = ready[base]; m = np.array(m, np.float32).reshape(3, 4)
         p = p @ m[:, :3].T + m[:, 3]; n = n @ np.linalg.inv(m[:, :3]); n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
         if np.linalg.det(m[:, :3]) < 0: turn = np.arange(len(p)).reshape(-1, 3)[:, ::-1].reshape(-1); p, n, u, b, same = p[turn], n[turn], u[turn], b[turn], same[turn]
         P.append(p); N.append(n); U.append(u); B.append(b); W.append(same + count); count += same.max() + 1
+    if not P: P, N, U, B, W = [np.zeros((3, 3))], [np.array([[0, 0, 1.]] * 3)], [np.zeros((3, 2))], [np.zeros(3, bool)], [np.arange(3)]
     P, N, U, B, W = (np.concatenate(x) for x in (P, N, U, B, W))
     # The light at each corner, a little inside of its triangle: the corner itself may be in the ground or in another leaf
     # Further inside of a large one: next to a rim it is dark, and that would spread over all of the triangle
@@ -1256,20 +1268,24 @@ def shared_part(lname, l, i, part):
     big = np.nonzero(size > .5)[0]; n = N.reshape(-1, 3, 3).mean(1)[big]
     a, b_, c_ = (t[big, k] for k in range(3)); four = [(a, (a + b_) / 2, (a + c_) / 2), (b_, (b_ + c_) / 2, (a + b_) / 2), (c_, (a + c_) / 2, (b_ + c_) / 2), ((a + b_) / 2, (b_ + c_) / 2, (a + c_) / 2)]
     more = np.stack([np.stack(q, 1) for q in four], 1).reshape(-1, 3, 3); more = more + (more.mean(1, keepdims=True) - more) * .35
-    inner = np.concatenate([inner, more.reshape(-1, 3)]); normals = np.concatenate([N, np.repeat(n, 12, 0)]); total = len(inner)
-    me = bpy.data.meshes.new("light"); me.vertices.add(total); me.vertices.foreach_set("co", inner.astype(np.float32).ravel()); me.loops.add(total); me.loops.foreach_set("vertex_index", np.arange(total, dtype=np.int32))
-    me.polygons.add(total // 3); me.polygons.foreach_set("loop_start", np.arange(total // 3, dtype=np.int32) * 3); me.update(calc_edges=True); me.shade_smooth(); me.normals_split_custom_set(normals.astype(np.float32).tolist())
-    m = bpy.data.materials.new("grey"); m.use_nodes = True; nodes_ = m.node_tree.nodes; nodes_.clear(); a, b_ = nodes_.new("ShaderNodeBsdfDiffuse"), nodes_.new("ShaderNodeOutputMaterial"); a.inputs["Color"].default_value = (.5, .5, .5, 1); m.node_tree.links.new(a.outputs[0], b_.inputs["Surface"])
-    me.materials.append(m); c = me.color_attributes.new("light", "FLOAT_COLOR", "CORNER"); me.color_attributes.active_color = c
-    o = bpy.data.objects.new("light", me); scene.collection.objects.link(o); around(i)
-    bake("DIFFUSE", max(64, SAMPLES * 4), o, pass_filter={"DIRECT", "INDIRECT"}, target="VERTEX_COLORS")
-    light = np.empty(total * 4, np.float32); o.data.color_attributes["light"].data.foreach_get("color", light); light = light.reshape(-1, 4)[:, :3]
-    seen = np.sort(light[len(P):].reshape(-1, 12, 3), 1)[:, 8:].mean(1); light = light[:len(P)]
+    # Each of the two on its own: in the same plane they would shade each other, by chance, down to black
+    def lit(points, normals):
+        total = len(points)
+        if not total: return np.zeros((0, 3), np.float32)
+        me = bpy.data.meshes.new("light"); me.vertices.add(total); me.vertices.foreach_set("co", points.astype(np.float32).ravel()); me.loops.add(total); me.loops.foreach_set("vertex_index", np.arange(total, dtype=np.int32))
+        me.polygons.add(total // 3); me.polygons.foreach_set("loop_start", np.arange(total // 3, dtype=np.int32) * 3); me.update(calc_edges=True); me.shade_smooth(); me.normals_split_custom_set(normals.astype(np.float32).tolist())
+        m = bpy.data.materials.new("grey"); m.use_nodes = True; nodes_ = m.node_tree.nodes; nodes_.clear(); a, b_ = nodes_.new("ShaderNodeBsdfDiffuse"), nodes_.new("ShaderNodeOutputMaterial"); a.inputs["Color"].default_value = (.5, .5, .5, 1); m.node_tree.links.new(a.outputs[0], b_.inputs["Surface"])
+        me.materials.append(m); c = me.color_attributes.new("light", "FLOAT_COLOR", "CORNER"); me.color_attributes.active_color = c
+        o = bpy.data.objects.new("light", me); scene.collection.objects.link(o); around(i)
+        bake("DIFFUSE", max(64, SAMPLES * 4), o, pass_filter={"DIRECT", "INDIRECT"}, target="VERTEX_COLORS")
+        got = np.empty(total * 4, np.float32); o.data.color_attributes["light"].data.foreach_get("color", got); bpy.data.objects.remove(o); return got.reshape(-1, 4)[:, :3]
+    light = lit(inner, N); seen = lit(more.reshape(-1, 3), np.repeat(n, 12, 0))
+    seen = np.sort(seen.reshape(-1, 12, 3), 1)[:, 8:].mean(1)
     least = np.zeros((len(t), 3), np.float32); least[big] = seen * .5; light = np.maximum(light, np.repeat(least, 3, 0))
     much = np.bincount(W, weight); light = np.stack([np.bincount(W, light[:, k] * weight) / np.maximum(much, 1e-9) for k in range(3)], -1)[W]
     light = np.where(light <= .0031308, light * 12.92, 1.055 * np.maximum(light, 1e-9) ** (1 / 2.4) - .055); light[B] = 1
     light = np.concatenate([np.clip(np.round(light * 127.5), 0, 255), np.zeros((len(P), 1))], 1).astype(np.uint8)
-    bpy.data.objects.remove(o); path = os.path.join(OUT, f"{lname}_{i + 1}.bin"); tri = np.arange(len(P)); of = part["of"]; two = None
+    path = os.path.join(OUT, f"{lname}_{i + 1}.bin"); tri = np.arange(len(P)); of = part["of"]; two = None
     info = stored(path, P, U, light, tri)
     move = AREA.get("moved", {}).get(str(of + 1)) if of is not None else None
     if move: two = stored(path[:-4] + "_moved.bin", P, U, light, tri, move[5:])

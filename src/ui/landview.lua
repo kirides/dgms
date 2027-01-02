@@ -1183,19 +1183,20 @@ end
 -- A thing with a model of its own, like a chest; false: as a sprite
 local put = { stand = STAND, more = { 0, 0, 0 }, before = 13, closed = "back" }
 local function thing(field, o, eye, x, y, dim, send)
-  local one = not o.pose and Figures.thing(require("src.app").content, o.number)
+  local one = Figures.thing(require("src.app").content, o.number)
   local all = one and Figures.ready(one.model, field.t, here.fresh)
   if not all then return false end
   if one.at then
     x, y = x + one.at[1], y + one.at[2]
   elseif one.lies then
-    local cx, cy = Sprites.middle(o.sprite, o.dir)
+    local cx, cy = Sprites.middle(o.sprite, o.pose and o.pose.anim or o.dir)
     x, y = x + cx, y + cy
   end
   local h = Land.height(here.area, x, y)
   if one.lies and eye.free then
     x, y, h = foot(x, y, h)
   end
+  h = h + (one.on[field.index] or one.up)
   local into = select(4, Land.spot(eye, x, y, h))
   if Land.behind(eye, into) then return true end
   local glow = o.glow and G.glow(o.glow)
@@ -1592,13 +1593,15 @@ function V.still(area, detail)
 end
 V.release = free
 
+local BEHIND = { 0.1, 0.16, 0.14 } -- a farm
 local function still(all, at, cx, cy, w, h, fine, draw)
   local lg = love.graphics
   local mx, my = w * fine / 2, h * fine / 2
   local on = canvas(math.ceil(w * fine), math.ceil(h * fine), MSAA[all.detail])
   local eye = Land.look(at[1] + cx + w / 2, at[2] + cy + h / 2, 0, false)
   bind(on)
-  lg.clear(0.1, 0.16, 0.14, 1, true, true)
+  local sea = all.area.sea and all.area.sea.colour or BEHIND
+  lg.clear(sea[1], sea[2], sea[3], 1, true, true)
   ground:send("by", 0)
   local function send(s)
     s:send("eye", { eye.x, eye.y, eye.h, 0 })

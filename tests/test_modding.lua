@@ -663,6 +663,10 @@ assert(not wrong.looks, wrong.looks)
 local thing = content.modArt.things[5]
 assert(thing.open[11] and thing.open[14] and not thing.open[0] and thing.turns[0] == 315 and thing.wait[14] == 2 and thing.at[2] == -7)
 assert(thing.model.animations.open == "idle" and not content.modArt.things[6])
+assert(thing.up == 0 and not next(thing.on) and not next(thing.shuts))
+wrong = pack(chest(", open = 'idle' } }, turns = { [100] = 45 }, open = { 101 }, shuts = { 103 }, up = { [1007] = 40 }"))
+thing = content.modArt.things[5]
+assert(not wrong.looks and thing.turns[100] == 45 and thing.open[101] and thing.shuts[103] and thing.on[1007] == 40 and thing.up == 0)
 wrong = pack(chest(" } }, open = { 1 }"))
 assert(wrong.looks and wrong.looks:find("animations.open is missing", 1, true), tostring(wrong.looks))
 -- With only one of the levels of a model the others are left out

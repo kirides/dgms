@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 def area(path, device):
     text = open(path + "/area.lua", encoding="utf8").read()
     if not re.search(r"^  finest = ", text, re.M): sys.exit(f"{path}: run lods.py first")
-    for level in ("finest",) if device == "vita" else ("low", "lowest"):
+    for level in ("finest", "sight") if device == "vita" else ("low", "lowest"):
         text = re.sub(r"^  %s = \{\n.*?^  \},\n" % level, "", text, flags=re.M | re.S)
     if device == "pc": text = re.sub(r', compressed = "[^"]*"', "", text)
     if device == "phone":
@@ -28,7 +28,7 @@ def area(path, device):
         for name in set(re.findall(r'compressed = "([^"]+)"', text)): open(f"{path}/{name}", "ab").close()  # etc1.py makes one for each .dds
     open(path + "/area.lua", "w", encoding="utf8", newline="\n").write(text); named = set(re.findall(r'"([^"\n]+)"', text))
     for f in os.listdir(path):
-        if re.match(r"(finest|high|medium|low|lowest|plain|plainer|shared)_", f) and f not in named: os.remove(f"{path}/{f}")
+        if re.match(r"(finest|high|medium|low|lowest|plain|plainer|shared|sight)_", f) and f not in named: os.remove(f"{path}/{f}")
 
 
 if __name__ == "__main__":

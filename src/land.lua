@@ -12,8 +12,9 @@
 --   L.outside(eye, space, left, right, up, down) -> nothing of a box can be seen, in px from the middle of the view
 --   L.seen(eye, pieces, left, right, up, down, draw, hole, clear, lods, off) -> draw(first corner, how many, at the hole?) for the pieces of a
 --                                                   part in the view
---   L.open(sight, eye) -> which pieces are not behind walls from there, { [part] = { [piece] = true } or false: all of it }, or nil: no
---                              idea. sight: what an area knows about a place, { at, cells, size, bytes, parts, data }
+--   L.open(sight, eye) -> which pieces are not behind walls from there, { [part] = { [piece] = true } or false: all of it, far = the same
+--                              for that level }, or nil: no idea. sight: what an area knows about a place, { at, cells, size, bytes, parts,
+--                              far, data }
 --   L.height(area, x, y)    -> how high the ground is that is seen there, px
 --   L.stand(area, was, x, y) -> how high someone stands there, who was at was = { x, y, h } before; nil: nowhere
 --   L.look(x, y, h, deep, turn) -> eye: looks at the ground of height h that is seen at x, y; deep: in perspective;
@@ -408,9 +409,10 @@ function L.seen(eye, pieces, left, right, up, down, draw, hole, clear, lods, off
   if from_ then draw(from_ + 1, to - from_, cut) end
 end
 
--- Space is cut into cells (sight.cells along x, 2 y and LIFT h from sight.at, each sight.size px). For each cell there is a bit for
--- each piece that can be seen from in there, whichever way the eye looks. sight.parts: how many pieces each part has there, 0: it is
--- always drawn.
+-- Space is cut into cells (sight.cells along x, 2 y and LIFT h from sight.at, each sight.size px). sight.data: for each cell two bytes, which
+-- row is for it, 0: the eye does not get there; then the rows, with a bit for each piece that can be seen from in there, whichever way the
+-- eye looks. sight.parts: how many pieces each part has, 0: it is always drawn. sight.far: the same for the level "far", where it is cut into
+-- others, 0: into the same ones. Made by tools/places3d/sight.py.
 function L.open(sight, eye)
   if not eye.far then return nil end
   local at, n, size = sight.at, sight.cells, sight.size
@@ -421,17 +423,28 @@ function L.open(sight, eye)
   if i < 0 or j < 0 or k < 0 or i >= n[1] or j >= n[2] or k >= n[3] then return nil end
   local cell = ((i * n[2]) + j) * n[3] + k
   if sight.cell == cell then return sight.open end
-  local open, bit = {}, 0
-  local bytes = { sight.data:byte(cell * sight.bytes + 1, (cell + 1) * sight.bytes) }
-  for part, pieces in ipairs(sight.parts) do
+  sight.cell, sight.open = cell, nil
+  local low, high = sight.data:byte(2 * cell + 1, 2 * cell + 2)
+  local row = low + 256 * high
+  if row == 0 then return nil end
+  local open, bit, from = {}, 0, 2 * n[1] * n[2] * n[3] + (row - 1) * sight.bytes
+  local bytes = { sight.data:byte(from + 1, from + sight.bytes) }
+  local function take(pieces)
     local o = pieces > 0 and {} or false
     for piece = 1, pieces do
       if math.floor(bytes[math.floor(bit / 8) + 1] / 2 ^ (bit % 8)) % 2 == 1 then o[piece] = true end
       bit = bit + 1
     end
-    open[part] = o and next(o) == nil and NOTHING or o
+    return o and next(o) == nil and NOTHING or o
   end
-  sight.cell, sight.open = cell, open
+  for part, pieces in ipairs(sight.parts) do
+    open[part] = take(pieces)
+  end
+  open.far = {}
+  for part, pieces in ipairs(sight.far or {}) do
+    open.far[part] = pieces > 0 and take(pieces) or open[part]
+  end
+  sight.open = open
   return open
 end
 

@@ -1527,7 +1527,7 @@ local function paint(field, direct)
   lg.setBlendMode("replace", "premultiplied")
   lg.setColor(1, 1, 1)
   for i, p in ipairs(here.parts) do
-    local of = found and not cut and found[i] or nil
+    local of = found and not cut and p.spec.lods and (p.level == "far" and found.far or found)[i] or nil
     -- a wall right before the eye is not in the way; leaves have only one side
     if eye.free then lg.setMeshCullMode(p.spec.lit and "none" or "back") end
     if p.mesh and of ~= Land.NOTHING and (p.stands or not p.spec.sprite) and (eye.behind or not p.spec.behind) and near(p.spec, eye, mx, my, fine, on.w, on.h, field.index) then

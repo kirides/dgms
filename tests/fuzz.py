@@ -6,12 +6,12 @@
 Each run is a game of its own with another seed (tests/fuzz.lua): another theme, language, window, with fingers or without, started in the
 launcher, on the map or in a battle. Without --library it plays the demo; that is a LÖVE save folder with library/ and perhaps saves in it.
 Faults are told once with the seeds that lead there; --seed N --runs 1 plays one of them again and prints its last steps.
-Every run has a copy of the game with a save folder of its own, dwds-shots-..., as in tests/shots.py, and both are deleted. On Linux
-without a screen it needs xvfb-run. The files the game reads are fuzzed by tests/fuzz_files.lua.
+Every run has a copy of the game with a save folder of its own, dwds-shots-..., as in tests/shots.py, and both are deleted. The window is
+hidden and there is no sound (tests/hidden.py). The files the game reads are fuzzed by tests/fuzz_files.lua.
 """
 import argparse, glob, os, random, re, shutil, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
-import shots
+import hidden, shots
 
 SIZES = ["960x540", "640x480", "720x720", "857x362", "480x270"]
 
@@ -54,13 +54,11 @@ def play(options, seed, what=None):
             shutil.copytree(os.path.join(options.library, "library"), os.path.join(save, "library"), copy_function=place)
             for f in glob.glob(os.path.join(options.library, "save-*.lua")):
                 shutil.copy(f, save)
-        env = dict(os.environ, LP_NUM_THREADS="1", ALSOFT_DRIVERS="null", SDL_AUDIODRIVER="dummy", XDG_DATA_HOME=home)
+        env = dict(os.environ, LP_NUM_THREADS="1", XDG_DATA_HOME=home)
         command = [options.love, code, f"--fuzz={how}"] + args
-        if sys.platform.startswith("linux") and not os.environ.get("DISPLAY"):
-            command = ["xvfb-run", "-a", "-s", "-screen 0 1400x1000x24"] + command
         said, late = "", False
         try:
-            done = subprocess.run(command, env=env, capture_output=True, text=True, errors="replace", timeout=options.limit)
+            done = hidden.run(command, env, options.limit)
             said = done.stdout + done.stderr
         except subprocess.TimeoutExpired:
             late = True

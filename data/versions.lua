@@ -5,7 +5,9 @@
 --   version: the package these changes came out with. The first entry has none as long as changes are still collected;
 --     it is shown under the version that runs. After a release write its version here, and begin a new entry above it.
 return {
-  { id = "14" },
+  { id = "16" },
+  { id = "15", version = "2026.12.29-2351" },
+  { id = "14", version = "2026.12.29-2305" },
   { id = "13", version = "2026.12.29-1706" },
   { id = "12", version = "2026.12.29-1159" },
   { id = "11", version = "2026.12.28-2054" },

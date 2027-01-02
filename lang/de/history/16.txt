@@ -1,0 +1,35 @@
+## Neue Spiele
+- Digimon Story: Super Xros Wars Blue und Red lassen sich importieren und spielen, mit Story, Quests, Farm, Läden, DigiLab und DigiXros-Angriffen. Drei Digimon kämpfen vorn und drei dahinter, und alle sechs handeln.
+- Beide Spiele sind japanisch, und deutsche und englische Texte sind dabei: Story, Quests, Namen und Beschreibungen. Es sind Maschinenübersetzungen, also rechne mit Schnitzern. Wörter in Bildern und Filmen, etwa die Untertitel des Vorspanns, bleiben japanisch.
+- Noch nicht dabei: Link-Spiel, die Animationen einzelner Techniken und Mods für diese beiden Spiele.
+
+## Orte in 3D
+- Ein Ressourcenpaket kann ganze Gebiete als Landschaften in 3D mitbringen, die statt der Bilder der Orte gezeigt werden, auch für die Farm. Digimon, Personen und Dinge wie Truhen erscheinen dort als 3D-Modelle, wenn ein Paket sie hat. Wände, Ausgänge und Story bleiben gleich. Das Spiel selbst bringt kein solches Paket mit.
+- „Ansicht in 3D“ wählt zwischen freier Kamera, einer Kamera dicht hinter dem Spieler, Perspektive und der Ansicht des Originals. Die freie Kamera drehst du mit Q und E, LB und RB, dem rechten Stick oder durch Ziehen.
+- G schaltet jederzeit zwischen 3D und den Bildern des Spiels um.
+- Wasser, Lava, Glas und Lichter bewegen sich und leuchten auf starken Grafikchips. Kleinere Geräte bekommen eine einfachere Fassung und beginnen mit „niedrig“.
+- Für all das gibt es auf der Systemseite die eigene Seite „3D“, mit der Auflösung der Orte für langsame Geräte.
+- Neue Einstellung „Umriss der 3D-Figuren“: aus, niedrig (eine dunkle Linie) oder hoch (mit Schatten wie im Anime). Sie gilt auch für die 3D-Modelle im Kampf.
+
+## Kampf
+- Das Ende eines gewonnenen Kampfes im modernen Kampfbildschirm hat eine neue Übersicht: Jedes Digimon aus Team und Reserve hat einen EP-Balken, der sich füllt und neue Level zeigt, etwa von 22 auf 24, dazu die gewonnenen Bits, das Futter und die Items. Ein Druck beendet das Zählen, der nächste geht weiter. Sie sieht in jedem Theme anders aus.
+- Nach so einem Kampf sagt eine kurze Meldung auf der Karte, wer seitdem digitieren kann.
+- Moderner Kampfbildschirm: Die Einstellung „Gegner wie auf der Karte“ heißt jetzt „Gegner-Sprites“ und bietet „Kampf“ und „Karte“. Große Kampf-Sprites in Gruppen von bis zu fünf stehen weiter auseinander und werden, wo der Platz fehlt, alle gleich verkleinert, damit sie nicht mehr einander, die Meldung oder die Zugreihenfolge verdecken.
+
+## Farm
+- World DS, Dawn, Dusk und Lost Evolution: Ein Training beginnt mit dem Gerät, wie in den Originalen. Nimm es aus den Gütern der Farm und nutze es bei beliebigen Digimon, bis du es zurücklegst. Ein Balken unter jedem Digimon zeigt, wie viel es noch verträgt.
+- World DS: Trainings zeigen ihre Bilder, Geräusche und Punkte, und die Digimon laufen auf der Farmseite umher.
+- Was auf der Farm geschieht, kommt so oft wie in den Originalen. Vorher kam es zu dicht hintereinander.
+- World DS: Um Gefallen wirst du auf der richtigen Art von Farm gebeten, jetzt auch auf dunklen und besonderen Farmen.
+- Dawn und Dusk: Nach einem Tag fragt das Spiel, ob du die Farmergebnisse sehen möchtest.
+- Lost Evolution: Du siehst nur, was auf der Insel geschieht, die das Digivice zeigt. Der Rest steht im Bericht.
+
+## Mods
+- Neuer Mod für World DS, Dawn, Dusk und Lost Evolution: Wilde Digimon auf der Karte. Statt zufälliger Begegnungen siehst du die wilden Digimon umherlaufen, und eine Berührung beginnt den Kampf. Läufst du in ihr Blickfeld, bemerken sie dich und folgen dir fünf Sekunden lang, etwas langsamer als du. Berührst du eins von hinten, ist dein Team in der ersten Runde zuerst dran; erwischt dich eins von hinten, sind es die Gegner. Eine Option bestimmt, ob das stärkste, das schwächste oder irgendein Digimon einer Gruppe zu sehen ist.
+- Neuer Mod für World DS: Nahtlose Welt. Benachbarte Orte werden zu einer Landschaft: Du läufst ohne Unterbrechung von einem zum nächsten und siehst schon vorher, was hinter einem Ausgang liegt. Bisher in elf Gebieten, vom Data Forest bis zum Destroyed Belt. Er ist zuerst aus.
+- Time-Stranger-Digitationen kennt auch BlackAgumon, WereGarurumon (Black) und BlackWarGreymon.
+- Bei mehreren Ressourcenpaketen ersetzt ein späteres ein Digimon als Ganzes. Vorher konnte eines aus Teilen von zwei Paketen zusammengesetzt sein.
+- Ein Mod als .zip mit einer Ziffer in seiner ID hält das Spiel nicht mehr bei jedem Start an. Er wird als defekt gezeigt und lässt sich löschen.
+
+## Android
+- Das Spiel braucht weniger Speicher, 14 bis 29 MB auf dem Handy, auf dem wir gemessen haben.

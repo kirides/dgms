@@ -1,0 +1,35 @@
+## New games
+- Digimon Story: Super Xros Wars Blue and Red can be imported and played, with their story, quests, farm, shops, DigiLab and DigiXros attacks. Three Digimon fight in front and three behind them, and all six act.
+- Both games are Japanese, and English and German texts come with the engine: story, quests, names and descriptions. They are machine translations, so expect slips. Words in pictures and films, such as the subtitles of the opening, stay Japanese.
+- Not there yet: link play, the animations of single skills, and mods for these two games.
+
+## Places in 3D
+- A resource pack can bring whole areas as landscapes in 3D, which are shown instead of the pictures of the places, also for the farm. Digimon, people and things such as chests appear there as 3D models, where a pack has them. Walls, exits and story stay the same. The game itself brings no such pack.
+- "View in 3D" chooses between a free camera, a camera close behind the player, perspective, and the view of the original. Turn the free camera with Q and E, LB and RB, the right stick, or by dragging.
+- G switches between 3D and the pictures of the game at any time.
+- Water, lava, glass and lights move and shine on strong graphics chips. Smaller devices get a simpler version and start with "low".
+- All of it has a page of its own, "3D", on the system page, with the resolution of the places for slow devices.
+- New setting "Outline of 3D figures": off, low (a dark line) or high (with shading as in anime). It also counts for the 3D models in battle.
+
+## Battle
+- The end of a won battle on the modern battle screen has a new summary: everyone of the team and the reserve has an EXP bar that fills up and shows the levels gained, from 22 to 24, for example, beside the bits, food and items won. One press ends the count, the next one goes on. It looks different in each theme.
+- After such a battle, a short message on the map says who can digivolve since then.
+- Modern battle screen: the setting "Enemies as on the map" is now called "Enemy sprites" and offers "Battle" and "Overworld". Large battle sprites in groups of up to five stand further apart and, where there is no room, are all made smaller alike, so that they no longer cover each other, the message or the turn order.
+
+## Farm
+- World DS, Dawn, Dusk and Lost Evolution: a training begins with its tool, as in the originals. Take it from the farm's goods and use it on any Digimon until you put it back. A bar under each Digimon shows how much it can still take.
+- World DS: trainings show their pictures, sounds and points, and the Digimon walk about on the farm screen.
+- What happens on the farm comes as often as in the originals. Before, it came too close together.
+- World DS: favors are asked on the right kind of farm, now also on Dark farms and special ones.
+- Dawn and Dusk: after a day, the game asks whether you want to see the farm results.
+- Lost Evolution: you only see what happens on the island that the Digivice shows. The rest is in the report.
+
+## Mods
+- New mod for World DS, Dawn, Dusk and Lost Evolution: Wild Digimon on the Map. Instead of random encounters you see the wild Digimon walking about, and touching one starts the battle. They notice you when you walk into their view and follow you for five seconds, a little slower than you are. Touch one from behind and your team acts first in the first round; if one gets you from behind, the enemies do. An option says whether the strongest, the weakest or any Digimon of a group is shown.
+- New mod for World DS: Seamless World. Neighboring places become one landscape: you walk from one to the next without a break and already see what lies beyond an exit. So far in eleven areas, from Data Forest to Destroyed Belt. It is off at first.
+- Time Stranger Evolutions also knows BlackAgumon, WereGarurumon (Black) and BlackWarGreymon.
+- With several resource packs, a later one replaces a Digimon as a whole. Before, one could be put together from parts of two packs.
+- A mod packed as a .zip with a digit in its id no longer stops the game at every start. It is shown as broken and can be deleted.
+
+## Android
+- The game needs less memory, 14 to 29 MB on the phone we measured.

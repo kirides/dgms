@@ -12,6 +12,8 @@
 --   L.outside(eye, space, left, right, up, down) -> nothing of a box can be seen, in px from the middle of the view
 --   L.seen(eye, pieces, left, right, up, down, draw, hole, clear, lods, off) -> draw(first corner, how many, at the hole?) for the pieces of a
 --                                                   part in the view
+--   L.open(sight, eye) -> which pieces are not behind walls from there, { [part] = { [piece] = true } or false: all of it }, or nil: no
+--                              idea. sight: what an area knows about a place, { at, cells, size, bytes, parts, data }
 --   L.height(area, x, y)    -> how high the ground is that is seen there, px
 --   L.stand(area, was, x, y) -> how high someone stands there, who was at was = { x, y, h } before; nil: nowhere
 --   L.look(x, y, h, deep, turn) -> eye: looks at the ground of height h that is seen at x, y; deep: in perspective;
@@ -311,6 +313,7 @@ end
 -- like, which are no wall for the eye (see src/solid.lua).
 -- lods = { errors, pieces } of a part: each piece is there several times, with fewer and fewer triangles. off: so many px of space
 -- a surface may be away from where it is, at the distance of the middle of the view; further away it may be more.
+-- open: { [piece] = true }, the others are behind walls.
 local PIECE, BETWEEN = 5, 600
 -- For each piece the ball, then for each level of it how many corners, after which one they begin, and the level they are stored with
 local function unfold(lods)
@@ -340,7 +343,9 @@ local function unfold(lods)
 end
 local CLEAR = { reach = 8, down = 4, before = 0.94, over = 16 } -- px around the line to him, how far below what the eye looks
 -- at, nearer than that part of the way, how far above his feet it reaches at least
-function L.seen(eye, pieces, left, right, up, down, draw, hole, clear, lods, off)
+local NOTHING = {}
+L.NOTHING = NOTHING -- no piece of a part is seen
+function L.seen(eye, pieces, left, right, up, down, draw, hole, clear, lods, off, open)
   local errors, size, shift, level, was = nil, PIECE, 0, 1, 1
   if lods then
     if not lods.flat then unfold(lods) end
@@ -363,7 +368,8 @@ function L.seen(eye, pieces, left, right, up, down, draw, hole, clear, lods, off
     ry = ry * low - dh * flat
     local w = 1 + into * per
     if
-      rx + ball * l >= -left * w
+      (not open or open[(i - 1) / size + 1])
+      and rx + ball * l >= -left * w
       and rx - ball * r <= right * w
       and ry + ball * u >= -up * w
       and ry - ball * d <= down * w
@@ -400,6 +406,33 @@ function L.seen(eye, pieces, left, right, up, down, draw, hole, clear, lods, off
     at = at + n
   end
   if from_ then draw(from_ + 1, to - from_, cut) end
+end
+
+-- Space is cut into cells (sight.cells along x, 2 y and LIFT h from sight.at, each sight.size px). For each cell there is a bit for
+-- each piece that can be seen from in there, whichever way the eye looks. sight.parts: how many pieces each part has there, 0: it is
+-- always drawn.
+function L.open(sight, eye)
+  if not eye.far then return nil end
+  local at, n, size = sight.at, sight.cells, sight.size
+  local back = eye.far * eye.flat -- from what it looks at to the eye
+  local i = math.floor((eye.x - back * eye.sin - at[1]) / size)
+  local j = math.floor((2 * eye.y + back * eye.cos - at[2]) / size)
+  local k = math.floor((LIFT * eye.h + eye.far * eye.down - at[3]) / size)
+  if i < 0 or j < 0 or k < 0 or i >= n[1] or j >= n[2] or k >= n[3] then return nil end
+  local cell = ((i * n[2]) + j) * n[3] + k
+  if sight.cell == cell then return sight.open end
+  local open, bit = {}, 0
+  local bytes = { sight.data:byte(cell * sight.bytes + 1, (cell + 1) * sight.bytes) }
+  for part, pieces in ipairs(sight.parts) do
+    local o = pieces > 0 and {} or false
+    for piece = 1, pieces do
+      if math.floor(bytes[math.floor(bit / 8) + 1] / 2 ^ (bit % 8)) % 2 == 1 then o[piece] = true end
+      bit = bit + 1
+    end
+    open[part] = o and next(o) == nil and NOTHING or o
+  end
+  sight.cell, sight.open = cell, open
+  return open
 end
 
 -- Is that spot behind the eye?

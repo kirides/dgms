@@ -871,7 +871,7 @@ local corners = 0 -- drawn in this picture
 local later = {}
 -- detail: with it goes how many px of a picture 1080 px high a surface may be off, where there are simpler triangles for it
 local OFF = { high = 2, medium = 4, low = 7 }
-local function landscape(part, eye, mx, my, fine, w, h, hole, shader, detail)
+local function landscape(part, eye, mx, my, fine, w, h, hole, shader, detail, open)
   local lg, mesh, pieces, lods = love.graphics, part.mesh, part.spec.pieces, part.spec.lods
   local function draw(first, n, cut)
     corners = corners + n
@@ -885,7 +885,7 @@ local function landscape(part, eye, mx, my, fine, w, h, hole, shader, detail)
   end
   local off = lods and (OFF[detail] or OFF.low) * h / 1080 / fine
   if not pieces and not lods then return draw(1, part.spec.corners, true) end
-  Land.seen(eye, pieces, mx / fine, (w - mx) / fine, my / fine, (h - my) / fine, draw, hole, eye.behind and part.spec.things, lods, off)
+  Land.seen(eye, pieces, mx / fine, (w - mx) / fine, my / fine, (h - my) / fine, draw, hole, eye.behind and part.spec.things, lods, off, open)
 end
 
 -- Everything that flows, but the sea. seen(p): is it in the view? films: what lies on water that is part of the land,
@@ -1505,6 +1505,10 @@ local function paint(field, direct)
     s:send("side", { eye.cos, eye.sin, eye.down, eye.flat })
   end
   local function seen(p) return near(p, eye, mx, my, fine, on.w, on.h, field.index) end
+  -- only from behind the player: from further up, parts that hide others are not there (spec.behind)
+  local sight = eye.behind and area.sight and area.sight[field.index]
+  if sight and not sight.data then sight.data = area.read(sight.file) end
+  local found = sight and Land.open(sight, eye)
   local scene = sceneOf(on, send, seen, dark, eye, field.t)
   scene.bloom, scene.mx, scene.my, scene.fine = true, mx, my, fine -- there is a Glow.bloom
   local under = Undersea.on(area)
@@ -1522,13 +1526,14 @@ local function paint(field, direct)
   lg.setDepthMode("less", true)
   lg.setBlendMode("replace", "premultiplied")
   lg.setColor(1, 1, 1)
-  for _, p in ipairs(here.parts) do
+  for i, p in ipairs(here.parts) do
+    local of = found and not cut and found[i] or nil
     -- a wall right before the eye is not in the way; leaves have only one side
     if eye.free then lg.setMeshCullMode(p.spec.lit and "none" or "back") end
-    if p.mesh and (p.stands or not p.spec.sprite) and (eye.behind or not p.spec.behind) and near(p.spec, eye, mx, my, fine, on.w, on.h, field.index) then
+    if p.mesh and of ~= Land.NOTHING and (p.stands or not p.spec.sprite) and (eye.behind or not p.spec.behind) and near(p.spec, eye, mx, my, fine, on.w, on.h, field.index) then
       local shader = land == ground and p.spec.plain and bare or land
       if not cut then use(shader) end
-      landscape(p, eye, mx, my, fine, on.w, on.h, cut, shader, here.detail)
+      landscape(p, eye, mx, my, fine, on.w, on.h, cut, shader, here.detail, of)
     end
   end
   if cut then through(mx, my, fine, on.w, on.h, use, holed, cut) end

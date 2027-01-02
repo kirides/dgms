@@ -488,3 +488,22 @@ do
 end
 
 print("levels ok")
+
+-- What walls hide: two cells side by side, a part of three pieces, one that is always there, and one of six
+local bits = string.char(1 + 4, 1, 0, 0)
+local sight = { at = { 0, 0, 0 }, cells = { 2, 1, 1 }, size = 100, bytes = 2, parts = { 3, 0, 6 }, data = bits }
+local from = { x = 50, y = 40, h = 0, far = 10, sin = 0, cos = 1, flat = 1, down = 0 } -- the eye is at 50, 90, 0
+local found = Land.open(sight, from)
+assert(found[1][1] and not found[1][2] and found[1][3] and found[2] == false and found[3][6] and not found[3][1])
+assert(Land.open(sight, from) == found, "the same cell")
+from.x = 150
+found = Land.open(sight, from)
+assert(found[1] == Land.NOTHING and found[2] == false and found[3] == Land.NOTHING)
+from.y = 50
+assert(not Land.open(sight, from), "outside")
+from.x, from.y, from.far = 50, 40, nil
+assert(not Land.open(sight, from), "without perspective it is seen from everywhere")
+local drawn = {}
+local row = { 3, 0, 200, 0, 5, 3, 10, 200, 0, 5, 3, 20, 200, 0, 5 }
+Land.seen(Land.look(0, 100, 0), row, 900, 900, 900, 900, function(a, n) drawn[#drawn + 1] = a .. ":" .. n end, nil, nil, nil, nil, { [1] = true })
+assert(table.concat(drawn, " ") == "1:3", table.concat(drawn, " "))

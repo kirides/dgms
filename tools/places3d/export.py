@@ -1017,6 +1017,10 @@ def unwrapped(low, l, keep=False):
     select(low, low[0]); bpy.ops.object.join(); o = bpy.context.view_layer.objects.active
     while o.data.uv_layers and not keep: o.data.uv_layers.remove(o.data.uv_layers[0])
     o.data.uv_layers.active = o.data.uv_layers.new(name="uv"); o.data.shade_smooth(); o.data.set_sharp_from_angle(angle=math.radians(40))
+    # Without materials: else Blender lays all out for the proportions of a picture in one of them, and what it turns to fit gets
+    # smeared, with a picture of 1024 x 320 to a tenth of its width
+    made = [s.material for s in o.material_slots]
+    for s in o.material_slots: s.material = None
     select([o], o); bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0, area_weight=0, scale_to_bounds=False)
     # Of a roof with steps, one part may lie over another there: such faces get places of their own
@@ -1033,6 +1037,7 @@ def unwrapped(low, l, keep=False):
         bpy.ops.uv.smart_project(angle_limit=math.radians(limit), island_margin=0, area_weight=0, scale_to_bounds=False)
     bpy.ops.mesh.select_all(action="SELECT"); tools.use_uv_select_sync = False
     bpy.ops.object.mode_set(mode="OBJECT")
+    for s, m in zip(o.material_slots, made): s.material = m
     return o
 
 def finish(o, full, lname, l, i, places=None):

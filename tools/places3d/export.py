@@ -51,6 +51,9 @@
 #         between the logs of a wall
 #   sheets: what lies around the maps as one cloth, like the leaves of a forest seen from above: none of its pieces is left out
 #   flat: { level: units }: how far what is painted on may lie before what is behind it, to be left to the texture
+#         0.015 or 0.08 if nothing is said
+#   paint: { level: [part of a name, ...] }: these objects are only in the texture of what is right behind them, less than .45 units,
+#         like the many plates of a hull, which would fall apart when thinned out
 #   alone: true: no map throws light or shadow on another, where high ones stand close to each other and their pictures know nothing of it
 #   only, except: { number of a part: [place, ...] }: it is shown while the player is there, or is not there
 #
@@ -118,7 +121,7 @@ for n in ("low", "lowest"): LEVELS[n]["side"] *= AREA.get("sharp", 1)
 for n, l in LEVELS.items():
     by = AREA.get("fine", 1); by = by.get(n, 1) if isinstance(by, dict) else by
     for k in ("ground", "other", "least", "most"): l[k] = l[k] * by
-for n, l in LEVELS.items(): l["flat"] = AREA.get("flat", {}).get(n, l["flat"])
+for n, l in LEVELS.items(): l["flat"] = AREA.get("flat", {}).get(n, l["flat"]); l["paint"] = AREA.get("paint", {}).get(n, [])
 for n, l in LEVELS.items(): l["packed"] = n in ("low", "lowest")
 TO_EYE = Vector((0, -math.cos(math.radians(30)), math.sin(math.radians(30))))
 
@@ -554,6 +557,7 @@ def drummed(bm, sides):
     bmesh.ops.delete(bm, geom=gone, context="FACES"); bm.normal_update()
 
 def copied(o, kind, l):  # l["flat"]: how far what is painted on may lie before the rest, in units
+    if any(b in o.name for b in l["paint"]): return None
     me = o.data.copy(); bm = bmesh.new(); bm.from_mesh(me)
     gone = set(left_out.get(l["flat"], {}).get(o.name, ())) | (unseen(o) if kind != "ground" and l["least"] < 300 else set())
     drums = l["least"] < 300 and any(b in o.name for b in AREA.get("drums", []))
@@ -886,7 +890,7 @@ def texture(o, number, full, l, path):
     cage = bpy.data.objects.new("cage", o.data.copy()); scene.collection.objects.link(cage); cage.hide_render = True
     reach = further(o, full, o.data.attributes["reach"].data) if full else [r.value for r in o.data.attributes["reach"].data]
     for v, n in zip(cage.data.vertices, o.data.vertex_normals):
-        far = reach[v.index]; v.co += Vector((0, 0, -far)) if far < 0 else n.vector * far
+        far = reach[v.index] if reach[v.index] < 0 else max(reach[v.index], l.get("out", 0)); v.co += Vector((0, 0, -far)) if far < 0 else n.vector * far
     o.hide_render = False
     around(number)
     usual = dict(full=full, cage=cage, use_cage=True, cage_object=cage.name, max_ray_distance=1)
@@ -1145,6 +1149,7 @@ def reduced_well(things, l):
 
 BIG = 8  # units, from corner to corner
 def part(group, whole, lname, l, i):
+    l = dict(l, out=.45 if any(b in o.name for o, _ in group for b in l["paint"]) else 0)
     low = [x for x in (copied(o, k, l) for o, k in group) if x]
     # When it is too much: what is large comes first, but takes at most seven tenths if there is something else. The rest is
     # for the small things, each a part of it, and the smallest are left out before nothing would be left of any
@@ -1428,9 +1433,11 @@ for i in range(COUNT):
                 print(f"PAINTED {i + 1}: {sum(map(len, found.values()))} of {sum(len(x.data.polygons) for x, _ in group)} faces, {time.time() - t:.0f} s", flush=True)
             wholes[i] = joined(group); step(f"part {i + 1} joined")
         # A part has room for 65535 corners, and angular things have many
-        most = 1
+        most = 1; tried = set()
         for less, flat in ((1, .015), (1, .08), (.93, .08), (.85, .08), (.78, .08), (.7, .08), (.6, .08), (.5, .08), (.4, .08), (.3, .08)):
-            if flat < l["flat"] or less > most: continue
+            flat = max(flat, l["flat"])
+            if less > most or (less, flat) in tried: continue
+            tried.add((less, flat))
             if i < MAPS and flat not in looked.setdefault(i, {.015, .08}): left_out.setdefault(flat, {}).update(painted(group, flat)); looked[i].add(flat)
             try: part(group, wholes[i], lname, dict(l, flat=flat, most=l["most"] * less, side=l["side"] if i < len(parts) else min(l["side"], 1024)), i); break
             except TooMany as e: print("AGAIN", e, flush=True); most = less * 65535 / e.rows * 1.04 if e.rows > 68000 else most

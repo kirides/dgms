@@ -522,7 +522,7 @@ local function arrive(all, x, y)
     local p = Land.level(all.area, i, all.detail)
     local near = Land.far(p.box, x, y)
     if (not part.mesh or near == 0) and not needless(p) then
-      local level = near < CLOSE and all.detail or all.detail == "plain" and "plainer" or "lowest"
+      local level = near < CLOSE and all.detail or all.detail == "plain" and "plainer" or all.area.far and "far" or "lowest"
       level = select(2, Land.level(all.area, i, level))
       if part.level ~= level then load(all, i, level) end
     end
@@ -853,8 +853,10 @@ end
 -- mesh, first corner, how many, shader, may the hole cut it?, again and again
 local corners = 0 -- drawn in this picture
 local later = {}
-local function landscape(part, eye, mx, my, fine, w, h, hole, shader)
-  local lg, mesh, pieces = love.graphics, part.mesh, part.spec.pieces
+-- detail: with it goes how many px of a picture 1080 px high a surface may be off, where there are simpler triangles for it
+local OFF = { high = 2, medium = 4, low = 7 }
+local function landscape(part, eye, mx, my, fine, w, h, hole, shader, detail)
+  local lg, mesh, pieces, lods = love.graphics, part.mesh, part.spec.pieces, part.spec.lods
   local function draw(first, n, cut)
     corners = corners + n
     if hole then
@@ -862,11 +864,12 @@ local function landscape(part, eye, mx, my, fine, w, h, hole, shader)
       later[k + 1], later[k + 2], later[k + 3], later[k + 4], later[k + 5] = mesh, first, n, shader, cut
       return
     end
-    if pieces then mesh:setDrawRange(first, n) end
+    if pieces or lods then mesh:setDrawRange(first, n) end
     lg.draw(mesh)
   end
-  if not pieces then return draw(1, part.spec.corners, true) end
-  Land.seen(eye, pieces, mx / fine, (w - mx) / fine, my / fine, (h - my) / fine, draw, hole, eye.behind and part.spec.things)
+  local off = lods and (OFF[detail] or OFF.low) * h / 1080 / fine
+  if not pieces and not lods then return draw(1, part.spec.corners, true) end
+  Land.seen(eye, pieces, mx / fine, (w - mx) / fine, my / fine, (h - my) / fine, draw, hole, eye.behind and part.spec.things, lods, off)
 end
 
 -- Everything that flows, but the sea. seen(p): is it in the view? films: what lies on water that is part of the land,
@@ -1501,7 +1504,7 @@ local function paint(field)
     if p.mesh and (p.stands or not p.spec.sprite) and (eye.behind or not p.spec.behind) and near(p.spec, eye, mx, my, fine, on.w, on.h, field.index) then
       local shader = land == ground and p.spec.plain and bare or land
       if not cut then use(shader) end
-      landscape(p, eye, mx, my, fine, on.w, on.h, cut, shader)
+      landscape(p, eye, mx, my, fine, on.w, on.h, cut, shader, here.detail)
     end
   end
   if cut then through(mx, my, fine, on.w, on.h, use, holed, cut) end
@@ -1611,7 +1614,9 @@ local function still(all, at, cx, cy, w, h, fine, draw)
   lg.setBlendMode("replace", "premultiplied")
   lg.setColor(1, 1, 1)
   for _, p in ipairs(all.parts) do
-    if not p.spec.sprite and not p.spec.behind and near(p.spec, eye, mx, my, fine, on.w, on.h) then landscape(p, eye, mx, my, fine, on.w, on.h) end
+    if not p.spec.sprite and not p.spec.behind and near(p.spec, eye, mx, my, fine, on.w, on.h) then
+      landscape(p, eye, mx, my, fine, on.w, on.h, nil, nil, all.detail)
+    end
   end
   lg.setMeshCullMode("none")
   local function seen(p) return near(p, eye, mx, my, fine, on.w, on.h) end

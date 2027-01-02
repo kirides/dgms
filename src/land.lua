@@ -10,7 +10,7 @@
 --   L.level(area, i, name)  -> the files of part i for that level of detail, or for the next one there is, and its name
 --   L.wanted(area, i, detail, x, y, now) -> the level part i should have while the player is at x, y; now: which it has
 --   L.outside(eye, space, left, right, up, down) -> nothing of a box can be seen, in px from the middle of the view
---   L.seen(eye, pieces, left, right, up, down, draw, hole, clear) -> draw(first corner, how many, at the hole?) for the pieces of a
+--   L.seen(eye, pieces, left, right, up, down, draw, hole, clear, lods, off) -> draw(first corner, how many, at the hole?) for the pieces of a
 --                                                   part in the view
 --   L.height(area, x, y)    -> how high the ground is that is seen there, px
 --   L.stand(area, was, x, y) -> how high someone stands there, who was at was = { x, y, h } before; nil: nowhere
@@ -26,7 +26,10 @@ local Log = require("src.log")
 local floor, max, min = math.floor, math.max, math.min
 local L = {}
 
-L.LEVELS = { "high", "medium", "low", "lowest", "plain", "plainer" } -- the last two have a colour for each face and no texture
+-- plain and plainer have a colour for each face and no texture. In an area with "far" (L.settle) high, medium and low have the light
+-- of the finest one: first the texture gets smaller, and far has colours at the corners instead
+L.LEVELS = { "high", "medium", "low", "lowest", "plain", "plainer", "far" }
+L.FORMAT = 2 -- of area.lua; 2: with "finest"
 -- The pictures show the world from 30 degrees above, without perspective: a step to the north is half as long as one to
 -- the side
 local LIFT = 2 / math.sqrt(3) -- a px of height in the picture is so many in space
@@ -61,6 +64,7 @@ function L.check(a)
     end
     return true
   end
+  if type(a) == "table" and (tonumber(a.format) or 1) > L.FORMAT then return "made for a newer version of the game" end
   if type(a) ~= "table" or type(a.w) ~= "number" or type(a.h) ~= "number" then return "w and h are missing" end
   a.places = a.places or {}
   for _, kind in ipairs({ "places", "farms" }) do
@@ -101,23 +105,52 @@ function L.check(a)
       if f.round and not numbers(f.round, 3) then return kind .. ": round = { x, y, radius } expected" end
     end
   end
-  local any = false
-  for _, level in ipairs(L.LEVELS) do
-    for _, p in ipairs(a[level] or {}) do
+  local any, parts, new = false, L.files(a, "high"), a.finest
+  if new then
+    for _, level in ipairs({ "high", "medium", "low", "far" }) do
+      if type(new) ~= "table" or type(new[level]) ~= "table" or #new[level] == 0 then return "finest: high, medium, low and far are needed" end
+      if #new[level] ~= #(parts or new.high) then return "finest: as many parts as in the others are needed" end
+    end
+  end
+  local function wrong(level, list)
+    for _, p in ipairs(list or {}) do
       any = true
       local names = type(p) == "table" and type(p.file) == "string" and type(p.texture) == "string"
       local more = names and (not p.space or numbers(p.space, 6)) and (not p.compressed or type(p.compressed) == "string")
       more = more and (not p.pieces or type(p.pieces) == "table" and numbers(p.pieces, #p.pieces) and #p.pieces % 5 == 0)
+      if more and p.lods then
+        local l = p.lods
+        more = type(l) == "table" and type(l.errors) == "table" and #l.errors > 0 and numbers(l.errors, #l.errors)
+        more = more and type(l.pieces) == "table" and numbers(l.pieces, #l.pieces) and #l.pieces % (4 + #l.errors) == 0
+      end
       more = more and (not p.sprite or type(p.sprite) == "number" and numbers(p.at, 2))
       if not more or not numbers({ p.vertices, p.corners }, 2) or not numbers(p.box, 4) then
         return level .. ": file, texture, vertices, corners and box are needed"
       end
     end
   end
+  for _, level in ipairs(L.LEVELS) do
+    local why = wrong(level, a[level]) or new and wrong("finest " .. level, new[level])
+    if why then return why end
+  end
   if not any then return "high, medium, low or lowest is needed" end
   for _, level in ipairs(L.LEVELS) do
-    if a[level] and #a[level] ~= #L.files(a, "high") then return level .. ": as many parts as in the others are needed" end
+    if a[level] and #a[level] ~= #parts then return level .. ": as many parts as in the others are needed" end
   end
+end
+
+-- finest = { high, medium, low, far } of an area (tools/places3d/lods.py) are levels that all have the light of the finest one. They
+-- take the place of the others when has(file) says that they are there: a pack can be without them, or without the others. They
+-- are a table of their own so that a game that does not know them draws the others, and not all their triangles at once.
+function L.settle(area, has)
+  local new = area.finest
+  if new and has(new.high[1].file) then
+    area.high, area.medium, area.low, area.far, area.lowest = new.high, new.medium, new.low, new.far, nil
+  end
+  for _, level in ipairs(L.LEVELS) do -- a pack for a small device has only some of them
+    if area[level] and not has(area[level][1].file) then area[level] = nil end
+  end
+  return L.files(area, "high") ~= nil
 end
 
 function L.fail(area, why)
@@ -126,12 +159,13 @@ function L.fail(area, why)
 end
 
 local ORDER = {
-  high = { "high", "medium", "low", "lowest", "plain", "plainer" },
-  medium = { "medium", "low", "high", "lowest", "plain", "plainer" },
-  low = { "low", "lowest", "medium", "high", "plain", "plainer" },
-  lowest = { "lowest", "low", "medium", "high", "plainer", "plain" },
-  plain = { "plain", "plainer", "lowest", "low", "medium", "high" },
-  plainer = { "plainer", "plain", "lowest", "low", "medium", "high" },
+  high = { "high", "medium", "low", "lowest", "plain", "plainer", "far" },
+  medium = { "medium", "low", "high", "lowest", "plain", "plainer", "far" },
+  low = { "low", "lowest", "medium", "high", "plain", "plainer", "far" },
+  lowest = { "lowest", "low", "medium", "high", "plainer", "plain", "far" },
+  plain = { "plain", "plainer", "far", "lowest", "low", "medium", "high" },
+  plainer = { "plainer", "plain", "far", "lowest", "low", "medium", "high" },
+  far = { "far", "plainer", "lowest", "low", "medium", "high", "plain" },
 }
 -- The files of a level of detail: that one, or the next one there is
 function L.files(area, detail)
@@ -155,19 +189,27 @@ function L.far(box, x, y)
   local dx, dy = max(box[1] - x, x - box[3], 0), max(box[2] - y, y - box[4], 0) * 2
   return math.sqrt(dx * dx + dy * dy)
 end
-local function steps(detail, far)
+-- The same where the light does not change: these are about the size of the texture, as the triangles follow the view, see L.seen
+local STEPS = { "high", "medium", "low", "far" }
+local TEXTURES = { high = { 400, 1200, 2000 }, medium = { 300, 1200 }, low = { 500 }, lowest = { 300 } }
+local STEP_AT = { high = 1, medium = 2, low = 3, lowest = 3, plain = 4, plainer = 4, far = 4 }
+local function steps(rings, far)
   local n = 0
-  for _, ring in ipairs(RINGS[detail]) do
+  for _, ring in ipairs(rings) do
     if far > ring then n = n + 1 end
   end
   return n
 end
 function L.wanted(area, i, detail, x, y, now)
   local spec = L.level(area, i, detail)
-  local far, first = L.far(spec.box, x, y), AT[detail]
-  local n = steps(detail, far)
-  if now and AT[now] - first < n then n = max(steps(detail, far - SLACK), 0) end
-  return select(2, L.level(area, i, L.LEVELS[min(#L.LEVELS, first + n)]))
+  local names, at, rings = L.LEVELS, AT, RINGS[detail]
+  if area.far and AT[detail] < AT.plain then
+    names, at, rings = STEPS, STEP_AT, TEXTURES[detail]
+  end
+  local far, first = L.far(spec.box, x, y), at[detail]
+  local n = steps(rings, far)
+  if now and at[now] - first < n then n = max(steps(rings, far - SLACK), 0) end
+  return select(2, L.level(area, i, names[min(#names, first + n)]))
 end
 
 function L.height(area, x, y)
@@ -267,10 +309,43 @@ end
 -- row (turned as in from()) and higher than h. Pieces that may be cut there are drawn on their own.
 -- clear: with the eye behind the player, so many of the first pieces are left out where they are between the two: trees and the
 -- like, which are no wall for the eye (see src/solid.lua).
+-- lods = { errors, pieces } of a part: each piece is there several times, with fewer and fewer triangles. off: so many px of space
+-- a surface may be away from where it is, at the distance of the middle of the view; further away it may be more.
 local PIECE, BETWEEN = 5, 600
+-- For each piece the ball, then for each level of it how many corners, after which one they begin, and the level they are stored with
+local function unfold(lods)
+  local n, from = #lods.errors, lods.pieces
+  local size, flat, at = 4 + n, {}, 0
+  local wide = 4 + 3 * n
+  for i = 0, #from / size - 1 do -- in the order of the table, so that it stays an array
+    for j = 1, 4 do
+      flat[i * wide + j] = from[i * size + j]
+    end
+    for j = 5, wide do
+      flat[i * wide + j] = 0
+    end
+  end
+  for k = 1, n do
+    for i = 0, #from / size - 1 do
+      local count, own = from[i * size + 4 + k], i * wide + 1 + 3 * k
+      if count > 0 or k == 1 then
+        flat[own + 1], flat[own + 2], flat[own + 3] = count, at, k
+        at = at + count
+      else
+        flat[own + 1], flat[own + 2], flat[own + 3] = flat[own - 2], flat[own - 1], flat[own]
+      end
+    end
+  end
+  lods.flat, lods.wide = flat, wide
+end
 local CLEAR = { reach = 8, down = 4, before = 0.94, over = 16 } -- px around the line to him, how far below what the eye looks
 -- at, nearer than that part of the way, how far above his feet it reaches at least
-function L.seen(eye, pieces, left, right, up, down, draw, hole, clear)
+function L.seen(eye, pieces, left, right, up, down, draw, hole, clear, lods, off)
+  local errors, size, shift, level, was = nil, PIECE, 0, 1, 1
+  if lods then
+    if not lods.flat then unfold(lods) end
+    errors, pieces, size, shift = lods.errors, lods.flat, lods.wide, -1
+  end
   local cos, sin, low, flat, far = eye.cos, eye.sin, eye.down, eye.flat, eye.far
   local ex, ey, eh = eye.x, 2 * eye.y, LIFT * eye.h
   local per = far and 1 / far or 0
@@ -279,8 +354,9 @@ function L.seen(eye, pieces, left, right, up, down, draw, hole, clear)
   local u, d = math.sqrt(1 + (up * per) ^ 2), math.sqrt(1 + (down * per) ^ 2)
   local at, from_, to, cut = 0, nil, nil, false
   local wide = hole and math.max(l, r, u, d)
-  for i = 1, #pieces, PIECE do
-    local n, dx, dy, dh, ball = pieces[i], pieces[i + 1] - ex, pieces[i + 2] - ey, pieces[i + 3] - eh, pieces[i + 4]
+  for i = 1, #pieces, size do
+    local j = i + shift
+    local n, dx, dy, dh, ball = pieces[i], pieces[j + 1] - ex, pieces[j + 2] - ey, pieces[j + 3] - eh, pieces[j + 4]
     -- height moves the ground of a point up in the picture, and from() adds it again: see there
     local ry = dy * cos - dx * sin
     local row, rx, into = ry, dx * cos + dy * sin, -(ry * flat + dh * low)
@@ -294,7 +370,17 @@ function L.seen(eye, pieces, left, right, up, down, draw, hole, clear)
       and (not far or w + ball * per > eye.near)
     then
       local cuts, gone = false, false
-      if clear and i <= clear * PIECE and w < CLEAR.before and dh + ball > CLEAR.over then
+      if errors then
+        local may, k = off * max(w - ball * per, eye.near or 1), #errors
+        while k > 1 and errors[k] > may do
+          k = k - 1
+        end
+        k = i + 1 + 3 * k
+        -- a little finer, when it goes on from the piece before then
+        if from_ and was < pieces[k + 2] and pieces[i + 1 + 3 * was] - pieces[k] < BETWEEN then k = i + 1 + 3 * was end
+        n, at, level = pieces[k], pieces[k + 1], pieces[k + 2]
+      end
+      if clear and i <= clear * size and w < CLEAR.before and dh + ball > CLEAR.over then
         local ay, reach = ry - CLEAR.down * w, ball + CLEAR.reach * w
         gone = rx * rx + ay * ay < reach * reach
       end
@@ -302,12 +388,12 @@ function L.seen(eye, pieces, left, right, up, down, draw, hole, clear)
         local ax, ay, reach = rx - hole.x * w, ry - hole.y * w, ball * wide + hole.reach * (w + ball * per)
         cuts = ax * ax + ay * ay < reach * reach
       end
-      if from_ and (gone or cuts ~= cut or at - to > BETWEEN) then
+      if from_ and (gone or cuts ~= cut or level ~= was or at - to > BETWEEN) then
         draw(from_ + 1, to - from_, cut)
         from_ = nil
       end
       if not gone then
-        cut = cuts
+        cut, was = cuts, level
         from_, to = from_ or at, at + n
       end
     end

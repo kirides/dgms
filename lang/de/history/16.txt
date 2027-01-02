@@ -32,4 +32,5 @@
 - Ein Mod als .zip mit einer Ziffer in seiner ID hält das Spiel nicht mehr bei jedem Start an. Er wird als defekt gezeigt und lässt sich löschen.
 
 ## Android
+- Orte in 3D laufen auf Handys schneller: auf einem Moto G3 50 statt 36 Bilder pro Sekunde in der Junk Factory. Ein Teil davon braucht die APK dieser Version.
 - Das Spiel braucht weniger Speicher, 14 bis 29 MB auf dem Handy, auf dem wir gemessen haben.

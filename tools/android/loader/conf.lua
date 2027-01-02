@@ -14,6 +14,8 @@ function love.conf(t)
     t.window.resizable = true
     t.window.minwidth, t.window.minheight = 480, 270
   end
+  -- places in 3D are drawn right into the window there, see src/ui/landview.lua
+  if love._os == "Android" then t.window.depth = true end
   t.highdpi = true
   -- One unit is one px. Otherwise a phone counts in units of several px, and the game has to draw through a canvas
   -- (V.direct in src/core/view.lua), which costs a chip that draws in tiles a round through the memory.

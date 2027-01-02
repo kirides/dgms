@@ -259,6 +259,14 @@ local function shaders()
     #endif]])
 end
 
+local function freed()
+  if shown and shown.canvas then
+    shown.canvas:release()
+    if shown.depth then shown.depth:release() end
+  end
+  shown = nil
+end
+
 -- Loading ---------------------------------------------------------------------------------------------------------------
 
 -- Each part of an area is there in one level of detail, which one depends on how far away it is (Land.wanted). So a large
@@ -388,11 +396,7 @@ function V.leave(index)
   Glow.leave()
   Undersea.leave()
   if was then was.solid = nil end
-  if shown then
-    shown.canvas:release()
-    if shown.depth then shown.depth:release() end
-  end
-  shown = nil
+  freed()
 end
 
 local function meshOf(p, vertices, corners)
@@ -586,11 +590,8 @@ end
 -- Drawing ---------------------------------------------------------------------------------------------------------------
 
 local function canvas(w, h, msaa)
-  if shown and shown.w == w and shown.h == h and shown.msaa == msaa then return shown end
-  if shown then
-    shown.canvas:release()
-    if shown.depth then shown.depth:release() end
-  end
+  if shown and shown.canvas and shown.w == w and shown.h == h and shown.msaa == msaa then return shown end
+  freed()
   shown = { w = w, h = h, msaa = msaa }
   shown.canvas = love.graphics.newCanvas(w, h, { msaa = msaa, dpiscale = 1 })
   shown.canvas:setFilter("nearest", "nearest")
@@ -605,7 +606,22 @@ local function canvas(w, h, msaa)
   return shown
 end
 
-local function bind(on) love.graphics.setCanvas(on.depth and { on.canvas, depthstencil = on.depth } or { on.canvas, depth = true }) end
+-- On phones the picture is drawn right into the window where nothing needs it as a canvas, see View.direct: a canvas costs
+-- their graphics chips a round through the memory
+local DIRECT = love and (love._os == "Android" or love._os == "iOS")
+local function straight(field)
+  if not DIRECT or not View.direct or Settings.landScale ~= 1 or field.pane or MSAA[here.detail] > 0 then return false end
+  if Fluids.strong() or Undersea.on(here.area) then return false end
+  local W, H = field:frame()
+  local w, h, flags = love.window.getMode()
+  local k = density()
+  return flags.depth and flags.depth ~= 0 and math.abs(W * k - w) < 1 and math.abs(H * k - h) < 1
+end
+
+local function bind(on)
+  if not on.canvas then return love.graphics.setCanvas() end
+  love.graphics.setCanvas(on.depth and { on.canvas, depthstencil = on.depth } or { on.canvas, depth = true })
+end
 
 -- Free camera ------------------------------------------------------------------------------------------------------------
 
@@ -1457,11 +1473,19 @@ local function through(mx, my, fine, w, h, use, holed, cut)
   end
 end
 
-local function paint(field)
+local function paint(field, direct)
   local lg, area = love.graphics, here.area
   local W, H = field:frame()
   local k = density()
-  local on = canvas(math.ceil(W * k), math.ceil(H * k), MSAA[here.detail])
+  local on
+  if direct then
+    if shown and shown.canvas then freed() end
+    on = shown or {}
+    on.w, on.h = lg.getPixelDimensions()
+    shown = on
+  else
+    on = canvas(math.ceil(W * k), math.ceil(H * k), MSAA[here.detail])
+  end
   local clock, t0 = love.timer.getTime, love.timer.getTime()
   corners = 0
   local eye, mx, my, fine, at = look(field)
@@ -1540,12 +1564,12 @@ local function paint(field)
   end
 end
 
-function V.paint(field)
-  if not here or here.area ~= field.land then return false end
+local waiting -- the field that V.show() paints, right into the window
+local function picture(field, direct)
   local lg = love.graphics
   lg.push("all")
   lg.reset()
-  local ok, why = pcall(paint, field)
+  local ok, why = pcall(paint, field, direct)
   G.through = nil
   lg.pop()
   if not ok then
@@ -1555,8 +1579,32 @@ function V.paint(field)
   return ok
 end
 
-function V.show()
-  if not shown then return false end
+function V.paint(field)
+  waiting = nil
+  if not here or here.area ~= field.land then return false end
+  if straight(field) then
+    waiting = field
+    return true
+  end
+  return picture(field)
+end
+
+function V.show(field)
+  -- drawn once more without V.paint() before: there is no canvas with the picture then
+  if waiting ~= field and shown and shown.canvas then field = nil end
+  waiting = nil
+  if field and here and here.area == field.land then
+    -- something may move the view, cut it or draw it into a canvas
+    local lg = love.graphics
+    local x, y = lg.transformPoint(0, 0)
+    local direct = not lg.getCanvas() and not lg.getScissor() and math.abs(x) < 0.01 and math.abs(y) < 0.01
+    if not picture(field, direct) then
+      field:anew()
+      return false
+    end
+    if direct then return true end
+  end
+  if not shown or not shown.canvas then return false end
   local k, soft = 1 / density(), Settings.landScale < 1 and "linear" or "nearest"
   shown.canvas:setFilter(soft, soft)
   love.graphics.setColor(1, 1, 1)

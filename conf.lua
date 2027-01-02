@@ -14,6 +14,8 @@ function love.conf(t)
   if love._os == "Android" or love._os == "Vita" then
     t.window.resizable, t.window.fullscreen = false, true
   end
+  -- places in 3D are drawn right into the window there, see src/ui/landview.lua
+  if love._os == "Android" or love._os == "iOS" then t.window.depth = t.version == "12.0" or 24 end
   -- 12.0 moved highdpi out of t.window (the old field still works but prints a warning on screen)
   if t.version == "12.0" then
     t.highdpi = true

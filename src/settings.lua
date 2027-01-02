@@ -66,6 +66,7 @@ if require("src.web").on then
   S.models, S.lands, S.outline, S.glass, S.pfx, S.msaa = "low", "low", "low", "simple", "off", 0
 end
 if love ~= nil and (love._os == "Vita" or love._os == "Android" or love._os == "iOS") then S.compress = true end
+if love ~= nil and love._os == "iOS" then S.msaa = 0 end
 
 local VOLUMES = { { 0, "choice.off" }, { 0.3, "choice.quiet" }, { 0.6, "choice.normal" }, { 1, "choice.loud" } }
 

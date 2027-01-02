@@ -61,6 +61,7 @@ shaders are compiled by VitaGX's own compiler, so the console does not need `lib
 - Copy `.nds` files and saves to `ux0:/data/love2d/dwds-engine/import/`. The launcher lists them.
 - Copy mods and resource packs as `.zip` to `ux0:/data/love2d/dwds-engine/mods/` and leave them packed: opening one file is much faster than opening hundreds.
   With "3D low", the setting at first, the Vita shows the `lowest` level of 3D models, so a pack needs no others there: `python tools/packmod.py my_pack --models lowest`.
+  Smooth edges in 3D (MSAA) are a setting of their own, off at first.
   [Areas in 3D](modding.md#areas-in-3d) are loaded piece by piece there, as `low` and `lowest`. A button to switch between 2D and 3D can be chosen in the controls.
 - "Prepare pictures" takes minutes on the Vita and seconds on a PC. Prepare them on the PC and copy `cache` from its save folder to
   `ux0:/data/love2d/dwds-engine/cache/`. Without this, each picture is made when it is first seen.

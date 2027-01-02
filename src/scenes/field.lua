@@ -1296,7 +1296,7 @@ end
 
 -- The layers of the map, the characters among them
 function Field:drawMap()
-  if self.land and not self.pane and LandView.show() then return end
+  if self.land and not self.pane and LandView.show(self) then return end
   local lg = love.graphics
   local cx, cy, zoom = self:camera()
   local world = self.world and not self.world.region.land and self.world

@@ -30,11 +30,10 @@ local CHANGE = 0.14 -- seconds from one animation to the next
 local STEPS = { high = 1, medium = 1, low = 2, plain = 2 } -- frames for which the bones stay as they are
 local WIDEST = 0.85 -- how far it may reach to a side, for its height as a sprite
 local SUN = { -0.517, 0.776, 0.362 } -- where the light of the landscapes comes from: east, up, south
-local NONE = { 0, 0, 0, 0 }
 local BEFORE = 3 -- px nearer than they are: no toes in the snow
 -- The dark line around them is the model once more, so many px in space larger and farther away: arms before the body get it, too
 local RIM, BEHIND = 0.35, 2
-local INK = { 0.09, 0.06, 0.07, 2 }
+local LINE = { 0.09, 0.06, 0.07 }
 
 -- Which model ----------------------------------------------------------------------------------------------------------
 
@@ -161,17 +160,25 @@ local VERTEX = [[
 local PIXEL = [[
   uniform vec3 sun;
   uniform vec3 more;
-  uniform vec4 veil; // every other px in this colour: a figure lies over itself, so it can't be mixed in. a > 1: all in it
   vec4 effect(vec4 colour, Image t, vec2 uv, vec2 at) {
-    if (veil.a > 1.0) return vec4(wet(veil.rgb, at), colour.a);
-    if (veil.a > 0.0) {
-      if (mod(floor(at.x) + floor(at.y), 2.0) < 0.5) discard;
-      return vec4(veil.rgb, 1.0);
-    }
     vec3 n = normalize(normal);
     float light = smoothstep(-0.05, 0.12, dot(n, sun));
     vec3 k = lit(Texel(t, uv).rgb * colour.rgb, light, vec3(0.62, 0.66, 0.82), facing);
     return vec4(wet(clamp(k + more, vec3(0.0), vec3(1.0)), at), colour.a);
+  }
+]]
+-- Shaders of their own, not branches in the one above: where a shader can discard, the graphics chip works out all px that
+-- lie behind one another, and the line is mostly hidden behind the figure
+local INKED = [[
+  uniform vec3 ink;
+  vec4 effect(vec4 colour, Image t, vec2 uv, vec2 at) { return vec4(wet(ink, at), colour.a); }
+]]
+-- every other px in this colour: a figure lies over itself, so it can't be mixed in
+local VEILED = [[
+  uniform vec3 ink;
+  vec4 effect(vec4 colour, Image t, vec2 uv, vec2 at) {
+    if (mod(floor(at.x) + floor(at.y), 2.0) < 0.5) discard;
+    return vec4(ink, 1.0);
   }
 ]]
 
@@ -189,30 +196,33 @@ local DEEP = [[
 local function onto(stand, depth) return (stand:gsub("position", "onto"):gsub("REST", depth)) end
 
 -- stand: the function that brings a point of the area into the picture (src/ui/landview.lua)
-local function shader(stand, bones)
+local function shader(stand, bones, kind)
   local steps = Model.steps(bones)
-  local key = steps .. (Settings.outline == "high" and "+" or "")
-  shaders[key] = shaders[key]
-    or Model.skinned(bones, "varying vec3 normal;\nvarying float facing;", (VERTEX:gsub("ONTO", onto(stand, DEEP))), Model.light() .. Undersea.wets() .. PIXEL)
+  local key = steps .. (kind or Settings.outline == "high" and "+" or "")
+  if not shaders[key] then
+    local pixel = kind == "line" and Undersea.wets() .. INKED or kind == "veil" and VEILED or Model.light() .. Undersea.wets() .. PIXEL
+    shaders[key] = Model.skinned(bones, "varying vec3 normal;\nvarying float facing;", (VERTEX:gsub("ONTO", onto(stand, DEEP))), pixel)
+  end
   return shaders[key]
 end
 
 -- k: px in space for a unit, a: where it looks
+local turned = {}
 local function drawn(all, see, bones, k, a)
   local lg = love.graphics
-  local on = shader(see.stand, #all.model.joints)
-  see.send(on)
-  on:send("bones", unpack(bones))
-  on:send("foot", { see.x, see.y, see.h, k })
   local before = see.before or BEFORE
-  local turned = { math.sin(a), math.cos(a), before, see.over and 0.1 or 1 }
-  on:send("turned", turned)
-  on:send("rim", 0)
-  on:send("hold", see.hold or 0)
-  on:send("sun", SUN)
-  on:send("more", see.more)
-  if see.wet then see.wet(on) end
-  lg.setShader(on)
+  local function use(kind, rim, nearer)
+    local on = shader(see.stand, #all.model.joints, kind)
+    see.send(on)
+    on:send("bones", unpack(bones))
+    on:send("foot", { see.x, see.y, see.h, k })
+    turned[1], turned[2], turned[3], turned[4] = math.sin(a), math.cos(a), nearer, see.over and 0.1 or 1
+    on:send("turned", turned)
+    on:send("rim", rim)
+    on:send("hold", see.hold or 0)
+    lg.setShader(on)
+    return on
+  end
   local function draw()
     for _, p in ipairs(all) do
       if not (see.parts and p.kind) then
@@ -222,20 +232,22 @@ local function drawn(all, see, bones, k, a)
     end
   end
   if see.veil then -- what a wall hides is seen through it. First, or it would be hidden by itself, too
-    on:send("veil", see.veil)
+    use("veil", 0, before):send("ink", see.veil)
     lg.setDepthMode("greater", false)
     draw()
   end
-  on:send("veil", NONE)
+  local on = use(nil, 0, before)
+  on:send("sun", SUN)
+  on:send("more", see.more)
+  if see.wet then see.wet(on) end
   lg.setDepthMode("lequal", true)
   if see.closed then lg.setMeshCullMode(see.closed) end
   draw()
   if see.closed then lg.setMeshCullMode("none") end
   if Settings.outline ~= "off" then
-    turned[3] = before - BEHIND
-    on:send("turned", turned)
-    on:send("rim", RIM)
-    on:send("veil", INK)
+    local line = use("line", RIM, before - BEHIND)
+    line:send("ink", LINE)
+    if see.wet then see.wet(line) end
     draw()
   end
 end

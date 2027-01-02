@@ -39,7 +39,6 @@ local V = {}
 -- Px of the canvas for one of the view. The player can have fewer of them for the 3D picture alone: it is a canvas of its
 -- own anyway, and only drawn larger then.
 local function density() return View.density() * Settings.landScale end
-local MSAA = { high = 4, medium = 2, low = 0, plain = 0 }
 -- Px that everyone is nearer to the eye than the ground at their feet: what of them lies on the ground, like their shadow,
 -- would be in it otherwise. They stand less upright than they are, so that what is low and before them hides their feet, and
 -- a wall behind them does not take their heads
@@ -1458,7 +1457,7 @@ local function paint(field)
   local lg, area = love.graphics, here.area
   local W, H = field:frame()
   local k = density()
-  local on = canvas(math.ceil(W * k), math.ceil(H * k), MSAA[here.detail])
+  local on = canvas(math.ceil(W * k), math.ceil(H * k), Settings.msaa)
   local clock, t0 = love.timer.getTime, love.timer.getTime()
   corners = 0
   local eye, mx, my, fine, at = look(field)
@@ -1594,7 +1593,7 @@ local BEHIND = { 0.1, 0.16, 0.14 } -- a farm
 local function still(all, at, cx, cy, w, h, fine, draw)
   local lg = love.graphics
   local mx, my = w * fine / 2, h * fine / 2
-  local on = canvas(math.ceil(w * fine), math.ceil(h * fine), MSAA[all.detail])
+  local on = canvas(math.ceil(w * fine), math.ceil(h * fine), Settings.msaa)
   local eye = Land.look(at[1] + cx + w / 2, at[2] + cy + h / 2, 0, false)
   bind(on)
   local sea = all.area.sea and all.area.sea.colour or BEHIND

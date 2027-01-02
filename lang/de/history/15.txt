@@ -1,0 +1,4 @@
+## Kampf
+- Bei Angriffen mit mehreren Treffern, wie Bunny Pummel, wählst du für jeden Treffer ein eigenes Ziel, wie in den Originalspielen. „Noch 2-mal wählen“ zeigt, wie viele fehlen; Zurück beginnt die Auswahl von vorn.
+- Jeder Treffer wird nun einzeln gezeigt, mit eigener Animation und eigenem Schaden oder Fehlschlag statt einer Summe.
+- Die Technikliste im modernen Kampfbildschirm zeigt wie das Original die Wirkung jeder Technik, also ihre Stärke.

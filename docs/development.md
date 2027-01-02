@@ -130,7 +130,10 @@ A library that lies there is also used by tests and scripts that only want the L
 
 ## Tests
 
-**Unit tests** run without LÖVE, for example `luajit tests/test_rom.lua`.
+**A look at the game:** `python tests/play.py --out ../look -- --demo --quick --shot=field.png@4 --quit=5` plays a copy of the checkout without a
+window, without sound and with a save folder of its own, and leaves the pictures and the log in `../look`. Use it instead of `love .` in scripts.
+
+**Unit tests** run without LÖVE, for example `luajit tests/test_rom.lua`. `python tests/all.py` runs them all.
 
 **The C++** is compared with the Lua code on any PC with a compiler, LuaJIT and LZ4:
 

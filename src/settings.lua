@@ -15,6 +15,7 @@ local S = {
   reflections = true,
   models = "high", -- figures of resource packs in battle: "off", "sprites", or how fine the 3D models are (src/model.lua)
   lands = "high", -- places in 3D, where a resource pack has them: "off", or how fine (src/land.lua)
+  msaa = 4, -- smooth edges of all that is drawn in 3D: 0, 2 or 4 samples for each px
   landsOn = "high", -- what it was before it was switched off, see S.flat
   walkers = true, -- Digimon and people in those places as 3D models, where a resource pack has them
   outline = "high", -- a dark line around all 3D models, in battle and in those places: "off", "low": only that, "high": also
@@ -49,11 +50,11 @@ local S = {
   places = 32, -- MB of graphics memory for the places left behind, see src/places.lua
 }
 if love ~= nil and love._os == "Android" then
-  S.fullscreen, S.fps, S.models, S.lands, S.outline = true, 60, "low", "low", "low"
+  S.fullscreen, S.fps, S.models, S.lands, S.outline, S.msaa = true, 60, "low", "low", "low", 0
   S.glass, S.pfx = "translucent", "low" -- the weak ones have "simple" and "off" all the same
 elseif love ~= nil and love._os == "Vita" then
   S.outline, S.glass, S.pfx = "low", "simple", "off"
-  S.fullscreen, S.reflections, S.models, S.lands = true, false, "low", "low" -- what we add to the picture costs memory, and there is little
+  S.fullscreen, S.reflections, S.models, S.lands, S.msaa = true, false, "low", "low", 0 -- what we add to the picture costs memory, and there is little
 end
 local FILE = "settings.lua"
 S.cppText, S.cppSprites, S.cppBoxes = true, true, true -- drawing in C++, see src/core/cdraw.lua
@@ -63,7 +64,7 @@ elseif require("src.web").on or love ~= nil and (love._os == "Android" or love._
   S.places = 16
 end
 if require("src.web").on then
-  S.models, S.lands, S.outline, S.glass, S.pfx = "low", "low", "low", "simple", "off"
+  S.models, S.lands, S.outline, S.glass, S.pfx, S.msaa = "low", "low", "low", "simple", "off", 0
 end
 if love ~= nil and (love._os == "Vita" or love._os == "Android" or love._os == "iOS") then S.compress = true end
 
@@ -134,6 +135,7 @@ S.list = {
       { "high", "choice.figures.high" },
     },
   },
+  { key = "msaa", label = "setting.msaa", choices = { { 0, "choice.off" }, { 2, "choice.msaa.2" }, { 4, "choice.msaa.4" } } },
   { key = "walkers", label = "setting.walkers", choices = SWITCH },
   {
     key = "outline",
@@ -351,6 +353,9 @@ function S.load()
   end)
   if not ok or type(data) ~= "table" then return Log.warn("settings", "damaged: %s", tostring(data)) end
   if data.models == "lowest" then data.models = "low" end -- there were four levels once
+  if data.msaa == nil then -- it came with the level of detail once
+    data.msaa = ({ plain = 0, low = 0, medium = 2, high = 4 })[data.lands ~= "off" and data.lands or data.models]
+  end
   for _, item in ipairs(S.list) do
     for _, c in ipairs(item.choices) do
       if data[item.key] == c[1] then S[item.key] = c[1] end

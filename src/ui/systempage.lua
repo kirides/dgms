@@ -52,7 +52,7 @@ local VIDEO = {
   { "system.onmap", "partyCards", "minimap", "mapScale", "farm", "farmScale", "farmEvents", "reflections" },
 }
 local SPACE = {
-  { "system.places3d", "lands", "landView", "landScale", "glass", "pfx" },
+  { "system.places3d", "lands", "landView", "landScale", "msaa", "glass", "pfx" },
   { "system.figures3d", "walkers", "outline" },
 }
 local PERFORMANCE = {

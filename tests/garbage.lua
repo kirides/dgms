@@ -92,6 +92,74 @@ local function sorted(counts)
   return list
 end
 
+-- Goes through the screens and calls measure(name) in each, also for tests/speed.lua. frame() shows one picture.
+function M.tour(frame, measure)
+  local function press(...)
+    for _, a in ipairs({ ... }) do
+      Scenes.top():pressed(a)
+      frame()
+    end
+  end
+  local function field() return Scenes.top().events and Scenes.top() end
+  local function home()
+    while not field() do
+      Scenes.pop()
+    end
+  end
+
+  for _ = 1, 60 do
+    frame()
+  end
+  if not App.content or not field() then
+    measure("launcher")
+    return
+  end
+  measure("map, standing")
+  local Input, map = require("src.core.input"), field()
+  local move, steps = Input.move, 0
+  function Input.move() -- there and back, never into a fight
+    steps = steps + 1
+    return steps % 40 < 20 and 1 or -1, 0
+  end
+  map.encounter = function() end
+  measure("map, walking")
+  Input.move, map.encounter = move, nil
+  field():menu()
+  frame()
+  for tab = 0, 7 do
+    Scenes.top():show(tab)
+    measure("menu, page " .. tab)
+  end
+  home()
+  local ids = {}
+  for id, sp in pairs(App.content.species) do
+    if type(id) == "number" and sp.base then ids[#ids + 1] = id end
+  end
+  table.sort(ids)
+  local members = { ids[1], ids[2], ids[3] }
+  Scenes.push(
+    require("src.scenes.battle").new({ slots = { { rate = 1, members = members } } }, nil, nil, map:battlefield())
+  )
+  measure("battle, begins")
+  for _ = 1, 200 do
+    frame()
+  end
+  measure("battle, choosing")
+  press("primary", "primary", "primary")
+  measure("battle, further")
+  local fight = Scenes.top()
+  for _ = 1, 400 do
+    if fight.phase == "target" or fight.phase == "command" then break end
+    frame()
+  end
+  if fight.phase == "command" then
+    fight.targets = {}
+    press("primary") -- its first skill
+    if fight.phase ~= "target" then press("primary") end
+  end
+  measure("battle, " .. tostring(fight.phase))
+end
+
 -- note(line): writes a line
 function M.run(note, finish)
   if jit then jit.off() end
@@ -138,71 +206,7 @@ function M.run(note, finish)
     end
     collectgarbage("restart")
   end
-  local function press(...)
-    for _, a in ipairs({ ... }) do
-      Scenes.top():pressed(a)
-      frame()
-    end
-  end
-  local function field() return Scenes.top().events and Scenes.top() end
-  local function home()
-    while not field() do
-      Scenes.pop()
-    end
-  end
-
-  for _ = 1, 60 do
-    frame()
-  end
-  if not App.content or not field() then
-    measure("launcher")
-    note("done 0 MB")
-    return finish
-  end
-  measure("map, standing")
-  local Input, map = require("src.core.input"), field()
-  local move, steps = Input.move, 0
-  function Input.move() -- there and back, never into a fight
-    steps = steps + 1
-    return steps % 40 < 20 and 1 or -1, 0
-  end
-  map.encounter = function() end
-  measure("map, walking")
-  Input.move, map.encounter = move, nil
-  field():menu()
-  frame()
-  for tab = 0, 7 do
-    Scenes.top():show(tab)
-    measure("menu, page " .. tab)
-  end
-  home()
-  local ids = {}
-  for id, sp in pairs(App.content.species) do
-    if type(id) == "number" and sp.base then ids[#ids + 1] = id end
-  end
-  table.sort(ids)
-  local members = { ids[1], ids[2], ids[3] }
-  Scenes.push(
-    require("src.scenes.battle").new({ slots = { { rate = 1, members = members } } }, nil, nil, map:battlefield())
-  )
-  measure("battle, begins")
-  for _ = 1, 200 do
-    frame()
-  end
-  measure("battle, choosing")
-  press("primary", "primary", "primary")
-  measure("battle, further")
-  local fight = Scenes.top()
-  for _ = 1, 400 do
-    if fight.phase == "target" or fight.phase == "command" then break end
-    frame()
-  end
-  if fight.phase == "command" then
-    fight.targets = {}
-    press("primary") -- its first skill
-    if fight.phase ~= "target" then press("primary") end
-  end
-  measure("battle, " .. tostring(fight.phase))
+  M.tour(frame, measure)
   note("done 0 MB")
   return finish
 end

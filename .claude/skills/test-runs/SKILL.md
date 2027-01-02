@@ -41,8 +41,10 @@ For a program of your own in Python, take `hidden.run` from `tests/hidden.py`, a
 | Saves, `src/heal.lua` | the same with `--broken` |
 | Readers, `src/rom/` | `tests/check_content.lua` before and after, `tests/check_locate.lua` |
 | Story scripts | `--story`, options in `tests/story.lua` |
-| What runs in every picture | `python tests/garbage.py`, `python tests/memory.py` |
-| C++ of the pictures and the sound | `tests/native.sh`, then `test_native.lua`, `test_fill.lua`, `test_mixer.lua` |
+| What runs in every picture | `python tests/speed.py OLD NEW`, `python tests/garbage.py`, `python tests/memory.py`: the skill `measure-speed` |
+| C++ of the pictures and the sound | `python tests/native.py`: the skill `native-pairs` |
+| How menus look | the skill `ui-themes` |
+| Texts | `tests/test_lang.lua`: the skill `translations` |
 | Rules and pictures of the originals | the skill `compare-originals` |
 | A setting | the skill `game-settings` |
 

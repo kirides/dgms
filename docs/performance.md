@@ -97,7 +97,7 @@ Its graphics chip, an Adreno 306, needs care: when a shader looks up a colour wi
 reads the wrong picture. `src/ui/layers.lua` gives the level of the picture there (`textureLod`), which works. Compare pictures of such a device with those of
 another one, not only with its own.
 
-When measuring, take the processor time of the thread (`CLOCK_THREAD_CPUTIME_ID`), not the clock, and note which cores it ran on and how fast: a phone that
+`python tests/speed.py OLD NEW --android` compares two versions on a phone. Like it, take the processor time of the thread (`CLOCK_THREAD_CPUTIME_ID`), not the clock, and note which cores it ran on and how fast: a phone that
 has little to do slows its cores down, so the same work seems to take longer.
 
 ## C++ and SIMD

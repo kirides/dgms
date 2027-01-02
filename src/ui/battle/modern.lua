@@ -130,7 +130,7 @@ function M.pointer(self, x, y)
   elseif self.phase == "target" then
     local best, near
     -- the nearest one, since they stand close together
-    for _, m in ipairs(self.targets[self.cursor].enemy and Combat.aims(self.enemies) or self.party) do
+    for _, m in ipairs(self.targets[self.cursor].enemy and Combat.aims(self.enemies) or self:team()) do
       local whole = Combat.body(m) -- all of a large one can be touched: the part nearest to it is meant
       local h, d = whole.pos and M.height(whole), nil
       if
@@ -299,7 +299,7 @@ local CHOOSING = { command = true, skills = true, bag = true, target = true, mov
 -- Whose turn it is steps forward, and back when it is over.
 function M.update(self, dt)
   Change.update(self, dt)
-  for _, m in ipairs(self.party) do
+  for _, m in ipairs(self:team()) do
     local goal, was = self.actor == m and m.hp > 0 and self.phase ~= "move" and 1 or 0, m.forward or 0
     local by = dt / L.step.time
     m.forward = goal > was and math.min(goal, was + by) or math.max(goal, was - by)
@@ -406,10 +406,12 @@ function M.layoutUnits(self)
   local bx, by = enemyAt(self, 3)
   local far = math.sqrt((bx - ax) ^ 2 + (by - ay) ^ 2)
   self.ahead = { (bx - ax) / far, (by - ay) / far }
-  for _, m in ipairs(self.party) do
-    local x, y = M.place(self, m.place)
-    local n = (m.forward or 0) * L.step.far
-    m.pos = { x + self.ahead[1] * n, y + self.ahead[2] * n }
+  for _, row in ipairs({ self.party, self.rear or {} }) do
+    for _, m in ipairs(row) do
+      local x, y = M.place(self, m.place)
+      local n = (m.forward or 0) * L.step.far - (m.rear and L.step.behind or 0)
+      m.pos = { x + self.ahead[1] * n, y + self.ahead[2] * n }
+    end
   end
   self.aside = 0
   for _, m in ipairs(self.enemies) do
@@ -463,7 +465,7 @@ function M.aimed(self)
   local what = not self.protecting and (self.item or self.skill)
   if not what then return { [target.place] = true }, { [Combat.body(target)] = true } end
   local who = {}
-  for _, m in ipairs(Combat.whole(Combat.reach(target.enemy and self.enemies or self.party, what, target))) do
+  for _, m in ipairs(Combat.whole(Combat.reach(target.enemy and self.enemies or self:row(target), what, target))) do
     who[m] = true
   end
   return Combat.covers(what, target), who
@@ -667,12 +669,17 @@ local function smallKey(_, _, _, part) return tostring(piece("small")) .. part e
 function M.drawEnemyHp(self)
   local w = L.enemyHpWidth
   local alone = #self.enemies == 1
-  for _, e in ipairs(self.enemies) do
-    if Gauge.shown(e, "hp") > 0 and not alone then
-      local x, y = e.pos[1] - w / 2, math.max(8, e.pos[2] - M.height(e) - 10)
-      local bar = piece("small")
-      Stills.draw(e, smallKey, x - 14, y - 8, w + 28, 22, bar, x, y, w, Gauge.share(e, "hp"))
-    end
+  local function above(m)
+    if Gauge.shown(m, "hp") <= 0 then return end
+    local x, y = m.pos[1] - w / 2, math.max(8, m.pos[2] - M.height(m) - 10)
+    local bar = piece("small")
+    Stills.draw(m, smallKey, x - 14, y - 8, w + 28, 22, bar, x, y, w, Gauge.share(m, "hp"))
+  end
+  for _, e in ipairs(alone and NONE or self.enemies) do
+    above(e)
+  end
+  for _, m in ipairs(self.rear or NONE) do -- they have no cards
+    above(m)
   end
   if alone then
     local e = self.enemies[1]

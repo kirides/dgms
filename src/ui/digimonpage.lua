@@ -14,6 +14,8 @@ local conditionText = require("src.ui.conditions")
 local C = Skin.colours
 local D = {}
 D.PAGES = { "page.status", "page.techniques", "page.traits", "page.exp", "page.digivolution" }
+-- How many of them there are: in Super Xros Wars no Digimon digivolves
+function D.count() return App.content.game.evolve and #D.PAGES or #D.PAGES - 1 end
 D.UNKNOWN = "---------" -- instead of the name of one that was never met, as in the original
 
 local STATS =
@@ -424,7 +426,7 @@ local function kind(page) return page == 5 and "grid" or C.table and Table.kinds
 
 -- The tabs of the pages beside each other. Returns their places.
 local function tabs(page, x, y, w, h, gap)
-  local rects = Layout.row(#D.PAGES, x, y, Layout.split(w, #D.PAGES, gap), h, gap)
+  local rects = Layout.row(D.count(), x, y, Layout.split(w, D.count(), gap), h, gap)
   for i, r in ipairs(rects) do
     Skin.bubble(T(D.PAGES[i]), r[1], r[2], r[3], r[4], C.pages[i], i == page)
   end

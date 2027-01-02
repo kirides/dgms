@@ -867,6 +867,10 @@ mover("rotate", function(turn)
     now.a * c + now.c * s, now.b * c + now.d * s, now.c * c - now.a * s, now.d * c - now.b * s
   spot = nil
 end)
+mover("shear", function(kx, ky)
+  now.a, now.b, now.c, now.d = now.a + now.c * ky, now.b + now.d * ky, now.a * kx + now.c, now.b * kx + now.d
+  spot = nil
+end)
 mover("origin", function()
   now.a, now.b, now.c, now.d, now.e, now.f = 1, 0, 0, 1, 0, 0
   spot = nil
@@ -981,7 +985,7 @@ local ATONCE = {
   "setWireframe",
 }
 -- Nobody uses these, and their state is not kept here
-local UNKNOWN = { "applyTransform", "replaceTransform", "shear", "intersectScissor" }
+local UNKNOWN = { "applyTransform", "replaceTransform", "intersectScissor" }
 
 -- Takes the place of the functions of LÖVE, once
 function B.install()

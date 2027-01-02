@@ -1,6 +1,6 @@
 # Digital World
 
-A single-screen, widescreen engine for four Nintendo DS games, written in Lua on [LÖVE](https://love2d.org).
+A single-screen, widescreen engine for six Nintendo DS games, written in Lua on [LÖVE](https://love2d.org).
 It contains no ROMs: you import your own.
 
 | Game | ROM |
@@ -8,6 +8,7 @@ It contains no ROMs: you import your own.
 | Digimon World DS | US, or the Japanese Digimon Story |
 | Digimon World Dawn, Digimon World Dusk | US, or the Japanese Digimon Story Sunburst and Moonlight |
 | Digimon Story: Lost Evolution | Japanese, or with the English fan translation "Operation Decoded" |
+| Digimon Story: Super Xros Wars Blue, Super Xros Wars Red | Japanese. Their texts stay Japanese, only the menus of the engine are in your language |
 
 This is a prototype. [What works](docs/status.md), [open questions](OPEN_QUESTIONS.md).
 

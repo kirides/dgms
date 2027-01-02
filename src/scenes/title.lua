@@ -131,6 +131,7 @@ function Title:start(content, fresh, slot)
   if #missing > 0 then return self:askMissing(missing, begin) end
   local maps = content.game.maps
   if saved or quick or not (maps and maps.story and maps.hero and content.maps.script) then return begin() end
+  if maps.story.named then return begin() end -- the one who is played has a name of his own
   local function team()
     if not content.packs then return begin() end
     Scenes.switch(require("src.scenes.packs").new(begin))

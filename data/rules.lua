@@ -32,12 +32,18 @@ function R.stats(sp, level, growth)
 end
 
 -- What one level adds, rolled for every stat (DS 0x0207FB70, Dawn 0x020558E8). rng(n) -> 1..n. nil for demo data.
-function R.gain(sp, growth, rng)
+-- growth.rises: in Super Xros Wars more on higher levels, and more by its nature (0x0205B2F0). level: the new one
+function R.gain(sp, growth, rng, level, nature)
   if not (sp.base and growth) then return nil end
   local out = {}
   for _, name in ipairs({ "hp", "sp", "atk", "def", "spirit", "spd" }) do
     local g = growth.gains[sp.base.statType][name]
-    out[name] = math.max(0, math.floor((g.min + rng(math.max(g.range, 1)) - 1) / 10))
+    local min, range = g.min, g.range
+    if growth.rises then
+      local own = growth.nature and growth.nature[nature or 0]
+      min, range = min + math.floor(level * 10 / 160), range + math.floor(level * 10 / 100) + (own and own[name] or 0)
+    end
+    out[name] = math.max(0, math.floor((min + rng(math.max(range, 1)) - 1) / 10))
   end
   return out
 end
@@ -164,7 +170,8 @@ R.run = { faster = 75, slower = 50 } -- of 106: is the runner faster than the av
 -- Loyalty, 0 to 100: a confused Digimon acts with a chance of loyalty - 25 percent, a paralysed one with loyalty - 50;
 -- below 33 it may disobey. It falls by 5 when knocked out and rises by 1 for a victory. Wild ones have 90.
 -- ids of lang/
-R.statusNames = { [0] = "status.0", [1] = "status.1", [3] = "status.3", [4] = "status.4", [5] = "status.5" }
+R.statusNames =
+  { [0] = "status.0", [1] = "status.1", [3] = "status.3", [4] = "status.4", [5] = "status.5", [6] = "status.6" }
 R.wildLoyalty = 90
 R.loyalty = 33 -- of a Digimon that just joined
 -- EXP needed to leave `level`.

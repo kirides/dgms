@@ -116,8 +116,12 @@ end
 -- the Digimon that has to be there and its personality, +A0, +A4 two flags it takes, s16 +A8 quests done, s32 +AC the
 -- flag that puts it on the list, +B0 number of the port nearby, +B8 who asks, +BC the script of the talk with it, 8 x
 -- s8 +C0 steps with 8 x s32 +C8 texts and +E8 flags.
+local function bit(v, n) return math.floor(v / 2 ^ n) % 2 == 1 end
 local function flat(s) return (Words.flat(s):gsub("  +", " ")) end
-function M.quests(bytes, text)
+-- size: how many bytes each one has, if more follow; edition: leaves out those of the other version (s32 +BC, where the
+-- script of Lost Evolution is)
+function M.quests(bytes, text, size, edition)
+  size = size or 264
   local r, out = Bytes.new(bytes), {}
   local function some(at)
     local v = r:u32(at)
@@ -130,14 +134,14 @@ function M.quests(bytes, text)
       q[key] = ""
     end
   end
-  for id = 0, math.floor(#bytes / 264) - 1 do
-    local at = 264 * id
+  for id = 0, math.floor(#bytes / size) - 1 do
+    local at = size * id
     local q = {
       id = id,
       stars = r:u8(at + 0x18),
       last = r:s8(at + 0x1B),
       money = r:u32(at + 0x28),
-      points = r:u32(at + 0x2C),
+      points = some(at + 0x2C) or 0,
       flags = { started = r:u32(at + 0x30), met = r:u32(at + 0x34), done = r:u32(at + 0x38) },
       items = {},
       takes = {},
@@ -150,7 +154,7 @@ function M.quests(bytes, text)
       listed = some(at + 0xAC),
       port = some(at + 0xB0),
       species = some(at + 0xB8),
-      script = some(at + 0xBC),
+      script = not edition and some(at + 0xBC) or nil,
     }
     for i = 0, 2 do
       local item = r:s16(at + 0x1C + 2 * i)
@@ -173,6 +177,13 @@ function M.quests(bytes, text)
     words(q, "about", some(at + 4))
     for i = 2, 4 do
       words(q, "need" .. i - 1, some(at + 4 * i))
+    end
+    if edition then
+      -- here the personality is a set of bits, and three more bits say where the one who asks has to be (0x02066598)
+      local bits = r:u16(at + 0xAA)
+      q.personality = nil
+      q.asks = { natures = bits % 256, farm = bit(bits, 8), team = bit(bits, 9), away = bit(bits, 10) }
+      if (some(at + 0xBC) or edition) ~= edition then q = nil end
     end
     out[id] = q
   end

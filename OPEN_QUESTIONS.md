@@ -12,6 +12,10 @@ marked "Changed on purpose" or "Ours" below.
 
 ## For the owner to decide or try
 
+- **Language of Super Xros Wars.** Both ROMs are Japanese, and nothing was translated. *Assumed:* their texts stay Japanese until the owner says
+  whether they should get an English and a German version like Lost Evolution, and where from.
+- **Zones of Lost Evolution that need the button.** 387 zones in its scripts are of the kind that in Super Xros Wars waits for the A button. The
+  engine starts none of them in Lost Evolution. *Assumed:* nothing is changed there until somebody looked at some of them in the original.
 - **Mod "Digimon of Dawn and Dusk"** (World DS, `data/mods/dawndusk/`). World DS gives no answer to these points. *Assumed:*
   DNA digivolution becomes a usual one that needs the other Digimon among one's own. The DigiEggs of Love and Honesty can't be had in World DS, so
   Light and Friendship stand for them. The 15 new Digimon that nothing digivolves into live in the wild, 3 to 4 % of the battles of areas that fit
@@ -78,6 +82,25 @@ Different on purpose, or assumed:
 - **Degenerating with equipment on** (settled, 2026-12-27): the values are those without it, a second question warns, it is taken off and stays
   among the things one has. The same in ours.
 - **English texts** of Ether and Medicine name other amounts than the ROM's numbers. The numbers count.
+
+## Digimon Story: Super Xros Wars Blue and Red (2027-01-01, first version)
+
+An automatic player has gone through the story of both, over the last battles to the ending and the staff roll, and on into the time after it.
+As with Lost Evolution it jumped to doors and people, and its team was far too strong, so the order of the story is proven, how hard it is is not.
+All 43 quests of each game were run through by the scripts alone, three of them open only after the ending.
+
+6000 random attacks were given to the routine of the original (0x021F5BFC) in melonDS and to `src/sxcombat.lua`: hits, criticals and damage are the
+same in all. States, poison, healing and melodies were read from the code and not compared like that.
+
+Different from the original:
+
+- **The team.** Three Digimon in front and three behind fight. The original keeps three more at hand, here they are on the farm.
+- **Order of commands.** The original asks for the commands of all at the beginning of a round, here each is asked when its turn comes. Guarding
+  lasts until the next turn of the one who guards.
+- **Not there:** link play, "Reload Challenge" of the title menu and with it the tickets that call Digimon, the title of a city at the first visit, the
+  logo, the fireworks behind the credits, pictures and sounds of single skills, more than one waiting skill in the lab, mods.
+- **Guessed:** the tunes of battles and the lab, the picture behind a battle in some places, how often wild Digimon come, sounds of menus.
+- **Battle screen "classic"** was made for three against the enemies and was not fitted to the three behind.
 
 ## Not found in the ROM yet
 

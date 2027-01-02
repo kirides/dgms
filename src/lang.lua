@@ -120,7 +120,7 @@ end
 -- game: nil reads the files with our own words, else those named after it (dwds.txt, dwds-quests.txt). Files can be
 -- packed with gzip (dwds.txt.gz), or in parts (dwds.txt.parts, see tools/release.py). The packed ones are read first, so
 -- that what stands in a plain one counts. A name can begin with several games (dawn-dusk-texts.txt).
-local GAMES = { dwds = true, dawn = true, dusk = true, lostevo = true }
+local GAMES = { dwds = true, dawn = true, dusk = true, lostevo = true, xrosblue = true, xrosred = true }
 local function belongs(name, game)
   local any = false
   for word in name:gmatch("%w+") do

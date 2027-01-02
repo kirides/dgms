@@ -27,6 +27,7 @@ for _, name in ipairs({
   "translate",
   "scale",
   "rotate",
+  "shear",
   "origin",
   "push",
   "pop",
@@ -190,6 +191,11 @@ x, y = lg.inverseTransformPoint(22, 12)
 is(x .. "," .. y, "1,1", "inverseTransformPoint")
 lg.pop()
 is(lg.transformPoint(1, 1), 2, "pop")
+lg.push()
+lg.shear(-0.25, 0) -- 2 * (x - y / 4), 2 * y
+x, y = lg.transformPoint(3, 4)
+is(x .. "," .. y, "4,8", "shear")
+lg.pop()
 Batch.finish()
 
 -- An error in the middle: nothing of the picture is drawn, and LÖVE is used directly again

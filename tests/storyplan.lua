@@ -425,7 +425,7 @@ function M:search(here, want, most)
       for _, e in ipairs(again and {} or self:events(probe.host, probe.script, place.part, ground, reach)) do
         local name = id .. ":" .. e.event
         local todo, k = { {} }, 1
-        while todo[k] and k <= TRIES and not self.bad[name] do
+        while todo[k] and k <= (self.content.airports and 10 * TRIES or TRIES) and not self.bad[name] do
           local choices = todo[k]
           k = k + 1
           local run, before, fine = self:try(place, e.event, choices)
@@ -661,14 +661,19 @@ local function asked(content, state, skip)
     if rules.active(state, content) == q and rules.state(state, q) == before then return nil, q end
     return ("quest %d %s: %s"):format(q.id, q.title or "", rules.done(state, content, q) and "done" or "heard")
   end
-  for id = 0, #content.union do
+  for id = 0, rules.LAST do
     q = content.union[id]
-    if not skip[id] then
+    if q and not skip[id] then
       local ok, why = rules.offered(state, content, q)
       if why == "client" then
         local m = require("src.state").newMon(content, q.client, 20)
         m.personality = q.personality
-        state.farm[#state.farm + 1] = m
+        for p = 0, q.asks and 7 or -1 do
+          if math.floor(q.asks.natures / 2 ^ p) % 2 == 1 then m.personality = p end
+        end
+        local l = q.asks and q.asks.team and state.reserve or state.farm
+        if l == state.reserve and #l >= 3 then state.farm[#state.farm + 1] = table.remove(l) end
+        l[#l + 1] = m
         ok = true
       end
       if ok and rules.begin(state, content, id) then return ("quest %d %s: accepted"):format(id, q.title or "") end

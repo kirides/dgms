@@ -35,6 +35,7 @@ What differs between the games, and what can be modded, is in `data/`.
 | `src/rom/` | File formats: NDS file system, LZ77/RLE, Nitro sprites (NCGR/NCLR/NCER), game tables |
 | `src/rom/dwds.lua`, `dwpak.lua`, `shared.lua` | World DS; Dawn and Dusk; what both share |
 | `src/rom/lostevo.lua`, `src/rom/le*.lua`, `src/le*.lua` | Lost Evolution: reader and rules |
+| `src/rom/superxros.lua`, `src/rom/sx*.lua`, `src/sx*.lua` | Super Xros Wars Blue and Red: reader and rules. What they share with Lost Evolution is in the files of that game |
 | `src/rom/romfile.lua`, `pack.lua` | A ROM read piece by piece from its file; a ROM in compressed blocks for the browser |
 | `src/rom/locate.lua`, `data/games/<id>/signature.lua` | Finds the tables in a ROM with another program, see below |
 | `src/langrom.lua`, `src/ui/letterpage.lua`, `data/games/<id>/letters.lua` | Takes [a language from a ROM](../lang/README.md#a-language-from-a-rom); the page for its letters; checksums of the letters of the original fonts |
@@ -72,7 +73,7 @@ the game code, and `src/games.lua` puts both together. Inside the engine every t
 
 | Path | What |
 |---|---|
-| `data/games/<id>/` | One folder per game (`dwds`, `dawn`, `dusk`, `lostevo`): ROM addresses, tables, sprites, shops, scripts |
+| `data/games/<id>/` | One folder per game (`dwds`, `dawn`, `dusk`, `lostevo`, `xrosblue`, `xrosred`): ROM addresses, tables, sprites, shops, scripts |
 | `data/rules.lua` | Formulas for stats, damage, EXP, scanning and fleeing |
 | `data/ui/` | Layout of the screens |
 | `data/input.lua` | Default controls |
@@ -108,7 +109,7 @@ A library that lies there is also used by tests and scripts that only want the L
 
 | Switch | What |
 |---|---|
-| `--game=dawn` | start an imported game: `dwds`, `dawn`, `dusk`, `lostevo` |
+| `--game=dawn` | start an imported game: `dwds`, `dawn`, `dusk`, `lostevo`, `xrosblue`, `xrosred` |
 | `--rom=PATH` | run from a ROM without importing it |
 | `--demo` | placeholder data, no ROM |
 | `--fresh` | ignore the save |

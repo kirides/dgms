@@ -5,13 +5,20 @@
 local Items = require("src.items")
 local N = {}
 
-local LAST = 51
+N.MELODY = 10000 -- a reward from here on is that many parts of the melody of species number - 10000
+N.LAST = 65 -- Lost Evolution has 52, Super Xros Wars 66; each version lacks those of the other one
+local function each(content, f)
+  for id = 0, N.LAST do
+    local q = content.union and content.union[id]
+    local out = q and f(q)
+    if out then return out end
+  end
+end
+
 local function has(state, f) return not f or state.flags[f] == true end
 
 function N.active(state, content)
-  for id = 0, content.union and LAST or -1 do
-    if state.flags[content.union[id].flags.started] then return content.union[id] end
-  end
+  return each(content, function(q) return state.flags[q.flags.started] and q end)
 end
 
 function N.new() end
@@ -38,11 +45,21 @@ function N.state(state, q)
   return N.step(state, q) == q.last and "report" or "work"
 end
 
--- The Digimon that asks: one of the right species and personality, wherever it is
+-- The Digimon that asks: one of the right species and personality, wherever it is; q.asks says more in Super Xros Wars
 function N.client(state, q)
-  for _, l in ipairs({ state.farm or {}, state.party or {}, state.reserve or {} }) do
-    for _, m in ipairs(l) do
-      if m.id == q.client and not m.egg and m.personality == q.personality then return m end
+  local asks = q.asks
+  local anywhere = not asks or not (asks.farm or asks.team or asks.away)
+  for _, where in ipairs({ "farm", "party", "reserve" }) do
+    local may = anywhere
+    if where == "farm" then
+      may = may or asks.farm or asks.away
+    else
+      may = may or asks.team
+    end
+    for _, m in ipairs(may and state[where] or {}) do
+      local right = not asks and m.personality == q.personality
+        or asks and math.floor(asks.natures / 2 ^ (m.personality or 0)) % 2 == 1
+      if m.id == q.client and not m.egg and right then return m end
     end
   end
 end
@@ -88,7 +105,13 @@ function N.finish(state, content)
   if not q then return nil end
   for i = 1, 3 do
     local r = q.items[i]
-    if r then Items.add(state, content, r.id, r.n) end
+    if r and r.id >= N.MELODY then
+      state.scan[r.id - N.MELODY] = math.min(99, (state.scan[r.id - N.MELODY] or 0) + r.n)
+      state.heard = state.heard or {}
+      state.heard[r.id - N.MELODY] = true
+    elseif r then
+      Items.add(state, content, r.id, r.n)
+    end
   end
   Items.pay(state, q.money)
   Items.points(state, q.points)
@@ -104,11 +127,12 @@ function N.report() return nil end
 
 function N.done(state, _, q) return state.flags[q.flags.done] == true end
 function N.count(state, content)
-  local n = 0
-  for id = 0, LAST do
-    if N.done(state, content, content.union[id]) then n = n + 1 end
-  end
-  return n, LAST + 1
+  local n, all = 0, 0
+  each(content, function(q)
+    all = all + 1
+    if N.done(state, content, q) then n = n + 1 end
+  end)
+  return n, all
 end
 
 -- Can it be taken now (0x020D6324)? true, or false and what is missing: "done", "story", "count" or "client".
@@ -125,8 +149,7 @@ function N.counter() return 0 end
 -- The list: at a PC everything the story has reached, else only the one that is on
 function N.list(state, content, counter)
   local groups, out, active = { active = {}, open = {}, wanting = {}, done = {} }, {}, N.active(state, content)
-  for id = 0, LAST do
-    local q = content.union[id]
+  each(content, function(q)
     local kind = q == active and "active"
       or not has(state, q.listed) and "hidden"
       or N.offered(state, content, q) and "open"
@@ -135,7 +158,7 @@ function N.list(state, content, counter)
     if groups[kind] and (counter or kind == "active" or kind == "done") then
       table.insert(groups[kind], { quest = q, state = kind, ready = false })
     end
-  end
+  end)
   for _, k in ipairs({ "active", "open", "wanting", "done" }) do
     for _, row in ipairs(groups[k]) do
       out[#out + 1] = row

@@ -20,6 +20,8 @@ local STATS = { "atk", "def", "spirit", "spd", "hp", "sp" }
 local LIMIT = { atk = 999, def = 999, spirit = 999, spd = 999, hp = 9999, sp = 9999 }
 
 local function cfg(content) return content.game.evolve end
+-- How many skills one knows besides that of its species, where it keeps them
+local function maxMoves(content) return content.game.maxMoves or cfg(content) and cfg(content).maxMoves end
 function E.stage(content, id) return Quests.stage(content, id) end
 function E.step(content, id)
   local s = E.stage(content, id)
@@ -43,10 +45,16 @@ end
 -- Give a Digimon what the fields above say, where they are missing. St.refresh calls this.
 function E.prepare(content, m)
   local sp = content.species[m.id]
-  if not (sp.base and content.evolve) then return end
+  if not (sp.base and (content.evolve or content.fuse)) then return end
   m.aptitude = m.aptitude or sp.base.aptitude
   -- a new one knows only the first of its species, whatever its level (Dawn 0x02030C64)
-  if cfg(content).maxMoves and not m.moves then
+  if content.game.maxMoves and not m.moves then -- all up to its level, at least one (0x0205B150)
+    m.moves = {}
+    for _, s in ipairs(sp.base.skills) do
+      if s.level <= m.level then m.moves[#m.moves + 1] = s.id end
+    end
+    if not m.moves[1] and sp.base.skills[1] then m.moves[1] = sp.base.skills[1].id end
+  elseif maxMoves(content) and not m.moves then
     m.moves = {}
     for _, s in ipairs(sp.base.skills or {}) do
       if not s.own then
@@ -70,7 +78,7 @@ function E.prepare(content, m)
       step = step - 1
     end
   end
-  if cfg(content).sees and not m.sees then
+  if cfg(content) and cfg(content).sees and not m.sees then
     m.highest = E.step(content, m.id)
     m.sees = cfg(content).sees.made[m.highest]
   end
@@ -132,7 +140,7 @@ function E.teach(content, m, id, slot)
   end
   if slot then
     m.moves[slot] = id
-  elseif #m.moves < cfg(content).maxMoves then
+  elseif #m.moves < maxMoves(content) then
     m.moves[#m.moves + 1] = id
   else
     return false
@@ -144,8 +152,8 @@ end
 -- A new level: skills of its species with exactly this level (0x0203450C). In Lost Evolution its plates have to be
 -- repaired well enough (0x020B14FC).
 local function reach(content, m, state)
-  if not (m.moves and cfg(content) and cfg(content).maxMoves) then return end
-  local percent = state and cfg(content).percent and cfg(content).percent(state, content, m.id) or 100
+  if not (m.moves and maxMoves(content)) then return end
+  local percent = state and cfg(content) and cfg(content).percent and cfg(content).percent(state, content, m.id) or 100
   for _, s in ipairs(content.species[m.id].base.skills or {}) do
     local may = not s.own and s.level == m.level and percent >= (s.percent or 0)
     if may and not E.teach(content, m, s.id) then
@@ -687,9 +695,12 @@ function E.addExp(content, m, races, rng, state)
   if m.level < cap or keeps then m.exp = m.exp + sum end
   while m.level < cap and m.exp >= Rules.expPerLevel(m.level, sp, content.growth) do
     m.exp = m.exp - Rules.expPerLevel(m.level, sp, content.growth)
-    local old, gain =
-      St.baseStats(content, m), Rules.gain(sp, content.growth, rng or love and love.math.random or math.random)
+    rng = rng or love and love.math.random or math.random
+    local old, gain = St.baseStats(content, m), Rules.gain(sp, content.growth, rng, m.level + 1, m.personality)
     m.level = m.level + 1
+    if content.growth and content.growth.rises and (m.level % 5 == 0 or m.level == 99) then
+      m.loyalty = math.min(1000, (m.loyalty or 0) + 1)
+    end
     if gain then
       local usual = Rules.stats(sp, m.level, content.growth)
       m.extra = m.extra or {}
@@ -702,7 +713,9 @@ function E.addExp(content, m, races, rng, state)
   if m.level >= cap and not keeps then m.exp = 0 end
   if m.level > before then
     St.refresh(content, m)
-    m.hp, m.sp = m.stats.hp, m.stats.sp -- a new level fills it up (DS 0x0207F9FC, Dawn 0x02055BD0)
+    if not (content.growth and content.growth.rises) then -- a new level fills it up (DS 0x0207F9FC, Dawn 0x02055BD0), but not in these
+      m.hp, m.sp = m.stats.hp, m.stats.sp
+    end
   end
   return m.level - before
 end

@@ -10,6 +10,7 @@
 - Water, lava, glass and lights move and shine on strong graphics chips. Smaller devices get a simpler version and start with "low".
 - All of it has a page of its own, "3D", on the system page, with the resolution of the places for slow devices.
 - New setting "Outline of 3D figures": off, low (a dark line) or high (with shading as in anime). It also counts for the 3D models in battle.
+- New setting "Smooth edges in 3D (MSAA)": off, 2x or 4x, for the places and figures in 3D. It no longer depends on their level of detail. It is off on phones at first, where it costs the most speed.
 
 ## Battle
 - The end of a won battle on the modern battle screen has a new summary: everyone of the team and the reserve has an EXP bar that fills up and shows the levels gained, from 22 to 24, for example, beside the bits, food and items won. One press ends the count, the next one goes on. It looks different in each theme.

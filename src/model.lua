@@ -21,10 +21,10 @@ local M = {}
 -- What a level of detail means; the Vita shows the lowest one as "low". zoom: px of the picture for one of the sheet, at most; ticks: for so many sixtieths of a
 -- second it stays the same
 local LEVELS = {
-  lowest = { files = { "lowest", "low", "medium", "high" }, zoom = 2, ticks = 5, msaa = 0 },
-  low = { files = { "low", "lowest", "medium", "high" }, zoom = 2, ticks = 3, msaa = 0 },
-  medium = { files = { "medium", "high", "low", "lowest" }, zoom = 3, ticks = 2, msaa = 2 },
-  high = { files = { "high", "medium", "low", "lowest" }, zoom = 6, ticks = 1, msaa = 4 },
+  lowest = { files = { "lowest", "low", "medium", "high" }, zoom = 2, ticks = 5 },
+  low = { files = { "low", "lowest", "medium", "high" }, zoom = 2, ticks = 3 },
+  medium = { files = { "medium", "high", "low", "lowest" }, zoom = 3, ticks = 2 },
+  high = { files = { "high", "medium", "low", "lowest" }, zoom = 6, ticks = 1 },
 }
 -- The dark line around a model: a quarter px of the sheet is the model itself once more, blown up and a little behind it, so
 -- that arms before the body get it, too. What looks this way goes far behind it, or a wing seen from its edge would be all
@@ -426,7 +426,7 @@ function M.picture(model, name, back, share, ticks, wanted)
   local zoom = math.max(1, math.min(l.zoom, math.ceil(wanted - 0.01), fits))
   local steps = math.max(1, math.floor(ticks / l.ticks))
   local step = math.min(steps - 1, math.floor(share * steps))
-  local key = ("%d:%s:%s:%d:%d:%s:%s"):format(numberOf(model), name, tostring(back), step, zoom, detail, line)
+  local key = ("%d:%s:%s:%d:%d:%s:%s:%d"):format(numberOf(model), name, tostring(back), step, zoom, detail, line, settings.msaa)
   clock = clock + 1
   for _, c in ipairs(pictures) do
     if c.key == key then
@@ -440,7 +440,7 @@ function M.picture(model, name, back, share, ticks, wanted)
     local w, h, all = model.w * zoom, model.h * zoom, loaded(model, l)
     local c = canvas(w, h)
     c.key = nil
-    draw(model, all, c, name, back, step / steps, zoom, l.msaa, line)
+    draw(model, all, c, name, back, step / steps, zoom, settings.msaa, line)
     c.key, c.used = key, clock
     return c.canvas
   end)

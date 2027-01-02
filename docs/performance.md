@@ -28,6 +28,7 @@ The last columns of `perf.txt` say what the slowest frame of a row was busy with
 - **Resolution of the 3D places**: draws them with fewer px, while menus and text stay sharp. The strongest one where the graphics chip is the limit: 41, 54 and 67 fps at 100, 75 and 50 % on a Moto G3 in Junk Factory.
 - **3D places on phones** are drawn right into the window, without a canvas: 42 to 50 fps in Junk Factory on a Moto G3. That needs a window with a depth buffer (`conf.lua`, and that of the loader in the APK) and is not done with smooth edges, with another resolution of the places or under water.
 - **`discard` in a shader** is expensive: the chip then works out all px that lie behind one another. So figures, their outline and what one sees of them through walls have a shader each (`src/ui/figures.lua`): 36 to 42 fps in the same place.
+- **Smooth edges in 3D (MSAA)** (off for phones, the browser and the Vita): costs the graphics chip much. With the places at high, 4x and off gave 19 and 31 fps on a Moto G3 in Junk Factory, 15 and 35 in Steamy Jungle.
 - **Compress menu backgrounds** (on for phones and the Vita): stores them as BC1, an eighth of the memory (`src/bc1.lua`).
 - **Draw menu boxes directly** (on for the Vita): keeps no pictures of the large boxes.
 - **Graphics memory for past places**: how much is kept of the places left behind (`src/places.lua`).

@@ -10,6 +10,7 @@
 - Wasser, Lava, Glas und Lichter bewegen sich und leuchten auf starken Grafikchips. Kleinere Geräte bekommen eine einfachere Fassung und beginnen mit „niedrig“.
 - Für all das gibt es auf der Systemseite die eigene Seite „3D“, mit der Auflösung der Orte für langsame Geräte.
 - Neue Einstellung „Umriss der 3D-Figuren“: aus, niedrig (eine dunkle Linie) oder hoch (mit Schatten wie im Anime). Sie gilt auch für die 3D-Modelle im Kampf.
+- Neue Einstellung „Kantenglättung in 3D (MSAA)“: aus, 2x oder 4x, für Orte und Figuren in 3D. Sie hängt nicht mehr von deren Detailstufe ab. Auf Handys, wo sie am meisten Tempo kostet, ist sie anfangs aus.
 
 ## Kampf
 - Das Ende eines gewonnenen Kampfes im modernen Kampfbildschirm hat eine neue Übersicht: Jedes Digimon aus Team und Reserve hat einen EP-Balken, der sich füllt und neue Level zeigt, etwa von 22 auf 24, dazu die gewonnenen Bits, das Futter und die Items. Ein Druck beendet das Zählen, der nächste geht weiter. Sie sieht in jedem Theme anders aus.

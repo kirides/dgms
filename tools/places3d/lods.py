@@ -28,8 +28,9 @@ import pieces
 import plain
 from simplify import ABSOLUTE, PERMISSIVE, PRUNE, ordered, simplify
 
-ERRORS = (0, .6, 1.5, 4)  # px of space; 16 are one unit of the Blender file, somebody is about 30 high
-LEVELS = {"high": (0, "high"), "medium": (1, "medium"), "low": (2, "medium")}  # the first of these errors it has, and whose texture
+BITS = {.6: .3, 1.5: .5, 4: 1.6, 10: 8}  # for each of them, how large bits on their own may be that are left out: one misses them sooner
+ERRORS = (0, .6, 1.5, 4, 10)  # px of space; 16 are one unit of the Blender file, somebody is about 30 high
+LEVELS = {"high": (0, "high"), "medium": (1, "half"), "low": (2, "half")}  # the first of these errors it has, and whose texture
 FAR, COLOUR, FARPIECE = (6, 12, 24), 2, 512  # px; px that count as much as the whole way from black to white; triangles
 ACROSS = 12  # px that a surface which looks another way counts as further off
 S = np.array(pieces.SPACE)
@@ -69,11 +70,12 @@ def levels_of(v, t, counts, lit, errors=ERRORS, values=None):
     np.minimum.at(lo, same[t.ravel()], own); np.maximum.at(hi, same[t.ravel()], own)
     lock = None if lit else (lo != hi)[same]  # things are whole in their pieces
     ends = np.cumsum(counts); out = [[ordered(t[b - k:b]) for k, b in zip(counts, ends)]]; last = list(out[0])
-    how = dict(options=ABSOLUTE | PERMISSIVE | PRUNE, values=values, weights=[COLOUR] * 3) if values is not None else dict(options=ABSOLUTE | (PRUNE if lit else 0))
+    how = dict(options=ABSOLUTE | PERMISSIVE | PRUNE, values=values, weights=[COLOUR] * 3) if values is not None else dict(options=ABSOLUTE)
     for e in errors[1:]:
         row = []
         for k, full in enumerate(out[0]):
             new = simplify(full, p, e, lock, **how)
+            if values is None and len(new): new = simplify(new, p, BITS[e], lock, options=ABSOLUTE | PRUNE)
             if len(new) > .85 * len(last[k]) or not len(new): row.append(None)
             else: last[k] = ordered(new); row.append(last[k])
         out.append(row)
@@ -135,7 +137,8 @@ def far_of(folder, line, simple):
     _, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True); back = back.ravel(); many = np.bincount(back)
     c = np.stack([np.bincount(back, c[:, j]) / many for j in range(3)], 1); p = q[first]; t = back.reshape(-1, 3)
     t = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])]
-    t = simplify(t, p, FAR[0], None, c, [COLOUR] * 3, options=ABSOLUTE | PERMISSIVE | PRUNE)
+    less = simplify(t, p, FAR[0], None, c, [COLOUR] * 3, options=ABSOLUTE | PERMISSIVE | PRUNE)
+    if len(less): t = less  # else it is smaller than what may be off
     used, t = np.unique(t, return_inverse=True); p = p[used]; t = t.reshape(-1, 3)
     return packed(p, coloured(p, t, tree, colours)), t
 
@@ -169,12 +172,17 @@ def far_part(src, out, line, simple, name):
     return told(line, out, "far", name, v, levels_of(v, t, counts, False, errors, v[:, 16:19] / 127.5), ball, errors, "white.png", more + ", plain = true")
 
 
+def half(texture):
+    """the name of the smaller one; not "medium", as a finished area can have another picture of that name at level high too"""
+    return texture[:-4] + "_half.jpg"
+
+
 def told(line, out, level, name, v, every, ball, errors, texture, more):
     """writes the mesh with all of its levels -> its row of area.lua, and its size"""
     whole = np.concatenate([x for r in every for x in r if x is not None]); n = write(f"{out}/{level}_{name}.bin", v, whole)
     flat = [x for k, b in enumerate(ball) for x in (*b, *(0 if r[k] is None else len(r[k]) * 3 for r in every))]
     lods = f", lods = {{ errors = {{ {', '.join(map(str, errors))} }}, pieces = {{{','.join(map(str, flat))}}} }}"
-    stat = [0] * 4 + [n * 20, len(whole) * 6]; now = every[0]
+    stat = [0] * len(ERRORS) + [n * 20, len(whole) * 6]; now = every[0]
     for j, r in enumerate(every): now = [y if x is None else x for x, y in zip(r, now)]; stat[j] = sum(map(len, now))
     return changed(line, f"{level}_{name}.bin", texture, n, len(whole), lods + more), stat
 
@@ -188,7 +196,7 @@ def part(job):
     every = levels_of(v, t, counts, "lit = true" in line); ball = balls(place(v), t, counts); rows, stat = {}, {}
     for level, (start, whose) in LEVELS.items():
         first = [next(every[j][k] for j in range(start, -1, -1) if every[j][k] is not None) for k in range(len(counts))]
-        to = texture.replace("high", whose); more = (things[0] if things else "") + (f', compressed = "{to[:-4]}.dds"' if level == "low" else "")
+        to = half(texture) if whose == "half" else texture; more = (things[0] if things else "") + (f', compressed = "{to[:-4]}.dds"' if level == "low" else "")
         rows[level], stat[level] = told(line, out, level, name, v, [first] + every[start + 1:], ball, ERRORS[start:], to, more)
     rows["far"], stat["far"] = far_part(src, out, line, simple, name)
     return rows, stat
@@ -200,7 +208,8 @@ def area(pool, src, out):
     stat = {n: np.sum([s[n] for _, s in made], 0) for n in rows}; textures = {re.search(r'texture = "([^"]+)', line)[1] for line in high}
     for name in textures:
         shutil.copy(f"{src}/{name}", f"{out}/{name}"); image = Image.open(f"{src}/{name}").convert("RGB")
-        small = image.resize((image.width // 2, image.height // 2), Image.BOX); to = f"{out}/{name.replace('high', 'medium')}"; small.save(to, quality=92)
+        by = 2 if "high" in name else 1  # things further away have that of medium already
+        small = image.resize((image.width // by, image.height // by), Image.BOX); to = f"{out}/{half(name)}"; small.save(to, quality=92)
         bc1.write(np.asarray(small, np.float32), to[:-4] + ".dds")
     Image.new("RGB", (4, 4), (255, 255, 255)).save(out + "/white.png")
     for level in ("high", "medium", "low", "lowest", "plain", "plainer"): text = re.sub(r"^  %s = \{\n.*?^  \},\n" % level, "", text, flags=re.M | re.S)
@@ -208,9 +217,9 @@ def area(pool, src, out):
     open(out + "/area.lua", "w", encoding="utf8", newline="\n").write(text)
     for f in os.listdir(src):
         if not re.match(r"(high|medium|low|lowest|plain|plainer|shared)_|area\.lua|white\.png", f): shutil.copy(f"{src}/{f}", f"{out}/{f}")
-    return f"{os.path.basename(src)}: " + "; ".join(f"{n} {' / '.join(f'{x / 1000:.0f}' for x in s[:4] if x)}k triangles, {(s[4] + s[5]) / 2 ** 20:.1f} MB" for n, s in stat.items())
+    return f"{os.path.basename(src)}: " + "; ".join(f"{n} {' / '.join(f'{x / 1000:.0f}' for x in s[:-2] if x)}k triangles, {(s[-2] + s[-1]) / 2 ** 20:.1f} MB" for n, s in stat.items())
 
 
 if __name__ == "__main__":
-    with Pool(6) as pool:
+    with Pool(int(os.environ.get("JOBS", 6))) as pool:
         for a, b in zip(sys.argv[1::2], sys.argv[2::2]): print(area(pool, a.rstrip("/\\"), b.rstrip("/\\")), flush=True)

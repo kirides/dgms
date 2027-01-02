@@ -165,7 +165,7 @@ function L.far(box, x, y)
 end
 -- The same where the light does not change: these are about the size of the texture, as the triangles follow the view, see L.seen
 local STEPS = { "high", "medium", "low", "far" }
-local TEXTURES = { high = { 400, 1200, 2000 }, medium = { 300, 1200 }, low = { 800 }, lowest = { 300 }, plain = {}, plainer = {} }
+local TEXTURES = { high = { 400, 1200, 2000 }, medium = { 300, 1200 }, low = { 500 }, lowest = { 300 }, plain = {}, plainer = {} }
 local STEP_AT = { high = 1, medium = 2, low = 3, lowest = 3, plain = 4, plainer = 4, far = 4 }
 local function steps(rings, far)
   local n = 0

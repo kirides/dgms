@@ -855,7 +855,7 @@ end
 local corners = 0 -- drawn in this picture
 local later = {}
 -- detail: with it goes how many px of a picture 1080 px high a surface may be off, where there are simpler triangles for it
-local OFF = { high = 2, medium = 4, low = 10 }
+local OFF = { high = 2, medium = 4, low = 7 }
 local function landscape(part, eye, mx, my, fine, w, h, hole, shader, detail)
   local lg, mesh, pieces, lods = love.graphics, part.mesh, part.spec.pieces, part.spec.lods
   local function draw(first, n, cut)

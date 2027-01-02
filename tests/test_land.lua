@@ -226,7 +226,7 @@ do
   area.far = area.plain -- all levels have the same light: then there is this one instead of the lowest
   assert(all("high", 50) == "high medium far" and all("medium", 50) == "medium low far" and all("low", 50) == "low far far")
   assert(all("plain", 50) == "far far far")
-  assert(Land.wanted(area, 1, "low", 980, 50, "far") == "far" and Land.wanted(area, 1, "low", 980, 50, "low") == "low")
+  assert(Land.wanted(area, 1, "low", 680, 50, "far") == "far" and Land.wanted(area, 1, "low", 680, 50, "low") == "low")
   area.far = nil
   area.high, area.medium = nil, nil
   assert(all("high", 50) == "low low low", "what a small pack does not have is not asked for")

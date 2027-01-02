@@ -105,6 +105,17 @@ own into `native/` in the save folder. A checkout has none: copy the one for you
 start LÖVE in that folder. The line `in C++:` in `log.txt` says what is used.
 A library that lies there is also used by tests and scripts that only want the Lua code.
 
+## Pictures of the originals
+
+    luajit tools/sprites.lua ROM FOLDER battle=12-20 portraits
+
+writes sprites and pictures of any of the games as PNG files, with a list of their numbers, names and animations. They belong to the games: keep them out of this repository.
+
+## Skills
+
+`.claude/skills/` has instructions for Claude, one folder for each kind of work: [settings](../.claude/skills/game-settings/SKILL.md) and
+[exporting sprites](../.claude/skills/export-sprites/SKILL.md). They are as good for people. Whoever changes how such work is done changes them, too.
+
 ## Command line switches
 
 | Switch | What |
@@ -130,7 +141,7 @@ A library that lies there is also used by tests and scripts that only want the L
 
 ## Tests
 
-**Unit tests** run without LÖVE, for example `luajit tests/test_rom.lua`.
+**Unit tests** run without LÖVE, for example `luajit tests/test_rom.lua`. `tests/test_settings.lua` finds what was forgotten when a setting came or went.
 
 **The C++** is compared with the Lua code on any PC with a compiler, LuaJIT and LZ4:
 

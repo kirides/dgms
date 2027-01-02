@@ -391,9 +391,14 @@ end
 local things = setmetatable({}, { __mode = "k" }) -- { model, open, since, bones, name, at }
 local FLAT = { 0, 0 }
 
--- What it does now. Who comes to a place finds a chest open that has been opened before; else he sees how it opens
+-- The animation of its sprite: that of a pose a script gave it, or of where it looks
+local function anim(o) return o.pose and o.pose.anim or o.dir end
+
+-- What it does now. Who comes to a place finds a chest open that has been opened before; else he sees how it opens, and
+-- how it closes where it has an animation for that (shuts)
 local function pose(o, all, thing, t)
-  local open, s = thing.open[o.dir] or false, things[o]
+  local now = anim(o)
+  local open, s = thing.open[now] or false, things[o]
   if not s then
     s = { open = open, since = -math.huge }
     things[o] = s
@@ -402,11 +407,14 @@ local function pose(o, all, thing, t)
     s.model, s.bones, s.name = all.model, Glb.bones(all.model), nil
   end
   if s.open ~= open then
-    s.open, s.since = open, t + (thing.wait[o.dir] or 0)
+    s.open, s.since = open, t + (thing.wait[now] or 0)
   end
-  local name = thing.model.animations[open and "open" or "stand"]
+  local moves = thing.model.animations
+  local shuts = not open and moves.open and thing.shuts[now] and (all.model.anims[moves.open] or {}).length or 0
+  shuts = math.min(shuts, shuts - t + s.since) -- so much is left until it is closed
+  local name = moves[(open or shuts > 0) and "open" or "stand"]
   local length = (all.model.anims[name] or {}).length or 0
-  local at = open and math.max(0, math.min(t - s.since, length)) or length > 0.05 and t % length or 0
+  local at = open and math.max(0, math.min(t - s.since, length)) or shuts > 0 and shuts or length > 0.05 and t % length or 0
   if s.name ~= name or s.at ~= at then
     s.name, s.at = name, at
     Glb.pose(all.model, name, at, { bones = s.bones, share = 0 })
@@ -416,7 +424,7 @@ end
 
 function F.place(o, all, thing, see)
   local bones, k = pose(o, all, thing, see.t), thing.model.scale
-  local a = math.rad(thing.turns[o.dir] or ROUND[o.dir % 8])
+  local a = math.rad(thing.turns[anim(o)] or ROUND[o.dir % 8])
   if not thing.glows then
     if not thing.bare then F.shade(o, all, see, k) end
     local light, glass = false, false

@@ -1251,11 +1251,13 @@ def shared_part(lname, l, i, part):
     for _, base, m in part["things"]:
         if base not in ready:
             k = at[base]; p, n = f[f"p{k}"], f[f"n{k}"]
+            if not len(p): continue  # nothing is left of it on this level, as of a thin chain of lights
             _, same = np.unique(np.round(np.concatenate([p, n], 1), 3), axis=0, return_inverse=True); ready[base] = p, n, f[f"u{k}"], f[f"b{k}"], same.reshape(-1)
         p, n, u, b, same = ready[base]; m = np.array(m, np.float32).reshape(3, 4)
         p = p @ m[:, :3].T + m[:, 3]; n = n @ np.linalg.inv(m[:, :3]); n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
         if np.linalg.det(m[:, :3]) < 0: turn = np.arange(len(p)).reshape(-1, 3)[:, ::-1].reshape(-1); p, n, u, b, same = p[turn], n[turn], u[turn], b[turn], same[turn]
         P.append(p); N.append(n); U.append(u); B.append(b); W.append(same + count); count += same.max() + 1
+    if not P: P, N, U, B, W = [np.zeros((3, 3))], [np.array([[0, 0, 1.]] * 3)], [np.zeros((3, 2))], [np.zeros(3, bool)], [np.arange(3)]
     P, N, U, B, W = (np.concatenate(x) for x in (P, N, U, B, W))
     # The light at each corner, a little inside of its triangle: the corner itself may be in the ground or in another leaf
     # Further inside of a large one: next to a rim it is dark, and that would spread over all of the triangle

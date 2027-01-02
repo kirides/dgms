@@ -189,12 +189,14 @@ local SHAPES = {
     turns = { "table" },
     open = { "table" },
     wait = { "table" },
+    shuts = { "table" },
     bare = { "flag" },
     free = { "flag" },
     lies = { "flag" },
     glows = { "flag" },
     flow = { "number", 0.05, 60 },
     across = { "number", 0, 1 },
+    up = { "any" },
   },
   looks = { walker = { "any" }, picture = { "any" }, face = { "any" }, model = { "table" } },
   icons = { icon = { "any" }, picture = { "any" } },
@@ -626,19 +628,27 @@ function B:model(v, where, more)
 end
 
 -- A thing on the map, see "Things" in docs/modding.md; src/ui/figures.lua draws it
+local MOVES = 199 -- directions, and from 100 on the poses a script gives
 function B:thing(v, where)
   local d = self:read("thing", v, where)
-  local out = { model = self:model(d.model, where .. ".model", { open = true }), turns = {}, open = {}, wait = {} }
+  local out = { model = self:model(d.model, where .. ".model", { open = true }), turns = {}, open = {}, wait = {}, shuts = {}, up = 0, on = {} }
   for dir, turn in pairs(d.turns or {}) do
-    dir = self:value(dir, "whole", 0, 99, where .. ".turns")
+    dir = self:value(dir, "whole", 0, MOVES, where .. ".turns")
     out.turns[dir] = self:value(turn, "number", -360, 360, where .. ".turns")
   end
   for _, dir in ipairs(d.open or {}) do
-    out.open[self:value(dir, "whole", 0, 99, where .. ".open")] = true
+    out.open[self:value(dir, "whole", 0, MOVES, where .. ".open")] = true
+  end
+  for _, dir in ipairs(d.shuts or {}) do
+    out.shuts[self:value(dir, "whole", 0, MOVES, where .. ".shuts")] = true
   end
   for dir, seconds in pairs(d.wait or {}) do
-    out.wait[self:value(dir, "whole", 0, 99, where .. ".wait")] = self:value(seconds, "number", 0, 60, where .. ".wait")
+    out.wait[self:value(dir, "whole", 0, MOVES, where .. ".wait")] = self:value(seconds, "number", 0, 60, where .. ".wait")
   end
+  for place, px in pairs(type(d.up) == "table" and d.up or {}) do
+    out.on[self:value(place, "whole", 0, 65535, where .. ".up")] = self:value(px, "number", -99, 999, where .. ".up")
+  end
+  if type(d.up) ~= "table" then out.up = self:value(d.up or 0, "number", -99, 999, where .. ".up") end
   if next(out.open) and not out.model.animations.open then self:fail(where, "model.animations.open is missing") end
   if d.at then
     out.at = {}

@@ -20,6 +20,7 @@ from multiprocessing import Pool
 import numpy as np
 from PIL import Image
 from scipy.sparse import coo_matrix, diags
+from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import cg
 from scipy.spatial import cKDTree
 
@@ -32,6 +33,7 @@ from simplify import ABSOLUTE, PERMISSIVE, PRUNE, ordered, simplify
 BITS = {.6: .3, 1.5: .5, 4: 1.6, 10: 8}  # for each of them, how large bits on their own may be that are left out: one misses them sooner
 ERRORS = (0, .6, 1.5, 4, 10)  # px of space; 16 are one unit of the Blender file, somebody is about 30 high
 LEVELS = {"high": (0, "high"), "medium": (1, "half"), "low": (2, "half")}  # the first of these errors it has, and whose texture
+LONG = 4  # times as long as what may be off: then it has to stay, however thin it is
 FAR, COLOUR, FARPIECE = (6, 12, 24), 2, 512  # px; px that count as much as the whole way from black to white; triangles
 ACROSS = 12  # px that a surface which looks another way counts as further off
 S = np.array(pieces.SPACE)
@@ -64,6 +66,19 @@ def write(path, v, t):
     return len(used)
 
 
+def still(was, new, p, e):
+    """new with what is long but so thin that nothing was left of it, like a pole: as it was"""
+    if not len(was): return new
+    _, place = np.unique(np.round(p[was.ravel()], 2), axis=0, return_inverse=True); place = place.ravel(); q = place.reshape(-1, 3); n = place.max() + 1
+    _, of = connected_components(coo_matrix((np.ones(len(q) * 2), (np.r_[q[:, 0], q[:, 1]], np.r_[q[:, 1], q[:, 2]])), (n, n)), False)
+    mine = of[q[:, 0]]; k = of.max() + 1; lo = np.full((k, 3), np.inf); hi = -lo
+    at = p[was].reshape(-1, 3); each = np.repeat(mine, 3); np.minimum.at(lo, each, at); np.maximum.at(hi, each, at)
+    size = lambda t: np.linalg.norm(np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]]), axis=1)
+    label = np.zeros(len(p), np.int64); label[was.ravel()] = each; now = label[new[:, 0]]  # the corners stay the same ones
+    gone = (np.linalg.norm(hi - lo, axis=1) > LONG * e) & (np.bincount(now, size(new), k) < .4 * np.bincount(mine, size(was), k))
+    return np.concatenate([new[~gone[now]], was[gone[mine]]]) if gone.any() else new
+
+
 def levels_of(v, t, counts, lit, errors=ERRORS, values=None):
     """for each error the triangles of each piece; None: as the one before. values: colours at the corners, for those without texture"""
     p = place(v) * S; same = np.unique(np.round(p, 2), axis=0, return_inverse=True)[1].ravel(); own = np.repeat(np.arange(len(counts)), np.array(counts) * 3)
@@ -77,6 +92,7 @@ def levels_of(v, t, counts, lit, errors=ERRORS, values=None):
         for k, full in enumerate(out[0]):
             new = simplify(full, p, e, lock, **how)
             if values is None and len(new): new = simplify(new, p, BITS[e], lock, options=ABSOLUTE | PRUNE)
+            new = still(last[k], new, p, e)
             if len(new) > .85 * len(last[k]) or not len(new): row.append(None)
             else: last[k] = ordered(new); row.append(last[k])
         out.append(row)
@@ -139,6 +155,7 @@ def far_of(folder, line, simple):
     c = np.stack([np.bincount(back, c[:, j]) / many for j in range(3)], 1); p = q[first]; t = back.reshape(-1, 3)
     t = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])]
     less = simplify(t, p, FAR[0], None, c, [COLOUR] * 3, options=ABSOLUTE | PERMISSIVE | PRUNE)
+    less = still(t, less, p, FAR[0])
     if len(less): t = less  # else it is smaller than what may be off
     used, t = np.unique(t, return_inverse=True); p = p[used]; t = t.reshape(-1, 3)
     return packed(p, coloured(p, t, tree, colours)), t

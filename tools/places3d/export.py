@@ -24,6 +24,8 @@
 #         { level: 2.5, ... } for each level
 #   whole: [part of a name, ...]: these keep all of their triangles
 #   melded: [part of a name, ...]: thinned out as a whole, for ground with cliffs of many pieces: else the cliffs are left out first
+#   layers: [start of a name, ...]: materials of what lies flat on the ground, like cracks and rubble: baked into the texture of what is
+#           below, even where a patch of it is larger than the slabs under it
 #   drums: [part of a name, ...]: these upright columns keep each drum on all levels but high, with fewer sides
 #   boxes: [part of a name, ...]: for low and lowest the stones on these walls become boxes, and thin ribs go
 #   sharp: 2: textures of low and lowest have sides so many times as long, for a small area with fine paint
@@ -440,7 +442,7 @@ def heights():
 # what is behind shows it as well, and in the game the two would flicker: such faces are left out. Gives { object: faces }
 # Near by, where it is sharper than the texture, only what lies in the same plane
 def painted(group, FLAT):
-    V, F, whose, patch, areas = [], [], [], [], []
+    V, F, whose, patch, areas = [], [], [], [], []; layers, thin = {}, set()  # "layers": materials of what lies on something else, however large it is
     for o, kind in group:
         me = o.data; b = len(V); V += [v.co.copy() for v in me.vertices]; first = len(F)
         bm = bmesh.new(); bm.from_mesh(me);
@@ -454,9 +456,12 @@ def painted(group, FLAT):
                     for h in e.link_faces:
                         if mine[h.index] < 0 and h.normal.dot(f.normal) > .9995: mine[h.index] = n; todo.append(h)
         bm.free()
-        for q in me.polygons: F.append([b + k for k in q.vertices]); whose.append((o.name, q.index, kind)); patch.append(mine[q.index])
+        layer = {k for k, s in enumerate(o.material_slots) if s.material and any(s.material.name.startswith(n) for n in AREA.get("layers", []))}
+        for q in me.polygons:
+            if q.material_index in layer: layers.setdefault(o.name, set()).add(q.index); thin.add(len(F))
+            F.append([b + k for k in q.vertices]); whose.append((o.name, q.index, kind)); patch.append(mine[q.index])
     if not F: return {}
-    tree = BVHTree.FromPolygons(V, F); gone = {}; dead = set(); lift = {}
+    tree = BVHTree.FromPolygons(V, F); gone = layers; dead = thin; lift = {}
     normals = []
     for f in F:
         n = Vector()
@@ -464,7 +469,7 @@ def painted(group, FLAT):
         normals.append(n.normalized())
     for k in sorted(range(len(F)), key=lambda k: areas[patch[k]]):
         n = normals[k]; name, index, kind = whose[k]
-        if areas[patch[k]] > 60 or n.length < .5: continue
+        if k in thin or areas[patch[k]] > 60 or n.length < .5: continue
         out = None
         corners = [V[q] for q in F[k]]; mid = sum(corners, Vector()) / len(corners); left = True
         # also one that lies across several others

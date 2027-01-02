@@ -58,4 +58,4 @@ It cannot see whether the setting does anything. For that:
 
 - Run the unit tests that set it or replace `src.settings` with a small table (`grep -l "src.settings" tests/*.lua`): such a table needs the new key when the tested code reads it.
 - Look at the page once in both languages and at a narrow size, such as `--size=640x360`, and switch the setting back and forth while what it changes is on the screen. Use a copy of the game with its own `t.identity` in `conf.lua`, muted: the game saves settings at once, and the usual save folder is that of the player.
-  No ROM is needed: `--demo --quick --auto=wait1.5,menu,wait0.5,right,right,down,primary --shot=page.png@4 --quit=5` opens the System page, and more `down`, `right` and `wait0.1` go to the row.
+  No ROM is needed: `--demo --quick --auto=wait1.5,menu,wait0.5,right,right,down,primary --shot=page.png@7 --quit=8` opens the System page, and more `down`, `right` and `wait0.1` go to the row.

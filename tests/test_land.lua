@@ -200,7 +200,7 @@ print("ok")
 do
   local function part(x) return { file = "a", texture = "b", vertices = 3, corners = 3, box = { x, 0, x + 100, 100 } } end
   local area = {}
-  for _, level in ipairs(Land.LEVELS) do
+  for _, level in ipairs({ "high", "medium", "low", "lowest", "plain", "plainer" }) do
     area[level] = { part(0), part(1000), part(4000) }
   end
   local function all(detail, x)
@@ -223,6 +223,11 @@ do
   end
   assert(changes == 0, "who walks along the line loads nothing")
   assert(Land.wanted(area, 1, "low", 500, 50, "low") == "lowest" and Land.wanted(area, 1, "low", 200, 50, "lowest") == "low")
+  area.far = area.plain -- all levels have the same light: then there is this one instead of the lowest
+  assert(all("high", 50) == "high medium far" and all("medium", 50) == "medium low far" and all("low", 50) == "low far far")
+  assert(all("plain", 50) == "far far far")
+  assert(Land.wanted(area, 1, "low", 980, 50, "far") == "far" and Land.wanted(area, 1, "low", 980, 50, "low") == "low")
+  area.far = nil
   area.high, area.medium = nil, nil
   assert(all("high", 50) == "low low low", "what a small pack does not have is not asked for")
 end
@@ -241,6 +246,42 @@ do
     end
   end
   assert(Land.outside(Land.look(500, 500, 0), { 900, 495, 0, 910, 505, 10 }, 200, 200, 100, 100))
+end
+
+-- Pieces with several levels: what is near has all triangles, what is far away the fewest whose error one does not see, and what
+-- is stored with another level is never drawn with them
+do
+  local flat, counts = {}, { 3000, 1200, 0, 300 } -- the third is as the second
+  for k = 0, 99 do
+    for _, n in ipairs({ k % 10 * 60, 1000 - math.floor(k / 10) * 300, 0, 20, unpack(counts) }) do
+      flat[#flat + 1] = n
+    end
+  end
+  local lods = { errors = { 0, 0.5, 1, 3 }, pieces = flat }
+  local eye = Land.look(300, 520, 0, true, { yaw = 0, tilt = 10, far = 150, near = 0.03, farthest = 80 })
+  local starts, sizes, seen, used = { 0, 300000, 300000, 420000 }, { 3000, 1200, 1200, 300 }, {}, {}
+  Land.seen(eye, nil, 400, 400, 300, 300, function(first, n)
+    for level = 1, 4 do
+      local from, size = starts[level], sizes[level]
+      if level ~= 3 and first > from and first <= from + 100 * size then
+        assert((first - 1 - from) % size == 0 and n % size == 0 and first - 1 + n <= from + 100 * size, "whole pieces of one level")
+        for k = (first - 1 - from) / size, (first - 1 - from + n) / size - 1 do
+          assert(not seen[k] or used[level], "drawn once")
+          seen[k], used[level] = level, true
+        end
+      end
+    end
+  end, nil, nil, lods, 0.2)
+  assert(used[1] and used[2] and used[4], "near and far")
+  local before = 0
+  for row = 0, 9 do -- from near to far
+    for k = row * 10, row * 10 + 9 do
+      if seen[k] then
+        assert(seen[k] >= before, "never finer further away")
+        before = seen[k]
+      end
+    end
+  end
 end
 
 -- Of a part in pieces, everything that can be seen is drawn, whichever way one looks, and not much more

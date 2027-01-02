@@ -41,6 +41,7 @@ function S.install()
   for _, key in ipairs({ "read", "write", "append", "getInfo", "getDirectoryItems", "newFileData" }) do
     S.watch(love.filesystem, key, "file " .. key)
   end
+  S.watch(require("src.modding.packs"), "read", "packs") -- out of a .zip that is not counted above
   S.watch(_G, "collectgarbage", "cleaning up", function(what) return what == nil or what == "collect" end)
   -- Only what makes a picture, not what draws it: these are called some hundred times for each picture of the game, and
   -- asking for the time twice would cost a slow device more than many of them take

@@ -223,12 +223,19 @@ do
   end
   assert(changes == 0, "who walks along the line loads nothing")
   assert(Land.wanted(area, 1, "low", 500, 50, "low") == "lowest" and Land.wanted(area, 1, "low", 200, 50, "lowest") == "low")
-  area.far = area.plain -- all levels have the same light: then there is this one instead of the lowest
+  area.finest = { high = area.high, medium = area.medium, low = area.low, far = area.plain } -- all levels have the same light
+  local old = { high = area.high, medium = area.medium, low = area.low, lowest = area.lowest }
+  assert(Land.settle(area, function() return true end) and area.far and not area.lowest, "then far is there instead of the lowest")
   assert(all("high", 50) == "high medium far" and all("medium", 50) == "medium low far" and all("low", 50) == "low far far")
-  assert(all("plain", 50) == "far far far")
+  assert(all("plain", 50) == "plain plainer plainer", "very low stays as it is")
   assert(Land.wanted(area, 1, "low", 680, 50, "far") == "far" and Land.wanted(area, 1, "low", 680, 50, "low") == "low")
-  area.far = nil
-  area.high, area.medium = nil, nil
+  for level, parts in pairs(old) do
+    area[level], parts[1].file = parts, level == "high" and "high" or "old"
+  end
+  area.finest, area.far = { high = { { file = "new" } } }, nil
+  assert(Land.settle(area, function(name) return name ~= "new" and name ~= "high" end), "a pack without them")
+  assert(not area.far and not area.high and area.low == old.low and area.lowest == old.lowest)
+  area.medium = nil
   assert(all("high", 50) == "low low low", "what a small pack does not have is not asked for")
 end
 -- What is outside of the view is not drawn, whichever way one looks

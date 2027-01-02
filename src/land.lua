@@ -26,9 +26,10 @@ local Log = require("src.log")
 local floor, max, min = math.floor, math.max, math.min
 local L = {}
 
--- plain and plainer have a colour for each face and no texture. With "far" in an area (tools/places3d/lods.py) all levels have the
--- light of the finest one: first the texture gets smaller, and far has colours at the corners instead
+-- plain and plainer have a colour for each face and no texture. In an area with "far" (L.settle) high, medium and low have the light
+-- of the finest one: first the texture gets smaller, and far has colours at the corners instead
 L.LEVELS = { "high", "medium", "low", "lowest", "plain", "plainer", "far" }
+L.FORMAT = 2 -- of area.lua; 2: with "finest"
 -- The pictures show the world from 30 degrees above, without perspective: a step to the north is half as long as one to
 -- the side
 local LIFT = 2 / math.sqrt(3) -- a px of height in the picture is so many in space
@@ -63,6 +64,7 @@ function L.check(a)
     end
     return true
   end
+  if type(a) == "table" and (tonumber(a.format) or 1) > L.FORMAT then return "made for a newer version of the game" end
   if type(a) ~= "table" or type(a.w) ~= "number" or type(a.h) ~= "number" then return "w and h are missing" end
   a.places = a.places or {}
   for _, kind in ipairs({ "places", "farms" }) do
@@ -103,9 +105,15 @@ function L.check(a)
       if f.round and not numbers(f.round, 3) then return kind .. ": round = { x, y, radius } expected" end
     end
   end
-  local any = false
-  for _, level in ipairs(L.LEVELS) do
-    for _, p in ipairs(a[level] or {}) do
+  local any, parts, new = false, L.files(a, "high"), a.finest
+  if new then
+    for _, level in ipairs({ "high", "medium", "low", "far" }) do
+      if type(new) ~= "table" or type(new[level]) ~= "table" or #new[level] == 0 then return "finest: high, medium, low and far are needed" end
+      if #new[level] ~= #(parts or new.high) then return "finest: as many parts as in the others are needed" end
+    end
+  end
+  local function wrong(level, list)
+    for _, p in ipairs(list or {}) do
       any = true
       local names = type(p) == "table" and type(p.file) == "string" and type(p.texture) == "string"
       local more = names and (not p.space or numbers(p.space, 6)) and (not p.compressed or type(p.compressed) == "string")
@@ -121,10 +129,28 @@ function L.check(a)
       end
     end
   end
+  for _, level in ipairs(L.LEVELS) do
+    local why = wrong(level, a[level]) or new and wrong("finest " .. level, new[level])
+    if why then return why end
+  end
   if not any then return "high, medium, low or lowest is needed" end
   for _, level in ipairs(L.LEVELS) do
-    if a[level] and #a[level] ~= #L.files(a, "high") then return level .. ": as many parts as in the others are needed" end
+    if a[level] and #a[level] ~= #parts then return level .. ": as many parts as in the others are needed" end
   end
+end
+
+-- finest = { high, medium, low, far } of an area (tools/places3d/lods.py) are levels that all have the light of the finest one. They
+-- take the place of the others when has(file) says that they are there: a pack can be without them, or without the others. They
+-- are a table of their own so that a game that does not know them draws the others, and not all their triangles at once.
+function L.settle(area, has)
+  local new = area.finest
+  if new and has(new.high[1].file) then
+    area.high, area.medium, area.low, area.far, area.lowest = new.high, new.medium, new.low, new.far, nil
+  end
+  for _, level in ipairs(L.LEVELS) do -- a pack for a small device has only some of them
+    if area[level] and not has(area[level][1].file) then area[level] = nil end
+  end
+  return L.files(area, "high") ~= nil
 end
 
 function L.fail(area, why)
@@ -165,7 +191,7 @@ function L.far(box, x, y)
 end
 -- The same where the light does not change: these are about the size of the texture, as the triangles follow the view, see L.seen
 local STEPS = { "high", "medium", "low", "far" }
-local TEXTURES = { high = { 400, 1200, 2000 }, medium = { 300, 1200 }, low = { 500 }, lowest = { 300 }, plain = {}, plainer = {} }
+local TEXTURES = { high = { 400, 1200, 2000 }, medium = { 300, 1200 }, low = { 500 }, lowest = { 300 } }
 local STEP_AT = { high = 1, medium = 2, low = 3, lowest = 3, plain = 4, plainer = 4, far = 4 }
 local function steps(rings, far)
   local n = 0
@@ -177,7 +203,7 @@ end
 function L.wanted(area, i, detail, x, y, now)
   local spec = L.level(area, i, detail)
   local names, at, rings = L.LEVELS, AT, RINGS[detail]
-  if area.far then
+  if area.far and AT[detail] < AT.plain then
     names, at, rings = STEPS, STEP_AT, TEXTURES[detail]
   end
   local far, first = L.far(spec.box, x, y), at[detail]

@@ -523,7 +523,7 @@ local function arrive(all, x, y)
     local p = Land.level(all.area, i, all.detail)
     local near = Land.far(p.box, x, y)
     if (not part.mesh or near == 0) and not needless(p) then
-      local level = near < CLOSE and all.detail or all.area.far and "far" or all.detail == "plain" and "plainer" or "lowest"
+      local level = near < CLOSE and all.detail or all.detail == "plain" and "plainer" or all.area.far and "far" or "lowest"
       level = select(2, Land.level(all.area, i, level))
       if part.level ~= level then load(all, i, level) end
     end

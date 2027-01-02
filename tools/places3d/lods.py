@@ -1,14 +1,15 @@
-# lods.py PACK/area OUT/area ...: an area whose levels of detail all show the light of the finest one, so that the game can take
-# simpler meshes for what is far away without anybody seeing a change:
-#   MESHOPT=meshopt.dll python tools/places3d/lods.py world_ds/hard-mountains out/hard-mountains
-# PACK is a finished one, of which only "high" is read, and "lowest" for things that share a mesh. What it makes:
+# lods.py PACK...: gives the areas of a finished pack levels of detail that all show the light of the finest one, so that the game can
+# take simpler meshes for what is far away without anybody seeing a change. The last step of a build, in place:
+#   MESHOPT=meshopt.dll python tools/places3d/lods.py world_ds            AREA folders do, too; what has them already is left alone
+# They are made from "high", and from "lowest" for things that share a mesh, and stand in area.lua as finest = { high, medium, low, far }:
 #   high     the mesh as it was, and in the same file fewer and fewer triangles between the same corners. They have the same places in
 #            the texture, and with that the same light. They are there piece by piece: the corners between two pieces stay, so any
 #            level of one fits to any level of the next
 #   medium   the same without the finest triangles and the corners only they need, the texture half as large on each side
 #   low      without the two finest, with the texture of medium
 #   far      the part with a colour at each corner instead of a texture, for what is so far away that the texture need not be there
-# In area.lua a part has lods = { errors, pieces }: how many px of space each level is off at most, and for each
+# They take the place of "high" and "medium". "low", "lowest", "plain" and "plainer" stay, for the PS Vita, "very low" and older games.
+# A part has lods = { errors, pieces }: how many px of space each level is off at most, and for each
 # piece a ball around it and the corners of each level, 0: as the one before. The corners lie in the file level by level.
 import os
 import re
@@ -169,7 +170,7 @@ def far_part(src, out, line, simple, name):
         order = np.concatenate(order); more = f", things = {first}"
     else: order, counts = pieces.split(c.mean(1), (c.max(1) - c.min(1)).max(1), FARPIECE)
     t = t[order]; errors = FAR[:1] if "lit = true" in line else FAR; ball = balls(q, t, counts)
-    return told(line, out, "far", name, v, levels_of(v, t, counts, False, errors, v[:, 16:19] / 127.5), ball, errors, "white.png", more + ", plain = true")
+    return told(line, out, "finest_far", name, v, levels_of(v, t, counts, False, errors, v[:, 16:19] / 127.5), ball, errors, "white.png", more + ", plain = true")
 
 
 def half(texture):
@@ -196,8 +197,8 @@ def part(job):
     every = levels_of(v, t, counts, "lit = true" in line); ball = balls(place(v), t, counts); rows, stat = {}, {}
     for level, (start, whose) in LEVELS.items():
         first = [next(every[j][k] for j in range(start, -1, -1) if every[j][k] is not None) for k in range(len(counts))]
-        to = half(texture) if whose == "half" else texture; more = (things[0] if things else "") + (f', compressed = "{to[:-4]}.dds"' if level == "low" else "")
-        rows[level], stat[level] = told(line, out, level, name, v, [first] + every[start + 1:], ball, ERRORS[start:], to, more)
+        to = half(texture) if whose == "half" else texture; more = (things[0] if things else "") + (f', compressed = "{to[:-4]}.dds"' if whose == "half" else "")
+        rows[level], stat[level] = told(line, out, "finest_" + level, name, v, [first] + every[start + 1:], ball, ERRORS[start:], to, more)
     rows["far"], stat["far"] = far_part(src, out, line, simple, name)
     return rows, stat
 
@@ -212,14 +213,19 @@ def area(pool, src, out):
         small = image.resize((image.width // by, image.height // by), Image.BOX); to = f"{out}/{half(name)}"; small.save(to, quality=92)
         bc1.write(np.asarray(small, np.float32), to[:-4] + ".dds")
     Image.new("RGB", (4, 4), (255, 255, 255)).save(out + "/white.png")
-    for level in ("high", "medium", "low", "lowest", "plain", "plainer"): text = re.sub(r"^  %s = \{\n.*?^  \},\n" % level, "", text, flags=re.M | re.S)
-    end = text.rindex("}"); text = text[:end] + "".join(f"  {n} = {{\n" + "\n".join(r) + "\n  },\n" for n, r in rows.items()) + text[end:]
-    open(out + "/area.lua", "w", encoding="utf8", newline="\n").write(text)
-    for f in os.listdir(src):
-        if not re.match(r"(high|medium|low|lowest|plain|plainer|shared)_|area\.lua|white\.png", f): shutil.copy(f"{src}/{f}", f"{out}/{f}")
+    for level in ("high", "medium"): text = re.sub(r"^  %s = \{\n.*?^  \},\n" % level, "", text, flags=re.M | re.S)
+    new = "  format = 2,\n  finest = {\n" + "".join(f"    {n} = {{\n" + "\n".join("  " + x for x in r) + "\n    },\n" for n, r in rows.items()) + "  },\n"
+    end = text.rindex("}"); text = text[:end] + new + text[end:]; open(out + "/area.lua", "w", encoding="utf8", newline="\n").write(text)
+    named = set(re.findall(r'"([^"\n]+)"', text))
+    for f in os.listdir(src):  # what only the levels that are gone had is left out
+        if not os.path.exists(f"{out}/{f}") and (f in named or not re.match(r"(high|medium|shared)_", f)): shutil.copy(f"{src}/{f}", f"{out}/{f}")
     return f"{os.path.basename(src)}: " + "; ".join(f"{n} {' / '.join(f'{x / 1000:.0f}' for x in s[:-2] if x)}k triangles, {(s[-2] + s[-1]) / 2 ** 20:.1f} MB" for n, s in stat.items())
 
 
 if __name__ == "__main__":
+    areas = [a for p in sys.argv[1:] for a in ([p] if os.path.exists(p + "/area.lua") else [f"{p}/{x}" for x in sorted(os.listdir(p)) if os.path.exists(f"{p}/{x}/area.lua")])]
     with Pool(int(os.environ.get("JOBS", 6))) as pool:
-        for a, b in zip(sys.argv[1::2], sys.argv[2::2]): print(area(pool, a.rstrip("/\\"), b.rstrip("/\\")), flush=True)
+        for a in areas:
+            a = a.rstrip("/\\"); new, old = a + ".new", a + ".old"
+            if re.search(r"^  finest = ", open(a + "/area.lua", encoding="utf8").read(), re.M): print(f"{os.path.basename(a)}: has them"); continue
+            shutil.rmtree(new, ignore_errors=True); said = area(pool, a, new); os.rename(a, old); os.rename(new, a); shutil.rmtree(old); print(said, flush=True)

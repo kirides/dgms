@@ -1,5 +1,5 @@
 # walls.py PACK/area...: what is in the way of the camera behind the player, from the simplest meshes: walls.bin, see
-# src/solid.lua. The game then reads what is around the player instead of whole meshes. Run it last.
+# src/solid.lua. "hang=50": things whose middle is so many px above the ground count as well, like the shelves of a small room. The game then reads what is around the player instead of whole meshes. Run it last.
 #   int16 first column, first row, columns, rows; uint32 for every cell and one more: the first triangle of it
 #   20 bytes a triangle: int16 x, y, height in space of its corners, 4 to a px; uint16 its part. The highest ones first
 import sys
@@ -23,7 +23,7 @@ def cells(t):
     return [tuple(x) for x in c[keep]]
 
 
-def main(area):
+def main(area, hang=None):
     path = area + "/area.lua"; text = open(path, encoding="utf8", newline="").read(); found = {}
     for m in re.finditer(r'^ *\{ file = "lowest_\d+\.bin".*$', text, flags=re.M): found[len(found) + 1] = m[0]
     if not found: raise SystemExit(area + ": no simplest meshes")
@@ -37,7 +37,7 @@ def main(area):
             things = re.search(r"things = (\d+)", line)
             if not things: continue
             pieces = np.array(re.search(r"pieces = \{([^}]*)", line)[1].split(","), int).reshape(-1, 5); to = np.cumsum(pieces[:, 0]) // 3
-            t = np.concatenate([t[:0]] + [t[b - k[0] // 3:b] for k, b in list(zip(pieces, to))[int(things[1]):] if k[4] > HOUSE / 2])
+            t = np.concatenate([t[:0]] + [t[b - k[0] // 3:b] for n, (k, b) in enumerate(zip(pieces, to)) if n >= int(things[1]) and k[4] > HOUSE / 2 or hang is not None and k[3] >= hang])
         t = np.round(t * 4) / 4
         flat = np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1) < 1e-3
         # nobody gets near mountains at the horizon
@@ -58,4 +58,6 @@ def main(area):
 
 
 if __name__ == "__main__":
-    for a in sys.argv[1:]: main(a.rstrip("/\\"))
+    high = next((int(a[5:]) for a in sys.argv[1:] if a.startswith("hang=")), None)
+    for a in sys.argv[1:]:
+        if not a.startswith("hang="): main(a.rstrip("/\\"), high)

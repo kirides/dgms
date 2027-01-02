@@ -105,17 +105,6 @@ own into `native/` in the save folder. A checkout has none: copy the one for you
 start LÖVE in that folder. The line `in C++:` in `log.txt` says what is used.
 A library that lies there is also used by tests and scripts that only want the Lua code.
 
-## Pictures of the originals
-
-    luajit tools/sprites.lua ROM FOLDER battle=12-20 portraits
-
-writes sprites and pictures of any of the games as PNG files, with a list of their numbers, names and animations. They belong to the games: keep them out of this repository.
-
-## Skills
-
-`.claude/skills/` has instructions for Claude, one folder for each kind of work: [settings](../.claude/skills/game-settings/SKILL.md) and
-[exporting sprites](../.claude/skills/export-sprites/SKILL.md). They are as good for people. Whoever changes how such work is done changes them, too.
-
 ## Command line switches
 
 | Switch | What |
@@ -141,7 +130,7 @@ writes sprites and pictures of any of the games as PNG files, with a list of the
 
 ## Tests
 
-**Unit tests** run without LÖVE, for example `luajit tests/test_rom.lua`. `tests/test_settings.lua` finds what was forgotten when a setting came or went.
+**Unit tests** run without LÖVE, for example `luajit tests/test_rom.lua`.
 
 **The C++** is compared with the Lua code on any PC with a compiler, LuaJIT and LZ4:
 
@@ -153,11 +142,6 @@ writes sprites and pictures of any of the games as PNG files, with a list of the
 
 **Checks with real ROMs**, all in `tests/`: `check_maps.lua`, `check_store.lua`, `check_offline.lua` (what is available without wireless) and `check_mods.lua` take
 the path of the ROM from the environment variable `DWDS_ROM`, `check_mods.lua` and `check_together.lua` also from `DAWN_ROM`, `check_modding.lua` (mods of others, .sav without them) also `SAVE`, a `save-dwds.lua`. `luajit tests/check_locate.lua ROM` finds the tables of any ROM by signatures alone; with `dawn` behind the ROM of Dusk it compares what it found with the known addresses. `luajit tests/check_content.lua ROM` writes checksums of everything a reader returns, to compare two versions.
-
-**All unit tests:** `python tests/all.py`, in a few seconds.
-
-**A look at the game:** `python tests/play.py --out ../look -- --demo --quick --shot=field.png@4 --quit=5` plays a copy of the checkout without a
-window, without sound and with a save folder of its own, and leaves the pictures and the log in `../look`. Use it instead of `love .` in scripts.
 
 **Comparing two versions:** `python tests/shots.py OLD NEW` plays two folders of the code the same way and compares every picture.
 Use it for changes that must not be visible. `--game` and `--library` play an imported game instead of the demo.

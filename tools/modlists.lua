@@ -6,12 +6,55 @@
 package.path = "./?.lua;" .. package.path
 local bit = require("bit")
 local Lang = require("src.lang")
-local png = require("tools.png")
 local path, folder = arg[1], arg[2] or "."
 local f = assert(io.open(assert(path, "luajit tools/modlists.lua ROM FOLDER"), "rb"))
 local content = require("src.games").load(f:read("*a"))
 f:close()
 local id = content.game.id
+
+-- PNG without compression ---------------------------------------------------------------------------------------------
+local crcs = {}
+for n = 0, 255 do
+  local c = n
+  for _ = 1, 8 do
+    c = bit.band(c, 1) == 1 and bit.bxor(0xEDB88320, bit.rshift(c, 1)) or bit.rshift(c, 1)
+  end
+  crcs[n] = c
+end
+local function be32(v)
+  return string.char(
+    bit.rshift(v, 24),
+    bit.band(bit.rshift(v, 16), 255),
+    bit.band(bit.rshift(v, 8), 255),
+    bit.band(v, 255)
+  )
+end
+local function part(name, data)
+  local c, all = -1, name .. data
+  for i = 1, #all do
+    c = bit.bxor(crcs[bit.band(bit.bxor(c, all:byte(i)), 255)], bit.rshift(c, 8))
+  end
+  return be32(#data) .. all .. be32(bit.bnot(c))
+end
+local function png(w, h, rgba)
+  local lines, out, a, b = {}, { "\120\1" }, 1, 0
+  for y = 0, h - 1 do
+    lines[y + 1] = "\0" .. rgba:sub(4 * w * y + 1, 4 * w * (y + 1))
+  end
+  local raw = table.concat(lines)
+  for i = 1, #raw, 65535 do
+    local s = raw:sub(i, i + 65534)
+    local n, last = #s, i + 65535 > #raw and 1 or 0
+    out[#out + 1] = string.char(last, n % 256, math.floor(n / 256), 255 - n % 256, 255 - math.floor(n / 256)) .. s
+  end
+  for i = 1, #raw do
+    a = (a + raw:byte(i)) % 65521
+    b = (b + a) % 65521
+  end
+  out[#out + 1] = string.char(math.floor(b / 256), b % 256, math.floor(a / 256), a % 256)
+  local head = be32(w) .. be32(h) .. "\8\6\0\0\0"
+  return "\137PNG\r\n\26\n" .. part("IHDR", head) .. part("IDAT", table.concat(out)) .. part("IEND", "")
+end
 
 -- Letters for the numbers, 3 x 5
 local DIGITS = {

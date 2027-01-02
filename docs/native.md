@@ -34,17 +34,19 @@ For Android, CMake with the toolchain file of the NDK (r27c) makes a library for
 -DANDROID_STL=c++_static`, `DGMS_HOST_CC` as above, and `-DDGMS_SDL_SO=` the `libSDL3.so` of the app it goes into, as SDL's Java part and library have to be of one
 version. It takes the game from `game/` in the app's folder on the storage, see `main.cpp`. A script that makes the whole app is not there yet.
 
-For the PS Vita, VitaSDK (tried: 2026.08) and four other sources are needed: LuaJIT of `HarommelRabbid/LuaJIT` (fetched), vitaGL at the commit in
-`tools/vita/engine.sh` with `tools/vita/gl.patch` and then `native/vita/gl.patch`, and VitaGX 0.6.0, of which only the shader compiler is used. VitaSDK has GCC and
-no Clang; it is the one place where the engine is built with it. `VITASDK` has to be in the environment.
+For the PS Vita, VitaSDK (tried: 2026.08) and two other sources are needed: LuaJIT of `HarommelRabbid/LuaJIT` (fetched) and VitaGX 0.6.0 at the commit in
+`tools/vita/engine.sh`. VitaSDK has GCC and no Clang; it is the one place where the engine is built with it. `VITASDK` has to be in the environment.
 
 ```
 cmake -G Ninja -S native -B build/vita-native -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake
       "-DCMAKE_C_FLAGS=-Wl,-q -mcpu=cortex-a9 -mfpu=neon" "-DCMAKE_CXX_FLAGS=-Wl,-q -mcpu=cortex-a9 -mfpu=neon"
-      "-DDGMS_HOST_CC=zig;cc;-target;x86-windows-gnu;-fshort-enums;-fno-sanitize=undefined" -DVITAGL_DIR=.../vitaGL -DVCG_DIR=.../VitaGX/tools
+      "-DDGMS_HOST_CC=zig;cc;-target;x86-windows-gnu;-fshort-enums;-fno-sanitize=undefined" -DVITAGX_DIR=.../VitaGX
 cmake --build build/vita-native
 python native/vita/package.py --engine build/vita-native/eboot.bin --out native.vpk
 ```
+
+With `-DDGMS_GXM=OFF -DVITAGL_DIR=.../vitaGL` it draws through vitaGL instead, for comparing: at the commit in `tools/vita/engine.sh`, with
+`tools/vita/gl.patch` and then `native/vita/gl.patch`.
 
 ## How it is made
 
@@ -94,9 +96,21 @@ the readers of the ROMs and all screens.
 ### Backends
 
 What draws knows only `rhi/rhi.h`. Blending belongs to the pipeline and clearing to the beginning of a pass, because GXM and Direct3D 11 want it so.
-There is one backend that draws, for OpenGL and OpenGL ES, and one that does nothing (`rhi/none/`). `rhi/gather.cpp` lies between the game and OpenGL: it
+There are two backends that draw, for OpenGL and OpenGL ES (`rhi/gl/`) and for GXM of the PS Vita (`rhi/gxm/`), and one that does nothing (`rhi/none/`). `rhi/gather.cpp` lies between the game and OpenGL: it
 keeps the draws of a pass and sends their corners in one piece, instead of mapping two buffers for each draw. Another is a class in a folder of its own and a line in `rhi/device.cpp`. The shaders of the game are GLSL as
-LÖVE has it: a backend that does not speak it needs a translator, which is not there.
+LÖVE has it: a backend that does not speak it needs a translator. That for the Vita is `tools/vita/vgx/translate.cpp`, for Direct3D there is none.
+
+`rhi/gxm/gxm.cpp` calls GXM itself for everything that happens in a frame: programs, values, textures, corners, state and draws. VitaGX has the memory, the
+targets, the frames and the display. What the chip asks for:
+
+- It draws in tiles, and beginning a picture anew costs reading and writing all of it. A pass that goes on with the picture and the depths of the last one
+  stays in its scene, and a clear in between is a rectangle. Depths are only written to memory once somebody has come back to them.
+- Blending, smooth edges, the layout of the corners and the size of the indices are patched into programs, which are made at their first draw and kept.
+- It cuts at tiles of 32 px. A scissor that does not fit them draws with a second version of the pixel program, which leaves out what lies outside.
+- It works on the last frame while the next one is made. What changes in between gets new memory, and what was given back is freed two frames later. Only reading
+  px back waits for the chip.
+- Values, textures and state are only sent when they differ from what the chip has.
+- A texture that lies in lines cannot be mirrored (`mirroredrepeat`), and one with two numbers (`rg8`) has no opacity of 1. The game does neither.
 
 vitaGL is served by the same backend (`Caps::old`): it knows GLSL 1.00 only, where attributes have names and no numbers, and no instances. There
 `love.getVersion()` says 11.5, by which the game chooses that language, and the words around a program are those of LÖVE 11.5 (`love/glsl100.cpp`).
@@ -149,11 +163,14 @@ name.
 It has its own title id (`DGNT00001`) and its own folder `ux0:data/dgms-native/` with `save/` (ROMs go into `save/import/`), `log.txt`, `args.txt` and the shaders
 that were compiled on the console. It never touches the app with LÖVE. It has no loader, so a newer version is a newer `.vpk`.
 
-The 30 programs of the graphics chip that a tour through World DS (also with its areas in 3D) and Dawn needs come compiled (`native/vita/shaders.bin`, made by
-`shaders.py`). In the emulator, entering the first area in 3D took 0.8 s with them and 9 s without. One that does not compile is an error in the log, not a crash.
+The programs of the graphics chip come compiled, those of the app with LÖVE and VitaGX (`tools/vita/vgx/shaders.bin`). None was missing in the launcher, the field, the
+menu, battles and the areas in 3D below; one that is missing is compiled on the console and kept. One that does not compile is an error in the log, not a crash.
 
-Tried in Vita3K only, where times say little about the console: the launcher, the field, the menu, a battle, Data Forest in 3D, Dawn, and starting anew. The game
-keeps 30 pictures a second there, as with LÖVE.
+Tried in Vita3K only, where times say little about the console:
+
+- 41 small scenes (blending, depth, culling, scissor, mipmaps, pictures and meshes that change, 60 canvases), compared px by px with OpenGL on the PC. 36 agree. Two
+  need smooth edges, which the emulator does not have; two are `r8`, which is grey as with OpenGL ES 2, and `rg8`; one is mirrored.
+- The launcher, the field, the menu and battles with Digimon in 3D, and ten areas in 3D of World DS and Dawn, beside the same with vitaGL: no difference was seen.
 
 ### On a weak phone, and at 20x
 
@@ -186,7 +203,7 @@ processor for a picture, two runs each with the Lua compiler on in the native en
 
 - Built and tried on Windows, and on Android as a test app on one 32-bit phone. There only the first minutes of each game were played, and the sound only
   muted. The Vita was only tried in an emulator, muted. Linux and browsers are not tried. Fetching the libraries was not tried either.
-- No backend for GXM or Direct3D 11.
+- No backend for Direct3D 11. That for GXM has not run on a real console yet.
 - Sound plays, but nobody has compared it by ear.
-- One area in 3D was compared, Data Forest, with people as sprites.
+- On the PC one area in 3D was compared with LÖVE, Data Forest, with people as sprites.
 - `src/num.lua` and `src/walk.lua` stay in Lua on purpose: LuaJIT compiles them, and a call into C++ for each number is slower.

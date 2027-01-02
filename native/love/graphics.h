@@ -50,7 +50,7 @@ struct Picture : Thing { // an image or a canvas
 	bool is(const char *n) const override { return Thing::is(n) || !strcmp(n, "Drawable") || !strcmp(n, canvas ? "Canvas" : "Image"); }
 	~Picture() override;
 };
-Ref<Picture> newPictureOf(const void *px, int w, int h, rhi::Format f, const rhi::Sampler &s);
+Ref<Picture> newPictureOf(const void *px, int w, int h, rhi::Format f, const rhi::Sampler &s, bool grows = false);
 
 struct Glyph {
 	Picture *page = nullptr;

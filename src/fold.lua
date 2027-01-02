@@ -77,10 +77,11 @@ local function fold(t)
         all[key] = nil
       elseif now - e.last < WAIT then
         done = false
+      elseif not pcall(setmetatable, t, mt) then -- it belongs to the state of the native engine by now, which takes none
+        all[key] = nil
       else
         e.s = e.s or love.data.compress("string", "lz4", v, 1)
         e.v = nil
-        setmetatable(t, mt)
         rawset(t, key, nil)
       end
     end

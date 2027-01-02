@@ -2,7 +2,7 @@
 //
 // A backend is one class. It is written after what the narrowest of them need, so that none has to guess:
 //   OpenGL 3.3, OpenGL ES 3.0 (and with it WebGL 2)   rhi/gl/
-//   GXM, vitaGX   blending is part of the program there: it comes with the Pipeline, not as a state of its own
+//   GXM of the PS Vita, with VitaGX   rhi/gxm/   blending is part of the program there: it comes with the Pipeline, not as a state of its own
 //   Direct3D 11   the state objects come from the same Pipeline, a Pass is OMSetRenderTargets and a clear
 // Chips of phones and of the Vita draw in tiles: what a picture begins with and whether its depth is kept is said once,
 // at the beginning and at the end of a Pass, and a canvas is never cleared in between.
@@ -42,6 +42,7 @@ struct TextureDesc {
 	Format format = Format::rgba8;
 	int mips = 1, samples = 1;
 	bool target = false, sampled = true;
+	bool grows = false; // what write() adds later goes where no draw has read yet, so it need not wait for the chip
 };
 enum class Filter : uint8_t { nearest, linear };
 enum class Mip : uint8_t { none, nearest, linear };

@@ -10,6 +10,9 @@ namespace graphics
 namespace vgx
 {
 
+// Cg of the vertex shader LÖVE draws with if there is no other
+extern const char STANDARD[];
+
 // The code of a shader without LÖVE's part, nearly Cg
 struct Source
 {

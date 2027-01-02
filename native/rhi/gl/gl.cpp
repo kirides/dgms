@@ -1,6 +1,7 @@
 // OpenGL 3.3, OpenGL ES 3.0, and what vitaGL has of both (Caps::old). The game's textures are drawn in the order they come in: what costs is
 // changing the state, so only what differs from before is handed on.
 #include "rhi/rhi.h"
+#include "rhi/slots.h"
 #include <SDL3/SDL_opengl.h>
 #include <SDL3/SDL_opengl_glext.h>
 #include <algorithm>
@@ -99,28 +100,6 @@ GlFormat glOf(Format f)
 	default: return {0, 0, 0};
 	}
 }
-
-template <class T> struct Slots {
-	std::vector<T> all{1};
-	std::vector<uint32_t> free;
-	uint32_t add(T t)
-	{
-		if (free.empty()) {
-			all.push_back(std::move(t));
-			return uint32_t(all.size() - 1);
-		}
-		uint32_t n = free.back();
-		free.pop_back();
-		all[n] = std::move(t);
-		return n;
-	}
-	void drop(uint32_t n)
-	{
-		all[n] = T();
-		free.push_back(n);
-	}
-	T &operator[](uint32_t n) { return all[n]; }
-};
 
 struct Tex {
 	TextureDesc d;

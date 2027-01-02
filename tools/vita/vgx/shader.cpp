@@ -14,20 +14,6 @@ namespace graphics
 namespace vgx
 {
 
-// What LÖVE draws with if a shader has no `position`
-static const char STANDARD[] = R"(
-uniform float4x4 loveAll;
-uniform float4 loveColor;
-void main(float2 loveIn_VertexPosition, float2 loveIn_VertexTexCoord, float4 loveIn_VertexColor,
-	out float4 position : POSITION, out float2 uv : TEXCOORD0, out float4 color : TEXCOORD1, out float size : PSIZE)
-{
-	size = 1.0; // of points: without it the chip takes what is left over from before
-	position = mul(float4(loveIn_VertexPosition, 0.0, 1.0), loveAll);
-	uv = loveIn_VertexTexCoord;
-	color = loveIn_VertexColor * loveColor;
-}
-)";
-
 ShaderStage::ShaderStage(love::graphics::Graphics *gfx, StageType stage, const std::string &glsl, bool gles, const std::string &cachekey, bool standard)
 	: love::graphics::ShaderStage(gfx, stage, glsl, gles, cachekey)
 {

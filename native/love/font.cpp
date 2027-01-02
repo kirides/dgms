@@ -798,7 +798,7 @@ void Font::page()
 	std::vector<uint8_t> px(size_t(pageW * pageH) * 4, 0);
 	if (from[0]->letters)
 		for (size_t i = 0; i < px.size(); i += 4) px[i] = px[i + 1] = px[i + 2] = 255;
-	pages.push_back(newPictureOf(px.data(), pageW, pageH, rhi::Format::rgba8, sampler));
+	pages.push_back(newPictureOf(px.data(), pageW, pageH, rhi::Format::rgba8, sampler, true));
 	penX = penY = row = GAP;
 	if (larger) {
 		turn++;

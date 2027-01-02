@@ -1,4 +1,4 @@
-// The PS Vita: how the program starts and ends there, vitaGL, and the modules vita.* that the game asks for (as tools/vita/vita.cpp has them for
+// The PS Vita: how the program starts and ends there, what it draws with, and the modules vita.* that the game asks for (as tools/vita/vita.cpp has them for
 // LOVE). Nothing here touches the app with LOVE: this one has an id and a folder of its own.
 #include "vita/vita.h"
 #include "love/api.h"
@@ -12,14 +12,19 @@
 #include <psp2/power.h>
 #include <psp2/sysmodule.h>
 #include <unistd.h>
+#ifdef DGMS_GXM
+#include <vgx.h>
+#else
 #include <vitaGL.h>
+#endif
 
 // Lua nests deeper than the 256 KB of stack that a program gets
 extern "C" unsigned int sceUserMainThreadStackSize = 2 * 1024 * 1024;
 extern "C" int _newlib_heap_size_user = 200 * 1024 * 1024;
 extern "C" unsigned int sceLibcHeapSize = 32 * 1024 * 1024;
+extern "C" void __sinit(struct _reent *);           // of the C library
 extern "C" int luaopen_vita_keyboard(lua_State *L); // tools/vita/keyboard.cpp
-void vita_shaderCount(int &built, int &others);     // tools/vita/shaders.cpp
+void vita_shaderCount(int &built, int &others);     // tools/vita/shaders.cpp, tools/vita/vgx/compiled.cpp
 void vita_watchThis() {}                            // tools/vita/watch.cpp looks after the threads of LOVE's version
 
 namespace dgms::vita {
@@ -71,15 +76,23 @@ int power(lua_State *L)
 	return lua_setfield(L, -2, "mipmaps"), 1; // of compressed textures: tools/vita/gl.patch makes them safe
 }
 // bytes: heap in use and taken so far; free of main memory, of video memory, of that with whole pages; free and size of vitaGL's share of video and
-// of main memory; then MHz of the processor and of the graphics chip
+// of main memory (VitaGX: of what is free in all and what it has); then MHz of the processor and of the graphics chip
 int memory(lua_State *L)
 {
 	struct mallinfo heap = mallinfo();
 	SceKernelFreeMemorySizeInfo left = {};
 	left.size = sizeof left;
 	sceKernelGetFreeMemorySize(&left);
+#ifdef DGMS_GXM
+	vgxMemStats video, ram; // it takes more from the system when it needs it
+	vgxGetMemStats(VGX_MEM_VRAM, &video);
+	vgxGetMemStats(VGX_MEM_RAM, &ram);
+	const size_t shares[] = {left.size_cdram + video.reserved - video.used, left.size_cdram + video.reserved, left.size_user + ram.reserved - ram.used, left.size_user + ram.reserved};
+#else
+	const size_t shares[] = {vglMemFree(VGL_MEM_VRAM), vglMemTotal(VGL_MEM_VRAM), vglMemFree(VGL_MEM_RAM), vglMemTotal(VGL_MEM_RAM)};
+#endif
 	const double all[] = {double(heap.uordblks), double(heap.arena), double(left.size_user), double(left.size_cdram), double(left.size_phycont),
-		double(vglMemFree(VGL_MEM_VRAM)), double(vglMemTotal(VGL_MEM_VRAM)), double(vglMemFree(VGL_MEM_RAM)), double(vglMemTotal(VGL_MEM_RAM)),
+		double(shares[0]), double(shares[1]), double(shares[2]), double(shares[3]),
 		double(scePowerGetArmClockFrequency()), double(scePowerGetGpuClockFrequency())};
 	for (double n : all) lua_pushnumber(L, n);
 	return int(std::size(all));
@@ -96,10 +109,12 @@ std::vector<char *> words()
 	const std::string home = HOME;
 	const std::string log = home + "/log.txt";
 	sceIoRemove(log.c_str());
-	for (FILE *f : {stderr, stdout}) { // both into one file, which has no dup2() here: each adds to its end
-		freopen(log.c_str(), "a", f);
-		setvbuf(f, nullptr, _IOLBF, 1024);
-	}
+	__sinit(_REENT); // until the first use, stdout and stderr are only stand-ins that do not keep what follows
+	freopen(log.c_str(), "a", stderr);
+	freopen(log.c_str(), "a", stdout);
+	stdout->_file = stderr->_file; // both into one file, without dup2(), which is not there
+	setvbuf(stderr, nullptr, _IONBF, 0); // what was said last must be there after a crash
+	setvbuf(stdout, nullptr, _IOLBF, 1024);
 	SDL_SetHint(SDL_HINT_VITA_ENABLE_BACK_TOUCH, "0");
 	static std::vector<std::string> kept = {"dgms", "--gles", "--game-folder=app0:game", "--save-folder=" + home + "/save"};
 	if (FILE *f = fopen((home + "/args.txt").c_str(), "r")) {
@@ -120,19 +135,30 @@ std::vector<char *> words()
 	return all;
 }
 
-rhi::Window openGl()
+std::unique_ptr<rhi::Device> openGraphics(std::string &error)
 {
-	sceSysmoduleLoadModule(SCE_SYSMODULE_IME); // the keyboard of the system is drawn over the picture by vglSwapBuffers()
+	sceSysmoduleLoadModule(SCE_SYSMODULE_IME); // the keyboard of the system is drawn over the picture when it is shown
+	rhi::Window win;
+	win.w = 960;
+	win.h = 544;
+#ifdef DGMS_GXM
+	return rhi::open(rhi::Api::gxm, win, error);
+#else
 	vglSetShaderCachePath("ux0:data/dgms-native/shaders");
 	vglInitExtended(0, 960, 544, 12 * 1024 * 1024, SCE_GXM_MULTISAMPLE_NONE);
-	rhi::Window w;
-	w.load = [](const char *name) { return vglGetProcAddress(name); };
-	w.swap = [](void *) { vglSwapBuffers(GL_TRUE); };
-	w.w = 960;
-	w.h = 544;
-	return w;
+	win.load = [](const char *name) { return vglGetProcAddress(name); };
+	win.swap = [](void *) { vglSwapBuffers(GL_TRUE); };
+	return rhi::open(rhi::Api::gles, win, error);
+#endif
 }
-void sync(int interval) { vglWaitVblankStart(interval != 0); }
+void sync(int interval)
+{
+#ifdef DGMS_GXM
+	vgxSetVsync(interval != 0);
+#else
+	vglWaitVblankStart(interval != 0);
+#endif
+}
 
 void openModules(lua_State *L)
 {
@@ -142,6 +168,8 @@ void openModules(lua_State *L)
 	for (const luaL_Reg *f = all; f->name; f++) lua_pushcfunction(L, f->func), lua_setfield(L, -2, f->name);
 	lua_pop(L, 2);
 	if (luaL_dostring(L, "jit.opt.start('maxtrace=2000', 'maxrecord=8000')")) lua_pop(L, 1);
+	// the putchar() that LuaJIT ends its lines with does not reach the log here
+	if (luaL_dostring(L, "function print(...) local t = { ... } for i = 1, select('#', ...) do t[i] = tostring(t[i]) end io.write(table.concat(t, '\\t'), '\\n') end")) lua_pop(L, 1);
 }
 
 void end(bool again)

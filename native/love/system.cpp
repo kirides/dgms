@@ -486,16 +486,15 @@ int setMode(lua_State *L) // w, h, options
 {
 	int w = integer(L, 1), h = integer(L, 2);
 	bool full = option(L, 3, "fullscreen", 0);
-#ifdef __vita__ // one window, which is the screen, and vitaGL instead of the OpenGL of SDL
+#ifdef __vita__ // one window, which is the screen, and SDL has no part in drawing
 	if (!window) {
 		screen.es = true;
 		window = SDL_CreateWindow("dgms", 960, 544, SDL_WINDOW_FULLSCREEN);
 		if (!window) fail("Could not create window: %s", SDL_GetError());
-		rhi::Window native = vita::openGl();
-		screen.w = native.w;
-		screen.h = native.h;
+		screen.w = 960;
+		screen.h = 544;
 		std::string error;
-		auto d = rhi::open(rhi::Api::gles, native, error);
+		auto d = vita::openGraphics(error);
 		if (!d) fail("%s", error.c_str());
 		startGraphics(std::move(d));
 	}

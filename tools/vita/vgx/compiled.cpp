@@ -23,7 +23,9 @@ namespace graphics
 namespace vgx
 {
 
+#ifndef FOLDER // native/ has its own
 #define FOLDER "ux0:data/shader_cache/DGWD00001-vgx"
+#endif
 
 // The file: VitaGX's commit (40 bytes), the number of shaders, 4 bytes, then for each: hash, where, size; then the shaders at multiples of 8.
 // A shader: how long its first part is (4 bytes), its uniforms, zeros up to a multiple of 8, the program. Size 0: a checked vertex shader

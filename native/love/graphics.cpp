@@ -307,7 +307,8 @@ void ready(Shader &sh, const Layout &layout, Shape shape, Picture *main, const M
 	d.depth = depth ? s.depth : Compare::always;
 	d.depthWrite = depth && s.depthWrite;
 	d.cull = s.cull;
-	d.frontClockwise = s.clockwise != bool(s.canvas); // the rows of a canvas lie the other way round
+	const bool turned = s.canvas && dev->caps().flipped; // the rows of a canvas lie the other way round
+	d.frontClockwise = s.clockwise != turned;
 	d.shape = shape;
 	d.colour = s.canvas ? s.canvas->d.format : Format::rgba8;
 	d.depthFormat = depth ? s.depthCanvas->d.format : Format::none;
@@ -319,17 +320,18 @@ void ready(Shader &sh, const Layout &layout, Shape shape, Picture *main, const M
 	dev->use(lastPipeline);
 	dev->scissor(s.cut ? &s.scissor : nullptr);
 
-	float page[4] = {float(targetW()), float(targetH()), s.canvas ? 1.f : -1.f, s.canvas ? 0.f : float(targetH())};
-	bool moved = !sh.told || memcmp(page, sh.screen, sizeof page), turned = moved || !(m == sh.m);
+	const bool same = s.canvas || !dev->caps().flipped; // as the chip counts them
+	float page[4] = {float(targetW()), float(targetH()), same ? 1.f : -1.f, same ? 0.f : float(targetH())};
+	const bool over = dev->caps().old && turned; // there the matrix turns the rows of a canvas, else the end of the program does
+	bool moved = !sh.told || memcmp(page, sh.screen, sizeof page), other = moved || !(m == sh.m);
 	if (moved) {
 		memcpy(sh.screen, page, sizeof page);
 		if (sh.page >= 0) dev->uniform(sh.p, sh.page, page, 1);
 	}
-	if (turned) {
+	if (other) {
 		sh.m = m;
 		float k = st().canvas ? 1 : screen.scale; // units of the window may be more than a px
 		float sx = 2 * k / page[0], sy = -2 * k / page[1];
-		const bool over = dev->caps().old && s.canvas; // there the matrix turns the rows of a canvas, else the end of the program does
 		const float up = over ? -1.f : 1.f;
 		sy *= up;
 		float flat[16] = {sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, -0.1f, 0, -1, up, 0, 1};
@@ -1755,10 +1757,10 @@ Rgba colour() { return packed(st().colour); }
 Mat transform() { return tr().m; }
 Font *getFont() { return st().font.get(); }
 
-Ref<Picture> newPictureOf(const void *px, int w, int h, Format f, const rhi::Sampler &s)
+Ref<Picture> newPictureOf(const void *px, int w, int h, Format f, const rhi::Sampler &s, bool grows)
 {
 	Ref<Picture> p(new Picture);
-	p->d = {w, h, f, 1, 1, false, true};
+	p->d = {w, h, f, 1, 1, false, true, grows};
 	p->sampler = s;
 	p->t = dev->texture(p->d);
 	if (px) dev->write(p->t, 0, {0, 0, w, h}, px, bytesOf(f, w, h));

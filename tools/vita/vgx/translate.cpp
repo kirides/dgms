@@ -64,6 +64,20 @@ static float4 VaryingColor;
 #line 1
 )";
 
+// What LÖVE draws with if a shader has no `position`
+const char STANDARD[] = R"(
+uniform float4x4 loveAll;
+uniform float4 loveColor;
+void main(float2 loveIn_VertexPosition, float2 loveIn_VertexTexCoord, float4 loveIn_VertexColor,
+	out float4 position : POSITION, out float2 uv : TEXCOORD0, out float4 color : TEXCOORD1, out float size : PSIZE)
+{
+	size = 1.0; // of points: without it the chip takes what is left over from before
+	position = mul(float4(loveIn_VertexPosition, 0.0, 1.0), loveAll);
+	uv = loveIn_VertexTexCoord;
+	color = loveIn_VertexColor * loveColor;
+}
+)";
+
 static bool isLetter(char c) { return isalnum((unsigned char) c) || c == '_'; }
 
 // The word that begins at `at`, empty if none does

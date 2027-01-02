@@ -6,10 +6,12 @@
 OLD and NEW are two folders with the game (git worktree add ../old main). In each, a player that presses buttons at random (tests/steady.lua)
 plays the demo in every theme, window shape, language and battle screen. Where a picture differs, both versions of it are written to --out.
 --game plays an imported game instead of the demo; --library is then a LÖVE save folder that holds its library/.
-Every run plays a copy of the game with a save folder of its own, dwds-shots-..., and deletes both. On Linux without a screen it needs xvfb-run.
+Every run plays a copy of the game with a save folder of its own, dwds-shots-..., and deletes both. The window is hidden and
+there is no sound (tests/hidden.py).
 """
 import argparse, json, os, re, shutil, subprocess, sys, tempfile, uuid
 from concurrent.futures import ThreadPoolExecutor
+import hidden
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SAVES = "dwds-shots-"  # how the save folders of these runs begin
@@ -73,7 +75,7 @@ def play(options, folder, name, keep=()):
     settings, args, seed = cases()[name]
     home = tempfile.mkdtemp(prefix="shots-")
     code, save = own_copy(folder, home)
-    env = dict(os.environ, ALSOFT_DRIVERS="null", SDL_AUDIODRIVER="dummy", XDG_DATA_HOME=home)
+    env = dict(os.environ, XDG_DATA_HOME=home)
     os.makedirs(save)  # fails when it is there already
     open(os.path.join(save, "throwaway"), "w").close()  # without it tests/steady.lua does not play
     with open(os.path.join(save, "settings.lua"), "w") as f:
@@ -82,10 +84,8 @@ def play(options, folder, name, keep=()):
         shutil.copytree(os.path.join(options.library, "library"), os.path.join(save, "library"))
     steady = f"--steady=seed={seed},presses={options.presses},every=2,keep={';'.join(map(str, keep)) or 0}"
     command = [options.love, code, f"--game={options.game}" if options.game else "--demo", steady] + args
-    if sys.platform.startswith("linux") and not os.environ.get("DISPLAY"):
-        command = ["xvfb-run", "-a", "-s", "-screen 0 1400x1000x24"] + command
     try:
-        done = subprocess.run(command, env=env, capture_output=True, text=True, timeout=options.limit)
+        done = hidden.run(command, env, options.limit)
         said = done.stdout + done.stderr
     except subprocess.TimeoutExpired:
         said = f"still running after {options.limit} s"
